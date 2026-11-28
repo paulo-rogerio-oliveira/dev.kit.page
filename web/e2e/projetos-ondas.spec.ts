@@ -17,10 +17,12 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await expect(page.getByText(/Projeto sem matriz definida/)).toBeVisible();
     await page.getByRole('button', { name: 'Ondas', exact: true }).click();
     await expect(page.getByRole('heading', { name: '4 · Desktop: Ondas e modal' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Onda 1', exact: true })).toHaveAttribute('aria-current', 'step');
+    // (boards-estados, item 5) Aprovado e ainda não disparado: nenhuma onda está em andamento, então nenhuma é a atual (o
+    // destaque volta com o disparo, conferido no fim deste laço).
+    await expect(page.getByRole('region', { name: 'Onda 1', exact: true })).not.toHaveAttribute('aria-current');
     await expect(page.getByRole('region', { name: 'Onda 2', exact: true })).not.toHaveAttribute('aria-current');
     expect(await page.getByRole('region', { name: 'Onda 1', exact: true }).evaluate(e => getComputedStyle(e).borderColor))
-      .not.toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
+      .toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
     const card = page.getByRole('button', { name: 'Editar item 4', exact: true });
     await card.click();
     let modal = page.getByRole('dialog', { name: 'Editar item 4' });
@@ -68,6 +70,31 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await page.reload();
     await expect(page.getByRole('heading', { name: `4 · Edição persistida ${width}` })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    // (boards-estados, item 5) A linha das dependências e do work item é o summary do card: abre e fecha os detalhes (fluxo,
+    // modelo e repositórios) pelo clique e pelo teclado — Tab a partir do Editar, Enter e Espaço — sem tirar o foco dela.
+    const cartao = page.locator('.projeto-item', { has: page.getByRole('heading', { name: `4 · Edição persistida ${width}` }) });
+    const detalhes = cartao.locator('details');
+    const linha = detalhes.locator('summary');
+    const modelo = detalhes.getByText('codex · gpt-6.1-sol', { exact: true });
+    await expect(detalhes).not.toHaveAttribute('open');
+    await expect(modelo).toBeHidden();
+    const fechado = (await cartao.boundingBox())!.height;
+    await linha.click();
+    await expect(detalhes).toHaveAttribute('open', '');
+    await expect(modelo).toBeVisible();
+    expect((await cartao.boundingBox())!.height).toBeGreaterThan(fechado);
+    await linha.click();
+    await expect(modelo).toBeHidden();
+    await cartao.getByRole('button', { name: 'Editar item 4', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(linha).toBeFocused();
+    for (const tecla of ['Enter', 'Space']) {
+      await page.keyboard.press(tecla);
+      await expect(modelo).toBeVisible();
+      await page.keyboard.press(tecla);
+      await expect(modelo).toBeHidden();
+    }
+    await expect(linha).toBeFocused();
     await page.getByRole('button', { name: 'Editar item 4', exact: true }).click();
     modal = page.getByRole('dialog');
     await modal.getByLabel('Título', { exact: true }).fill(`Rascunho conservado ${width}`);
@@ -97,6 +124,14 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await expect(page.getByRole('button', { name: 'Ondas', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.goForward();
     await expect(page.getByRole('button', { name: 'Plano', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // Disparado (a marca gravada e devolvida pela API real): em execução, e a onda atual volta a ser destacada, com a borda própria.
+    await page.goto('/__demo?estado=disparado');
+    const atual = page.getByRole('region', { name: 'Onda 1', exact: true });
+    await expect(atual).toHaveAttribute('aria-current', 'step');
+    await expect(page.getByText('Em execução', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Onda 2', exact: true })).not.toHaveAttribute('aria-current');
+    expect(await atual.evaluate(e => getComputedStyle(e).borderColor))
+      .not.toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
     page.off('request', observar);
   }
 });
