@@ -224,14 +224,24 @@ it('card compacto da proposta: situação, Editar, título e a linha do work ite
   expect(within(card).getByText('Planejado')).toHaveClass('projeto-situacao', 'planejado');
   expect(within(card).getByRole('button', { name: 'Editar item 1' })).toBeEnabled();
   expect(card).toHaveTextContent('User Story #813 · New');
-  // A linha do work item é o resumo dos detalhes: o card fechado não ganha linha a mais.
+  // A linha do work item é o resumo dos detalhes: o card fechado não ganha linha a mais, e a própria linha abre e fecha o
+  // fluxo, o modelo e os repositórios (Enter e Espaço são do navegador: o e2e projetos-ondas os confere no real).
   const detalhes = card.querySelector('details')!;
+  const linha = detalhes.querySelector('summary')!;
   expect(detalhes.open).toBe(false);
-  expect(detalhes.querySelector('summary')).toHaveTextContent('User Story #813 · New · detalhes do item 1');
+  expect(linha).toHaveTextContent('User Story #813 · New · detalhes do item 1');
   expect(within(card).queryByText('Detalhes')).not.toBeInTheDocument();
-  expect(within(detalhes).getByText('14 · item')).toBeInTheDocument();
-  expect(within(detalhes).getByText('codex · gpt-6.1-sol')).toBeInTheDocument();
-  expect(within(detalhes).getByText('acme/dev.kit.page')).toBeInTheDocument();
+  const conteudo = ['14 · item', 'codex · gpt-6.1-sol', 'acme/dev.kit.page'].map(t => within(detalhes).getByText(t));
+  for (const c of conteudo) expect(c).not.toBeVisible();
+  within(card).getByRole('button', { name: 'Editar item 1' }).focus();
+  await userEvent.tab();
+  expect(linha).toHaveFocus();
+  await userEvent.click(linha);
+  expect(detalhes.open).toBe(true);
+  for (const c of conteudo) expect(c).toBeVisible();
+  await userEvent.click(linha);
+  expect(detalhes.open).toBe(false);
+  for (const c of conteudo) expect(c).not.toBeVisible();
   // A barra dos itens (filtro, busca e + Item) vem depois das ondas também no DOM: Tab e leitor de tela seguem a tela.
   const barra = d.getByRole('group', { name: 'Filtrar itens' });
   const ultimaOnda = d.getAllByRole('region', { name: /^Onda \d+$/ }).at(-1)!;

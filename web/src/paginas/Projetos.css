@@ -1,10 +1,13 @@
 .projetos-filtros { display: flex; align-items: center; gap: 10px; margin: 0; flex-wrap: wrap; font-size: .8rem; }
 .projetos-filtros select { padding: 7px 10px; min-height: 36px; font-size: .8rem; }
-.projetos-pagina .painel { position: relative; gap: 16px; }
-.projetos-pagina .cabecalho-da-pagina h1 { font-size: 28px; }
+.projetos-pagina .painel { position: relative; gap: 14px; }
+/* (boards-estados, item 5) Os espaçamentos das propostas claras dentro da página: 14px do título ao pedido e 18px até os
+   filtros e as abas. O cabeçalho global (Topo) fica como em todas as páginas, conforme a decisão registrada no pedido. */
+.projetos-pagina .projetos-filtros, .projetos-pagina .projeto-detalhe { margin-top: 4px; }
+.projetos-pagina .cabecalho-da-pagina h1 { font-size: 26px; font-weight: 800; letter-spacing: 0; line-height: 1.4; }
 .projetos-pagina .rotulo-da-pagina { display: none; }
 .projetos-pagina .cabecalho-textos { max-width: calc(100% - 450px); }
-.projetos-pagina .subtitulo { font-size: .8rem; overflow-wrap: anywhere; }
+.projetos-pagina .subtitulo { font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
 .projetos-filtros select { width: auto; min-width: 170px; }
 .projetos-contagem { margin-left: auto; color: var(--texto-2); font-size: .8rem; }
 .projetos-board { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; align-items: stretch; }
@@ -21,12 +24,14 @@
 .projeto-detalhe h2 { margin-top: 0; }
 .somente-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .projetos-pagina .painel { max-width: 1440px; }
-.projeto-acoes { position: absolute; top: 24px; right: 36px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; font-size: .8rem; }
+.projeto-acoes { position: absolute; top: 24px; right: 36px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; font-size: .8rem; }
 .projeto-abas { display: flex; gap: 20px; border-bottom: 1px solid var(--borda); margin-bottom: 22px; overflow-x: auto; }
 .projeto-abas button { border: 0; border-bottom: 3px solid transparent; padding: 14px 4px; background: transparent; color: inherit; white-space: nowrap; cursor: pointer; }
 /* (boards-estados, item 5) O Matrix.css entra depois no bundle e dá 20px acima das abas: no detalhe, as abas vêm logo depois
    dos filtros, como a proposta, com o padding de 8px dele. */
 .projeto-detalhe > .projeto-abas { margin: 0 0 16px; flex-wrap: nowrap; }
+/* As abas da proposta: o texto no topo e 8px até o sublinhado, sem a folga acima que as deixava mais altas. */
+.projeto-detalhe > .projeto-abas button { padding: 0 0 8px; line-height: 1.4; }
 .projeto-abas button[aria-pressed=true] { border-bottom-color: var(--primaria); font-weight: 700; }
 .projeto-bloqueio { border: 1px solid var(--borda); border-left: 3px solid var(--erro); border-radius: 8px; padding: 16px 20px; background: var(--marca-tinta); margin-bottom: 18px; font-size: .85rem; }
 .projeto-bloqueio p { margin: 6px 0 0; }
@@ -34,21 +39,22 @@
 /* O estilo.css entra depois no bundle: o cartão do resumo zera o padding com mais especificidade, e cada faixa tem o seu. */
 .projeto-metricas.cartao { padding: 0; }
 .projetos-filtros select { padding-right: 36px; }
-.projeto-metricas-numeros { display: flex; gap: 42px; flex-wrap: wrap; padding: 22px 28px; }
+.projeto-metricas-numeros { display: flex; gap: 44px; flex-wrap: wrap; padding: 22px 28px; }
 .projeto-metricas-numeros strong, .projeto-metricas-numeros small { display: block; }
-.projeto-metricas-numeros small { margin-top: 4px; font-size: .75rem; color: var(--texto-2); }
+.projeto-metricas-numeros strong { font-size: .97rem; line-height: 1.4; }
+.projeto-metricas-numeros small { font-size: .75rem; line-height: 1.5; color: var(--texto-2); }
 /* (boards-estados, item 5) A situação, o aviso do aprovado, os estados do espelho e o topo das ações. */
 .projeto-subtitulo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .projeto-chip { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: .75rem; line-height: 1.4; color: var(--texto-2); background: var(--neutro-tinta); }
 .projeto-chip.aguardando { color: var(--alerta); background: var(--alerta-tinta); }
 .projeto-chip.aguardando-disparo { color: var(--info); background: var(--info-tinta); }
 .projeto-chip.em-execucao { color: var(--sucesso); background: var(--sucesso-tinta); }
-.projeto-aviso-aprovado { border: 1px solid var(--borda); border-left: 3px solid var(--info); border-radius: 8px; padding: 10px 18px; background: var(--info-tinta); color: var(--texto); margin-bottom: 18px; font-size: .85rem; }
-.projeto-metricas .projeto-estados-no-board { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 0; padding: 13px 28px 14px; border-top: 1px solid var(--borda); color: var(--texto); font-size: .8rem; line-height: 1.5; }
+.projeto-aviso-aprovado { border: 0; border-left: 3px solid var(--info); border-radius: 8px; padding: 12px 16px; background: var(--info-tinta); color: var(--texto); margin-bottom: 16px; font-size: .8125rem; line-height: 1.4; }
+.projeto-metricas .projeto-estados-no-board { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 0; padding: 10px 28px 18px; border-top: 1px solid var(--borda); color: var(--texto); font-size: .78125rem; line-height: 1.4; }
 .projeto-estados-rotulo, .projeto-estados-conjunto small { color: var(--texto-2); }
 .projeto-estados-conjunto strong { font-weight: 600; }
 .projeto-topo-das-acoes { display: contents; }
-.projetos-pagina .projeto-acao-remota { margin-bottom: 0; padding: 16px 20px; border-radius: 10px; gap: 10px 14px; font-size: .85rem; }
+.projetos-pagina .projeto-acao-remota { margin-bottom: 0; padding: 14px 18px; border-radius: 10px; gap: 10px 14px; font-size: .85rem; }
 .projeto-acao-remota label { flex-direction: row; align-items: center; gap: 8px; font-size: .8rem; font-weight: 400; }
 .projeto-acao-remota select { min-width: 220px; min-height: 36px; padding: 6px 40px 6px 12px; font-size: .8rem; }
 .projeto-acao-remota .projetos-nota { flex-basis: 100%; margin: 0; }
@@ -121,17 +127,21 @@
   .projetos-pagina .cabecalho-textos { max-width: 100%; }
 }
 @media (max-width: 700px) {
-  .projeto-metricas-numeros { gap: 12px; padding: 16px 20px; }
+  .projeto-metricas-numeros { gap: 14px; padding: 16px; }
   .projeto-metricas-numeros > div { flex: 1 1 42%; }
-  /* (boards-estados, item 5) No celular: a situação embaixo do branch, as ações em coluna, os avisos e o resumo antes das abas. */
-  .projeto-subtitulo { flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
-  .projeto-acoes { flex-direction: column; align-items: stretch; margin-bottom: 0; }
+  .projeto-metricas-numeros strong { font-size: .9rem; }
+  /* (boards-estados, item 5) No celular: a situação embaixo do branch, as ações em coluna, os avisos e o resumo antes das abas,
+     com o título, os intervalos e as abas da proposta móvel clara. */
+  .projetos-pagina .cabecalho-da-pagina h1 { font-size: 24px; line-height: 1.15; }
+  .projeto-subtitulo { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
+  .projeto-acoes { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 0; }
   .projeto-acoes .botao { width: 100%; }
+  .projetos-pagina.com-projeto-aberto .projeto-detalhe { margin-top: 0; }
   .projeto-detalhe > .projeto-bloqueio { order: 0; }
-  .projeto-detalhe > .projeto-aviso-aprovado { order: 1; }
-  .projeto-detalhe > .projeto-metricas { order: 2; }
-  .projeto-detalhe > .projeto-abas { order: 3; }
-  .projeto-metricas .projeto-estados-no-board { flex-direction: column; gap: 2px; padding: 10px 20px 12px; line-height: 1.4; }
+  .projeto-detalhe > .projeto-aviso-aprovado { order: 1; margin-bottom: 12px; font-size: .78125rem; }
+  .projeto-detalhe > .projeto-metricas { order: 2; margin-bottom: 16px; }
+  .projeto-detalhe > .projeto-abas { order: 3; margin-bottom: 12px; }
+  .projeto-metricas .projeto-estados-no-board { flex-direction: column; gap: 0; padding: 10px 16px 14px; }
   .projeto-largo { display: none; }
   .projeto-estreito { display: inline; }
   .projeto-editor { padding: 20px 18px; }
