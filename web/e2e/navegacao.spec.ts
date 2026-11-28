@@ -73,10 +73,12 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   await expect(page.getByRole('combobox', { name: 'Situação do projeto' })).toBeFocused();
   await page.getByRole('combobox', { name: 'Situação do projeto' }).selectOption('aguardando');
   await expect(page.getByRole('combobox', { name: 'Situação do projeto' })).toBeFocused();
-  await expect(page.getByRole('link', { name: `Abrir projeto ${c.projeto.nome}`, exact: true })).toBeVisible();
+  // Em 390 px a lista mora no Plano do projeto aberto: a entrada é o projeto ativo, pelo "Abrir projeto selecionado".
+  const abrirProjeto = page.getByRole('link', { name: `Abrir projeto ${largura === 390 ? 'selecionado ' : ''}${c.projeto.nome}`, exact: true });
+  await expect(abrirProjeto).toBeVisible();
   await semTransbordo(page);
   await page.screenshot({ path: `test-results/navegacao-capturas/projetos-lista-${largura}.png`, fullPage: true });
-  await page.getByRole('link', { name: `Abrir projeto ${c.projeto.nome}`, exact: true }).focus();
+  await abrirProjeto.focus();
   await page.keyboard.press('Enter');
   const tituloDoProjeto = page.getByRole('article', { name: 'Detalhe do projeto' }).getByRole('heading', { name: c.projeto.nome, exact: true });
   await expect(tituloDoProjeto).toBeFocused();
@@ -106,7 +108,8 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   await expect(tituloDoProjeto).toBeFocused();
   await page.getByRole('link', { name: '← Projetos', exact: true }).click();
   await expect(page).toHaveURL(/\/projetos\?nivel=usuario&situacao=aguardando$/);
-  await expect(page.getByRole('heading', { name: 'Projetos', exact: true })).toBeFocused();
+  // O título da página é o do projeto ativo (proposta fixes-board-resumo v2): o foco volta a ele.
+  await expect(page.getByRole('heading', { level: 1, name: c.projeto.nome, exact: true })).toBeFocused();
   const nav = await menu(page, largura);
   await nav.getByRole('link', { name: 'Design', exact: true }).click();
   await page.getByRole('button', { name: 'Uma', exact: true }).click();
