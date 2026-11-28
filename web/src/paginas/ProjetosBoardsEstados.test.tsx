@@ -213,7 +213,7 @@ it('a lista e o filtro usam a situação derivada do resumo, preservando o filtr
   expect(within(screen.getByRole('combobox', { name: 'Situação do projeto' })).getByRole('option', { name: 'Aprovado' })).toBeInTheDocument();
 });
 
-it('card compacto da proposta: situação, Editar, título e work item; fluxo, modelo e repositórios em Detalhes, recolhido', async () => {
+it('card compacto da proposta: situação, Editar, título e a linha do work item, que abre fluxo, modelo e repositórios', async () => {
   servir(aprovado);
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   const d = await detalhe();
@@ -224,11 +224,19 @@ it('card compacto da proposta: situação, Editar, título e work item; fluxo, m
   expect(within(card).getByText('Planejado')).toHaveClass('projeto-situacao', 'planejado');
   expect(within(card).getByRole('button', { name: 'Editar item 1' })).toBeEnabled();
   expect(card).toHaveTextContent('User Story #813 · New');
-  const detalhes = within(card).getByText('Detalhes').closest('details')!;
+  // A linha do work item é o resumo dos detalhes: o card fechado não ganha linha a mais.
+  const detalhes = card.querySelector('details')!;
   expect(detalhes.open).toBe(false);
+  expect(detalhes.querySelector('summary')).toHaveTextContent('User Story #813 · New · detalhes do item 1');
+  expect(within(card).queryByText('Detalhes')).not.toBeInTheDocument();
   expect(within(detalhes).getByText('14 · item')).toBeInTheDocument();
   expect(within(detalhes).getByText('codex · gpt-6.1-sol')).toBeInTheDocument();
   expect(within(detalhes).getByText('acme/dev.kit.page')).toBeInTheDocument();
+  // A barra dos itens (filtro, busca e + Item) vem depois das ondas também no DOM: Tab e leitor de tela seguem a tela.
+  const barra = d.getByRole('group', { name: 'Filtrar itens' });
+  const ultimaOnda = d.getAllByRole('region', { name: /^Onda \d+$/ }).at(-1)!;
+  expect(ultimaOnda.compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(barra).getByRole('button', { name: '+ Item' })).toBeEnabled();
   // O seletor mostra o slug, como a proposta; o nome fica no título da página.
   expect(screen.getByRole('combobox', { name: 'Projeto ativo' })).toHaveDisplayValue('boards-estados');
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Projetos em qualquer nível do Boards');

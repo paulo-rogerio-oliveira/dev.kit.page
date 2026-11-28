@@ -23,9 +23,10 @@ export function fluxoDoItem(projeto: Projeto, item: ItemDoProjeto) {
 }
 
 /**
- * As ondas do plano. (boards-estados, item 5) A onda atual só é destacada com o projeto em andamento (nula antes do disparo),
- * e o card do item é o compacto da proposta: situação, Editar, título e work item; o fluxo, o modelo, os repositórios e o
- * branch ficam em Detalhes.
+ * As ondas do plano. (boards-estados, item 5) A onda atual só é destacada com o projeto em andamento (nula antes do disparo).
+ * O card do item é o compacto da proposta: situação, Editar, título e a linha das dependências e do work item, que abre os
+ * detalhes (fluxo, modelo, repositórios e branch) sem acrescentar linha. A barra dos itens (filtro, busca e + Item) vem
+ * depois das ondas, como a composição da proposta, sem perder função.
  */
 export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
   projeto: Projeto; itens: ItemDoProjeto[]; ondaAtual: number | null; salvo: (p: Projeto) => void; tratar: (e: unknown) => string;
@@ -37,13 +38,7 @@ export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
   const editar = ['dono', 'editor'].includes(projeto.papel ?? '') && !['fechando', 'concluido'].includes(projeto.situacao);
   const visiveis = itens.filter(i => (!filtro || i.situacao === filtro) && `${i.numero} ${i.titulo}`.toLocaleLowerCase().includes(busca.toLocaleLowerCase()));
   const ondas = [...new Set(itens.map(i => i.onda))].sort((a, b) => a - b);
-  return <div>
-    <div className="projeto-filtros-itens" role="group" aria-label="Filtrar itens">
-      {['', 'planejado', 'rodando', 'integrado'].map(f => <button key={f} className="botao botao-fantasma" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
-        {f ? estados[f] : 'Todos'} · {itens.filter(i => !f || i.situacao === f).length}</button>)}
-      <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={e => setBusca(e.target.value)} />
-      {editar && <button className="botao botao-fantasma" onClick={() => setEditor('novo')}>+ Item</button>}
-    </div>
+  return <div className="projeto-ondas-painel">
     {mensagem && <p role="status">{mensagem}</p>}
     {visiveis.length === 0 && <p role="status">{itens.length ? 'Nenhum item corresponde aos filtros.' : 'Ainda sem itens no plano.'}</p>}
     <div className="projeto-ondas">{ondas.filter(o => visiveis.some(i => i.onda === o)).map(onda => <section className="projeto-onda" key={onda} aria-label={`Onda ${onda}`} aria-current={onda === ondaAtual ? 'step' : undefined}>
@@ -52,10 +47,10 @@ export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
         <div className="projeto-item-topo"><span className={`projeto-situacao ${i.situacao}`}>{estados[i.situacao] ?? i.situacao}</span>
           {editar && <button className="botao botao-fantasma" disabled={i.situacao !== 'planejado'} onClick={() => setEditor(i)} aria-label={`Editar item ${i.numero}`}>Editar ↗</button>}</div>
         <h4>{i.numero} · {i.titulo}</h4>
-        <p>{i.dependencias.length ? <span>Depende de: {i.dependencias.join(', ')}</span> : i.workItemId <= 0 && 'Sem dependências'}
-          {i.dependencias.length > 0 && i.workItemId > 0 && ' · '}<WorkItemDoItem projeto={projeto} item={i} /></p>
         <details className="projeto-item-detalhes">
-          <summary>Detalhes<span className="somente-leitor"> do item {i.numero}</span></summary>
+          <summary>{i.dependencias.length ? <span>Depende de: {i.dependencias.join(', ')}</span> : i.workItemId <= 0 && 'Sem dependências'}
+            {i.dependencias.length > 0 && i.workItemId > 0 && ' · '}<WorkItemDoItem projeto={projeto} item={i} />
+            <span className="somente-leitor"> · detalhes do item {i.numero}</span></summary>
           <p title={i.fluxo || projeto.fluxoPadrao || ''}>{fluxoDoItem(projeto, i)}</p>
           <span className="projeto-situacao">{i.agente && i.modelo ? `${i.agente} · ${i.modelo}` : 'Sem modelo selecionado'}</span>
           <p>{(i.repositorios.length ? i.repositorios : projeto.repositorios).map(curto).join(' · ')}</p>
@@ -63,6 +58,13 @@ export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
         </details>
       </div>)}
     </section>)}</div>
+    {/* Depois das ondas no DOM também: a ordem do Tab e do leitor de tela é a mesma da tela. */}
+    <div className="projeto-filtros-itens" role="group" aria-label="Filtrar itens">
+      {['', 'planejado', 'rodando', 'integrado'].map(f => <button key={f} className="botao botao-fantasma" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+        {f ? estados[f] : 'Todos'} · {itens.filter(i => !f || i.situacao === f).length}</button>)}
+      <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={e => setBusca(e.target.value)} />
+      {editar && <button className="botao botao-fantasma" onClick={() => setEditor('novo')}>+ Item</button>}
+    </div>
     {editor && <EditorDoItem projeto={projeto} item={editor === 'novo' ? null : editor} fechar={() => setEditor(null)} tratar={tratar}
       salvo={p => { salvo(p); setEditor(null); setMensagem('Item salvo. O plano aguarda aprovação; nenhuma execução foi disparada.'); }} />}
   </div>;

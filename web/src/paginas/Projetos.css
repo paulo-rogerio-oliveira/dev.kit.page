@@ -57,8 +57,9 @@
 .projeto-plano { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .projeto-plano h3, .projetos-lista h3 { margin: 0 0 14px; }
 .projeto-definicao { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* (boards-estados, item 5) A barra dos itens, compacta: a composição da proposta, com o filtro, a busca e o + Item preservados. */
-.projeto-filtros-itens { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+/* (boards-estados, item 5) A barra dos itens, compacta e depois das ondas (também no DOM): o topo segue a composição da
+   proposta (resumo e ondas), e o filtro, a busca e o + Item continuam na página. */
+.projeto-filtros-itens { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
 .projetos-pagina .projeto-filtros-itens .botao { min-height: 32px; padding: 5px 12px; font-size: .8rem; }
 .projetos-pagina .projeto-filtros-itens input { width: 230px; min-height: 32px; height: 32px; padding: 5px 10px; font-size: .8rem; }
 .projeto-filtros-itens button[aria-pressed=true] { border-color: var(--primaria); }
@@ -91,15 +92,20 @@
 .projeto-situacao.pergunta { color: var(--alerta); background: var(--alerta-tinta); }
 .projeto-situacao.falhou { color: var(--erro); background: var(--marca-tinta); }
 .projeto-ondas { columns: 300px; column-gap: 18px; }
-.projeto-onda { break-inside: avoid; margin-bottom: 18px; border: 1px solid var(--borda); border-radius: 10px; padding: 14px; background: var(--neutro-tinta); }
+.projeto-onda { break-inside: avoid; margin-bottom: 18px; border: 1px solid var(--borda); border-radius: 10px; padding: 14px; background: var(--pagina); }
 .projeto-onda[aria-current=step] { border-color: var(--primaria); }
 .projeto-onda h3 { font-size: .9rem; margin: 0 0 4px; }
 .projeto-item { background: var(--superficie, white); border: 1px solid var(--borda); border-radius: 8px; padding: 12px 14px; margin: 10px 0 0; }
 .projeto-item h4 { font-size: .8rem; margin: 0 0 2px; }
 .projeto-item span, .projeto-item p, .projeto-item small { font-size: .75rem; }
 .projeto-item > p { margin: 0; color: var(--texto-2); }
-.projeto-item-detalhes { margin-top: 4px; font-size: .75rem; }
-.projeto-item-detalhes summary { width: fit-content; color: var(--texto-2); cursor: pointer; }
+/* A linha das dependências e do work item é o resumo dos detalhes do item: abre o fluxo, o modelo, os repositórios e o
+   branch sem acrescentar linha ao card fechado. */
+.projeto-item-detalhes { font-size: .75rem; }
+.projeto-item-detalhes summary { width: fit-content; color: var(--texto-2); cursor: pointer; list-style: none; }
+.projeto-item-detalhes summary::-webkit-details-marker { display: none; }
+.projeto-item-detalhes summary::after { content: "▸" / ""; margin-left: 6px; font-size: .7rem; }
+.projeto-item-detalhes[open] summary::after { content: "▾" / ""; }
 .projeto-item-detalhes[open] { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .projeto-item-detalhes p { margin: 0; }
 .projeto-propostas-item { margin: 20px 0; min-width: 0; }
@@ -115,7 +121,7 @@
   .projetos-pagina .cabecalho-textos { max-width: 100%; }
 }
 @media (max-width: 700px) {
-  .projeto-metricas-numeros { gap: 12px; padding: 18px 20px; }
+  .projeto-metricas-numeros { gap: 12px; padding: 16px 20px; }
   .projeto-metricas-numeros > div { flex: 1 1 42%; }
   /* (boards-estados, item 5) No celular: a situação embaixo do branch, as ações em coluna, os avisos e o resumo antes das abas. */
   .projeto-subtitulo { flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
@@ -125,7 +131,7 @@
   .projeto-detalhe > .projeto-aviso-aprovado { order: 1; }
   .projeto-detalhe > .projeto-metricas { order: 2; }
   .projeto-detalhe > .projeto-abas { order: 3; }
-  .projeto-metricas .projeto-estados-no-board { flex-direction: column; gap: 2px; padding: 12px 20px; line-height: 1.4; }
+  .projeto-metricas .projeto-estados-no-board { flex-direction: column; gap: 2px; padding: 10px 20px 12px; line-height: 1.4; }
   .projeto-largo { display: none; }
   .projeto-estreito { display: inline; }
   .projeto-editor { padding: 20px 18px; }
