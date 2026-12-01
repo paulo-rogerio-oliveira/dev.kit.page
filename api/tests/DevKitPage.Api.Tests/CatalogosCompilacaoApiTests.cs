@@ -38,6 +38,19 @@ public sealed partial class CatalogosApiTests
         var cleared = await Save(old with { Purpose = "" });
         Assert.Null(FormatosDoCatalogo.LerSkill(cleared.Conteudo!).Purpose);
         Assert.Equal(FormatosDoCatalogo.HashDaSkill(old), cleared.Hash);
+
+        // A remoção deve sair também no pacote distribuído, como snapshot sem finalidade.
+        (await admin.PostAsJsonAsync("/api/catalogos/build-tools/publicar", new PublicarCatalogoV1(277))).EnsureSuccessStatusCode();
+        var clearedBytes = await admin.GetByteArrayAsync("/api/catalogos/build-tools/download");
+        using (var clearedZip = new ZipArchive(new MemoryStream(clearedBytes)))
+        using (var clearedReader = new StreamReader(clearedZip.GetEntry("skills/custom-build.json")!.Open()))
+        {
+            var clearedSnapshot = await clearedReader.ReadToEndAsync();
+            var published = FormatosDoCatalogo.LerSkill(clearedSnapshot);
+            Assert.Null(published.Purpose);
+            Assert.Equal(FormatosDoCatalogo.ExportarSkill(old), clearedSnapshot);
+            Assert.Equal(cleared.Hash, FormatosDoCatalogo.HashDaSkill(published));
+        }
         await Save(original);
 
         // A publicação é somente a implementação fake da API de teste, sem GitHub/rede externa.

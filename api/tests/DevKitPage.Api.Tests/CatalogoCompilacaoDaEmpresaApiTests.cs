@@ -33,6 +33,7 @@ public sealed partial class CatalogoApiTests
         await Publish(old with { Purpose = "" });
         received = Assert.Single((await dev.GetFromJsonAsync<ItemAssinadoV1[]>("/api/catalogo/empresa/assinados"))!);
         Assert.Null(FormatosDoCatalogo.LerSkill(received.Conteudo).Purpose);
+        Assert.Equal(FormatosDoCatalogo.HashDaSkill(old), received.Hash);
         Assert.Equal(old.Arguments, FormatosDoCatalogo.LerSkill(received.Conteudo).Arguments);
         var invalidNew = FormatosDoCatalogo.ExportarSkill(skill).Replace("\"compilation\"", "\"unknown\"");
         Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsJsonAsync("/api/catalogo/empresa", Skill("invalid-build", invalidNew))).StatusCode);
