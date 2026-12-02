@@ -171,6 +171,20 @@ public sealed partial class GestaoDeCatalogos(DevKitPageDb db, PublicacaoDeCatal
             }
         }
 
+        if (id is not null && conferido.Tipo == TiposDeItem.Skill)
+        {
+            try
+            {
+                var skill = FormatosDoCatalogo.AtualizarSkill(FormatosDoCatalogo.LerSkill(conferido.Conteudo),
+                    FormatosDoCatalogo.LerSkill(item.Conteudo));
+                conferido = conferido with { Conteudo = FormatosDoCatalogo.ExportarSkill(skill), Hash = FormatosDoCatalogo.HashDaSkill(skill) };
+            }
+            catch (FormatException ex)
+            {
+                return ResultadoDaGestao<ItemEditavelV1>.Falhou(FalhaNaGestao.Recusada, ex.Message);
+            }
+        }
+
         item.Descricao = conferido.Descricao;
         item.Categoria = (categoria ?? string.Empty).Trim();
         item.Conteudo = conferido.Conteudo;
