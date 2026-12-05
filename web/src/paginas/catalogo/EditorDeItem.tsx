@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api } from '../../api/cliente';
 import type { ItemEditavel, TipoDeItem } from '../../api/tipos';
 import {
@@ -17,6 +17,33 @@ function Marcacao({ rotulo, valor, aoMudar }: { rotulo: string; valor: boolean; 
       <input type="checkbox" checked={valor} onChange={(e) => aoMudar(e.target.checked)} />
       {rotulo}
     </label>
+  );
+}
+
+/**
+ * (US #878) "Usar para compilação dos repositórios", no painel próprio da proposta (skill-editor-board v2 / móvel v4): só a
+ * skill somente comando a aceita — fora dela a caixa fica desabilitada. Aqui só se CONFIGURA o catálogo: quem executa a
+ * skill é o host da máquina, pelo devcli compilar, e o site não aciona compilação nenhuma.
+ */
+function MarcacaoDeCompilacao({ skill, aoMudar }: { skill: CamposDaSkill; aoMudar: (marcada: boolean) => void }) {
+  const marcada = skill.isCompilation === true;
+  const dica = useId();
+  return (
+    <div className="marcacao-de-compilacao">
+      <label className="marcacao">
+        <input type="checkbox" checked={marcada} disabled={!skill.isCommand} aria-describedby={dica}
+          onChange={(e) => aoMudar(e.target.checked)} />
+        <strong>Usar para compilação dos repositórios</strong>
+      </label>
+      <p id={dica} className="dica-da-compilacao">
+        O devcli aciona esta skill com os projetos ou soluções solicitados. Disponível somente para skills de comando.
+      </p>
+      {marcada && (
+        <p className="dica-da-compilacao">
+          <code>{'{PROJETOS}'}</code> recebe a lista de alvos; <code>{'{ARGUMENTO}'}</code> mantém a opção escolhida.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -99,7 +126,7 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
       {carregando ? (
         <p className="carregando" role="status">Carregando…</p>
       ) : (
-        <form className="formulario-do-editor" onSubmit={salvar} aria-label={titulo} noValidate>
+        <form className={tipo === 'skill' ? 'formulario-do-editor formulario-da-skill' : 'formulario-do-editor'} onSubmit={salvar} aria-label={titulo} noValidate>
           {tipo === 'skill' && (
             <>
               <div className="campos-lado-a-lado">
@@ -131,10 +158,14 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
                 </label>
               </div>
               <div className="marcacoes">
-                <Marcacao rotulo="É comando (/nome no chat)" valor={skill.isCommand} aoMudar={(v) => setSkill({ ...skill, isCommand: v })} />
+                {/* O nome do desktop (paridade, US #878): a skill não vai ao agente — o dev.kit a executa no host. Tirar o
+                    "somente comando" da marcada a DESMARCA (o false declarado): a skill comum não salva marca inválida. */}
+                <Marcacao rotulo="Somente comando (executada pelo dev.kit)" valor={skill.isCommand}
+                  aoMudar={(v) => setSkill({ ...skill, isCommand: v, ...(!v && skill.isCompilation === true ? { isCompilation: false } : {}) })} />
                 <Marcacao rotulo="Roda em segundo plano" valor={skill.isBackground} aoMudar={(v) => setSkill({ ...skill, isBackground: v })} />
                 <Marcacao rotulo="Fixada no combo da conversa" valor={skill.isPinned} aoMudar={(v) => setSkill({ ...skill, isPinned: v })} />
               </div>
+              <MarcacaoDeCompilacao skill={skill} aoMudar={(marcada) => setSkill({ ...skill, isCompilation: marcada })} />
               <details className="json-montado">
                 <summary>Ver o JSON que vai para o dev.kit</summary>
                 <pre className="trace" aria-label="JSON da skill">{montarSkill(skill)}</pre>
