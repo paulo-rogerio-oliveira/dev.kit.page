@@ -40,6 +40,35 @@ public sealed class FormatosDoCatalogoCompilacaoTests
     }
 
     /// <summary>
+    /// O GERADOR DO MANIFESTO (o <c>GeradorDoManifesto.Ler</c>/<c>Gerar</c> que a publicação usa): marcar a skill é versão nova
+    /// do item, com o hash do git.kit; publicar de novo a mesma marcação não muda nada; desmarcar também é versão nova, e o
+    /// hash volta ao da desmarcada — a versão do item nunca anda para trás, e o histórico de hashes guarda os dois estados.
+    /// </summary>
+    [Fact]
+    public void O_manifesto_da_versao_nova_ao_marcar_e_ao_desmarcar_com_o_hash_de_cada_estado()
+    {
+        var marcada = Fixture();
+        var desmarcada = FormatosDoCatalogo.ExportarSkill(FormatosDoCatalogo.LerSkill(marcada) with { IsCompilation = false });
+        static GeradorDoManifesto.ItemLido Lido(string texto)
+            => GeradorDoManifesto.Ler(TiposDeItem.Skill, "compilar-produto", "skills/compilar-produto.json", texto);
+
+        var v1 = GeradorDoManifesto.Gerar(GeradorDoManifesto.Vazio, [Lido(desmarcada)], 160).Manifesto;
+        var v2 = GeradorDoManifesto.Gerar(v1, [Lido(marcada)], 160);
+        var semMudanca = GeradorDoManifesto.Gerar(v2.Manifesto, [Lido(marcada)], 160);
+        var v3 = GeradorDoManifesto.Gerar(v2.Manifesto, [Lido(desmarcada)], 160).Manifesto;
+
+        var antes = Assert.Single(v1.Itens);
+        var aoMarcar = Assert.Single(v2.Manifesto.Itens);
+        var aoDesmarcar = Assert.Single(v3.Itens);
+        Assert.Equal((1, FormatosDoCatalogo.HashDaSkill(FormatosDoCatalogo.LerSkill(desmarcada))), (antes.Versao, antes.Hash));
+        Assert.Equal((2, HashDaFixture), (aoMarcar.Versao, aoMarcar.Hash));
+        Assert.Equal(new[] { antes.Hash, HashDaFixture }, aoMarcar.Hashes);
+        Assert.False(semMudanca.Mudou);
+        Assert.Equal((3, antes.Hash), (aoDesmarcar.Versao, aoDesmarcar.Hash));
+        Assert.Equal(new[] { HashDaFixture, antes.Hash }, aoDesmarcar.Hashes);
+    }
+
+    /// <summary>
     /// A skill DESMARCADA (o <c>false</c> declarado ou o campo ausente) sai como antes da marcação, com o hash de antes — o
     /// arquivo das skills já publicadas não muda —, e a ordem dos campos é a do app, com a marcação fechando o arquivo.
     /// </summary>

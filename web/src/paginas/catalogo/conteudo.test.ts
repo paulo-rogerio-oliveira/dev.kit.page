@@ -54,6 +54,23 @@ describe('Conteúdo dos itens do catálogo (US #461) — o formato do dev.kit', 
     expect(lerSkill('não é json')).toEqual(SKILL_VAZIA);
   });
 
+  // (US #878, item 1) A skill de COMPILAÇÃO marcada (o campo isCompilation, que a API grava e publica) passa pelo editor de
+  // hoje sem quebrar: ele lê os oito campos que conhece e remonta os mesmos oito, sem o campo — e é a API que preserva a
+  // marcação nessa edição (PreservarCompilacao, provada em CompilacaoDaSkillNaApiTests). O campo no formulário é do item 4.
+  it('lê a skill marcada como de compilação e a remonta com os oito campos, deixando a marcação para a API', () => {
+    const marcada = JSON.stringify({
+      name: 'compilar-uau', description: 'Compila o UAU.', content: 'uau.exe -todos', arguments: [], repositories: ['gbl-2000'],
+      isCommand: true, isBackground: false, isPinned: false, isCompilation: true,
+    }, null, 2);
+
+    const campos = lerSkill(marcada);
+    const remontada = JSON.parse(montarSkill(campos)) as Record<string, unknown>;
+
+    expect(campos).toEqual({ ...SKILL_VAZIA, name: 'compilar-uau', description: 'Compila o UAU.', content: 'uau.exe -todos', repositories: 'gbl-2000', isCommand: true });
+    expect(Object.keys(remontada)).toEqual(['name', 'description', 'content', 'arguments', 'repositories', 'isCommand', 'isBackground', 'isPinned']);
+    expect(remontada).not.toHaveProperty('isCompilation');
+  });
+
   it('confere o envelope do fluxo e monta a prévia dos passos', () => {
     const lido = lerFluxo(JSON.stringify(fluxoDeExemplo));
 
