@@ -121,7 +121,7 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
   const titulo = item ? `Editar ${tipo === 'plan' ? NOME_DO_TIPO[tipo] : NOME_DO_TIPO[tipo].toLowerCase()} ${item.nome}` : NOVO[tipo];
 
   return (
-    <section className="cartao editor-de-item" aria-labelledby="titulo-do-editor">
+    <section className={tipo === 'skill' ? 'cartao editor-de-item editor-da-skill' : 'cartao editor-de-item'} aria-labelledby="titulo-do-editor">
       <h2 id="titulo-do-editor" className="titulo-do-cartao">{titulo}</h2>
       {carregando ? (
         <p className="carregando" role="status">Carregando…</p>
@@ -145,16 +145,16 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
               </label>
               <label>
                 Conteúdo
-                <textarea className="fonte-mono" rows={14} value={skill.content} onChange={(e) => setSkill({ ...skill, content: e.target.value })} />
+                <textarea className="fonte-mono conteudo-da-skill" rows={14} value={skill.content} onChange={(e) => setSkill({ ...skill, content: e.target.value })} />
               </label>
               <div className="campos-lado-a-lado">
                 <label>
                   Argumentos (um por linha)
-                  <textarea className="fonte-mono" rows={3} value={skill.arguments} onChange={(e) => setSkill({ ...skill, arguments: e.target.value })} />
+                  <textarea className="fonte-mono lista-da-skill" rows={3} value={skill.arguments} onChange={(e) => setSkill({ ...skill, arguments: e.target.value })} />
                 </label>
                 <label>
                   Repositórios (um por linha)
-                  <textarea className="fonte-mono" rows={3} value={skill.repositories} onChange={(e) => setSkill({ ...skill, repositories: e.target.value })} />
+                  <textarea className="fonte-mono lista-da-skill" rows={3} value={skill.repositories} onChange={(e) => setSkill({ ...skill, repositories: e.target.value })} />
                 </label>
               </div>
               <div className="marcacoes">

@@ -488,6 +488,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
   --sucesso: #246a3b; --sucesso-tinta: #eaf5ee;
   --alerta: #825515; --alerta-tinta: #fbf0dd;
   --info: #205da5; --info-tinta: #e7effa;
+  --info-painel: #edf3fa; --info-painel-borda: #d5e1f0; /* (US #878) o painel da marcação de compilação da skill */
   --papel: #6540a0; --papel-tinta: #f3effd;
   --marca-texto: #b3261e; --marca-tinta: #fbebe9;
   --neutro-tinta: #eef1f5;
@@ -675,19 +676,37 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .marcacoes { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .marcacao { flex-direction: row !important; align-items: center; gap: 6px !important; font-weight: 400 !important; }
 /* (US #878) A marcação de compilação da skill, no painel da proposta skill-editor-board v2 (móvel v4): a caixa em negrito,
-   desabilitada fora do "somente comando", e as legendas que quebram em vez de alargar o cartão. */
-.marcacao-de-compilacao { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--info-tinta); }
+   desabilitada fora do "somente comando", e as legendas que quebram em vez de alargar o cartão. As legendas têm a entrelinha
+   da proposta (1,5) também dentro do cartão, cujo parágrafo usa 1,6. */
+.marcacao-de-compilacao { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--info-painel-borda); border-radius: 10px; background: var(--info-painel); }
 .marcacao-de-compilacao .marcacao { align-items: flex-start; overflow-wrap: anywhere; }
 .marcacao-de-compilacao input:disabled + strong { color: var(--texto-mudo); }
-.dica-da-compilacao { margin: 0; color: var(--texto-2); font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.marcacao-de-compilacao .dica-da-compilacao { margin: 0; color: var(--texto-2); font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .dica-da-compilacao code { font-family: var(--mono); }
+/* (avaliação visual 357 D2) O editor da skill com as medidas da proposta fixada: o título a 14 px do primeiro rótulo, rótulos
+   regulares, campos em fonte mono com entrelinha 1,55, o conteúdo de 270 px e as listas de 80 px (a mesma altura ao criar e
+   ao reabrir), as caixas de 18 px sem a margem do navegador e as ações de 14 px. */
+.cartao.editor-da-skill { border-radius: 14px; }
+.cartao.editor-da-skill > .titulo-do-cartao { padding-bottom: 14px; line-height: normal; }
+.formulario-da-skill label { font-weight: 400; }
+.formulario-da-skill input:not([type='checkbox']), .formulario-da-skill textarea { font-family: var(--mono); font-size: 14px; line-height: 1.55; }
+.formulario-da-skill .conteudo-da-skill { height: 270px; }
+.formulario-da-skill .lista-da-skill { height: 80px; }
+.formulario-da-skill .marcacoes { gap: 12px 22px; }
+.formulario-da-skill .marcacao { gap: 8px !important; line-height: normal; }
+.formulario-da-skill .marcacao input[type='checkbox'] { flex: none; margin: 0; }
+.formulario-da-skill .json-montado summary { font-size: 13px; }
+.formulario-da-skill .acoes .botao { padding: 12px 18px; font-size: 14px; }
 /* O formulário da skill na tela estreita (proposta móvel v4): o campo encolhe com a coluna em vez de alargá-la, um campo
-   por linha e as marcações empilhadas — sem corte horizontal. */
+   por linha, as marcações empilhadas e o conteúdo de 210 px — sem corte horizontal. */
 .formulario-da-skill .campos-lado-a-lado > * { min-width: 0; }
 @media (max-width: 600px) {
   .editor-de-item { padding: 20px; }
   .formulario-da-skill .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
   .formulario-da-skill .marcacoes { flex-direction: column; gap: 12px; }
+  .formulario-da-skill .marcacao { align-items: flex-start; }
+  .formulario-da-skill .conteudo-da-skill { height: 210px; }
+  .formulario-da-skill .acoes .botao { padding: 12px 16px; }
 }
 .json-montado summary { cursor: pointer; color: var(--texto-2); font-size: 0.85rem; }
 .json-montado .trace { margin-top: 8px; }
