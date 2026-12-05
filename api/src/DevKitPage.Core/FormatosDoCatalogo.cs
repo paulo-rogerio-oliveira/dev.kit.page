@@ -9,9 +9,21 @@ using DevKitPage.Contracts.V1;
 namespace DevKitPage.Core;
 
 /// <summary>Uma skill no formato do dev.kit (o <c>AgentSkill</c> do git.kit, sem o Id do banco local).</summary>
+/// <param name="IsCompilation">
+/// (US #878) A marcação de compilação do <c>CompilacaoDaSkill</c> do git.kit: a skill somente comando que compila os
+/// repositórios dela. Nula quando o JSON não a declara (o editor e o arquivo anteriores a ela) — e não <c>false</c>, que é a
+/// desmarcação explícita. Só vai ao arquivo quando é <c>true</c>: a skill sem a marcação sai byte a byte como antes, e o hash
+/// dela no manifesto não muda (<see cref="FormatosDoCatalogo.ExportarSkill"/>).
+/// </param>
 public sealed record SkillDoCatalogo(
     string Name, string Description, string Content, IReadOnlyList<string> Arguments, IReadOnlyList<string> Repositories,
-    bool IsCommand, bool IsBackground, bool IsPinned);
+    bool IsCommand, bool IsBackground, bool IsPinned,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsCompilation = null)
+{
+    /// <summary>A skill está marcada (declarada <c>true</c>) como de compilação.</summary>
+    [JsonIgnore]
+    public bool MarcadaParaCompilacao => IsCompilation == true;
+}
 
 /// <summary>Um Tech Plan no formato do dev.kit (o <c>TechPlan</c> do git.kit, sem o Id).</summary>
 /// <param name="Stack">
@@ -77,10 +89,20 @@ public static class FormatosDoCatalogo
 
     // ----- Skill -----
 
-    /// <summary>O JSON da skill, como o <c>SkillJson.Export</c>.</summary>
-    public static string ExportarSkill(SkillDoCatalogo skill) => JsonSerializer.Serialize(skill, Arquivo);
+    /// <summary>O campo da marcação de compilação (o <c>CompilacaoDaSkill.Campo</c> do git.kit).</summary>
+    public const string CampoDaCompilacao = "isCompilation";
 
-    /// <summary>Lê a skill como o <c>SkillJson.Read</c>: tolerante (lista em array ou linhas, booleano como texto).</summary>
+    /// <summary>
+    /// O JSON da skill, como o <c>SkillJson.Export</c>: a marcação de compilação só vai ao arquivo quando é <c>true</c> — o
+    /// <c>false</c> declarado e o não declarado escrevem o mesmo arquivo, o de antes da marcação.
+    /// </summary>
+    public static string ExportarSkill(SkillDoCatalogo skill)
+        => JsonSerializer.Serialize(skill with { IsCompilation = skill.MarcadaParaCompilacao ? true : null }, Arquivo);
+
+    /// <summary>
+    /// Lê a skill como o <c>SkillJson.Read</c>: tolerante (lista em array ou linhas, booleano como texto). A marcação de
+    /// compilação é lida em três estados (ausente é NÃO DECLARADA), e a skill marcada que não é somente comando é recusada.
+    /// </summary>
     /// <exception cref="FormatException">O JSON não descreve uma skill — a mensagem é a do app.</exception>
     public static SkillDoCatalogo LerSkill(string json)
     {
@@ -91,10 +113,79 @@ public static class FormatosDoCatalogo
         var conteudo = Texto(raiz, "content");
         if (conteudo.Trim().Length == 0)
             throw new FormatException($"A skill \"{nome}\" veio sem conteúdo (campo \"content\").");
+        var somenteComando = Flag(raiz, "isCommand");
+        var compilacao = Marcacao(raiz, nome);
+        if (compilacao == true && !somenteComando)
+            throw new FormatException(SoSomenteComando(nome));
 
         return new SkillDoCatalogo(
             nome, Texto(raiz, "description").Trim(), conteudo.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(),
-            Linhas(raiz, "arguments"), Linhas(raiz, "repositories"), Flag(raiz, "isCommand"), Flag(raiz, "isBackground"), Flag(raiz, "isPinned"));
+            Linhas(raiz, "arguments"), Linhas(raiz, "repositories"), somenteComando, Flag(raiz, "isBackground"), Flag(raiz, "isPinned"),
+            compilacao);
+    }
+
+    /// <summary>A recusa da skill marcada que não é somente comando — o texto do <c>CompilacaoDaSkill.SoSomenteComando</c> do app.</summary>
+    public static string SoSomenteComando(string nome)
+        => $"A skill \"{nome}\" está marcada como de compilação (campo \"{CampoDaCompilacao}\"), mas não é somente comando: "
+           + "a compilação roda no host, sem agente. Marque \"somente comando\" ou desmarque a compilação.";
+
+    /// <summary>
+    /// A marcação declarada: <c>true</c>, <c>false</c> ou nula quando o campo não está lá (ou vem <c>null</c>) — o
+    /// <c>CompilacaoDaSkill.Ler</c> do app, com o booleano como texto e como 0/1; o resto é recusado com a mensagem dele.
+    /// </summary>
+    private static bool? Marcacao(JsonObject raiz, string nome)
+    {
+        if (!raiz.TryGetPropertyValue(CampoDaCompilacao, out var no) || no is null)
+            return null;
+        if (no is JsonValue valor)
+        {
+            switch (valor.GetValueKind())
+            {
+                case JsonValueKind.True:
+                    return true;
+                case JsonValueKind.False:
+                    return false;
+                case JsonValueKind.String when bool.TryParse(valor.GetValue<string>().Trim(), out var lido):
+                    return lido;
+                case JsonValueKind.Number when valor.TryGetValue<int>(out var n) && n is 0 or 1:
+                    return n == 1;
+            }
+        }
+
+        throw new FormatException($"O campo \"{CampoDaCompilacao}\" da skill \"{nome}\" tem de ser true ou false.");
+    }
+
+    /// <summary>
+    /// A EDIÇÃO que não declara a marcação de compilação (o editor do Board anterior a ela recompõe o JSON campo a campo, e
+    /// o campo novo não está entre eles) preserva a do item gravado: a marcação some só com o <c>false</c> declarado — a
+    /// regra do <c>SaveSkill</c> do app. <paramref name="conteudo"/> é o JSON recebido, ainda não canônico (no canônico, o
+    /// não declarado e o <c>false</c> são o mesmo arquivo); <paramref name="gravado"/> é o conteúdo do item como está.
+    /// Qualquer outro caso devolve o texto recebido como veio, e a conferência segue como sempre.
+    /// </summary>
+    /// <exception cref="FormatException">A marcação preservada ficaria numa skill que não é somente comando.</exception>
+    public static string PreservarCompilacao(string conteudo, string? gravado)
+    {
+        if (string.IsNullOrWhiteSpace(gravado) || !Legivel(conteudo, out var recebida) || recebida!.IsCompilation is not null
+            || !Legivel(gravado, out var anterior) || !anterior!.MarcadaParaCompilacao)
+            return conteudo;
+        if (!recebida.IsCommand)
+            throw new FormatException(SoSomenteComando(recebida.Name)
+                + " O editor que salvou não conhece a marcação: desmarque-a (\"isCompilation\": false) antes de tirar o somente comando.");
+        return ExportarSkill(recebida with { IsCompilation = true });
+    }
+
+    private static bool Legivel(string json, out SkillDoCatalogo? skill)
+    {
+        try
+        {
+            skill = LerSkill(json);
+            return true;
+        }
+        catch (FormatException)
+        {
+            skill = null;
+            return false;
+        }
     }
 
     // ----- Rule (o tipo "plan": o nome interno segue o antigo Tech Plan) -----

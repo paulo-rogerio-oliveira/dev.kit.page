@@ -154,6 +154,11 @@ public sealed partial class GestaoDeCatalogos(DevKitPageDb db, PublicacaoDeCatal
             if (item.Tipo != conferido.Tipo || item.Nome != conferido.Nome)
                 return ResultadoDaGestao<ItemEditavelV1>.Falhou(FalhaNaGestao.Recusada,
                     $"O nome do item não muda na edição ('{item.Nome}' é a identidade dele nas máquinas): crie um item novo e retire este.");
+            // (US #878) A EDIÇÃO pelo editor anterior à marcação de compilação não a declara: a do item gravado fica.
+            var (aGravar, recusa) = RegrasDosCatalogos.PreservarCompilacao(conferido, item.Conteudo);
+            if (aGravar is null)
+                return ResultadoDaGestao<ItemEditavelV1>.Falhou(FalhaNaGestao.Recusada, recusa);
+            conferido = aGravar;
         }
         else
         {
