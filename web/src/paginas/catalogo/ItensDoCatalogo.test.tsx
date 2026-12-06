@@ -73,11 +73,46 @@ describe('Catálogo em lista + editor de artefato (US #687)', () => {
     const salvo = escritas.find((e) => e.metodo === 'PUT')!.corpo as { tipo: string; conteudo: string };
     expect(salvo.tipo).toBe('skill');
     expect(JSON.parse(salvo.conteudo)).toMatchObject({ name: 'compilar-net-framework', content: '# Compilar\n\n1. Ache o MSBuild.\n2. Compile só o que mudou.' });
+    // (US #878) Guardada sem a marcação de compilação, volta sem ela: a API preserva a do item.
+    expect(JSON.parse(salvo.conteudo)).not.toHaveProperty('isCompilation');
 
     await userEvent.click(editor.getByRole('button', { name: 'Descartar rascunho' }));
     await waitFor(() => expect(escritas.at(-1)).toEqual({ metodo: 'POST', caminho: '/api/catalogos/basico/itens/31/descartar', corpo: null }));
     expect(confirmar).toHaveBeenCalled();
     confirmar.mockRestore();
+  });
+
+  // (US #878, item 4) O CAMINHO PRINCIPAL do catálogo edita a skill pelo SKILL.md, que não mostra a marcação de compilação
+  // nem as opções: o rascunho salvo sozinho leva de volta a marcação, as opções, os repositórios e o somente comando como
+  // estavam — a marcação no fim do JSON, como o app a grava.
+  it('o rascunho da skill de compilação conserva a marcação e os campos fora do SKILL.md', { timeout: 15_000 }, async () => {
+    servidor.use(
+      http.get(`${API}/api/catalogos/basico/itens/31`, () => HttpResponse.json({
+        ...itemDoBasico,
+        conteudo: JSON.stringify({
+          name: 'compilar-net-framework', description: 'Compilar projetos .NET Framework', content: '# Compilar\n\n1. Ache o MSBuild.',
+          arguments: ['Debug', 'Release'], repositories: ['legado'], isCommand: true, isBackground: false, isPinned: false, isCompilation: true,
+        }),
+      })),
+      http.put(`${API}/api/catalogos/basico/itens/31`, async ({ request }) => {
+        escritas.push({ metodo: 'PUT', caminho: '/api/catalogos/basico/itens/31', corpo: await request.json() });
+        return HttpResponse.json({ ...itemDoBasico, hash: 'h31c', conteudo: '{}' });
+      }),
+    );
+    renderizar('/catalogo', tokenValido());
+    const editor = within(await screen.findByRole('region', { name: 'Editor de compilar-net-framework' }));
+    const conteudo = await editor.findByLabelText('Conteúdo (SKILL.md)');
+
+    await userEvent.click(conteudo);
+    await userEvent.paste('\n2. Compile só o que mudou.');
+
+    await waitFor(() => expect(escritas.find((e) => e.metodo === 'PUT')).toBeDefined(), { timeout: 4000 });
+    const salvo = JSON.parse((escritas.find((e) => e.metodo === 'PUT')!.corpo as { conteudo: string }).conteudo) as Record<string, unknown>;
+    expect(salvo).toMatchObject({
+      content: '# Compilar\n\n1. Ache o MSBuild.\n2. Compile só o que mudou.', arguments: ['Debug', 'Release'], repositories: ['legado'],
+      isCommand: true, isCompilation: true,
+    });
+    expect(Object.keys(salvo).at(-1)).toBe('isCompilation');
   });
 
   it('o frontmatter sem o nome não salva e a validação diz por quê', async () => {

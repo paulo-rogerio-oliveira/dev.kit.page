@@ -14,6 +14,12 @@ export interface CamposDaSkill {
   isCommand: boolean;
   isBackground: boolean;
   isPinned: boolean;
+  /**
+   * (US #878) "Usar para compilação dos repositórios" — o `CompilacaoDaSkill` do app e o `SkillDoCatalogo` da API, em três
+   * estados: `true` marca, `false` DESMARCA (declarado) e ausente é NÃO DECLARADA — a skill guardada sem o campo, que volta
+   * sem ele, e a API preserva a marcação do item gravado. Só vale na skill somente comando (`isCommand`).
+   */
+  isCompilation?: boolean;
 }
 
 /** Os campos do formulário da Rule. */
@@ -56,7 +62,12 @@ function linhas(texto: string): string[] {
 /** O conteúdo como o app guarda: fim de linha do Unix e sem espaço no fim. */
 const texto = (valor: string) => valor.replace(/\r\n/g, '\n').trimEnd();
 
-/** O JSON da skill — o `SkillJson.Export` do git.kit: indentado com dois espaços, os campos na ordem do arquivo. */
+/**
+ * O JSON da skill — o `SkillJson.Export` do git.kit: indentado com dois espaços, os campos na ordem do arquivo. A marcação
+ * de compilação (US #878) fecha o arquivo e só vai quando DECLARADA: a skill marcada sai byte a byte como a do app; a não
+ * declarada sai como antes da marcação (e a API preserva a do item); o `false` vai na edição que desmarca — no conteúdo
+ * canônico da API ele some, e o hash da skill desmarcada não muda.
+ */
 export function montarSkill(c: CamposDaSkill): string {
   return JSON.stringify({
     name: c.name.trim(),
@@ -67,7 +78,14 @@ export function montarSkill(c: CamposDaSkill): string {
     isCommand: c.isCommand,
     isBackground: c.isBackground,
     isPinned: c.isPinned,
+    ...(c.isCompilation === undefined ? {} : { isCompilation: c.isCompilation }),
   }, null, 2);
+}
+
+/** A recusa da skill marcada que não é somente comando — o texto do `CompilacaoDaSkill.SoSomenteComando` do app e da API. */
+export function soSomenteComando(nome: string): string {
+  return `A skill "${nome}" está marcada como de compilação (campo "isCompilation"), mas não é somente comando: `
+    + 'a compilação roda no host, sem agente. Marque "somente comando" ou desmarque a compilação.';
 }
 
 /** Os erros da skill antes de mandar à API — os textos do `SkillJson.Read`, e o do nome que vira pasta. */
@@ -77,6 +95,7 @@ export function validarSkill(c: CamposDaSkill): string[] {
   if (!nome) erros.push('A skill está sem nome (campo "name").');
   else if (!NOME_DE_SKILL.test(nome)) erros.push(`O nome "${nome}" tem de usar só minúsculas, números e hífen (é a pasta da skill na máquina).`);
   if (!c.content.trim()) erros.push(`A skill "${nome}" veio sem conteúdo (campo "content").`);
+  if (c.isCompilation === true && !c.isCommand) erros.push(soSomenteComando(nome));
   return erros;
 }
 
@@ -171,13 +190,28 @@ const marca = (o: Record<string, unknown>, nome: string) => o[nome] === true || 
 const lista = (o: Record<string, unknown>, nome: string) =>
   (Array.isArray(o[nome]) ? (o[nome] as unknown[]).map(String).join('\n') : campo(o, nome));
 
+/**
+ * A marcação de compilação DECLARADA (o `CompilacaoDaSkill.Ler` do app): o booleano, também como texto e como 0/1. O campo
+ * ausente, nulo ou com outro valor (que a API nunca grava) fica NÃO DECLARADO: o editor não o manda, e a API preserva a
+ * marcação do item.
+ */
+function compilacao(o: Record<string, unknown>): boolean | undefined {
+  const bruto = o.isCompilation;
+  const valor = typeof bruto === 'string' ? bruto.trim().toLowerCase() : bruto;
+  if (valor === true || valor === 'true' || valor === 1) return true;
+  if (valor === false || valor === 'false' || valor === 0) return false;
+  return undefined;
+}
+
 /** Os campos do formulário a partir da skill guardada (tolerante como o app: o que falta fica vazio). */
 export function lerSkill(conteudo: unknown): CamposDaSkill {
   const o = objeto(conteudo);
+  const marcacao = compilacao(o);
   return {
     name: campo(o, 'name'), description: campo(o, 'description'), content: campo(o, 'content'),
     arguments: lista(o, 'arguments'), repositories: lista(o, 'repositories'),
     isCommand: marca(o, 'isCommand'), isBackground: marca(o, 'isBackground'), isPinned: marca(o, 'isPinned'),
+    ...(marcacao === undefined ? {} : { isCompilation: marcacao }),
   };
 }
 
