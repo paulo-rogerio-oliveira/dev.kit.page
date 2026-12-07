@@ -22,5 +22,6 @@ public interface IMatrizes
 {
     Task<RespostaMatrix<CabecalhoMatrix[]>> ListarAsync(EscopoDoDesign escopo, CancellationToken ct);
     Task<RespostaMatrix<RevisaoMatrix[]>> HistoricoAsync(EscopoDoDesign escopo, string aplicacao, string tipo, string id, CancellationToken ct);
-    Task<RespostaMatrix<ResultadoMatrix>> EditarAsync(EscopoDoDesign escopo, EdicaoMatrix edicao, bool aplicar, CancellationToken ct);
+    /// <param name="autor">O login do token: é em nome dele que o aceite (matrix-v2) fica registrado, independentemente do que o corpo diga.</param>
+    Task<RespostaMatrix<ResultadoMatrix>> EditarAsync(EscopoDoDesign escopo, EdicaoMatrix edicao, bool aplicar, CancellationToken ct, string? autor = null);
 }

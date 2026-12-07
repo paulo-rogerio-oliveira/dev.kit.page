@@ -47,6 +47,11 @@ public static class RegrasDaTransferenciaMatrix
         }
     }
 
+    /// <summary>A célula na forma v2 para comparação: a passagem v1 → v2 sem mudança de conteúdo preserva a transferência.</summary>
+    private static string JsonDe(CelulaMatrix c) => JsonSerializer.Serialize(c.ComoV2(), RegrasMatrix.Json);
+    private static string JsonDe(TransferenciaDeValidacaoMatrix t) => JsonSerializer.Serialize(
+        t with { CelulasDeOrigem = t.CelulasDeOrigem.Select(c => c.ComoV2()).ToArray() }, RegrasMatrix.Json);
+
     public static void ConferirRevisao(RevisaoMatrix? anterior, DocumentoMatrix documento)
     {
         if (documento.Matriz is not { } matriz) return;
@@ -55,8 +60,8 @@ public static class RegrasDaTransferenciaMatrix
         foreach (var antiga in antigas)
         {
             var nova = novas.SingleOrDefault(t => t.Id == antiga.Id);
-            RegrasMatrix.Exigir(nova is not null && JsonSerializer.Serialize(nova with { Revogacao = antiga.Revogacao }, RegrasMatrix.Json)
-                == JsonSerializer.Serialize(antiga, RegrasMatrix.Json), "Transferência histórica não pode ser apagada ou reescrita.");
+            RegrasMatrix.Exigir(nova is not null && JsonDe(nova with { Revogacao = antiga.Revogacao }) == JsonDe(antiga),
+                "Transferência histórica não pode ser apagada ou reescrita.");
             RegrasMatrix.Exigir(antiga.Revogacao is null || nova.Revogacao == antiga.Revogacao, "Revogação histórica é imutável.");
             if (antiga.Revogacao is null && nova.Revogacao is not null)
                 RegrasMatrix.Exigir(antiga.CelulasDeOrigem.All(c => matriz.Celulas.Any(n => n.Id == c.Id
@@ -68,13 +73,13 @@ public static class RegrasDaTransferenciaMatrix
             RegrasMatrix.Exigir(anterior is not null && nova.RevisaoDeOrigem == anterior.Versao && nova.Revogacao is null,
                 "A transferência deve partir da revisão atual da matriz.");
             var origens = anterior.Documento.Matriz!.Celulas.Where(c => c.Responsaveis.Any(r => r.Item == nova.Item)).ToArray();
-            RegrasMatrix.Exigir(origens.Length > 0 && JsonSerializer.Serialize(origens, RegrasMatrix.Json)
-                == JsonSerializer.Serialize(nova.CelulasDeOrigem, RegrasMatrix.Json), "As células de origem não correspondem à revisão conferida.");
+            RegrasMatrix.Exigir(origens.Length > 0 && origens.Select(JsonDe).SequenceEqual(nova.CelulasDeOrigem.Select(JsonDe)),
+                "As células de origem não correspondem à revisão conferida.");
             foreach (var origem in origens)
             {
                 var novaCelula = matriz.Celulas.SingleOrDefault(c => c.Id == origem.Id);
-                RegrasMatrix.Exigir(novaCelula is not null && JsonSerializer.Serialize(novaCelula with { Responsaveis = origem.Responsaveis }, RegrasMatrix.Json)
-                    == JsonSerializer.Serialize(origem, RegrasMatrix.Json), "A transferência preserva critérios, origem e evidência esperada da célula.");
+                RegrasMatrix.Exigir(novaCelula is not null && JsonDe(novaCelula with { Responsaveis = origem.Responsaveis }) == JsonDe(origem),
+                    "A transferência preserva critérios, origem e evidência esperada da célula.");
                 RegrasMatrix.Exigir(origem.Responsaveis.Where(r => r.Item != nova.Item).All(r => novaCelula.Responsaveis.Contains(r)),
                     "A transferência não pode retirar outros responsáveis.");
             }
