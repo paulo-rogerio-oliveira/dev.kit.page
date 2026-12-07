@@ -67,11 +67,19 @@ public static class RegrasAvaliacaoMatrix
         var antes = origem;
         foreach (var depois in historico.Where(h => h.Versao > origem.Versao).OrderBy(h => h.Versao))
         {
-            if (RegrasMatrix.Comparar(antes.Documento, depois.Documento).Celulas.Contains(r.Celula))
-                return $"Obrigação ou atribuição da célula alterada na revisão {depois.Versao}.";
+            if (RegrasMatrix.ObrigacoesAlteradas(antes.Documento, depois.Documento).Contains((r.Celula, r.ObrigacaoEfetiva)))
+                return $"Obrigação {r.ObrigacaoEfetiva} ou atribuição da célula alterada na revisão {depois.Versao}.";
             antes = depois;
         }
         return "";
+    }
+
+    /// <summary>O aceite vigente da obrigação: o último registrado, desde que a obrigação não tenha mudado desde então.</summary>
+    public static RegistroMatrix? AceiteVigente(string celula, string obrigacao, IReadOnlyList<RevisaoMatrix> registros, IReadOnlyList<RevisaoMatrix> historico)
+    {
+        var aceite = registros.Where(x => x.Documento.Registro is { Tipo: VersoesDaMatrix.Aceite } a && a.Celula == celula && a.ObrigacaoEfetiva == obrigacao)
+            .OrderBy(x => x.Versao).LastOrDefault()?.Documento.Registro;
+        return aceite is not null && MotivoDaObsolescencia(aceite, historico).Length == 0 ? aceite : null;
     }
 
     public static void ConferirLeitura(EventoMatrix e, IReadOnlyList<RevisaoMatrix> historico)
@@ -90,14 +98,33 @@ public static class RegrasAvaliacaoMatrix
         }
     }
 
+    /// <summary>
+    /// O estado da célula é o pior entre as suas obrigações ativas (comprovado, aceito, a implementar, a avaliar, parcial e não
+    /// atendido). Célula não aplicável continua lida como um todo: a decisão é da célula, não de uma obrigação.
+    /// </summary>
     public static string EstadoDaCelula(CelulaMatrix celula, IReadOnlyList<RevisaoMatrix> registros, IReadOnlyList<RevisaoMatrix> historico)
     {
+        if (!celula.Aplicavel) return EstadoDaObrigacao(celula, null, registros, historico);
+        var estados = celula.ObrigacoesEfetivas().Where(o => o.Desativacao is null).Select(o => EstadoDaObrigacao(celula, o.Id, registros, historico)).ToArray();
+        return estados.Length == 0 ? "" : estados.OrderByDescending(Gravidade).First();
+    }
+
+    private static int Gravidade(string estado) => estado switch { "Não atendido" => 5, "Parcial" => 4, "Aceito" => 1, "Comprovado" => 0, "" => 2, _ => 3 };
+
+    /// <summary>
+    /// O estado de uma obrigação da célula (<paramref name="obrigacao"/> nulo: qualquer uma). Aceite vigente vale como "Aceito";
+    /// sem ele, os resultados de avaliação/verificação final vigentes decidem, como na célula de obrigação única.
+    /// </summary>
+    public static string EstadoDaObrigacao(CelulaMatrix celula, string? obrigacao, IReadOnlyList<RevisaoMatrix> registros, IReadOnlyList<RevisaoMatrix> historico)
+    {
+        static bool DaObrigacao(RegistroMatrix r, string? id) => id is null || r.ObrigacaoEfetiva == id;
+        if (obrigacao is not null && AceiteVigente(celula.Id, obrigacao, registros, historico) is not null) return "Aceito";
         var lista = registros.Where(x => x.Documento.Registro is { } r && (r.Tipo == "avaliacao" || r.Tipo == RegrasVerificacaoFinalMatrix.Tipo) && r.Celula == celula.Id
-                && celula.Responsaveis.Any(d => d.Id == r.Responsavel))
+                && DaObrigacao(r, obrigacao) && celula.Responsaveis.Any(d => d.Id == r.Responsavel))
             .GroupBy(x => (x.Documento.Registro!.Responsavel, x.Documento.Registro.Avaliador))
             .Select(g => g.OrderBy(x => x.Versao).Last().Documento.Registro!).ToArray();
         lista = lista.Where(r => r.Evento.Length > 0 || !lista.Any(v => v.Responsavel == r.Responsavel && v.Evento.Length > 0)).ToArray();
-        if (lista.Length == 0) return registros.Any(x => x.Documento.Registro?.Celula == celula.Id) ? "A avaliar" : "";
+        if (lista.Length == 0) return registros.Any(x => x.Documento.Registro is { } r && r.Celula == celula.Id && DaObrigacao(r, obrigacao)) ? "A avaliar" : "";
         if (lista.Any(r => MotivoDaObsolescencia(r, historico).Length > 0)) return "A avaliar · revisão alterada";
         if (celula.Responsaveis.Any(d => !lista.Any(r => r.Responsavel == d.Id))) return "A avaliar";
         if (lista.Any(r => r.Resultado == "nao-atendido")) return "Não atendido";

@@ -42,6 +42,57 @@ que os utilizam; eixo sem células e reordenação preservam os resultados. Troc
 referência de origem do mapa, mantendo obrigações/eixos efetivos, também preserva
 as avaliações. O registro histórico continua guardado em todos os casos.
 
+## matrix-v2: obrigação por linha e aceite
+
+O contrato `matrix-v2` (`contrato: 2`) conserva tudo do v1 e acrescenta:
+
+- `matriz.celulas[].obrigacoes[]`: as obrigações da célula, cada uma com `id` estável
+  `<id da célula>.N`, `texto`, `origem`, `criterio`, `evidenciaEsperada` e, quando
+  desativada, `desativacao { motivo, origem, em }`. A obrigação original da célula vira
+  a `.1`; `justificativa`, `criterio` e `evidenciaEsperada` da célula passam a ser
+  contexto. Ninguém apaga nem renumera obrigação: desativar exige motivo, origem e
+  data, e uma célula aplicável sempre tem alguma obrigação ativa (desativar a última
+  é recusado: desative a célula com justificativa).
+- `registro.obrigacao`: o resultado é por obrigação; omitido (registro v1) vale para a
+  `.1`. O aceite é o registro de `tipo: "aceite"` e `resultado: "aceito"`, com `motivo`,
+  `autor` (o dev conectado) e `em`; parte do último resultado parcial ou não atendido
+  vigente, conserva as evidências e os SHAs dele e fica no histórico. Parcial ou não
+  atendido sem aceite continua pendência de cobertura.
+- Editar, acrescentar ou desativar uma obrigação torna obsoleto só o resultado dela;
+  mudança de atribuição da célula (aplicabilidade, verbo, responsáveis, eixos,
+  cobertura, célula removida) derruba os de todas as obrigações da célula. O estado da
+  célula é o pior estado das obrigações ativas, e a cobertura conta atendido ou aceito
+  por obrigação aplicável.
+
+Documento v1 é lido como v2 (uma obrigação por célula, a `.1`) e os registros antigos
+valem para ela; a API guarda v2 sem migração de esquema. Documento novo nasce em v2.
+Cliente sem `X-DevKit-Matrix-Obrigacoes: 1` recebe a projeção v1 (primeira obrigação
+nos campos da célula, sem campo que não conheça) e, quando devolve o que leu sobre uma
+definição v2, a API eleva o documento: os campos da célula e a `.1` são dele, e as
+demais obrigações e as transferências ficam as da revisão anterior. O host só grava
+v2 quando o heartbeat anuncia `matrix-v2`. Ordem de publicação e tabela de convivência
+estão em [matrix-ativacao.md](matrix-ativacao.md).
+
+No devcli (simulação por padrão; `--help` lista as opções), as obrigações pedem
+`--versao` com a revisão atual da matriz:
+
+```text
+devcli matrix --aplicacao app --id demanda --acrescentar-obrigacao celula-1 --texto "..." --criterio "..." --evidencia "..." --versao 2
+devcli matrix --aplicacao app --id demanda --editar-obrigacao celula-1.2 --texto "..." --versao 3
+devcli matrix --aplicacao app --id demanda --desativar-obrigacao celula-1.2 --motivo "Fora do escopo" --versao 3
+devcli matrix --aplicacao app --id demanda --aceitar celula-1.1 --motivo "Conferido no cenário"
+devcli matrix --aplicacao app --id demanda --cobertura
+```
+
+O aceite é decisão do desenvolvedor, em nome do dev conectado; de dentro de uma task,
+um agente só o registra com `--por-ordem-do-dev` e a ordem recebida. Na API, as
+mesmas operações para o Board e os demais clientes, todas com `?aplicar=`:
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes`,
+`PUT /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}`,
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}/desativacao` e
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}/aceite` (em nome do
+login do token; um agente manda `ordemDoDev` com a ordem recebida).
+
 ## devcli
 
 Use `devcli matrix --help` para as opções. A saída é JSON legível em todas as
@@ -132,7 +183,9 @@ reutiliza o ACL explícito: leitor consulta, editor/dono grava; sem acesso retor
 404, sem revelar conteúdo. Slug ambíguo é recusado. O escopo do stream é imutável.
 Os contratos são espelhados nos dois repositórios para publicação independente;
 uma evolução deve atualizar ambos. Contrato futuro/campo desconhecido é recusado
-para evitar sobrescrita por um editor incapaz de preservar o novo dado.
+para evitar sobrescrita por um editor incapaz de preservar o novo dado; entre v1 e
+v2 não há recusa: o documento v1 devolvido por um editor anterior é elevado,
+preservando as obrigações que ele não vê.
 
 ## Ativação e impacto nos quatro braços
 
