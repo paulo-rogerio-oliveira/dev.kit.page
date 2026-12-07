@@ -192,6 +192,12 @@ public sealed class MatrixV2ApiTests : IDisposable
         Assert.Equal(new string('a', 40), registro.Shas["repo-a"]);
         var historico = (await dev.GetFromJsonAsync<RevisaoMatrix[]>(Rota(Reg("c1", "c1.1", "parcial", 4))))!;
         Assert.NotNull(RegrasAvaliacaoMatrix.AceiteVigente("c1", "c1.1", historico, (await dev.GetFromJsonAsync<RevisaoMatrix[]>(Rota(MatrizV2())))!));
+        // Obrigação cujo último resultado é atendido (depois de um parcial) não tem o que aceitar.
+        Assert.Equal(HttpStatusCode.OK, (await Gravar(dev, Reg("c1", "c1.2", "parcial", 4), 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Gravar(dev, Reg("c1", "c1.2", "atendido", 4), 3)).StatusCode);
+        var semParcial = await dev.PostAsJsonAsync(Operacoes + "/c1.2/aceite?aplicar=true", new AceiteDaObrigacaoV1("m"));
+        Assert.Equal(HttpStatusCode.BadRequest, semParcial.StatusCode);
+        Assert.Equal(4, (await dev.GetFromJsonAsync<RevisaoMatrix[]>(Rota(Reg("c1", "c1.1", "parcial", 4))))!.Length);
     }
 
     [Fact]

@@ -23,6 +23,7 @@ public sealed record ObrigacaoDaCelulaMatrix(string Id, string Texto, string Ori
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DesativacaoDaObrigacaoMatrix? Desativacao { get; init; }
+    [JsonIgnore]
     public bool Ativa => Desativacao is null;
 }
 

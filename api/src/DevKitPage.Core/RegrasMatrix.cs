@@ -232,11 +232,17 @@ public static class RegrasMatrix
         }
     }
 
-    /// <summary>O último registro (não aceite) da obrigação, na ordem do stream.</summary>
+    /// <summary>
+    /// O último registro (não aceite) da obrigação, na ordem do stream, qualquer que seja o desfecho: um atendido posterior a um
+    /// parcial não deixa o que aceitar.
+    /// </summary>
     public static RegistroMatrix? UltimoResultadoDaObrigacao(IReadOnlyList<RevisaoMatrix> registros, string celula, string obrigacao)
         => registros.Where(x => x.Documento.Registro is { Tipo: var tipo } r && tipo != VersoesDaMatrix.Aceite
-                && r.Celula == celula && r.ObrigacaoEfetiva == obrigacao && r.Resultado is "parcial" or "nao-atendido")
+                && r.Celula == celula && r.ObrigacaoEfetiva == obrigacao)
             .OrderBy(x => x.Versao).LastOrDefault()?.Documento.Registro;
+
+    /// <summary>Só resultado parcial ou não atendido deixa a obrigação a aceitar.</summary>
+    public static bool Aceitavel(RegistroMatrix? r) => r is { Resultado: "parcial" or "nao-atendido" };
 
     /// <summary>
     /// O aceite parte do último resultado parcial ou não atendido, vigente, da obrigação na revisão atual da definição, e conserva
@@ -246,7 +252,7 @@ public static class RegrasMatrix
     {
         if (d.Registro is not { Tipo: VersoesDaMatrix.Aceite } aceite) return;
         var ultimo = UltimoResultadoDaObrigacao(registros, aceite.Celula, aceite.ObrigacaoEfetiva);
-        Exigir(ultimo is not null, "Aceite é para obrigação com resultado parcial ou não atendido; avalie antes.");
+        Exigir(Aceitavel(ultimo), "Aceite é para obrigação com resultado parcial ou não atendido; avalie antes.");
         Exigir(RegrasAvaliacaoMatrix.MotivoDaObsolescencia(ultimo!, historicoDaMatriz).Length == 0, "O último resultado da obrigação está obsoleto: avalie de novo antes de aceitar.");
         Exigir(ultimo!.Evidencias.All(e => aceite.Evidencias.Contains(e)) && RegrasAvaliacaoMatrix.MesmosShas(aceite.Shas, ultimo.Shas),
             "Aceite conserva as evidências e os SHAs do último resultado.");

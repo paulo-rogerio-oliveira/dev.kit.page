@@ -142,6 +142,10 @@ public sealed class MatrixV2Tests
         registros.Add(Rev(2, aceite.Documento));
         Assert.NotNull(RegrasAvaliacaoMatrix.AceiteVigente("c1", "c1.1", registros, historico));
         Assert.Null(RegrasAvaliacaoMatrix.AceiteVigente("c1", "c1.2", registros, historico));
+        // Obrigação cujo último resultado é atendido (depois de um parcial) não tem o que aceitar.
+        registros.Add(Rev(3, Reg("c1", "c1.2", "implementacao", "parcial")));
+        registros.Add(Rev(4, Reg("c1", "c1.2", "implementacao", "atendido")));
+        Assert.Contains("não tem resultado parcial", Assert.Throws<ArgumentException>(() => OperacoesDeObrigacaoMatrix.Aceitar(historico[0], registros, "c1.2", "m", null, "dev", Agora)).Message);
         // O aceite que não conserva as evidências do último resultado, ou parte de resultado obsoleto, é recusado.
         var outraEvidencia = aceite.Documento with { Registro = r with { Evidencias = ["outra"] } };
         Assert.Contains("conserva as evidências", Assert.Throws<ArgumentException>(() => RegrasMatrix.ExigirAceite(outraEvidencia, registros.Take(1).ToList(), historico)).Message);
@@ -209,6 +213,8 @@ public sealed class MatrixV2Tests
         {
             var json = JsonSerializer.Serialize(d, RegrasMatrix.Json);
             Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<DocumentoMatrix>(json, RegrasMatrix.Json), RegrasMatrix.Json));
+            // O JSON da obrigação leva só os campos do contrato: Ativa é derivado e não vai ao fio.
+            Assert.DoesNotContain("\"ativa\"", json);
             Assert.DoesNotContain("obrigacoes\": null", json);
             Assert.DoesNotContain("\"criterio\": null", json);
         }

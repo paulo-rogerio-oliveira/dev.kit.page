@@ -82,8 +82,8 @@ public static class OperacoesDeObrigacaoMatrix
         RegrasMatrix.Exigir(!string.IsNullOrWhiteSpace(autor), "Aceite exige o autor: o desenvolvedor conectado.");
         var (celula, atualDaObrigacao) = Localizar(atualDaMatriz, obrigacao);
         RegrasMatrix.Exigir(atualDaObrigacao.Desativacao is null, "Obrigação desativada não recebe aceite.");
-        var ultimo = RegrasMatrix.UltimoResultadoDaObrigacao(registros, celula.Id, obrigacao)
-            ?? throw new ArgumentException($"A obrigação {obrigacao} não tem resultado parcial ou não atendido para aceitar; avalie antes.");
+        var ultimo = RegrasMatrix.UltimoResultadoDaObrigacao(registros, celula.Id, obrigacao) is { } encontrado && RegrasMatrix.Aceitavel(encontrado)
+            ? encontrado : throw new ArgumentException($"A obrigação {obrigacao} não tem resultado parcial ou não atendido para aceitar; avalie antes.");
         var texto = motivo.Trim();
         var aceite = new RegistroMatrix(celula.Id, atualDaMatriz.Versao, ultimo.Responsavel, VersoesDaMatrix.Aceite, VersoesDaMatrix.Aceito,
             texto + (string.IsNullOrWhiteSpace(ordemDoDev) ? "" : $" · ordem do desenvolvedor: {ordemDoDev.Trim()}"), ultimo.Evidencias, ultimo.Shas)
