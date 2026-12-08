@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../../api/cliente';
+import { contratoConhecido } from '../../api/matrix';
 import type { CabecalhoMatrix, DocumentoMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { Projeto } from '../../api/projetos';
 import type { AcessosDoDesign } from '../../api/tipos';
@@ -14,7 +15,8 @@ import { identificador, ultimo } from './modelo';
 
 const contaDa = (s: { login: string; empresa?: string | null }) => `${s.empresa ?? ''}:${s.login}`;
 const normalizarRepo = (s: string) => s.replace(/\.git\/?$/, '').replace(/\/$/, '').toLowerCase();
-const compativel = (h: RevisaoMatrix[]) => h.every(r => r.documento.contrato === 1);
+/** Este cliente lê os contratos 1 e 2; qualquer outro é recusado sem substituir a definição. */
+const compativel = (h: RevisaoMatrix[]) => h.every(r => contratoConhecido(r.documento.contrato));
 const autoresDoAcesso = (a: Pick<AcessosDoDesign, 'dono' | 'acessos'> | null) => Object.fromEntries(
   [a?.dono, ...(a?.acessos ?? []).map(x => x.usuario)].flatMap(u => u ? [[String(u.id), u.nome || u.login]] : []));
 
@@ -61,7 +63,7 @@ export function ImpactosDoProjeto({ projeto, visao = 'matriz', aoRevisar }: { pr
         const mapas = await Promise.all(lista.filter(c => c.tipo === 'mapa').map(c => api.historicoMatrix(token, c, ctrl.signal)));
         const vinculos = (await Promise.all(lista.filter(c => c.tipo === 'vinculo' && c.projeto === projeto.slug).map(c => api.historicoMatrix(token, c, ctrl.signal)))).flat();
         if (ctrl.signal.aborted) return;
-        if (!mapas.every(compativel) || vinculos.some(v => v.documento.contrato !== 1)) throw new Error('Contrato Matrix desconhecido. Atualize o cliente.');
+        if (!mapas.every(compativel) || vinculos.some(v => !contratoConhecido(v.documento.contrato))) throw new Error('Contrato Matrix desconhecido. Atualize o cliente.');
         const proprios = mapas.filter(h => ultimo(h)?.documento.mapa?.repositorios.some(r => projeto.repositorios.some(p => normalizarRepo(p) === normalizarRepo(r))));
         const matrizes = lista.filter(c => c.tipo === 'matriz' && c.projeto === projeto.slug);
         const minhasTasks = Object.fromEntries(matrizes.map(m => [`${m.aplicacao}/${m.id}`, [...new Set(vinculos.filter(v => v.documento.aplicacao === m.aplicacao && v.documento.id === m.id &&
@@ -81,7 +83,8 @@ export function ImpactosDoProjeto({ projeto, visao = 'matriz', aoRevisar }: { pr
     if (h) void carregarAlvo(token, h, dados.lista, ctrl.signal).then(a => { if (!ctrl.signal.aborted) setAlvo({ ...a, autores: dados.autores, minhasTasks: dados.minhasTasks[selecao] }); }).catch(e => { if (!ctrl.signal.aborted) setErro(e); });
     else {
       const mapa = dados.mapas.find(h => ultimo(h)?.documento.aplicacao === app);
-      if (mapa) setAlvo({ documento: { contrato: 1, aplicacao: app, tipo: 'matriz', id: projeto.slug, projeto: projeto.slug, matriz: null }, historico: [], mapa, registros: [] });
+      // A demanda nova nasce no contrato 2: a primeira revisão já grava cada obrigação com o seu id estável.
+      if (mapa) setAlvo({ documento: { contrato: 2, aplicacao: app, tipo: 'matriz', id: projeto.slug, projeto: projeto.slug, matriz: null }, historico: [], mapa, registros: [] });
     }
     return () => ctrl.abort();
   }, [dados, selecao, token, projeto.slug]);

@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { CelulaMatrix, DocumentoMatrix, MatrizMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { Projeto } from '../../api/projetos';
-import { CelulaDaMatrix, RegistrosDaCelula } from './CelulaDaMatrix';
+import { useSessao } from '../../sessao';
+import { RegistrosDaCelula } from './AvaliacaoDaMatrix';
+import { CelulaDaMatrix } from './CelulaDaMatrix';
 import { DialogoMatrix } from './DialogoMatrix';
 import { EixosDaMatrix } from './EixosDaMatrix';
 import { HistoricoDaMatrix, MapaDaMatrix } from './MapaDaMatrix';
 import { ConflitoDaMatrix, FalhaDaMatrix, PreviaDaMatrix } from './RevisaoDaMatrix';
-import { celulasAlteradas, estadoDaCelula, lerDefinicao, ultimo, validarCelula } from './modelo';
+import {
+  acaoDoEstado, celulasAlteradas, estadoDaObrigacao, obrigacoesAtivasDa, pendentesDa, situacaoDaCelula, textoDa, tomDaAcao, ultimo, validarCelula,
+} from './modelo';
 import { useEdicaoMatrix } from './useEdicaoMatrix';
 import './Matrix.css';
 
@@ -21,7 +25,10 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   visao?: string; aplicacoes?: { id: string; nome: string }[]; selecionarAplicacao?: (id: string) => void;
   aoRevisar?: (ativa: boolean) => void;
 }) {
+  const { sessao } = useSessao();
   const [historico, setHistorico] = useState(alvo.historico);
+  const [registros, setRegistros] = useState(alvo.registros);
+  useEffect(() => setRegistros(alvo.registros), [alvo.registros]);
   const [mapas, setMapas] = useState(alvo.mapa);
   const [vista, setVista] = useState(visao);
   useEffect(() => setVista(visao), [visao]);
@@ -36,6 +43,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   const [painelRevisao, setPainelRevisao] = useState(false);
   const [layerDaRevisao, setLayerDaRevisao] = useState('');
   const [pendentes, setPendentes] = useState(false);
+  const [ocultarEsmaecidas, setOcultarEsmaecidas] = useState(false);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
   const e = useEdicaoMatrix({ documento: alvo.documento, versao: ultimo(historico)?.versao ?? 0, token, conta,
@@ -49,17 +57,22 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   const modificar = (matriz: MatrizMatrix) => e.mudar({ ...e.documento, matriz });
   const noRecorte = (c: CelulaMatrix) => !alvo.recorte || alvo.recorte.includes(c.id);
   const podeEditar = editar && !e.ocupado;
-  const situacao = (c: CelulaMatrix) => !c.aplicavel ? 'Não se aplica, com motivo' : estadoDaCelula(c, alvo.registros, historico);
-  const pendente = (c: CelulaMatrix) => c.aplicavel && situacao(c) !== 'Comprovado';
   const minhasTasks = alvo.responsavel ? [alvo.responsavel] : alvo.minhasTasks ?? [];
+  /** As células da task em destaque: o recorte vinculado, ou, na visão do projeto, as das tasks das suas máquinas. Sem nenhuma, nada se esmaece. */
+  const destaque = alvo.recorte ? new Set(alvo.recorte)
+    : m && minhasTasks.length ? new Set(m.celulas.filter(c => c.responsaveis.some(r => minhasTasks.includes(r.id))).map(c => c.id)) : null;
+  const sua = (c: CelulaMatrix) => !!destaque?.has(c.id);
+  const esmaecida = (c: CelulaMatrix) => !!destaque && !destaque.has(c.id);
+  const pendente = (c: CelulaMatrix) => c.aplicavel && pendentesDa(c, registros, historico).length > 0;
   const visivel = (c: CelulaMatrix) => (!filtro || c.responsaveis.some(r => r.id === filtro)) &&
-    (!somenteMinhas || c.responsaveis.some(r => minhasTasks.includes(r.id))) && (!pendentes || pendente(c));
+    (!somenteMinhas || c.responsaveis.some(r => minhasTasks.includes(r.id))) && (!pendentes || pendente(c)) && !(ocultarEsmaecidas && esmaecida(c));
   const responsaveis = [...new Map((m?.celulas ?? []).flatMap(c => c.responsaveis).map(r => [r.id, r])).values()];
   const itemNome = (id: string, item: number | null) => item ? `Item ${item} · ${projeto?.itens.find(i => i.numero === item)?.titulo ?? id}` : id;
   const componenteAtual = componente || m?.componentes[0]?.id;
   const moveis = m?.celulas.filter(c => c.componente === componenteAtual && (!layer || c.layer === layer) && visivel(c)) ?? [];
   const selecionadaAtual = moveis.find(c => c.id === selecionada) ?? moveis[0];
   const selecionadaDaGrade = m?.celulas.find(c => c.id === selecionada && visivel(c)) ?? m?.celulas.find(visivel);
+  const navegaveis = alvo.recorte ? (m?.celulas ?? []).filter(c => alvo.recorte!.includes(c.id)).map(c => c.id) : (m?.celulas ?? []).map(c => c.id);
   function novaCelula(componente: string, layer: string) {
     if (!m || !podeEditar || alvo.recorte) return;
     // Reintrodução do mesmo par usa o ID histórico, como exige matrix-v1.
@@ -72,14 +85,22 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
     const falha = m?.celulas.map(validarCelula).find(Boolean);
     setErro(falha || ''); if (!falha) void e.revisar();
   };
-  const celulaVista = (c: CelulaMatrix, movel = false) => <button className={`mx-cell ${!c.aplicavel ? 'mx-na' : situacao(c) === 'Comprovado' ? 'mx-ok' : 'mx-todo'}${movel && selecionadaAtual?.id === c.id ? ' mx-selecionada' : ''}`}
+  /** O rótulo da célula pela ação e as suas obrigações em linhas (até três; o resto como "+N mais", na íntegra no diálogo). */
+  const celulaVista = (c: CelulaMatrix, movel = false) => {
+    const s = situacaoDaCelula(c, registros, historico), ativas = obrigacoesAtivasDa(c);
+    return <button className={`mx-cell${sua(c) ? ' mx-sua' : ''}${esmaecida(c) ? ' mx-esmaecida' : ''}${movel && selecionadaAtual?.id === c.id ? ' mx-selecionada' : ''}`}
     onClick={() => { setSelecionada(c.id); if (!movel) setCelula(c.id); }} aria-label={`${m?.componentes.find(x => x.id === c.componente)?.nome} × ${m?.layers.find(x => x.id === c.layer)?.nome} · ${c.id}`}>
-    <span>● {situacao(c)}</span><strong>{lerDefinicao(c.justificativa).obrigacao || 'Definir obrigação'}</strong>
-    <small>{c.responsaveis.map(r => itemNome(r.id, r.item).length > 24 && r.item ? `Item ${r.item}` : itemNome(r.id, r.item)).join(', ') || 'Sem responsável'}{!noRecorte(c) && ' · dependência em consulta'}</small></button>;
+    <span className={`mx-estado mx-tom-${tomDaAcao(s.acao)}`}><i className="mx-dot" aria-hidden="true" />{s.rotulo}</span>
+    {ativas.length === 1 ? <strong>{textoDa(ativas[0]) || 'Definir obrigação'}</strong> : ativas.length ? <ul className="mx-obrigacoes">
+      {ativas.slice(0, 3).map(o => <li key={o.id} className={`mx-tom-${tomDaAcao(acaoDoEstado(estadoDaObrigacao(c, o.id, registros, historico)))}`}>
+        <i className="mx-dot" aria-hidden="true" />{textoDa(o)}</li>)}
+      {ativas.length > 3 && <li className="mx-obrigacoes-mais">+{ativas.length - 3} mais</li>}</ul> : <strong>Definir obrigação</strong>}
+    <small>{c.responsaveis.map(r => itemNome(r.id, r.item).length > 24 && r.item ? `Item ${r.item}` : itemNome(r.id, r.item)).join(', ') || 'Sem responsável'}</small></button>;
+  };
 
   return <section className="mx" aria-label={alvo.recorte ? 'Impactos da task' : 'Impactos do projeto'}>
     {vista !== 'mapa' && !emRevisao && <><header className="mx-heading"><div><h3>{alvo.recorte ? 'Impactos da task · recorte' : 'Matriz deste projeto'}</h3>
-      <p>Defina o que cada task deve entregar e como isso será avaliado.</p></div><div className="mx-actions">
+      <p>{alvo.recorte ? 'Edite as células atribuídas; as demais tasks aparecem sempre como dependências.' : 'Defina o que cada task deve entregar e como isso será avaliado.'}</p></div><div className="mx-actions">
       {!alvo.recorte && <><button disabled={!podeEditar} onClick={() => setEixos(eixos === 'componentes' ? '' : 'componentes')}>+ Componente</button>
         <button disabled={!podeEditar} onClick={() => setEixos(eixos === 'layers' ? '' : 'layers')}>Layers</button></>}
       {solicitar && <button onClick={() => solicitar()}>✦ Preencher com Orquestrador</button>}<span className="mx-badge">r{e.versao} · {editar ? 'Editor' : 'Leitor'}</span></div></header>
@@ -99,17 +120,20 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
         modificar({ ...nova, celulas: nova.celulas.map(c => ({ ...c, id: antigas.find(a => a.componente === c.componente && a.layer === c.layer)?.id ?? c.id })) });
         setVista('matriz'); setAviso('Prévia preparada. Defina responsáveis e revise cada nova célula antes de salvar.');
       }} />}
-    {vista === 'historico' && <div className="mx-review-grid"><HistoricoDaMatrix historico={historico} autores={alvo.autores} registros={alvo.registros} /><HistoricoDaMatrix historico={mapas} autores={alvo.autores} /></div>}
-    {vista === 'entregas' && <section><h3>Evidências e avaliações da demanda</h3>{!alvo.registros.length && <p>Ainda sem comprovação registrada.</p>}
-      {[...new Set(alvo.registros.flatMap(r => r.documento.registro ? [r.documento.registro.celula] : []))].map(id => <article className="mx-card" key={id}><h4>{id}</h4>
-        <RegistrosDaCelula tipo="implementacao" celula={id} registros={alvo.registros} historico={historico} autores={alvo.autores} />
-        <RegistrosDaCelula tipo="avaliacao" celula={id} registros={alvo.registros} historico={historico} autores={alvo.autores} /></article>)}</section>}
+    {vista === 'historico' && <div className="mx-review-grid"><HistoricoDaMatrix historico={historico} autores={alvo.autores} registros={registros} /><HistoricoDaMatrix historico={mapas} autores={alvo.autores} /></div>}
+    {vista === 'entregas' && <section><h3>Evidências e avaliações da demanda</h3>{!registros.length && <p>Ainda sem comprovação registrada.</p>}
+      {[...new Set(registros.flatMap(r => r.documento.registro ? [r.documento.registro.celula] : []))].flatMap(id => {
+        const c = m?.celulas.find(x => x.id === id);
+        return c ? [<article className="mx-card" key={id}><h4>{id}</h4>
+          <RegistrosDaCelula tipo="implementacao" celula={c} registros={registros} historico={historico} autores={alvo.autores} login={sessao?.login ?? ''} />
+          <RegistrosDaCelula tipo="avaliacao" celula={c} registros={registros} historico={historico} autores={alvo.autores} login={sessao?.login ?? ''} /></article>] : [];
+      })}</section>}
     {vista === 'matriz' && (e.conflito ? <ConflitoDaMatrix edicao={e} /> : emRevisao ? <section className="mx-review"><header className="mx-heading"><div><h3>Revisar alterações antes de salvar</h3>
       <p>{e.previa ? `Matriz do projeto r${e.versao} → r${e.previa.revisao.versao}` : 'Alterações pendentes de nova revisão'} · nenhuma publicação ou integração.</p></div><span className="mx-badge">{editar ? 'Editor' : 'Leitor'}</span></header><div className="mx-review-grid">
       {e.previa ? <PreviaDaMatrix edicao={e} cabecalho={false} voltar={() => { e.voltar(); setPainelRevisao(false); }} /> :
         <section className="mx-card"><h3>Resumo da revisão</h3><p role="status">Eixos alterados. Confira novamente as células e tasks afetadas antes de salvar.</p>
           <button onClick={() => { setPainelRevisao(false); e.voltar(); }}>Voltar à edição</button><button className="mx-primary" disabled={!podeEditar} onClick={revisar}>Revisar eixos alterados</button></section>}
-      <HistoricoDaMatrix historico={historico} autores={alvo.autores} registros={alvo.registros} celulas={e.previa?.mudancas.celulas} />
+      <HistoricoDaMatrix historico={historico} autores={alvo.autores} registros={registros} celulas={e.previa?.mudancas.celulas} />
       <section className="mx-card"><h3>Editar componentes e layers</h3><p>Eixos configuráveis desta aplicação; nenhuma layer é fixa no modelo.</p>
         <div className="mx-chips">{m?.componentes.map(c => <span key={c.id}>{c.nome}</span>)}<button disabled={!podeEditar || !!alvo.recorte} onClick={() => setEixos('componentes')}>+ Componente</button></div>
         <div className="mx-chips">{m?.layers.map(l => <button key={l.id} aria-pressed={layerEditada?.id === l.id} onClick={() => setLayerDaRevisao(l.id)}>{l.nome}</button>)}<button disabled={!podeEditar || !!alvo.recorte} onClick={() => setEixos('layers')}>+ Layer</button></div>
@@ -118,7 +142,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
           mudar={lista => modificar({ ...m, [eixos]: lista, celulas: m.celulas.filter(c => lista.some(x => x.id === (eixos === 'componentes' ? c.componente : c.layer))) })} />}
         {e.previa && <button disabled={!podeEditar || !!alvo.recorte} onClick={() => void e.revisar()}>Revisar eixos alterados</button>}<p>Desativar preserva o histórico e exige revisão das células e tasks afetadas.</p></section>
       <section className="mx-card"><h3>Definição ≠ comprovação</h3><p>Definição r{e.versao} · recorte {alvo.responsavel ?? 'do projeto'}.</p>
-        <p>Implementador: atendimento e evidências. Avaliador: resultado e justificativa, revisão do recorte e SHAs conferidos.</p><p>Uma edição da definição não reescreve o resultado registrado.</p>
+        <p>Implementador: atendimento e evidências. Avaliador: resultado e justificativa, revisão do recorte e SHAs conferidos. Desenvolvedor: aceite com motivo do resultado parcial ou não atendido.</p><p>Uma edição da definição não reescreve o resultado registrado.</p>
         <button onClick={() => setVista('entregas')}>Consultar comprovação</button></section></div></section> : <>
       {!m ? <p>Nenhuma matriz preparada. Abra o mapa da aplicação para selecionar os impactos da demanda.</p> : <>
         {alvo.recorte?.length === 0 && <section className="mx-card" aria-label="Recorte sem obrigações"><h3>Nenhuma obrigação atribuída a esta task</h3>
@@ -131,34 +155,38 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
             if (!minhasTasks.length) { setAviso('Nenhuma task desta matriz está vinculada às suas máquinas. Abra a task no Board para consultar seu recorte.'); return; }
             setFiltro(''); setSomenteMinhas(v => !v);
           }}>Minha task</button>
-          <label className="mx-check"><input type="checkbox" checked={pendentes} onChange={v => setPendentes(v.target.checked)} />Pendentes {m.celulas.filter(c => noRecorte(c) && pendente(c)).length}</label>
+          <label className="mx-check"><input type="checkbox" checked={pendentes} onChange={v => setPendentes(v.target.checked)} />Pendentes {m.celulas.filter(noRecorte).reduce((n, c) => n + pendentesDa(c, registros, historico).length, 0)}</label>
           <span className="mx-badge">Sem responsável {m.celulas.filter(c => !c.responsaveis.length).length}</span>
         </div>
         <div className="mx-grade"><table><caption className="mx-sr">Componentes × layers · revisão {e.versao}</caption><thead><tr><th>Componente</th>{m.layers.map(l => <th scope="col" key={l.id}>{l.nome}</th>)}</tr></thead>
           <tbody>{m.componentes.map(c => <tr key={c.id}><th scope="row">{c.nome}<small title={c.orientacao}>{!alvo.recorte ? <button className="mx-orientacao" onClick={() => setVista('mapa')}>Ver orientação ↗</button> : 'Orientação de origem'}</small></th>{m.layers.map(l => {
             const cell = m.celulas.find(x => x.componente === c.id && x.layer === l.id);
-            return <td key={l.id}>{cell ? visivel(cell) && celulaVista(cell) : <button className="mx-cell mx-empty" disabled={!podeEditar || !!alvo.recorte} onClick={() => novaCelula(c.id, l.id)}>○ Não analisada{!alvo.recorte && ' · definir'}</button>}</td>;
+            if (ocultarEsmaecidas && (!cell || esmaecida(cell))) return <td key={l.id} className="mx-fora" aria-hidden="true" />;
+            return <td key={l.id}>{cell ? visivel(cell) && celulaVista(cell) : <button className={`mx-cell mx-empty${destaque ? ' mx-esmaecida' : ''}`} disabled={!podeEditar || !!alvo.recorte} onClick={() => novaCelula(c.id, l.id)}>○ Não analisada{alvo.recorte ? ' · fora do recorte' : ' · definir'}</button>}</td>;
           })}</tr>)}</tbody></table></div>
         <div className="mx-lista"><div className="mx-actions"><label>Componente<select value={componenteAtual} onChange={v => setComponente(v.target.value)}>
           {m.componentes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
           <label>Layer<select value={layer} onChange={v => setLayer(v.target.value)}><option value="">Todas as layers</option>{m.layers.map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></label></div>
           {m.layers.filter(l => !layer || l.id === layer).map(l => { const c = m.celulas.find(x => x.componente === componenteAtual && x.layer === l.id);
+            if (ocultarEsmaecidas && (!c || esmaecida(c))) return null;
             return <div className="mx-mobile-cell mx-card" key={l.id}><strong>{l.nome}</strong>{c ? visivel(c) && celulaVista(c, true) :
-              <button disabled={!podeEditar || !!alvo.recorte} onClick={() => novaCelula(componenteAtual!, l.id)}>○ Não analisada · definir</button>}</div>;
-          })}
+              <button className={`mx-cell mx-empty${destaque ? ' mx-esmaecida' : ''}`} disabled={!podeEditar || !!alvo.recorte} onClick={() => novaCelula(componenteAtual!, l.id)}>○ Não analisada{alvo.recorte ? ' · fora do recorte' : ' · definir'}</button>}</div>; })}
           {selecionadaAtual && <section className="mx-card mx-cell-summary"><small>EDITAR CÉLULA · {selecionadaAtual.id}</small>
             <h3>{m.componentes.find(c => c.id === selecionadaAtual.componente)?.nome} × {m.layers.find(l => l.id === selecionadaAtual.layer)?.nome}</h3>
             <p>{selecionadaAtual.responsaveis.map(r => itemNome(r.id, r.item)).join(', ') || 'Responsável a definir'}</p>
             <p className="mx-alerta">Esta edição vale somente para esta demanda. O mapa da aplicação permanece como referência.</p>
-            <label>Obrigação neste projeto<span className="mx-value">{lerDefinicao(selecionadaAtual.justificativa).obrigacao}</span></label>
+            <label>Obrigações<span className="mx-value">{obrigacoesAtivasDa(selecionadaAtual).map(textoDa).join('\n') || 'Definir obrigação'}</span></label>
             <div className="mx-columns mx-pair"><label>Aplicabilidade<span className="mx-value">{selecionadaAtual.aplicavel ? 'Obrigatório' : 'Não se aplica'}</span></label>
               <label>Responsável<span className="mx-value">{selecionadaAtual.responsaveis.map(r => itemNome(r.id, r.item)).join(', ') || 'A definir'}</span></label></div>
-            <label>Como validar<span className="mx-value">{selecionadaAtual.criterio}</span></label>
+            <label>Como validar<span className="mx-value">{obrigacoesAtivasDa(selecionadaAtual).map(o => o.criterio).join('\n')}</span></label>
             <button className="mx-primary" onClick={() => setCelula(selecionadaAtual.id)}>Abrir editor completo →</button>
           </section>}
         </div>
         {!m.celulas.filter(visivel).length && <p role="status">Nenhuma célula neste filtro.</p>}
-        <p className="mx-legenda">● Comprovado · ● A avaliar · ● A implementar · ○ Não analisada · Não se aplica, com motivo</p>
+        {destaque && <div className="mx-destaque" role="status"><p>Suas células: {m.celulas.filter(c => destaque.has(c.id)).length}, com a barra azul. As esmaecidas são de outras tasks e servem só de consulta.</p>
+          <button aria-pressed={ocultarEsmaecidas} onClick={() => setOcultarEsmaecidas(v => !v)}>{ocultarEsmaecidas ? 'Mostrar esmaecidas' : 'Ocultar esmaecidas'}</button></div>}
+        <p className="mx-legenda">{(['Conferido', 'Aceito por você', 'Falta avaliar', 'Falta implementar', 'Aceitar ou avaliar', 'Não analisada', 'Não se aplica'] as const).map(acao =>
+          <span key={acao} className={`mx-tom-${tomDaAcao(acao)}`}><i className="mx-dot" aria-hidden="true" />{acao}</span>)}</p>
         <p className="mx-muted">{m.celulas.filter(c => c.aplicavel).length} aplicáveis · {m.componentes.length * m.layers.length - m.celulas.length} sem análise · revisão {e.versao}
           {alvo.recorte && ` · ${alvo.recorte.length} célula(s) atribuída(s); demais em consulta`}</p>
         {eixos && !alvo.recorte && <EixosDaMatrix titulo={eixos === 'componentes' ? 'Componentes' : 'Layers'} eixos={m[eixos]} desabilitado={!podeEditar}
@@ -170,9 +198,9 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
       </>}
       <p className="mx-nota">Uma definição compartilhada, uma responsabilidade por célula. Cada task recebe seu recorte. Envio, PR, integração e publicação mantêm seus portões.</p>
     </>)}
-    {celula && m?.celulas.some(c => c.id === celula) && <CelulaDaMatrix key={celula} id={celula} edicao={e} editar={editar} itens={projeto?.itens ?? []}
-      registros={alvo.registros} historico={historico} fechar={() => setCelula('')} recorte={alvo.recorte} solicitar={solicitar} aplicacao={mapa?.documento.mapa?.nome}
-      autores={alvo.autores} consultarOrigem={() => { setCelula(''); if (alvo.recorte) setOrigemEmConsulta(true); else setVista('mapa'); }} />}
+    {celula && m?.celulas.some(c => c.id === celula) && <CelulaDaMatrix key={celula} id={celula} edicao={e} token={token} editar={editar} itens={projeto?.itens ?? []}
+      registros={registros} historico={historico} fechar={() => setCelula('')} recorte={alvo.recorte} solicitar={solicitar} aplicacao={mapa?.documento.mapa?.nome}
+      autores={alvo.autores} login={sessao?.login ?? ''} aoAceitar={setRegistros} navegacao={{ ids: navegaveis, ir: setCelula }} consultarOrigem={() => { setCelula(''); if (alvo.recorte) setOrigemEmConsulta(true); else setVista('mapa'); }} />}
     {origemEmConsulta && mapa && <DialogoMatrix titulo="Mapa da aplicação · consulta da origem" fechar={() => setOrigemEmConsulta(false)}>
       <MapaDaMatrix documento={mapa.documento} versao={mapa.versao} token={token} conta={conta} editar={false} matriz={m ?? null} aoSalvar={() => {}} preparar={() => {}} />
     </DialogoMatrix>}
