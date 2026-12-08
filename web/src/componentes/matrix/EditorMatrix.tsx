@@ -9,7 +9,7 @@ import { EixosDaMatrix } from './EixosDaMatrix';
 import { HistoricoDaMatrix, MapaDaMatrix } from './MapaDaMatrix';
 import { ConflitoDaMatrix, FalhaDaMatrix, PreviaDaMatrix } from './RevisaoDaMatrix';
 import {
-  acaoDoEstado, celulasAlteradas, estadoDaObrigacao, obrigacoesAtivasDa, pendentesDa, situacaoDaCelula, textoDa, tomDaAcao, ultimo, validarCelula,
+  acaoDoEstado, celulasAlteradas, comoV2, estadoDaObrigacao, obrigacoesAtivasDa, pendentesDa, situacaoDaCelula, textoDa, tomDaAcao, ultimo, validarCelula,
 } from './modelo';
 import { useEdicaoMatrix } from './useEdicaoMatrix';
 import './Matrix.css';
@@ -73,12 +73,14 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   const selecionadaAtual = moveis.find(c => c.id === selecionada) ?? moveis[0];
   const selecionadaDaGrade = m?.celulas.find(c => c.id === selecionada && visivel(c)) ?? m?.celulas.find(visivel);
   const navegaveis = alvo.recorte ? (m?.celulas ?? []).filter(c => alvo.recorte!.includes(c.id)).map(c => c.id) : (m?.celulas ?? []).map(c => c.id);
+  /** A célula nasce na forma do documento: no contrato 2 já com a ".1" explícita, sem o parágrafo legado do campo v1. */
   function novaCelula(componente: string, layer: string) {
     if (!m || !podeEditar || alvo.recorte) return;
     // Reintrodução do mesmo par usa o ID histórico, como exige matrix-v1.
     const antiga = historico.flatMap(r => r.documento.matriz?.celulas ?? []).find(c => c.componente === componente && c.layer === layer);
-    const c: CelulaMatrix = antiga ?? { id: `imp-${crypto.randomUUID()}`, componente, layer, obrigacao: 'alterar', aplicavel: true,
+    const base: CelulaMatrix = antiga ?? { id: `imp-${crypto.randomUUID()}`, componente, layer, obrigacao: 'alterar', aplicavel: true,
       justificativa: '', origem: 'Edição manual no Page', responsaveis: [], criterio: '', evidenciaEsperada: '' };
+    const c = e.documento.contrato < 2 ? base : comoV2(base);
     modificar({ ...m, celulas: [...m.celulas, c] }); setCelula(c.id);
   }
   const revisar = () => {
@@ -87,7 +89,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   };
   /** O rótulo da célula pela ação e as suas obrigações em linhas (até três; o resto como "+N mais", na íntegra no diálogo). */
   const celulaVista = (c: CelulaMatrix, movel = false) => {
-    const s = situacaoDaCelula(c, registros, historico), ativas = obrigacoesAtivasDa(c);
+    const s = situacaoDaCelula(c, registros, historico, sessao?.login ?? ''), ativas = obrigacoesAtivasDa(c);
     return <button className={`mx-cell${sua(c) ? ' mx-sua' : ''}${esmaecida(c) ? ' mx-esmaecida' : ''}${movel && selecionadaAtual?.id === c.id ? ' mx-selecionada' : ''}`}
     onClick={() => { setSelecionada(c.id); if (!movel) setCelula(c.id); }} aria-label={`${m?.componentes.find(x => x.id === c.componente)?.nome} × ${m?.layers.find(x => x.id === c.layer)?.nome} · ${c.id}`}>
     <span className={`mx-estado mx-tom-${tomDaAcao(s.acao)}`}><i className="mx-dot" aria-hidden="true" />{s.rotulo}</span>
@@ -117,7 +119,11 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
       matriz={m ?? null} aplicacoes={aplicacoes} selecionarAplicacao={selecionarAplicacao} voltar={() => setVista('matriz')} historico={() => setVista('historico')}
       aoSalvar={r => { setMapas(h => [...h, r]); setAviso(`Revisão r${r.versao} do mapa salva. As obrigações da demanda foram preservadas.`); }} preparar={nova => {
         const antigas = historico.flatMap(r => r.documento.matriz?.celulas ?? []);
-        modificar({ ...nova, celulas: nova.celulas.map(c => ({ ...c, id: antigas.find(a => a.componente === c.componente && a.layer === c.layer)?.id ?? c.id })) });
+        // No contrato 2 as células vindas do mapa já nascem com a ".1" explícita: é a primeira revisão da demanda que grava o id estável.
+        modificar({ ...nova, celulas: nova.celulas.map(c => {
+          const n: CelulaMatrix = { ...c, id: antigas.find(a => a.componente === c.componente && a.layer === c.layer)?.id ?? c.id };
+          return e.documento.contrato < 2 ? n : comoV2(n);
+        }) });
         setVista('matriz'); setAviso('Prévia preparada. Defina responsáveis e revise cada nova célula antes de salvar.');
       }} />}
     {vista === 'historico' && <div className="mx-review-grid"><HistoricoDaMatrix historico={historico} autores={alvo.autores} registros={registros} /><HistoricoDaMatrix historico={mapas} autores={alvo.autores} /></div>}
@@ -185,7 +191,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
         {!m.celulas.filter(visivel).length && <p role="status">Nenhuma célula neste filtro.</p>}
         {destaque && <div className="mx-destaque" role="status"><p>Suas células: {m.celulas.filter(c => destaque.has(c.id)).length}, com a barra azul. As esmaecidas são de outras tasks e servem só de consulta.</p>
           <button aria-pressed={ocultarEsmaecidas} onClick={() => setOcultarEsmaecidas(v => !v)}>{ocultarEsmaecidas ? 'Mostrar esmaecidas' : 'Ocultar esmaecidas'}</button></div>}
-        <p className="mx-legenda">{(['Conferido', 'Aceito por você', 'Falta avaliar', 'Falta implementar', 'Aceitar ou avaliar', 'Não analisada', 'Não se aplica'] as const).map(acao =>
+        <p className="mx-legenda">{(['Conferido', 'Aceito por você', 'Aceito', 'Falta avaliar', 'Falta implementar', 'Aceitar ou avaliar', 'Não analisada', 'Não se aplica'] as const).map(acao =>
           <span key={acao} className={`mx-tom-${tomDaAcao(acao)}`}><i className="mx-dot" aria-hidden="true" />{acao}</span>)}</p>
         <p className="mx-muted">{m.celulas.filter(c => c.aplicavel).length} aplicáveis · {m.componentes.length * m.layers.length - m.celulas.length} sem análise · revisão {e.versao}
           {alvo.recorte && ` · ${alvo.recorte.length} célula(s) atribuída(s); demais em consulta`}</p>

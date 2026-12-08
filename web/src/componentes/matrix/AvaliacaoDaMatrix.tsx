@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ErroDaApi, api, mensagemDaFalha } from '../../api/cliente';
 import type { CabecalhoMatrix, CelulaMatrix, ObrigacaoDaCelulaMatrix, RegistroMatrix, ResultadoDoRegistroMatrix, RevisaoMatrix } from '../../api/matrix';
 import { ReentradaDaMatrix } from './RevisaoDaMatrix';
@@ -35,9 +35,9 @@ function ArtigoDoRegistro({ revisao, historico, autores, login }: {
 }
 
 /** Os registros do implementador (evidências) ou do avaliador (resultados, verificação final e aceites) da célula; com várias obrigações, agrupados por obrigação. */
-export function RegistrosDaCelula({ tipo, celula, obrigacao = null, registros, historico, autores = {}, login = '' }: {
+export function RegistrosDaCelula({ tipo, celula, obrigacao = null, registros, historico, autores = {}, login = '', antesDaNota }: {
   tipo: 'implementacao' | 'avaliacao'; celula: CelulaMatrix; obrigacao?: string | null; registros: RevisaoMatrix[];
-  historico: RevisaoMatrix[]; autores?: Record<string, string>; login?: string;
+  historico: RevisaoMatrix[]; autores?: Record<string, string>; login?: string; antesDaNota?: ReactNode;
 }) {
   const daVez = (r: RegistroMatrix) => r.celula === celula.id && (obrigacao === null || obrigacaoEfetiva(r) === obrigacao) &&
     (r.tipo === tipo || tipo === 'avaliacao' && (r.tipo === 'verificacao-final' || r.tipo === 'aceite'));
@@ -51,6 +51,7 @@ export function RegistrosDaCelula({ tipo, celula, obrigacao = null, registros, h
       const grupo = lista.filter(r => obrigacaoEfetiva(r.documento.registro!) === o.id);
       return grupo.length ? <section key={o.id}><h4>{i + 1}. {textoDa(o)}</h4>{grupo.map(artigo)}</section> : null;
     })}
+    {antesDaNota}
     <p className="mx-nota">Editar a definição não reescreve a comprovação nem o resultado do avaliador.</p>
   </section>;
 }
@@ -94,9 +95,11 @@ function retratoDa(o: ObrigacaoDaCelulaMatrix, celula: CelulaMatrix, registros: 
  * As obrigações da célula em cartões: o estado pela ação, quem e quando, a divulgação do resultado, do aceite ou das
  * evidências e, na obrigação com resultado parcial ou não atendido vigente, o aceite do desenvolvedor com motivo obrigatório.
  */
-export function ObrigacoesDaCelula({ celula, registros, historico, autores = {}, login = '', podeAceitar, token, alvo, aoAceitar }: {
+export function ObrigacoesDaCelula({ celula, registros, historico, autores = {}, login = '', podeAceitar, token, alvo, aoAceitar, antesDaNota }: {
   celula: CelulaMatrix; registros: RevisaoMatrix[]; historico: RevisaoMatrix[]; autores?: Record<string, string>; login?: string;
   podeAceitar: boolean; token: string; alvo: Pick<CabecalhoMatrix, 'aplicacao' | 'id'>; aoAceitar: (registros: RevisaoMatrix[]) => void;
+  /** Entra entre os cartões e a nota de rodapé: a navegação entre as células, na posição da proposta. */
+  antesDaNota?: ReactNode;
 }) {
   const obr = obrigacoesDa(celula), ativas = obr.filter(o => !o.desativacao);
   const pendentes = pendentesDa(celula, registros, historico).length;
@@ -156,6 +159,7 @@ export function ObrigacoesDaCelula({ celula, registros, historico, autores = {},
         </div>}
       </article>;
     })}
+    {antesDaNota}
     <p className="mx-nota">Editar a definição não reescreve a comprovação nem o resultado do avaliador.</p>
   </section>;
 }

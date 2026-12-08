@@ -10,6 +10,8 @@
 .mx button:disabled { opacity:1; color:var(--mx-muted); background:var(--mx-field); cursor:default; }
 .mx button[aria-pressed=true] { border-color:var(--mx-accent); background:color-mix(in srgb,var(--mx-accent) 14%,var(--mx-bg)); }
 .mx .mx-primary { background:var(--mx-accent); color:#fff; border-color:var(--mx-accent); font-weight:700; }
+/* Desabilitada, a ação principal recua como na proposta: sem a cor nem o peso da marca, esmaecida sobre a superfície do diálogo. */
+.mx .mx-primary:disabled { opacity:.55; color:var(--mx-muted); background:var(--mx-bg); border-color:var(--mx-border); font-weight:400; }
 /* A ação principal do aceite: a decisão do desenvolvedor, contornada no vermelho da marca como no desktop. */
 .mx .mx-outline-primary { background:var(--mx-bg); color:var(--mx-accent); border-color:var(--mx-accent); font-weight:700; }
 .mx .mx-link { border:0; background:none; padding:2px 4px; min-height:28px; color:var(--mx-blue); }

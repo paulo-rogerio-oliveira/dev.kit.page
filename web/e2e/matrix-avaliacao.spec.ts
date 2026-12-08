@@ -176,6 +176,15 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
     await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008')).toContainText(aceitar === 2 ? 'Falta 1 de 3' : 'Aceito por você');
   }
 
+  // O aceite é de quem o fez: para outro usuário a célula é "Aceito", nunca "Aceito por você"; para quem aceitou, "Aceito por você".
+  const paginaDeOutro = await page.context().browser()!.newPage();
+  await paginaDeOutro.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), c.leitor);
+  await paginaDeOutro.setViewportSize({ width: 1440, height: 1100 });
+  await paginaDeOutro.goto(new URL('/projetos?slug=matrix&visao=impactos', page.url()).href);
+  await expect(celulaNaGrade(paginaDeOutro, 'Avaliação × Page · imp-008').locator('.mx-estado')).toHaveText('Aceito');
+  await paginaDeOutro.close();
+  await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008').locator('.mx-estado')).toHaveText('Aceito por você');
+
   // Editar a obrigação ".3" torna obsoleto só o resultado dela: a ".2" aceita continua aceita e a ".1", conferida.
   const antesDaEdicao = (await historico(request, leitura, 'matriz')).at(-1)!.documento;
   const celulaEditada = antesDaEdicao.matriz!.celulas.find(x => x.id === 'imp-008')!;
@@ -217,5 +226,47 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   await expect(doLeitor.getByRole('form')).toHaveCount(0);
   await expect(titulo(doLeitor.getByRole('article', { name: 'Obrigação imp-008.2' }))).toHaveText('✓ Aceito · Vincular a avaliação ao evento do host');
   await paginaLeitor.close();
+
+  // O salvar do contrato 2 pelo próprio diálogo, com a API real: duas obrigações acrescentadas, revisadas e salvas; a ".1", a ".2" e a ".3" saem iguais.
+  const antesDasMais = (await historico(request, leitura, 'matriz')).at(-1)!;
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/projetos?slug=matrix&visao=impactos');
+  const edicao = await abrirCelula(page, 1440);
+  for (const [texto, criterio, evidencia] of [['Registrar a sessão com o usuário real', 'Sessão gravada', 'Log da sessão'], ['Publicar o recibo no histórico', 'Recibo visível no histórico', 'Link do recibo']]) {
+    await edicao.getByRole('button', { name: '+ Adicionar obrigação' }).click();
+    const forma = edicao.getByRole('form', { name: 'Nova obrigação desta célula' });
+    await forma.getByLabel('Obrigação', { exact: true }).fill(texto);
+    await forma.getByLabel('Como validar', { exact: true }).fill(criterio);
+    await forma.getByLabel('Evidência esperada', { exact: true }).fill(evidencia);
+    await forma.getByRole('button', { name: 'Adicionar obrigação' }).click();
+  }
+  await expect(edicao.getByText('2 obrigações alteradas · 1 célula alterada · afeta Item 4')).toBeVisible();
+  await edicao.getByRole('button', { name: 'Revisar e salvar →' }).click();
+  await expect(page.getByText('Tasks afetadas: item-4', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: `Salvar r${antesDasMais.versao + 1} e distribuir` }).click();
+  await expect(page.getByText(`Revisão r${antesDasMais.versao + 1} salva e disponível às tasks afetadas. Histórico anterior preservado.`)).toBeVisible();
+  const salva = (await historico(request, leitura, 'matriz')).at(-1)!;
+  expect(salva.versao).toBe(antesDasMais.versao + 1);
+  expect(salva.documento.contrato).toBe(2);
+  const guardadas = salva.documento.matriz!.celulas.find(x => x.id === 'imp-008')!.obrigacoes!;
+  expect(guardadas.map(o => o.id)).toEqual(['imp-008.1', 'imp-008.2', 'imp-008.3', 'imp-008.4', 'imp-008.5']);
+  expect(guardadas.slice(0, 3)).toEqual(antesDasMais.documento.matriz!.celulas.find(x => x.id === 'imp-008')!.obrigacoes);
+  expect(guardadas.slice(3)).toMatchObject([{ texto: 'Registrar a sessão com o usuário real', criterio: 'Sessão gravada', evidenciaEsperada: 'Log da sessão' },
+    { texto: 'Publicar o recibo no histórico', criterio: 'Recibo visível no histórico', evidenciaEsperada: 'Link do recibo' }]);
+
+  // A D7: acima de três obrigações ativas, a grade mostra três linhas e "+N mais"; o diálogo traz todas.
+  await page.reload();
+  const comMais = celulaNaGrade(page, 'Avaliação × Page · imp-008');
+  await expect(comMais).toContainText('Falta 3 de 5');
+  await expect(comMais).toContainText('+2 mais');
+  await expect(comMais).not.toContainText('Publicar o recibo no histórico');
+  await page.screenshot({ path: resolve(capturas, 'page-impactos-mais-obrigacoes-1440-light.png'), fullPage: true });
+  const dialogoComMais = await abrirCelula(page, 1440);
+  await dialogoComMais.getByRole('button', { name: /^Avaliação \d+$/ }).click();
+  await expect(dialogoComMais.getByRole('heading', { name: 'Obrigações desta célula · falta 3 de 5' })).toBeVisible();
+  await expect(dialogoComMais.getByRole('article', { name: 'Obrigação imp-008.5' })).toContainText('Falta implementar');
+  await expect(dialogoComMais.getByText('+2 mais')).toHaveCount(0);
+  await page.screenshot({ path: resolve(capturas, 'page-avaliacao-cinco-obrigacoes-1440-light.png') });
   console.log(`Capturas reais da avaliação Matrix no contrato 2: ${capturas}`);
 });

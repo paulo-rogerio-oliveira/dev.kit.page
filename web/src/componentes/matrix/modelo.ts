@@ -97,6 +97,18 @@ export function obrigacoesAlteradas(antes: DocumentoMatrix | null | undefined, d
   return alteradas;
 }
 
+/** Quantas obrigações tiveram a própria definição editada entre duas revisões (texto, critério, evidência, origem, desativação, acrescentada ou removida); a atribuição da célula não conta. */
+export function obrigacoesEditadas(a: MatrizMatrix | null | undefined, b: MatrizMatrix | null | undefined): number {
+  const antes = a?.celulas ?? [], depois = b?.celulas ?? [];
+  const da = (c: CelulaMatrix | undefined) => c ? obrigacoesDa(c) : [];
+  let total = 0;
+  for (const id of new Set([...antes, ...depois].map(c => c.id))) {
+    const oa = da(antes.find(c => c.id === id)), ob = da(depois.find(c => c.id === id));
+    for (const o of new Set([...oa, ...ob].map(x => x.id))) if (!igualEstavel(oa.find(x => x.id === o), ob.find(x => x.id === o))) total++;
+  }
+  return total;
+}
+
 /** Células cuja definição mudou entre duas revisões, na forma v2 (a passagem v1 → v2 sem mudança de conteúdo não conta). */
 export function celulasAlteradas(a: MatrizMatrix | null | undefined, b: MatrizMatrix | null | undefined): string[] {
   const antes = a?.celulas ?? [], depois = b?.celulas ?? [];
@@ -165,27 +177,34 @@ export function estadoDaCelula(c: CelulaMatrix, registros: RevisaoMatrix[], hist
   return estados.length ? estados.reduce((pior, e) => gravidade(e) > gravidade(pior) ? e : pior) : '';
 }
 
-/** Os rótulos pela ação, os mesmos do desktop. */
-export type AcaoDaMatrix = 'Falta implementar' | 'Falta avaliar' | 'Aceitar ou avaliar' | 'Conferido' | 'Aceito por você' | 'Não analisada' | 'Não se aplica';
+/** Os rótulos pela ação, os mesmos do desktop; "Aceito por você" é reservado ao aceite feito pelo usuário logado. */
+export type AcaoDaMatrix = 'Falta implementar' | 'Falta avaliar' | 'Aceitar ou avaliar' | 'Conferido' | 'Aceito' | 'Aceito por você' | 'Não analisada' | 'Não se aplica';
 export const acaoDoEstado = (e: EstadoMatrix): AcaoDaMatrix =>
-  e === 'Comprovado' ? 'Conferido' : e === 'Aceito' ? 'Aceito por você' : e === 'Parcial' || e === 'Não atendido' ? 'Aceitar ou avaliar' : e === '' ? 'Falta implementar' : 'Falta avaliar';
+  e === 'Comprovado' ? 'Conferido' : e === 'Aceito' ? 'Aceito' : e === 'Parcial' || e === 'Não atendido' ? 'Aceitar ou avaliar' : e === '' ? 'Falta implementar' : 'Falta avaliar';
 /** O tom do rótulo: verde o conferido e o aceito, âmbar o a implementar, azul o a avaliar, vermelho o a aceitar ou avaliar, cinza o resto. */
 export const tomDaAcao = (acao: AcaoDaMatrix): 'ok' | 'warn' | 'info' | 'risk' | 'muted' =>
-  acao === 'Conferido' || acao === 'Aceito por você' ? 'ok' : acao === 'Falta implementar' ? 'warn' : acao === 'Falta avaliar' ? 'info' : acao === 'Aceitar ou avaliar' ? 'risk' : 'muted';
+  acao === 'Conferido' || acao === 'Aceito' || acao === 'Aceito por você' ? 'ok' : acao === 'Falta implementar' ? 'warn' : acao === 'Falta avaliar' ? 'info' : acao === 'Aceitar ou avaliar' ? 'risk' : 'muted';
+
+/** "Aceito por você" exige que todos os aceites vigentes da célula sejam do usuário logado; sem login, ou com aceite de outra pessoa, é só "Aceito". */
+export const aceitoPorVoce = (c: CelulaMatrix, registros: RevisaoMatrix[], historico: RevisaoMatrix[], login: string): boolean => {
+  const aceites = obrigacoesAtivasDa(c).map(o => aceiteVigente(c.id, o.id, registros, historico)).filter((r): r is RegistroMatrix => !!r);
+  return !!login && aceites.length > 0 && aceites.every(r => r.autor === login);
+};
 
 export const resolvida = (e: EstadoMatrix) => e === 'Comprovado' || e === 'Aceito';
 /** As obrigações ativas da célula ainda sem conferência nem aceite: é cada uma que conta como pendente. */
 export const pendentesDa = (c: CelulaMatrix, registros: RevisaoMatrix[], historico: RevisaoMatrix[]): ObrigacaoDaCelulaMatrix[] =>
   obrigacoesAtivasDa(c).filter(o => !resolvida(estadoDaObrigacao(c, o.id, registros, historico)));
 
-/** O resumo da célula na grade: o rótulo da ação; com várias obrigações e pendentes, "Falta N de M" no tom do pior pendente. */
-export function situacaoDaCelula(c: CelulaMatrix, registros: RevisaoMatrix[], historico: RevisaoMatrix[]): { rotulo: string; acao: AcaoDaMatrix; pendentes: number; total: number } {
+/** O resumo da célula na grade: o rótulo da ação (o aceite só é "por você" com o login de quem o fez); com várias obrigações e pendentes, "Falta N de M" no tom do pior pendente. */
+export function situacaoDaCelula(c: CelulaMatrix, registros: RevisaoMatrix[], historico: RevisaoMatrix[], login = ''): { rotulo: string; acao: AcaoDaMatrix; pendentes: number; total: number } {
   if (!c.aplicavel) return { rotulo: 'Não se aplica', acao: 'Não se aplica', pendentes: 0, total: 0 };
   const ativas = obrigacoesAtivasDa(c), pendentes = pendentesDa(c, registros, historico).length;
   if (!ativas.length) return { rotulo: 'Falta implementar', acao: 'Falta implementar', pendentes: 0, total: 0 };
-  const pior = acaoDoEstado(estadoDaCelula(c, registros, historico));
-  return ativas.length > 1 && pendentes ? { rotulo: `Falta ${pendentes} de ${ativas.length}`, acao: pior, pendentes, total: ativas.length }
-    : { rotulo: pior, acao: pior, pendentes, total: ativas.length };
+  const estado = estadoDaCelula(c, registros, historico);
+  const acao: AcaoDaMatrix = estado === 'Aceito' && aceitoPorVoce(c, registros, historico, login) ? 'Aceito por você' : acaoDoEstado(estado);
+  return ativas.length > 1 && pendentes ? { rotulo: `Falta ${pendentes} de ${ativas.length}`, acao, pendentes, total: ativas.length }
+    : { rotulo: acao, acao, pendentes, total: ativas.length };
 }
 
 export function validarCelula(c: CelulaMatrix): string {

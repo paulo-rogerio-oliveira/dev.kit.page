@@ -233,6 +233,7 @@ describe('editor web da Matrix', () => {
     expect(d.getByLabelText('Obrigação 2')).toHaveValue('Cobrir o rollback');
     expect(d.getByRole('button', { name: 'Remover obrigação 2' })).toBeInTheDocument();
     await userEvent.type(d.getByLabelText('Como validar'), ' · com nova obrigação');
+    expect(d.getByText('2 obrigações alteradas · 1 célula alterada · afeta Item 4')).toBeInTheDocument();
     await userEvent.click(d.getByRole('button', { name: 'Revisar e salvar →' }));
     await screen.findByRole('button', { name: 'Salvar r2 e distribuir' });
     const enviado = gravar.mock.calls[0][1].documento;
@@ -256,6 +257,7 @@ describe('editor web da Matrix', () => {
     expect(d.getAllByRole('button', { name: 'Desativar obrigação… histórico preservado' })).toHaveLength(1);
     expect(d.queryByRole('button', { name: /Remover obrigação/ })).not.toBeInTheDocument();
     expect(d.getByRole('button', { name: 'Revisar e salvar →' })).toBeEnabled();
+    expect(d.getByText('1 obrigação alterada · 1 célula alterada · afeta Item 4')).toBeInTheDocument();
   });
 
   it('o diálogo navega pela anterior e pela próxima entre as células da task', async () => {
@@ -270,6 +272,56 @@ describe('editor web da Matrix', () => {
     expect(await novo.findByLabelText('Obrigação neste projeto')).toHaveValue('Editar no celular');
     expect(novo.getByText('1 de 2 células da sua task')).toBeInTheDocument();
     expect(novo.getByRole('button', { name: 'Editor × API ›' })).toBeEnabled();
+  });
+
+  it('nas abas de Evidências e de Avaliação, a navegação vem antes da nota, como na proposta; sem edição, o rodapé traz zeros', async () => {
+    montar(true, ['imp-page', 'imp-api'], { minhasTasks: ['item-4'] });
+    const d = await abrir();
+    const nota = () => d.getByText('Editar a definição não reescreve a comprovação nem o resultado do avaliador.');
+    for (const aba of ['Evidências', /^Avaliação/]) {
+      await userEvent.click(d.getByRole('button', { name: aba }));
+      expect(nota().compareDocumentPosition(d.getByRole('navigation', { name: 'Células da task' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    }
+    expect(d.getByText('0 obrigações alteradas · 0 células alteradas')).toBeInTheDocument();
+  });
+
+  it('a grade só diz "Aceito por você" do aceite feito pelo usuário logado; o de outra pessoa é "Aceito"', () => {
+    const aceites = (autor: string) => [revisaoDoRegistro({ obrigacao: 'imp-page.1' }),
+      revisaoDoRegistro({ tipo: 'aceite', resultado: 'aceito', obrigacao: 'imp-page.2', justificativa: 'Conferido', motivo: 'Conferido', autor, em: '2026-12-07T12:00:00Z', evento: undefined }, 2),
+      revisaoDoRegistro({ obrigacao: 'imp-page.3' }, 3)];
+    const sessao = JSON.stringify({ token: 'token-ficticio', login: 'demonstracao', papel: 'dev', expiraEm: new Date(Date.now() + 3600000).toISOString() });
+    const rotulo = () => screen.getAllByRole('button', { name: 'Editor × Page · imp-page' })[0].querySelector('.mx-estado')!;
+    sessionStorage.setItem(CHAVE_DA_SESSAO, sessao);
+    const deOutro = montar(true, undefined, { registros: aceites('colega') }, documentoDeTesteV2());
+    expect(rotulo()).toHaveTextContent('Aceito'); expect(rotulo()).not.toHaveTextContent('por você');
+    expect(screen.getByLabelText('Pendentes 1')).toBeInTheDocument();
+    expect(screen.getByText('Aceito', { selector: '.mx-legenda span' })).toBeInTheDocument();
+    deOutro.unmount(); sessionStorage.setItem(CHAVE_DA_SESSAO, sessao);
+    montar(true, undefined, { registros: aceites('demonstracao') }, documentoDeTesteV2());
+    expect(rotulo()).toHaveTextContent('Aceito por você');
+  });
+
+  it('no contrato 2 a célula criada pela grade nasce com a ".1" explícita, sem o parágrafo legado, e é assim que sai no salvar', async () => {
+    const d2 = documentoDeTesteV2(); d2.matriz!.celulas = d2.matriz!.celulas.slice(0, 1);
+    const gravar = vi.spyOn(api, 'editarMatrix').mockImplementation(async (_t, e, aplicar) => ({ aplicado: aplicar ?? false, revisao: revisaoDeTeste(e.documento, 2), mudancas: { celulas: ['imp-api'], responsaveis: ['item-2'] } }));
+    montar(true, undefined, {}, d2);
+    await userEvent.click(screen.getAllByRole('button', { name: '○ Não analisada · definir' })[0]);
+    const d = within(screen.getByRole('dialog'));
+    await userEvent.type(d.getByLabelText('Obrigação neste projeto'), 'Preservar o contrato da API');
+    await userEvent.type(d.getByLabelText('Justificativa / motivo'), 'A API não pode quebrar');
+    await userEvent.type(d.getByLabelText('Como validar'), 'Teste de contrato');
+    await userEvent.type(d.getByLabelText('Evidência esperada'), 'Log do contrato');
+    await userEvent.type(d.getByLabelText('Outros responsáveis (IDs separados por vírgula)'), 'item-2');
+    await userEvent.click(d.getByRole('button', { name: 'Revisar e salvar →' }));
+    await screen.findByRole('button', { name: 'Salvar r2 e distribuir' });
+    const enviado = gravar.mock.calls[0][1].documento;
+    expect(enviado.contrato).toBe(2);
+    const nova = enviado.matriz!.celulas.find(c => c.componente === 'editor' && c.layer === 'api')!;
+    expect(nova.id).toMatch(/^imp-[0-9a-f-]{36}$/);
+    expect(nova).not.toHaveProperty('criterio');
+    expect(nova.obrigacoes).toEqual([{ id: `${nova.id}.1`, texto: 'Preservar o contrato da API', origem: 'Edição manual no Page', criterio: 'Teste de contrato', evidenciaEsperada: 'Log do contrato' }]);
+    expect(nova.justificativa).toBe('A API não pode quebrar');
+    expect(nova.responsaveis).toEqual([{ id: 'item-2', item: null }]);
   });
 
   it('a aba Avaliação do diálogo mostra os cartões e o aceite com motivo em nome do usuário logado', async () => {

@@ -1,7 +1,7 @@
 import {
   acaoDoEstado, aceiteVigente, celulasAlteradas, comContexto, comTextoDaObrigacao, contextoDa, criterioDa, escreverDefinicao, estadoDaCelula, estadoDaObrigacao,
-  lerDefinicao, lerRascunho, motivoDaObsolescencia, normalizar, obrigacoesAlteradas, obrigacoesDa, pendentesDa, proximoIdDeObrigacao, reaplicar, registroVigente,
-  situacaoDaCelula, textoDa, validarCelula,
+  lerDefinicao, lerRascunho, motivoDaObsolescencia, normalizar, obrigacoesAlteradas, obrigacoesDa, obrigacoesEditadas, pendentesDa, proximoIdDeObrigacao, reaplicar, registroVigente,
+  situacaoDaCelula, textoDa, tomDaAcao, validarCelula,
 } from './modelo';
 import { documentoDeTeste, documentoDeTesteV2, registroDeTeste, revisaoDeTeste, revisaoDoRegistro } from './fixtures';
 import type { RegistroMatrix } from '../../api/matrix';
@@ -112,6 +112,22 @@ describe('matrix-v2 no cliente: obrigação por linha', () => {
     expect(registroVigente(primeira!, [revisaoDeTeste(antes), revisaoDeTeste(reatribuida, 2)])).toBe(false);
     expect(registroVigente(registroDeTeste({ celula: 'imp-api', responsavel: 'item-2' }).registro!, [revisaoDeTeste(antes), revisaoDeTeste(reatribuida, 2)])).toBe(true);
   });
+  it('o resumo do rodapé conta as obrigações editadas, acrescentada, desativada e removida, sem contar a atribuição da célula', () => {
+    const antes = documentoDeTesteV2();
+    expect(obrigacoesEditadas(antes.matriz, structuredClone(antes).matriz)).toBe(0);
+    expect(obrigacoesEditadas(null, antes.matriz)).toBe(4);
+    const editada = structuredClone(antes); editada.matriz!.celulas[0].obrigacoes![1].texto = 'Outro texto';
+    expect(obrigacoesEditadas(antes.matriz, editada.matriz)).toBe(1);
+    const acrescentada = structuredClone(editada); acrescentada.matriz!.celulas[0].obrigacoes!.push({ id: 'imp-page.4', texto: 'Quarta', origem: 'o', criterio: 'c', evidenciaEsperada: 'e' });
+    expect(obrigacoesEditadas(antes.matriz, acrescentada.matriz)).toBe(2);
+    const desativada = structuredClone(antes); desativada.matriz!.celulas[0].obrigacoes![2].desativacao = { motivo: 'Fora do escopo', origem: 'Page', em: '2026-12-07T15:00:00Z' };
+    expect(obrigacoesEditadas(antes.matriz, desativada.matriz)).toBe(1);
+    const removida = structuredClone(antes); removida.matriz!.celulas[0].obrigacoes!.splice(2, 1);
+    expect(obrigacoesEditadas(antes.matriz, removida.matriz)).toBe(1);
+    const reatribuida = structuredClone(antes); reatribuida.matriz!.celulas[0].responsaveis = [{ id: 'item-3', item: 3 }];
+    expect(obrigacoesEditadas(antes.matriz, reatribuida.matriz)).toBe(0);
+    expect(celulasAlteradas(antes.matriz, reatribuida.matriz)).toEqual(['imp-page']);
+  });
   it('o motivo da obsolescência nomeia a obrigação e a revisão, e a justificativa da célula não derruba nada', () => {
     const antes = documentoDeTesteV2(), depois = structuredClone(antes);
     depois.matriz!.celulas[0].obrigacoes![2].texto = 'Outra coisa';
@@ -142,7 +158,7 @@ describe('matrix-v2 no cliente: obrigação por linha', () => {
     expect(aceiteVigente('imp-page', 'imp-page.2', comAceite, [revisaoDeTeste(d), revisaoDeTeste(editada, 2)])).toBeNull();
   });
   it('os rótulos pela ação, os mesmos do desktop, e a célula de uma obrigação só com o rótulo dela', () => {
-    expect(acaoDoEstado('Comprovado')).toBe('Conferido'); expect(acaoDoEstado('Aceito')).toBe('Aceito por você');
+    expect(acaoDoEstado('Comprovado')).toBe('Conferido'); expect(acaoDoEstado('Aceito')).toBe('Aceito'); expect(tomDaAcao('Aceito')).toBe(tomDaAcao('Conferido'));
     expect(acaoDoEstado('Parcial')).toBe('Aceitar ou avaliar'); expect(acaoDoEstado('Não atendido')).toBe('Aceitar ou avaliar');
     expect(acaoDoEstado('')).toBe('Falta implementar'); expect(acaoDoEstado('A avaliar')).toBe('Falta avaliar');
     const d = documentoDeTeste(), [page, api] = d.matriz!.celulas, historico = [revisaoDeTeste(d)];
@@ -155,7 +171,12 @@ describe('matrix-v2 no cliente: obrigação por linha', () => {
     const v2 = documentoDeTesteV2(), c = v2.matriz!.celulas[0];
     const resolvida = [revisaoDoRegistro(), revisaoDoRegistro({ obrigacao: 'imp-page.2' }, 2), revisaoDoRegistro({ obrigacao: 'imp-page.3', resultado: 'nao-atendido' }, 3),
       revisaoDoRegistro({ tipo: 'aceite', resultado: 'aceito', obrigacao: 'imp-page.3', justificativa: 'Conferido', motivo: 'Conferido', autor: 'demonstracao', em: '2026-12-07T12:00:00Z', evento: undefined }, 4)];
-    expect(situacaoDaCelula(c, resolvida, [revisaoDeTeste(v2)]).rotulo).toBe('Aceito por você');
+    // "Aceito por você" só para quem fez o aceite: outro usuário, ou sem login, lê "Aceito".
+    expect(situacaoDaCelula(c, resolvida, [revisaoDeTeste(v2)], 'demonstracao')).toMatchObject({ rotulo: 'Aceito por você', acao: 'Aceito por você', pendentes: 0 });
+    expect(situacaoDaCelula(c, resolvida, [revisaoDeTeste(v2)], 'colega')).toMatchObject({ rotulo: 'Aceito', acao: 'Aceito', pendentes: 0 });
+    expect(situacaoDaCelula(c, resolvida, [revisaoDeTeste(v2)]).rotulo).toBe('Aceito');
+    const aceiteDeOutro = [...resolvida.slice(0, 3), revisaoDoRegistro({ tipo: 'aceite', resultado: 'aceito', obrigacao: 'imp-page.3', justificativa: 'Conferido', motivo: 'Conferido', autor: 'colega', em: '2026-12-07T12:00:00Z', evento: undefined }, 4)];
+    expect(situacaoDaCelula(c, aceiteDeOutro, [revisaoDeTeste(v2)], 'demonstracao').rotulo).toBe('Aceito');
     expect(estadoDaCelula(c, resolvida, [revisaoDeTeste(v2)])).toBe('Aceito');
     expect(situacaoDaCelula({ ...c, obrigacoes: c.obrigacoes!.slice(0, 1) }, resolvida, [revisaoDeTeste(v2)]).rotulo).toBe('Conferido');
     // Célula aplicável sem obrigação ativa não tem o que contar; a desativada sai do resumo.

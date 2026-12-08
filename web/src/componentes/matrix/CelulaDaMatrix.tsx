@@ -6,7 +6,7 @@ import { ObrigacoesDaCelula, RegistrosDaCelula } from './AvaliacaoDaMatrix';
 import { ConflitoDaMatrix, FalhaDaMatrix, PreviaDaMatrix } from './RevisaoDaMatrix';
 import {
   celulasAlteradas, comContexto, comCriterio, comEvidenciaEsperada, comTextoDaObrigacao, comoV2, contextoDa, criterioDa,
-  evidenciaEsperadaDa, exportarRascunho, normalizar, obrigacoesDa, pendentesDa, plural, proximoIdDeObrigacao, textoDa, validarCelula,
+  evidenciaEsperadaDa, exportarRascunho, normalizar, obrigacoesDa, obrigacoesEditadas, pendentesDa, plural, proximoIdDeObrigacao, textoDa, validarCelula,
 } from './modelo';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
 
@@ -42,15 +42,20 @@ export function CelulaDaMatrix({ id, edicao: e, token, editar, itens, registros,
   };
   const salvas = obrigacoesDa(e.rascunho.base.matriz?.celulas.find(x => x.id === id) ?? c).map(o => o.id);
   const titulo = `${m.componentes.find(x => x.id === c.componente)?.nome} × ${m.layers.find(x => x.id === c.layer)?.nome}`;
-  const alteradas = celulasAlteradas(e.rascunho.base.matriz, m);
+  const alteradas = celulasAlteradas(e.rascunho.base.matriz, m), editadas = obrigacoesEditadas(e.rascunho.base.matriz, m);
   const tasks = [...new Set([...(e.rascunho.base.matriz?.celulas ?? []), ...m.celulas].filter(x => alteradas.includes(x.id)).flatMap(x => x.responsaveis.map(r => r.item ? `Item ${r.item}` : r.id)))];
   const task = c.responsaveis.map(r => r.item ? `Item ${r.item} · ${itens.find(i => i.numero === r.item)?.titulo ?? r.id}` : r.id).join(', ') || 'Responsável a definir';
   const nomeDe = (celulaId: string) => { const x = m.celulas.find(c => c.id === celulaId); return x ? `${m.componentes.find(y => y.id === x.componente)?.nome} × ${m.layers.find(y => y.id === x.layer)?.nome}` : celulaId; };
   const posicao = navegacao ? navegacao.ids.indexOf(id) : -1;
   const anterior = posicao > 0 ? navegacao!.ids[posicao - 1] : '', proxima = navegacao && posicao >= 0 && posicao < navegacao.ids.length - 1 ? navegacao.ids[posicao + 1] : '';
+  const nav = navegacao && navegacao.ids.length > 1 && posicao >= 0 ? <nav className="mx-navegacao" aria-label="Células da task">
+    <button type="button" className="mx-link" disabled={!anterior} onClick={() => navegacao.ir(anterior)}>‹ {anterior ? nomeDe(anterior) : ''}</button>
+    <span>{posicao + 1} de {navegacao.ids.length} células{recorte ? ' da sua task' : ''}</span>
+    <button type="button" className="mx-link" disabled={!proxima} onClick={() => navegacao.ir(proxima)}>{proxima ? nomeDe(proxima) : ''} ›</button>
+  </nav> : null;
   return <DialogoMatrix classe={`mx-cell-editor${e.conflito ? ' mx-conflict-editor' : ''}`} rotulo={e.conflito ? `CONFLITO · ${id.toUpperCase()}` : recorte ? 'IMPACTOS DA TASK · RECORTE' : `EDITAR CÉLULA · ${id.toUpperCase()}`} titulo={e.conflito ? 'Conflito de edição' : titulo}
     contexto={!e.conflito && <><strong>{e.documento.projeto || e.documento.id} / {task}</strong><span>Aplicação {aplicacao ?? e.documento.aplicacao} · r{e.versao}</span></>} fechar={fechar} rodape={<><div className="mx-change-summary">
-      <strong>{plural(alteradas.length, 'célula alterada', 'células alteradas')}{tasks.length > 0 && ` · afeta ${tasks.join(', ')}`}</strong>
+      <strong>{plural(editadas, 'obrigação alterada', 'obrigações alteradas')} · {plural(alteradas.length, 'célula alterada', 'células alteradas')}{tasks.length > 0 && ` · afeta ${tasks.join(', ')}`}</strong>
       <small>{e.alterado ? 'Revisar alterações antes de salvar e distribuir às tasks responsáveis.' : `${id} · definição r${e.versao} · nenhuma alteração`}</small></div>
     <div className="mx-actions"><button onClick={fechar}>Fechar</button>{e.conflito && <><button onClick={() => exportarRascunho(e.rascunho)}>Exportar rascunho</button>
       <button className="mx-primary" onClick={e.reaplicarRevisao}>Reaplicar e revisar</button></>}{permitido && !e.previa && !e.conflito &&
@@ -132,14 +137,10 @@ export function CelulaDaMatrix({ id, edicao: e, token, editar, itens, registros,
         {erro && <p role="alert" className="mx-alerta">{erro}</p>}
       </div>}</div>
       {/* Os resultados em cartões ocupam a largura toda do diálogo, como na proposta; a definição segue em duas colunas. */}
-      {aba === 'evidencias' && <RegistrosDaCelula tipo="implementacao" celula={c} registros={registros} historico={historico} autores={autores} login={login} />}
+      {aba === 'definicao' && nav}
+      {aba === 'evidencias' && <RegistrosDaCelula tipo="implementacao" celula={c} registros={registros} historico={historico} autores={autores} login={login} antesDaNota={nav} />}
       {aba === 'avaliacao' && <ObrigacoesDaCelula celula={c} registros={registros} historico={historico} autores={autores} login={login}
-        podeAceitar={permitido && !ocupado} token={token} alvo={{ aplicacao: e.documento.aplicacao, id: e.documento.id }} aoAceitar={aoAceitar ?? (() => {})} />}
-      {navegacao && navegacao.ids.length > 1 && posicao >= 0 && <nav className="mx-navegacao" aria-label="Células da task">
-        <button type="button" className="mx-link" disabled={!anterior} onClick={() => navegacao.ir(anterior)}>‹ {anterior ? nomeDe(anterior) : ''}</button>
-        <span>{posicao + 1} de {navegacao.ids.length} células{recorte ? ' da sua task' : ''}</span>
-        <button type="button" className="mx-link" disabled={!proxima} onClick={() => navegacao.ir(proxima)}>{proxima ? nomeDe(proxima) : ''} ›</button>
-      </nav>}
+        podeAceitar={permitido && !ocupado} token={token} alvo={{ aplicacao: e.documento.aplicacao, id: e.documento.id }} aoAceitar={aoAceitar ?? (() => {})} antesDaNota={nav} />}
     </>}
   </DialogoMatrix>;
 }

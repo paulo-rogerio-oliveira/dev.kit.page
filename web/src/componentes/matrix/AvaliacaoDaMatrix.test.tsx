@@ -134,6 +134,15 @@ it('as obrigações em cartões: conferido, aceito por você e a aceitar, com qu
   expect(within(aAceitar).getByText('Parcial · Vigente')).toBeInTheDocument();
 });
 
+it('o que vem em antesDaNota fica depois dos cartões e antes da nota, como a navegação na proposta', () => {
+  render(<ObrigacoesDaCelula celula={documentoDeTesteV2().matriz!.celulas[0]} registros={[]} historico={[]} podeAceitar={false} token="" alvo={{ aplicacao: 'demo', id: 'matrix' }}
+    aoAceitar={() => {}} antesDaNota={<nav aria-label="Células da task">1 de 2 células</nav>} />);
+  const nota = screen.getByText('Editar a definição não reescreve a comprovação nem o resultado do avaliador.');
+  const navegacao = screen.getByRole('navigation', { name: 'Células da task' });
+  expect(nota.compareDocumentPosition(navegacao) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  expect(nota.compareDocumentPosition(screen.getAllByRole('article', { name: /Obrigação imp-page\.\d/ })[2]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+});
+
 it('o aceite pede motivo, vai em nome do login do token e recarrega os registros; motivo vazio nem chama a API', async () => {
   const aceitar = vi.spyOn(api, 'aceitarObrigacao'), historicoMatrix = vi.spyOn(api, 'historicoMatrix');
   const { lista, aoAceitar } = montarCartoes();
