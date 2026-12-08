@@ -124,8 +124,8 @@
 .mx-obrigacao.mx-tom-muted .mx-acao,.mx-obrigacao.mx-tom-muted .mx-icone { color:var(--mx-muted); }
 .mx-obrigacao-texto { margin:2px 0 0; font-size:12px; }
 .mx-obrigacao-topo small { display:block; margin-top:3px; }
-/* A divulgação é um link à direita do cartão, como na proposta; o foco continua visível. */
-.mx-obrigacao-topo>button { flex:none; min-height:28px; padding:2px 4px; font-size:12px; color:var(--mx-blue); border:0; background:none; }
+/* A divulgação fica à direita do cartão em tinta do texto, como na proposta; o foco continua visível. */
+.mx-obrigacao-topo>button { flex:none; min-height:28px; padding:2px 4px; font-size:12px; color:var(--mx-ink); border:0; background:none; }
 .mx-obrigacao-detalhe { margin-top:8px; border-top:1px solid var(--mx-border); padding-top:4px; }
 .mx-aceite { margin-top:8px; }
 .mx-aceite form,.mx-desativacao { border:1px solid var(--mx-border); border-radius:6px; padding:10px; background:var(--mx-field); }
@@ -133,6 +133,7 @@
 .mx-aceite .mx-actions,.mx-desativacao .mx-actions,.mx-nova-obrigacao .mx-actions { justify-content:flex-end; margin:8px 0 0; }
 .mx-aceite .mx-actions .mx-primary,.mx-aceite .mx-actions .mx-outline-primary,.mx-desativacao .mx-outline-primary,.mx-nova-obrigacao .mx-outline-primary { margin-left:0; }
 .mx-navegacao { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:14px 0 4px; font-size:12px; }
+.mx-navegacao .mx-link { color:var(--mx-accent); }
 .mx-navegacao span { color:var(--mx-muted); }
 .mx-mais-obrigacoes { margin:12px 0 4px; } .mx-mais-obrigacoes h4 { margin-bottom:2px; } .mx-mais-obrigacoes p { font-size:11px; margin:0 0 6px; }
 .mx-obrigacao-editavel { border:1px solid var(--mx-border); border-radius:6px; padding:8px 10px; margin:8px 0; }
