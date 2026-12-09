@@ -11,7 +11,7 @@ import type {
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto } from './projetos';
-import { rotaMatrix } from './matrix';
+import { CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
 
@@ -64,7 +64,11 @@ async function requisitar(caminho: string, opcoes: Opcoes): Promise<Response> {
   if (opcoes.corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
   if (opcoes.token) cabecalhos.Authorization = `Bearer ${opcoes.token}`;
   if (opcoes.ultimoEvento !== undefined) cabecalhos['Last-Event-ID'] = String(opcoes.ultimoEvento);
-  if (caminho.startsWith('/api/matrix')) cabecalhos['X-DevKit-Matrix-Avaliacao'] = '1';
+  // Matrix: pede o recibo da avaliação e o contrato matrix-v2; uma API anterior ignora os cabeçalhos e segue no v1.
+  if (caminho.startsWith('/api/matrix')) {
+    cabecalhos['X-DevKit-Matrix-Avaliacao'] = '1';
+    cabecalhos[CABECALHO_DE_OBRIGACOES] = '1';
+  }
 
   const resposta = await fetch(`${baseDaApi}${caminho}`, {
     signal: opcoes.signal,
@@ -136,6 +140,10 @@ export const api = {
     chamar<import('./matrix').RevisaoMatrix[]>(rotaMatrix(alvo), { token, signal }),
   editarMatrix: (token: string, edicao: import('./matrix').EdicaoMatrix, aplicar = false) =>
     chamar<import('./matrix').ResultadoMatrix>(`${rotaMatrix(edicao.documento)}?aplicar=${aplicar}`, { token, metodo: 'PUT', corpo: edicao }),
+  /** O aceite da obrigação em nome do login do token (matrix-v2); o servidor o compõe a partir do último resultado parcial ou não atendido vigente. */
+  aceitarObrigacao: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, obrigacao: string, motivo: string, aplicar = false) =>
+    chamar<import('./matrix').ResultadoMatrix>(`${rotaDasObrigacoes(alvo, 'obrigacoes', obrigacao, 'aceite')}?aplicar=${aplicar}`,
+      { token, metodo: 'POST', corpo: { motivo } }),
   configuracaoDoPush: (token: string, signal?: AbortSignal) =>
     chamar<{ disponivel: boolean; chavePublica: string | null }>('/api/remoto/push', { token, signal }),
   assinarPush: (token: string, corpo: PushSubscriptionJSON) =>
