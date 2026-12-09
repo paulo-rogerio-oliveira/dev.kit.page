@@ -109,7 +109,8 @@ public static class RegrasAvaliacaoMatrix
         return estados.Length == 0 ? "" : estados.OrderByDescending(Gravidade).First();
     }
 
-    private static int Gravidade(string estado) => estado switch { "Não atendido" => 5, "Parcial" => 4, "Aceito" => 1, "Comprovado" => 0, "" => 2, _ => 3 };
+    /// <summary>A ordem do pior estado (o da célula e o da avaliação agrupada no desenho): não atendido, parcial, a avaliar, a implementar, aceito, comprovado.</summary>
+    public static int Gravidade(string estado) => estado switch { "Não atendido" => 5, "Parcial" => 4, "Aceito" => 1, "Comprovado" => 0, "" => 2, _ => 3 };
 
     /// <summary>
     /// O estado de uma obrigação da célula (<paramref name="obrigacao"/> nulo: qualquer uma). Aceite vigente vale como "Aceito";

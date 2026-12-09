@@ -35,7 +35,7 @@ public static class RegrasMatrix
                 Texto(m.Nome, "nome");
                 Exigir(m.Repositorios is { Length: > 0 } && m.Repositorios.All(r => !string.IsNullOrWhiteSpace(r))
                     && m.Repositorios.Distinct(StringComparer.OrdinalIgnoreCase).Count() == m.Repositorios.Length, "Informe repositórios distintos.");
-                Eixos(m.Componentes); Eixos(m.Layers);
+                Eixos(m.Componentes, CadastroDosEixosMatrix.Componente, rotulo: false); Eixos(m.Layers, CadastroDosEixosMatrix.Layer, rotulo: false);
                 Exigir(m.Relacoes is not null && m.Relacoes.All(r => r is not null), "Informe relações válidas (lista vazia quando não houver).");
                 Unicos(m.Relacoes!.Select(r => r.Id));
                 foreach (var r in m.Relacoes)
@@ -47,7 +47,7 @@ public static class RegrasMatrix
                 break;
             case "matriz" when d.Matriz is { } m:
                 Exigir(m.RevisaoDoMapa > 0, "Fixe uma revisão existente do mapa.");
-                Eixos(m.Componentes); Eixos(m.Layers);
+                Eixos(m.Componentes, CadastroDosEixosMatrix.Componente, rotulo: true); Eixos(m.Layers, CadastroDosEixosMatrix.Layer, rotulo: false);
                 Exigir(m.Celulas is not null && m.Celulas.All(c => c is not null), "Informe células válidas.");
                 Unicos(m.Celulas!.Select(c => c.Id));
                 Exigir(m.Celulas.Select(c => (c.Componente, c.Layer)).Distinct().Count() == m.Celulas.Length, "Componente × layer duplicado.");
@@ -183,8 +183,16 @@ public static class RegrasMatrix
 
     private static string JsonDa(ObrigacaoDaCelulaMatrix? o) => o is null ? "" : JsonSerializer.Serialize(o, Json);
 
+    /// <summary>
+    /// Eixos cuja definição (Id, Nome e Orientação) mudou. O cadastro (descrição, autor, papel, referência visual e rótulo) não entra:
+    /// editá-lo não torna resultado obsoleto nem muda o recorte (matrix-desenho-v1).
+    /// </summary>
     private static HashSet<string> EixosDiferentes(EixoMatrix[] antes, EixoMatrix[] depois)
-        => antes.Except(depois).Concat(depois.Except(antes)).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+    {
+        var a = antes.Select(e => e.Definicao()).ToHashSet();
+        var b = depois.Select(e => e.Definicao()).ToHashSet();
+        return a.Except(b).Concat(b.Except(a)).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+    }
 
     public static void ValidarReferencia(DocumentoMatrix d, Func<string, string, int, RevisaoMatrix?> ler)
     {
@@ -286,12 +294,36 @@ public static class RegrasMatrix
     }
 
     private static void Texto(string? t, string campo) => Exigir(!string.IsNullOrWhiteSpace(t) && t.Length <= 16000, $"Informe {campo} (até 16000 caracteres).");
-    private static void Eixos(EixoMatrix[]? e)
+    private static void Eixos(EixoMatrix[]? e, string papel, bool rotulo)
     {
         Exigir(e is { Length: > 0 } && e.All(x => x is not null), "Informe componentes e layers configuráveis válidos.");
         Unicos(e!.Select(x => x.Id));
-        foreach (var x in e) { Texto(x.Nome, "nome do eixo"); Exigir(x.Orientacao is not null, "Orientação inválida."); }
+        foreach (var x in e)
+        {
+            Texto(x.Nome, "nome do eixo"); Exigir(x.Orientacao is not null, "Orientação inválida.");
+            Cadastro(x, papel, rotulo);
+        }
     }
+
+    /// <summary>
+    /// matrix-desenho-v1: o cadastro é opcional e, quando vem, coerente — papel da lista em que o eixo está, autor agente ou usuário com
+    /// nome e data, referência visual a projeto/tela/versão do Design e rótulo só no componente da matriz (a intenção do impacto).
+    /// </summary>
+    private static void Cadastro(EixoMatrix x, string papel, bool rotulo)
+    {
+        Exigir(x.Descricao is null || x.Descricao.Length <= 16000, $"Descrição de {x.Id}: até 16000 caracteres.");
+        Exigir(x.Papel is null || x.Papel == papel, $"Papel de {x.Id}: {papel}, o da lista em que o eixo está.");
+        if (x.Autor is { } autor)
+            Exigir(autor.Tipo is CadastroDosEixosMatrix.Agente or CadastroDosEixosMatrix.Usuario && !string.IsNullOrWhiteSpace(autor.Nome)
+                && autor.Nome.Length <= 200 && autor.Em != default, $"Autor de {x.Id}: agente ou usuario, com nome e data.");
+        if (x.ReferenciaVisual is { } referencia)
+            Exigir(DoDesign(referencia.Projeto) && DoDesign(referencia.Tela) && referencia.Versao > 0,
+                $"Referência visual de {x.Id}: projeto, tela e versão (a partir de 1) do Design.");
+        Exigir(rotulo || x.Rotulo is null, $"Rótulo de {x.Id}: só o componente da matriz tem a intenção do impacto.");
+        Exigir(x.Rotulo is null || x.Rotulo.Length <= 500, $"Rótulo de {x.Id}: até 500 caracteres.");
+    }
+
+    private static bool DoDesign(string? id) => id is { Length: > 0 and <= 200 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
     private static void Unicos(IEnumerable<string> valores)
     {
         var ids = valores.ToArray();

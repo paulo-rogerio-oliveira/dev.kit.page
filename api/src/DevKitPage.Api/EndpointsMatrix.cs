@@ -20,12 +20,19 @@ public static class EndpointsMatrix
         {
             if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
             var r = await matrizes.ListarAsync(e, ct);
-            return r.Status == 200 ? CompatibilidadeMatrix.Responder(request, r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
+            if (r.Status != 200) return Results.Problem(r.Erro, statusCode: r.Status);
+            // matrix-desenho-v1: só quem manda o cabeçalho do desenho vê os streams de desenho na listagem (o host os sincroniza);
+            // o cliente anterior tentaria lê-los pela rota genérica, que não os serve.
+            if (!CompatibilidadeMatrix.Desenho(request)) return CompatibilidadeMatrix.Responder(request, r.Valor);
+            var desenhos = await matrizes.ListarDesenhosAsync(e, ct);
+            return desenhos.Status == 200 ? CompatibilidadeMatrix.Responder(request, r.Valor!.Concat(desenhos.Valor!).ToArray())
+                : Results.Problem(desenhos.Erro, statusCode: desenhos.Status);
         });
         grupo.MapGet("/{aplicacao}/{tipo}/{id}", async (string aplicacao, string tipo, string id, HttpRequest request, ClaimsPrincipal quem, IMatrizes matrizes, CancellationToken ct) =>
         {
             if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
             if (tipo == "evento" && !CompatibilidadeMatrix.Avaliacao(request)) return Results.NotFound();
+            if (tipo == RegrasDoDesenhoMatrix.Tipo) return Results.NotFound();
             var r = await matrizes.HistoricoAsync(e, aplicacao, tipo, id, ct);
             return r.Status == 200 ? CompatibilidadeMatrix.Responder(request, r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
         });
@@ -36,8 +43,31 @@ public static class EndpointsMatrix
             if (edicao.Documento is not { } d || d.Aplicacao != aplicacao || d.Tipo != tipo || d.Id != id)
                 return Results.Problem("Alvo do arquivo difere da rota.", statusCode: 400);
             if (tipo == "evento" && !CompatibilidadeMatrix.Avaliacao(request)) return Results.Problem("Recibo exige recurso matrix-avaliacao-v1.", statusCode: 400);
-            var r = await matrizes.EditarAsync(e, edicao, aplicar == true, ct, Login(quem));
+            // matrix-desenho-v1: sem o cabeçalho do desenho, o cadastro que o cliente não conhece é preservado da revisão anterior.
+            var r = await matrizes.EditarAsync(e, edicao, aplicar == true, ct, Login(quem), conheceCadastro: CompatibilidadeMatrix.Desenho(request));
             return r.Status == 200 ? CompatibilidadeMatrix.Responder(request, r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
+        });
+
+        // matrix-desenho-v1: o documento de desenho (posições dos cartões), com versão esperada própria e o ACL da matriz. Só para quem
+        // manda o cabeçalho do desenho: o cliente anterior não o recebe e não o grava.
+        var desenho = grupo.MapGroup("/{aplicacao}/matriz/{id}/desenho").WithTags("Matrix");
+        desenho.MapGet("", async (string aplicacao, string id, HttpRequest request, ClaimsPrincipal quem, IMatrizes matrizes, CancellationToken ct) =>
+        {
+            if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
+            if (!CompatibilidadeMatrix.Desenho(request)) return Results.NotFound();
+            var r = await matrizes.HistoricoDoDesenhoAsync(e, aplicacao, id, ct);
+            return r.Status == 200 ? Results.Ok(r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
+        });
+        desenho.MapPut("", async (string aplicacao, string id, bool? aplicar, EdicaoDoDesenhoMatrix edicao, HttpRequest request, ClaimsPrincipal quem,
+            IMatrizes matrizes, CancellationToken ct) =>
+        {
+            if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
+            if (!CompatibilidadeMatrix.Desenho(request))
+                return Results.Problem($"O desenho exige o recurso {VersoesDaMatrix.RecursoDesenho} ({VersoesDaMatrix.CabecalhoDeDesenho}: 1).", statusCode: 400);
+            if (edicao.Desenho is not { } d || d.Aplicacao != aplicacao || d.Matriz != id)
+                return Results.Problem("Alvo do desenho difere da rota.", statusCode: 400);
+            var r = await matrizes.EditarDesenhoAsync(e, edicao, aplicar == true, ct);
+            return r.Status == 200 ? Results.Ok(r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
         });
 
         // matrix-v2: as operações de obrigação e de aceite, equivalentes às do devcli, para o Board e os demais clientes.

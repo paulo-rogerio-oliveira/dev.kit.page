@@ -93,6 +93,69 @@ mesmas operações para o Board e os demais clientes, todas com `?aplicar=`:
 `POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}/aceite` (em nome do
 login do token; um agente manda `ordemDoDev` com a ordem recebida).
 
+## matrix-desenho-v1: componente cadastrável e desenho
+
+O recurso `matrix-desenho-v1` (cabeçalho `X-DevKit-Matrix-Desenho: 1`) não muda o
+contrato: continua `contrato: 2`, sem nada novo na raiz do documento. O eixo (componente
+ou layer, em `mapa` e `matriz`) ganha o cadastro, com campos opcionais e anuláveis,
+omitidos do JSON quando vazios:
+
+- `descricao`; `autor { tipo: "agente" | "usuario", nome, em }` (quem cadastrou — o
+  agente numa task de agente, o usuário no terminal; editar não troca o autor e qualquer
+  um edita o que o agente criou); `papel` (`componente` ou `layer`, o da lista em que o
+  eixo está — a layer também é um componente); `referenciaVisual { projeto, tela, versao }`
+  (a tela do Design);
+- `rotulo`, só no componente da matriz: a intenção do impacto ("recebe work item como
+  recurso"). O mapa não tem rótulo.
+
+O `id` é estável e não se renomeia. A comparação que torna resultados obsoletos olha só
+`id`, `nome` e `orientacao` do eixo: cadastro, rótulo e posição não derrubam avaliações;
+nome e orientação continuam derrubando as células do eixo.
+
+As posições ficam no documento de desenho, um por aplicação e matriz, fora do mapa e
+fora da revisão normativa da matriz, com versão esperada própria:
+`DesenhoMatrix { aplicacao, matriz, cartoes: [{ componente, x, y }] }`, um cartão por
+componente da revisão atual da matriz, posição finita. Rotas (só com o cabeçalho; sem
+ele, `GET` responde 404 e `PUT` 400): `GET /api/matrix/{aplicacao}/matriz/{id}/desenho`
+(histórico, vazio quando ainda não há desenho) e
+`PUT /api/matrix/{aplicacao}/matriz/{id}/desenho?aplicar=` com
+`EdicaoDoDesenhoMatrix { versaoEsperada, desenho }` (409 na versão vencida). Leitura
+pelo ACL da matriz; gravar exige editor ou dono. A API guarda o desenho no mesmo
+journal, com o tipo `desenho`, sem migração; a listagem `GET /api/matrix` só o mostra a
+quem manda o cabeçalho, e a rota genérica não o serve.
+
+Cliente sem o cabeçalho recebe os eixos sem o cadastro (só `id`, `nome` e `orientacao`)
+e, ao gravar mapa ou matriz, o eixo que ele devolveu sem cadastro recebe o da revisão
+anterior, pelo id e na mesma lista — como a elevação do v2 faz com as obrigações. O
+host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`; com a
+API anterior recusa (409) sem enviar e sem gravar localmente.
+
+O desenho lido sobre o contrato (`devcli matrix --id demanda --desenho --json`), sem
+mudar prontidão nem cobertura:
+
+| No desenho | No contrato |
+| --- | --- |
+| Cartão | Componente da matriz (com `rotulo` e o cadastro), na posição do documento de desenho |
+| Layer ligada (porta de cima) | Célula aplicável do componente × layer |
+| Não se aplica | Célula com `aplicavel: false`; a `justificativa` é o motivo |
+| Sem decisão | Layer sem célula: coordenada não analisada (a prontidão continua cobrando) |
+| Avaliação (porta de baixo) | Obrigação v2 ativa das células aplicáveis, agrupada pelas layers em que vale (mesmo texto, critério e evidência), com o pior estado |
+| Evidência e artefato | `evidenciaEsperada` da obrigação e as evidências do último resultado de cada obrigação |
+| Seta | Relação do mapa (na revisão fixada pela matriz) entre dois componentes da matriz, com as células que a cobrem (`coberturas`) |
+
+No devcli (simulação por padrão, `--versao` com a revisão esperada do documento):
+
+```text
+devcli matrix --aplicacao app --tipo mapa --componente chat --nome "Chat" --descricao "..." --referencia-visual git-kit/chat-da-task/3 --versao 14
+devcli matrix --aplicacao app --tipo mapa --componente desktop --papel layer --nome "Desktop" --versao 15
+devcli matrix --aplicacao app --tipo mapa --relacionar chat --destino tasks --layers web,cli --gatilho "..." --motivo "..." --propagacao "..." --verificacao "..." --versao 16
+devcli matrix --aplicacao app --id demanda --rotular chat --rotulo "recebe work item como recurso" --versao 2
+devcli matrix --aplicacao app --id demanda --ligar chat --layer web --verbo alterar --justificativa "..." --origem "..." --responsavel task-1 --criterio "..." --evidencia "..." --versao 3
+devcli matrix --aplicacao app --id demanda --nao-se-aplica chat --layer cli --motivo "..." --origem "..." --responsavel task-1 --versao 4
+devcli matrix --aplicacao app --id demanda --desenho --json
+devcli matrix --aplicacao app --id demanda --desenho --arquivo desenho.json --aplicar
+```
+
 ## devcli
 
 Use `devcli matrix --help` para as opções. A saída é JSON legível em todas as

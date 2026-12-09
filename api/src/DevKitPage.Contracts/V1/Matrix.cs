@@ -8,7 +8,43 @@ public sealed record CabecalhoMatrix(string Aplicacao, string Tipo, string Id, s
 // Contrato matrix-v1 e matrix-v2, espelhado em DevKitPage.Contracts. Não depende da UI ou do transporte.
 // v2: a célula ganha obrigacoes[] com id estável "<id da célula>.N"; a obrigação original de cada célula vira a ".1".
 // Documento v1 é lido como v2 com uma obrigação por célula (ObrigacoesEfetivas); os registros sem obrigação valem para a ".1".
-public sealed record EixoMatrix(string Id, string Nome, string Orientacao = "");
+// matrix-desenho-v1: o eixo ganha o cadastro (descricao, autor, papel, referenciaVisual e, no componente da matriz, rotulo), opcional
+// e omitido quando vazio, e as posições do desenho vão num documento próprio (DesenhoMatrix). Nada novo na raiz; contrato 2 mantido.
+
+/// <summary>
+/// Eixo do mapa e da matriz: um componente ou uma layer (a layer também é um componente). <see cref="Id"/>, <see cref="Nome"/> e
+/// <see cref="Orientacao"/> são a definição normativa — só eles entram na comparação que torna resultados obsoletos. O resto é o
+/// cadastro (matrix-desenho-v1): descrição, autor, papel, referência visual e, no componente da matriz, o rótulo da intenção do impacto;
+/// opcionais, anuláveis e omitidos do JSON quando vazios. O id é estável: não se renomeia.
+/// </summary>
+public sealed record EixoMatrix(string Id, string Nome, string Orientacao = "")
+{
+    private readonly string? _descricao, _papel, _rotulo;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Descricao { get => _descricao; init => _descricao = CadastroDosEixosMatrix.Texto(value); }
+
+    /// <summary>Quem cadastrou o eixo: o agente (numa task de agente) ou o usuário; editar não troca o autor.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutorDoEixoMatrix? Autor { get; init; }
+
+    /// <summary><c>componente</c> ou <c>layer</c>: a lista em que o eixo está (<see cref="CadastroDosEixosMatrix"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Papel { get => _papel; init => _papel = CadastroDosEixosMatrix.Texto(value); }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReferenciaVisualMatrix? ReferenciaVisual { get; init; }
+
+    /// <summary>Só no componente da matriz: a intenção do impacto ("recebe work item como recurso").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Rotulo { get => _rotulo; init => _rotulo = CadastroDosEixosMatrix.Texto(value); }
+}
+
+/// <summary>O autor do cadastro: <c>agente</c> ou <c>usuario</c>, o nome e a data.</summary>
+public sealed record AutorDoEixoMatrix(string Tipo, string Nome, DateTimeOffset Em);
+
+/// <summary>A tela do Design que ilustra o componente: projeto, tela e versão.</summary>
+public sealed record ReferenciaVisualMatrix(string Projeto, string Tela, int Versao);
 public sealed record RelacaoMatrix(string Id, string Origem, string Destino, string[] Layers,
     string Gatilho, string Motivo, string Propagacao, string Verificacao);
 public sealed record MapaMatrix(string Nome, string[] Repositorios, EixoMatrix[] Componentes,
@@ -175,6 +211,13 @@ public static class VersoesDaMatrix
     /// <summary>O sinal de suporte que a API anuncia no heartbeat e o cabeçalho que o cliente manda para receber e gravar v2.</summary>
     public const string RecursoObrigacoes = "matrix-v2";
     public const string CabecalhoDeObrigacoes = "X-DevKit-Matrix-Obrigacoes";
+    /// <summary>
+    /// matrix-desenho-v1: o cadastro dos eixos e o documento de desenho. A API o anuncia no heartbeat; o cliente que manda o cabeçalho
+    /// recebe e grava o cadastro e usa a rota do desenho. Sem o cabeçalho, a API serve os eixos sem cadastro e preserva, ao gravar, o
+    /// que o cliente omitiu; a rota do desenho não responde a ele.
+    /// </summary>
+    public const string RecursoDesenho = "matrix-desenho-v1";
+    public const string CabecalhoDeDesenho = "X-DevKit-Matrix-Desenho";
     public const string Aceite = "aceite";
     public const string Aceito = "aceito";
 
@@ -276,6 +319,88 @@ public static class VersoesDaMatrix
             { Texto = c.Justificativa, Origem = origem, Criterio = c.Criterio, EvidenciaEsperada = c.EvidenciaEsperada }, .. obrigacoes.Skip(1)] };
     }
 }
+
+/// <summary>
+/// O cadastro dos eixos (matrix-desenho-v1), igual nas duas cópias: o que é definição e o que é cadastro, a forma sem cadastro que a
+/// API serve a quem não manda o cabeçalho do desenho e a preservação, ao gravar, do que esse cliente omitiu.
+/// </summary>
+public static class CadastroDosEixosMatrix
+{
+    public const string Componente = "componente";
+    public const string Layer = "layer";
+    public const string Agente = "agente";
+    public const string Usuario = "usuario";
+
+    /// <summary>Texto vazio ou só de espaços é ausência: o campo some do JSON.</summary>
+    public static string? Texto(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor;
+
+    /// <summary>A definição normativa do eixo: só ela entra na comparação que torna resultados obsoletos.</summary>
+    public static (string Id, string Nome, string Orientacao) Definicao(this EixoMatrix e) => (e.Id, e.Nome, e.Orientacao ?? "");
+
+    public static bool TemCadastro(this EixoMatrix e)
+        => e.Descricao is not null || e.Autor is not null || e.Papel is not null || e.ReferenciaVisual is not null || e.Rotulo is not null;
+
+    public static EixoMatrix SemCadastro(this EixoMatrix e) => e.TemCadastro() ? new(e.Id, e.Nome, e.Orientacao) : e;
+
+    /// <summary>O eixo com o cadastro de outro (o mesmo id na revisão anterior).</summary>
+    public static EixoMatrix ComCadastroDe(this EixoMatrix e, EixoMatrix origem) => e with
+    {
+        Descricao = origem.Descricao, Autor = origem.Autor, Papel = origem.Papel, ReferenciaVisual = origem.ReferenciaVisual, Rotulo = origem.Rotulo
+    };
+
+    public static bool TemCadastro(this DocumentoMatrix d)
+        => new[] { d.Mapa?.Componentes, d.Mapa?.Layers, d.Matriz?.Componentes, d.Matriz?.Layers }.Any(l => l?.Any(e => e?.TemCadastro() == true) == true);
+
+    /// <summary>A forma que a API serve ao cliente sem o cabeçalho do desenho: os eixos só com id, nome e orientação.</summary>
+    public static DocumentoMatrix SemCadastro(this DocumentoMatrix d)
+    {
+        if (!d.TemCadastro()) return d;
+        static EixoMatrix[] Sem(EixoMatrix[] eixos) => eixos.Select(e => e.SemCadastro()).ToArray();
+        return d with
+        {
+            Mapa = d.Mapa is null ? null : d.Mapa with { Componentes = Sem(d.Mapa.Componentes), Layers = Sem(d.Mapa.Layers) },
+            Matriz = d.Matriz is null ? null : d.Matriz with { Componentes = Sem(d.Matriz.Componentes), Layers = Sem(d.Matriz.Layers) }
+        };
+    }
+
+    /// <summary>
+    /// O documento de um cliente sem o cabeçalho do desenho sobre a revisão anterior: ele não conhece o cadastro, então o eixo que ele
+    /// devolveu sem cadastro recebe o da revisão anterior, pelo id e na mesma lista (como ElevarParaV2 faz com as obrigações). Eixo novo
+    /// nasce sem cadastro; eixo que ele removeu não volta; nome e orientação são os dele.
+    /// </summary>
+    public static DocumentoMatrix PreservarCadastro(this DocumentoMatrix d, DocumentoMatrix anterior)
+    {
+        static EixoMatrix[] Com(EixoMatrix[] eixos, EixoMatrix[]? antigos)
+        {
+            if (eixos is null || antigos is null) return eixos!;
+            var comCadastro = antigos.Where(a => a?.TemCadastro() == true).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+            // O documento chega validado (eixo nulo é recusado antes); a checagem só protege a leitura de um documento malformado.
+            return comCadastro.Count == 0 ? eixos
+                : eixos.Select(e => e is not null && !e.TemCadastro() && comCadastro.TryGetValue(e.Id, out var a) ? e.ComCadastroDe(a) : e!).ToArray();
+        }
+        return d with
+        {
+            Mapa = d.Mapa is null ? null : d.Mapa with { Componentes = Com(d.Mapa.Componentes, anterior.Mapa?.Componentes), Layers = Com(d.Mapa.Layers, anterior.Mapa?.Layers) },
+            Matriz = d.Matriz is null ? null : d.Matriz with { Componentes = Com(d.Matriz.Componentes, anterior.Matriz?.Componentes), Layers = Com(d.Matriz.Layers, anterior.Matriz?.Layers) }
+        };
+    }
+}
+
+/// <summary>
+/// O desenho da matriz (matrix-desenho-v1): as posições dos cartões, um documento por aplicação e matriz, com journal e versão esperada
+/// próprios — fora do mapa e fora da revisão normativa da matriz. Não muda prontidão, cobertura, resultado nem recorte; o cliente sem o
+/// cabeçalho do desenho não o recebe.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DesenhoMatrix(string Aplicacao, string Matriz, CartaoDoDesenhoMatrix[] Cartoes);
+
+/// <summary>O cartão é o componente da matriz; X e Y são o canto dele no desenho.</summary>
+public sealed record CartaoDoDesenhoMatrix(string Componente, double X, double Y);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EdicaoDoDesenhoMatrix(int VersaoEsperada, DesenhoMatrix Desenho);
+public sealed record RevisaoDoDesenhoMatrix(int Versao, string Autor, DateTimeOffset Em, DesenhoMatrix Desenho);
+public sealed record ResultadoDoDesenhoMatrix(bool Aplicado, RevisaoDoDesenhoMatrix Revisao);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EdicaoMatrix(int VersaoEsperada, DocumentoMatrix Documento);

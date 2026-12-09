@@ -14,17 +14,86 @@ public sealed class MatrizesNoBanco(DevKitPageDb db, TimeProvider relogio) : IMa
         => db.Set<RevisaoMatrixNoBanco>().AsNoTracking().Where(r => r.Espaco == Espaco(e) && r.Aplicacao == app && r.Tipo == tipo && r.DocumentoId == id);
     private static RevisaoMatrix Ler(RevisaoMatrixNoBanco r) => new(r.Versao, r.AutorId.ToString(CultureInfo.InvariantCulture),
         DevKitPageDb.Utc(r.EmUtc), JsonSerializer.Deserialize<DocumentoMatrix>(r.Documento, RegrasMatrix.Json)!);
+    private static RevisaoDoDesenhoMatrix LerDesenho(RevisaoMatrixNoBanco r) => new(r.Versao, r.AutorId.ToString(CultureInfo.InvariantCulture),
+        DevKitPageDb.Utc(r.EmUtc), JsonSerializer.Deserialize<DesenhoMatrix>(r.Documento, RegrasMatrix.Json)!);
+
+    /// <summary>
+    /// As últimas revisões visíveis de cada stream. O desenho (matrix-desenho-v1) mora no mesmo journal, sem migração, com o tipo
+    /// <c>desenho</c>, e só sai por <see cref="ListarDesenhosAsync"/>: a listagem dos documentos normativos não o vê.
+    /// </summary>
+    private async Task<RevisaoMatrixNoBanco[]> UltimasAsync(EscopoDoDesign e, bool desenho, CancellationToken ct)
+    {
+        var projetos = db.ProjetosCompartilhados.Visiveis(e).Select(p => p.Id);
+        var visiveis = db.Set<RevisaoMatrixNoBanco>().AsNoTracking()
+            .Where(r => r.Espaco == Espaco(e) && (r.ProjetoId.HasValue ? projetos.Contains(r.ProjetoId.Value) : r.DonoId == e.UsuarioId));
+        visiveis = desenho ? visiveis.Where(r => r.Tipo == RegrasDoDesenhoMatrix.Tipo) : visiveis.Where(r => r.Tipo != RegrasDoDesenhoMatrix.Tipo);
+        return await visiveis.GroupBy(r => new { r.Aplicacao, r.Tipo, r.DocumentoId })
+            .Select(g => g.OrderByDescending(r => r.Versao).First()).ToArrayAsync(ct);
+    }
 
     public async Task<RespostaMatrix<CabecalhoMatrix[]>> ListarAsync(EscopoDoDesign e, CancellationToken ct)
     {
-        var projetos = db.ProjetosCompartilhados.Visiveis(e).Select(p => p.Id);
-        var linhas = await db.Set<RevisaoMatrixNoBanco>().AsNoTracking()
-            .Where(r => r.Espaco == Espaco(e) && (r.ProjetoId.HasValue
-                ? projetos.Contains(r.ProjetoId.Value) : r.DonoId == e.UsuarioId))
-            .GroupBy(r => new { r.Aplicacao, r.Tipo, r.DocumentoId })
-            .Select(g => g.OrderByDescending(r => r.Versao).First()).ToArrayAsync(ct);
+        var linhas = await UltimasAsync(e, desenho: false, ct);
         return new(200, linhas.Select(r => new CabecalhoMatrix(r.Aplicacao, r.Tipo, r.DocumentoId,
             Ler(r).Documento.Projeto, r.Versao)).OrderBy(r => r.Aplicacao).ThenBy(r => r.Tipo).ThenBy(r => r.Id).ToArray());
+    }
+
+    public async Task<RespostaMatrix<CabecalhoMatrix[]>> ListarDesenhosAsync(EscopoDoDesign e, CancellationToken ct)
+    {
+        var desenhos = await UltimasAsync(e, desenho: true, ct);
+        if (desenhos.Length == 0) return new(200, []);
+        // O projeto do desenho é o da matriz dele (o documento de posições não o repete).
+        var projetos = (await ListarAsync(e, ct)).Valor!.Where(c => c.Tipo == "matriz").ToDictionary(c => (c.Aplicacao, c.Id), c => c.Projeto);
+        return new(200, desenhos.Select(r => new CabecalhoMatrix(r.Aplicacao, r.Tipo, r.DocumentoId,
+            projetos.GetValueOrDefault((r.Aplicacao, r.DocumentoId), ""), r.Versao)).OrderBy(r => r.Aplicacao).ThenBy(r => r.Id).ToArray());
+    }
+
+    public async Task<RespostaMatrix<RevisaoDoDesenhoMatrix[]>> HistoricoDoDesenhoAsync(EscopoDoDesign e, string app, string matriz, CancellationToken ct)
+    {
+        var dona = await Stream(e, app, "matriz", matriz).OrderByDescending(r => r.Versao).FirstOrDefaultAsync(ct);
+        if (dona is null) return new(404, Erro: "Documento matrix não encontrado.");
+        var acesso = await AcessoAsync(e, dona, false, ct);
+        if (acesso != 200) return new(acesso, Erro: "Sem acesso ao documento matrix.");
+        var linhas = await Stream(e, app, RegrasDoDesenhoMatrix.Tipo, matriz).OrderBy(r => r.Versao).ToArrayAsync(ct);
+        return new(200, linhas.Select(LerDesenho).ToArray());
+    }
+
+    /// <summary>
+    /// matrix-desenho-v1: uma revisão do desenho, com versão esperada própria, pelo ACL de escrita da matriz (editor ou dono). Os cartões
+    /// são conferidos contra a revisão atual da matriz; a matriz não ganha revisão — posição não é definição.
+    /// </summary>
+    public async Task<RespostaMatrix<ResultadoDoDesenhoMatrix>> EditarDesenhoAsync(EscopoDoDesign e, EdicaoDoDesenhoMatrix edicao, bool aplicar, CancellationToken ct)
+    {
+        var d = edicao.Desenho;
+        try { RegrasDoDesenhoMatrix.Validar(d); }
+        catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
+        if (edicao.VersaoEsperada < 0 || edicao.VersaoEsperada == int.MaxValue) return new(400, Erro: "Versão esperada inválida.");
+        await using var transacao = aplicar ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        var dona = await Stream(e, d.Aplicacao, "matriz", d.Matriz).OrderByDescending(r => r.Versao).FirstOrDefaultAsync(ct);
+        if (dona is null) return new(404, Erro: "Documento matrix não encontrado.");
+        var acesso = await AcessoAsync(e, dona, true, ct);
+        if (acesso != 200) return new(acesso, Erro: "Mover os cartões exige editor ou dono do projeto/demanda.");
+        try { RegrasDoDesenhoMatrix.ValidarContra(d, Ler(dona).Documento); }
+        catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
+        var anterior = await Stream(e, d.Aplicacao, RegrasDoDesenhoMatrix.Tipo, d.Matriz).OrderByDescending(r => r.Versao).FirstOrDefaultAsync(ct);
+        if ((anterior?.Versao ?? 0) != edicao.VersaoEsperada) return new(409, Erro: "Conflito de versão do desenho; releia antes de mover os cartões.");
+        var agora = relogio.GetUtcNow();
+        var revisao = new RevisaoDoDesenhoMatrix(edicao.VersaoEsperada + 1, e.UsuarioId.ToString(CultureInfo.InvariantCulture), agora, d);
+        if (!aplicar) return new(200, new(false, revisao));
+        var linha = new RevisaoMatrixNoBanco { Espaco = Espaco(e), Aplicacao = d.Aplicacao, Tipo = RegrasDoDesenhoMatrix.Tipo, DocumentoId = d.Matriz,
+            Versao = revisao.Versao, DonoId = dona.DonoId, ProjetoId = dona.ProjetoId, AutorId = e.UsuarioId, EmUtc = agora.UtcDateTime,
+            Documento = JsonSerializer.Serialize(d, RegrasMatrix.Json) };
+        db.Add(linha);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            db.Entry(linha).State = EntityState.Detached;
+            if (await Stream(e, d.Aplicacao, RegrasDoDesenhoMatrix.Tipo, d.Matriz).AnyAsync(r => r.Versao == revisao.Versao, ct))
+                return new(409, Erro: "Outra edição do desenho venceu a concorrência; releia.");
+            throw;
+        }
+        await transacao!.CommitAsync(ct);
+        return new(200, new(true, revisao));
     }
 
     private async Task<int> AcessoAsync(EscopoDoDesign e, RevisaoMatrixNoBanco alvo, bool editar, CancellationToken ct)
@@ -37,13 +106,16 @@ public sealed class MatrizesNoBanco(DevKitPageDb db, TimeProvider relogio) : IMa
 
     public async Task<RespostaMatrix<RevisaoMatrix[]>> HistoricoAsync(EscopoDoDesign e, string app, string tipo, string id, CancellationToken ct)
     {
+        // O desenho não é DocumentoMatrix: só a rota dele o lê (HistoricoDoDesenhoAsync).
+        if (tipo == RegrasDoDesenhoMatrix.Tipo) return new(404, Erro: "Documento matrix não encontrado.");
         var linhas = await Stream(e, app, tipo, id).OrderBy(r => r.Versao).ToArrayAsync(ct);
         if (linhas.Length == 0) return new(404, Erro: "Documento matrix não encontrado.");
         var acesso = await AcessoAsync(e, linhas[0], false, ct);
         return acesso == 200 ? new(200, linhas.Select(Ler).ToArray()) : new(acesso, Erro: "Sem acesso ao documento matrix.");
     }
 
-    public async Task<RespostaMatrix<ResultadoMatrix>> EditarAsync(EscopoDoDesign e, EdicaoMatrix edicao, bool aplicar, CancellationToken ct, string? autor = null)
+    public async Task<RespostaMatrix<ResultadoMatrix>> EditarAsync(EscopoDoDesign e, EdicaoMatrix edicao, bool aplicar, CancellationToken ct, string? autor = null,
+        bool conheceCadastro = true)
     {
         var agora = relogio.GetUtcNow();
         // matrix-v2: todo documento gravado tem obrigacoes em cada célula; o aceite é em nome do login do token, com a data da API.
@@ -68,6 +140,13 @@ public sealed class MatrizesNoBanco(DevKitPageDb db, TimeProvider relogio) : IMa
             if (d.Tipo == "matriz" && anteriorDocumento.Contrato == VersoesDaMatrix.V2 && d.Contrato != VersoesDaMatrix.V2)
             {
                 d = d.ElevarParaV2(anteriorDocumento);
+                try { RegrasMatrix.Validar(d); } catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
+            }
+            // matrix-desenho-v1: o cliente sem o cabeçalho do desenho devolve os eixos sem o cadastro que recebeu sem; o da revisão
+            // anterior volta, eixo a eixo pelo id — como a elevação acima faz com as obrigações.
+            if (!conheceCadastro && d.Tipo is "mapa" or "matriz" && anteriorDocumento.TemCadastro())
+            {
+                d = d.PreservarCadastro(anteriorDocumento);
                 try { RegrasMatrix.Validar(d); } catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
             }
         }

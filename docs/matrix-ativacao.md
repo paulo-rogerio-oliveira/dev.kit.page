@@ -37,6 +37,7 @@ completa não aprova projeto, envio, PR, merge, integração ou publicação.
 | Host/serviço/desktop/devcli | Inicialização aditiva de `TaskScores.RevisaoMatrix TEXT NOT NULL DEFAULT ''`; journal local `RevisoesMatrix` criado no primeiro acesso | Notas antigas e histórico preservados após reabrir |
 | Recibos e avaliação | Streams opcionais no mesmo journal, sem nova tabela no Page | Clientes atuais recebem `evento` e `coberturas`; antigos recebem formato compatível |
 | matrix-v2 (obrigação por linha e aceite) | Nenhuma migração: o contrato vai no JSON de cada revisão (`contrato` 2, `obrigacoes[]`, registro por obrigação e aceite) | Revisão v1 continua legível como v2; documento novo nasce em v2 |
+| matrix-desenho-v1 (cadastro do eixo e desenho) | Nenhuma migração: o cadastro vai no JSON do eixo (campos opcionais) e o desenho no mesmo journal, com o tipo `desenho` | Documentos v1/v2 e o mapa atual abrem iguais; o desenho não aparece na listagem de quem não manda o cabeçalho |
 
 A ordem explícita do job `sql` em `.github/workflows/main_devkit.yml` é:
 `Remoto.sql`, `Provisao.sql`, `Conversa.sql`, `Decisoes.sql`, `Push.sql`,
@@ -60,6 +61,13 @@ Para matrix-v2 a ordem é a mesma, e é obrigatória: a API (que passa a anuncia
 operações de obrigação. O host só grava v2 quando o heartbeat anuncia `matrix-v2`;
 com API antiga mantém v1 e recusa o que o v1 não representa (várias obrigações por
 célula, desativação ou aceite), sem gravar nada.
+Para `matrix-desenho-v1` a ordem é a mesma, e também obrigatória: a API (que passa a
+anunciar `matrix-desenho-v1` e a servir a rota do desenho) e o Board (que passa a enviar
+`X-DevKit-Matrix-Desenho: 1` quando conhecer o cadastro e o desenho) antes do
+host/devcli. O host envia o cabeçalho desde já, mas só grava cadastro (descrição, autor,
+papel, referência visual, rótulo) e desenho quando o heartbeat anuncia o recurso; com
+API antiga recusa (409) sem enviar. Até o Board conhecer o cadastro, ele lê e grava sem
+o cabeçalho, e a API preserva o cadastro que ele não vê.
 Os workflows da API e da web são independentes: conferir ambos antes de ativar o
 uso remoto. A matriz permanece em journal separado dos snapshots de projetos.
 Um cliente antigo reenviando `/api/projetos` não remove a matriz.
@@ -93,12 +101,14 @@ na base temporária, sem dados pessoais no relatório.
 | Cliente matrix-v2 + API nova | Envia `X-DevKit-Matrix-Obrigacoes: 1`: recebe e grava `contrato` 2 (`obrigacoes[]` por célula, registro por obrigação, aceite com motivo, autor e data) e usa as operações de obrigação e de aceite da API |
 | Cliente matrix-v1 (Board atual, host antigo) + API nova com definição v2 | Sem o cabeçalho novo recebe a projeção v1: primeira obrigação nos campos da célula, sem `obrigacoes`, sem revisões de aceite e `contrato` 1. O que devolve é elevado: os campos da célula e a `.1` são dele, e as demais obrigações e as transferências ficam as da revisão anterior |
 | Cliente matrix-v2 (host/devcli) + API anterior | O host só grava v2 quando o heartbeat anuncia `matrix-v2`; sem o anúncio grava v1 e recusa o que o v1 não representa. Atualizar a API antes de usar obrigações |
+| Cliente sem `X-DevKit-Matrix-Desenho` (Board e host atuais) + API nova | Recebe os eixos sem o cadastro (só `id`, `nome`, `orientacao`), não vê o stream `desenho` na listagem e a rota do desenho não responde; ao gravar mapa ou matriz, o eixo que voltou sem cadastro recebe o da revisão anterior |
+| Cliente matrix-desenho-v1 (host/devcli) + API anterior | O host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`; sem o anúncio recusa (409) sem enviar, e o documento sem cadastro segue como sempre. Atualizar a API antes de cadastrar componentes |
 | Cliente atual + API anterior/indisponível | Falha não vira confirmação local; matriz remota vinculada permanece pendente. Atualizar API antes de habilitar uso remoto |
 
 A resposta autenticada do heartbeat habitual `POST /api/remoto/heartbeat` anuncia
-`recursos` com `matrix-v1`, `matrix-avaliacao-v1` e `matrix-v2`. Conferir os três no
-ambiente de homologação; o anúncio da API não comprova atualização do host ou do
-Board. A negociação da resposta de Matrix usa o cabeçalho, não uma app setting. Não
+`recursos` com `matrix-v1`, `matrix-avaliacao-v1`, `matrix-v2` e `matrix-desenho-v1`.
+Conferir os quatro no ambiente de homologação; o anúncio da API não comprova
+atualização do host ou do Board. A negociação da resposta de Matrix usa o cabeçalho, não uma app setting. Não
 enviar documento futuro a um editor antigo: contrato/campo desconhecido é recusado.
 Entre v1 e v2 não há recusa: o documento v1 devolvido por um editor anterior sobre
 uma definição v2 é elevado, preservando as obrigações que ele não vê.
@@ -182,6 +192,13 @@ retomar a distribuição pela fila durável existente.
   elevação do editor anterior, operações de obrigação e o anúncio de `matrix-v2`.
   No `git.kit`, `MatrixV2Tests` (Core.Projetos.Tests) cobre as mesmas regras no
   journal, no `ServicoMatrix`, no devcli e no bloqueio do host sem a capacidade.
+- `MatrixDesenhoTests` (Core) e `MatrixDesenhoApiTests` (API) cobrem `matrix-desenho-v1`:
+  o mapa devkit r14 e os documentos v1/v2 abrindo iguais, cadastro e rótulo sem derrubar
+  resultados (nome e orientação derrubam), a forma sem cadastro e a preservação ao gravar,
+  a rota do desenho (cabeçalho, ACL, versão própria, fora da listagem) e o anúncio. No
+  `git.kit`, `MatrixDesenhoTests`, `DesenhoDaMatrixTests`, `MatrixComponenteToolTests` e
+  `MatrixRemotaClientTests` cobrem o journal do desenho, o mapeamento, o devcli e o
+  bloqueio do host sem o recurso.
 - `git.kit/build/evidenciar-matrix.mjs` demonstra API/CLI reais em SQLite novo,
   produzindo transcrição técnica para captura, sem tocar a instalação do usuário.
 
