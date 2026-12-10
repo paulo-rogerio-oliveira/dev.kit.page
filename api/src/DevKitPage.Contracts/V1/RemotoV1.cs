@@ -182,7 +182,8 @@ public static class RemotoV1
     /// o dev.kit só usa a rota do recurso que viu aqui.
     /// </summary>
     public static IReadOnlyList<string> RecursosDaApi { get; } =
-        [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask, RecursoFluxosTipados];
+        [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask, RecursoFluxosTipados,
+         DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho];
 
     /// <summary>Política versionada e recibo da finalização confirmada pelo host.</summary>
     public const string RecursoFluxosTipados = "fluxos-tipados-v1";
