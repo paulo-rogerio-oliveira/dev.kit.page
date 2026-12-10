@@ -33,8 +33,9 @@ export function useEdicaoMatrix({ documento, versao, token, conta, aoSalvar }: {
     return () => window.removeEventListener('beforeunload', avisar);
   }, [alterado]);
 
-  function mudar(d: DocumentoMatrix) {
-    setRascunho(r => ({ ...r, edicao: { ...r.edicao, documento: d } })); setPrevia(null); setErro('');
+  /** O documento novo, ou a mudança sobre o rascunho atual (para quem volta de uma chamada assíncrona sem sobrescrever o que mudou nela). */
+  function mudar(d: DocumentoMatrix | ((atual: DocumentoMatrix) => DocumentoMatrix)) {
+    setRascunho(r => ({ ...r, edicao: { ...r.edicao, documento: typeof d === 'function' ? d(r.edicao.documento) : d } })); setPrevia(null); setErro('');
   }
   async function enviar(aplicar: boolean) {
     if (ocupado || conflito || (aplicar && !previa)) return;

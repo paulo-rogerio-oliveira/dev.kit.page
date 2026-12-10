@@ -11,7 +11,7 @@ import type {
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto } from './projetos';
-import { CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaMatrix } from './matrix';
+import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
 
@@ -64,10 +64,12 @@ async function requisitar(caminho: string, opcoes: Opcoes): Promise<Response> {
   if (opcoes.corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
   if (opcoes.token) cabecalhos.Authorization = `Bearer ${opcoes.token}`;
   if (opcoes.ultimoEvento !== undefined) cabecalhos['Last-Event-ID'] = String(opcoes.ultimoEvento);
-  // Matrix: pede o recibo da avaliação e o contrato matrix-v2; uma API anterior ignora os cabeçalhos e segue no v1.
+  // Matrix: pede o recibo da avaliação, o contrato matrix-v2 e o cadastro com o desenho (matrix-desenho-v1); uma API anterior
+  // ignora os cabeçalhos e segue no v1. O Board conhece o cadastro: preserva o que recebe e só o grava com o recurso servido.
   if (caminho.startsWith('/api/matrix')) {
     cabecalhos['X-DevKit-Matrix-Avaliacao'] = '1';
     cabecalhos[CABECALHO_DE_OBRIGACOES] = '1';
+    cabecalhos[CABECALHO_DE_DESENHO] = '1';
   }
 
   const resposta = await fetch(`${baseDaApi}${caminho}`, {
@@ -144,6 +146,16 @@ export const api = {
   aceitarObrigacao: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, obrigacao: string, motivo: string, aplicar = false) =>
     chamar<import('./matrix').ResultadoMatrix>(`${rotaDasObrigacoes(alvo, 'obrigacoes', obrigacao, 'aceite')}?aplicar=${aplicar}`,
       { token, metodo: 'POST', corpo: { motivo } }),
+  /**
+   * O histórico do desenho da matriz (matrix-desenho-v1), vazio quando ainda não há posições. A API anterior não tem a rota (404):
+   * é assim que o Board sabe que o recurso não é servido e deixa o desenho só leitura.
+   */
+  historicoDoDesenho: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, signal?: AbortSignal) =>
+    chamar<import('./matrix').RevisaoDoDesenhoMatrix[]>(rotaDoDesenho(alvo), { token, signal }),
+  /** Grava (ou simula) as posições dos cartões com a versão esperada própria do desenho; 409 na versão vencida. */
+  editarDesenho: (token: string, edicao: import('./matrix').EdicaoDoDesenhoMatrix, aplicar = false) =>
+    chamar<import('./matrix').ResultadoDoDesenhoMatrix>(`${rotaDoDesenho({ aplicacao: edicao.desenho.aplicacao, id: edicao.desenho.matriz })}?aplicar=${aplicar}`,
+      { token, metodo: 'PUT', corpo: edicao }),
   configuracaoDoPush: (token: string, signal?: AbortSignal) =>
     chamar<{ disponivel: boolean; chavePublica: string | null }>('/api/remoto/push', { token, signal }),
   assinarPush: (token: string, corpo: PushSubscriptionJSON) =>

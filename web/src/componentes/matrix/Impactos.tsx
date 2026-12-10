@@ -43,7 +43,7 @@ async function carregarAlvo(token: string, cabecalho: CabecalhoMatrix, lista: Ca
   return { documento, historico, mapa, registros };
 }
 
-export function ImpactosDoProjeto({ projeto, visao = 'matriz', aoRevisar }: { projeto: Projeto; visao?: string; aoRevisar?: (ativa: boolean) => void }) {
+export function ImpactosDoProjeto({ projeto, visao = 'desenho', aoRevisar }: { projeto: Projeto; visao?: string; aoRevisar?: (ativa: boolean) => void }) {
   const { sessao } = useSessao();
   const [tentativa, setTentativa] = useState(0);
   const [dados, setDados] = useState<{ lista: CabecalhoMatrix[]; mapas: RevisaoMatrix[][]; editar: boolean; autores: Record<string, string>; minhasTasks: Record<string, string[]> } | null>(null);

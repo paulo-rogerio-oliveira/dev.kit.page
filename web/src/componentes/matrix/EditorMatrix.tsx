@@ -4,13 +4,16 @@ import type { Projeto } from '../../api/projetos';
 import { useSessao } from '../../sessao';
 import { RegistrosDaCelula } from './AvaliacaoDaMatrix';
 import { CelulaDaMatrix } from './CelulaDaMatrix';
+import { DesenhoDaMatrix } from './DesenhoDaMatrix';
 import { DialogoMatrix } from './DialogoMatrix';
 import { EixosDaMatrix } from './EixosDaMatrix';
 import { HistoricoDaMatrix, MapaDaMatrix } from './MapaDaMatrix';
 import { ConflitoDaMatrix, FalhaDaMatrix, PreviaDaMatrix } from './RevisaoDaMatrix';
+import { lerDesenho, mapaDaRevisao, posicoesEfetivas } from './desenho';
 import {
   acaoDoEstado, celulasAlteradas, comoV2, estadoDaObrigacao, obrigacoesAtivasDa, pendentesDa, situacaoDaCelula, textoDa, tomDaAcao, ultimo, validarCelula,
 } from './modelo';
+import { useDesenhoMatrix } from './useDesenhoMatrix';
 import { useEdicaoMatrix } from './useEdicaoMatrix';
 import './Matrix.css';
 
@@ -46,11 +49,26 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   const [ocultarEsmaecidas, setOcultarEsmaecidas] = useState(false);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
+  const [novoComponente, setNovoComponente] = useState(0);
+  // A visão da matriz a que o mapa volta: o desenho (padrão no projeto) ou a grade.
+  const [vistaDaMatriz, setVistaDaMatriz] = useState(visao === 'desenho' ? 'desenho' : 'matriz');
+  useEffect(() => { if (vista === 'desenho' || vista === 'matriz') setVistaDaMatriz(vista); }, [vista]);
   const e = useEdicaoMatrix({ documento: alvo.documento, versao: ultimo(historico)?.versao ?? 0, token, conta,
-    aoSalvar: r => { setHistorico(h => [...h, r]); setCelula(''); setPainelRevisao(false); setAviso(`Revisão r${r.versao} salva e disponível às tasks afetadas. Histórico anterior preservado.`); } });
+    aoSalvar: r => {
+      setHistorico(h => [...h, r]); setCelula(''); setPainelRevisao(false); setAviso(`Revisão r${r.versao} salva e disponível às tasks afetadas. Histórico anterior preservado.`);
+      // As posições do desenho vão depois da revisão: o documento de desenho só aceita os componentes da revisão atual da matriz.
+      if (!alvo.recorte && d.pendente && r.documento.matriz) {
+        const lido = lerDesenho({ documento: r.documento, versao: r.versao, mapa: mapaDaRevisao(mapas, r.documento.matriz.revisaoDoMapa), desenho: d.atual, registros, historico: [...historico, r] });
+        void d.salvar(lido.cartoes.map(c => c.componente), posicoesEfetivas(lido, d.rascunho)).then(x => {
+          if (x) setAviso(`Revisão r${r.versao} salva e disponível às tasks afetadas; posições no desenho r${x.versao}. Histórico anterior preservado.`);
+        });
+      }
+    } });
+  const d = useDesenhoMatrix({ token, aplicacao: e.documento.aplicacao, matriz: e.documento.id, existe: historico.length > 0, ativo: !alvo.recorte && vista === 'desenho' });
   useEffect(() => { if (e.previa) setPainelRevisao(true); }, [e.previa]);
   const emRevisao = !!e.previa || painelRevisao;
-  useEffect(() => { aoRevisar?.(emRevisao && vista === 'matriz'); return () => aoRevisar?.(false); }, [aoRevisar, emRevisao, vista]);
+  const naMatriz = vista === 'matriz' || vista === 'desenho';
+  useEffect(() => { aoRevisar?.(emRevisao && (vista === 'matriz' || vista === 'desenho')); return () => aoRevisar?.(false); }, [aoRevisar, emRevisao, vista]);
   const m = e.documento.matriz;
   const layerEditada = m?.layers.find(l => l.id === layerDaRevisao) ?? m?.layers[0];
   const mapa = ultimo(mapas);
@@ -100,23 +118,30 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
     <small>{c.responsaveis.map(r => itemNome(r.id, r.item).length > 24 && r.item ? `Item ${r.item}` : itemNome(r.id, r.item)).join(', ') || 'Sem responsável'}</small></button>;
   };
 
+  /** As visões da aba Impactos do projeto: o desenho (padrão), a grade de hoje, o mapa da aplicação e o histórico. */
+  const visoes = <nav className="mx-segmentos mx-desenho-visoes" aria-label="Visões de Impactos">
+    {(['desenho', 'matriz', 'mapa', 'historico'] as const).map(v => <button key={v} type="button" aria-pressed={vista === v} onClick={() => setVista(v)}>
+      {v === 'desenho' ? 'Desenho' : v === 'matriz' ? 'Grade' : v === 'mapa' ? 'Mapa da aplicação ↗' : 'Histórico'}</button>)}</nav>;
+  const desenhoEditavel = podeEditar && d.recurso === 'disponivel';
   return <section className="mx" aria-label={alvo.recorte ? 'Impactos da task' : 'Impactos do projeto'}>
-    {vista !== 'mapa' && !emRevisao && <><header className="mx-heading"><div><h3>{alvo.recorte ? 'Impactos da task · recorte' : 'Matriz deste projeto'}</h3>
-      <p>{alvo.recorte ? 'Edite as células atribuídas; as demais tasks aparecem sempre como dependências.' : 'Defina o que cada task deve entregar e como isso será avaliado.'}</p></div><div className="mx-actions">
-      {!alvo.recorte && <><button disabled={!podeEditar} onClick={() => setEixos(eixos === 'componentes' ? '' : 'componentes')}>+ Componente</button>
+    {vista !== 'mapa' && !emRevisao && <><header className={`mx-heading${vista === 'desenho' ? ' mx-heading-desenho' : ''}`}><div><h3>{alvo.recorte ? 'Impactos da task · recorte' : 'Matriz deste projeto'}</h3>
+      <p>{alvo.recorte ? 'Edite as células atribuídas; as demais tasks aparecem sempre como dependências.' : vista === 'desenho'
+        ? 'Cada cartão é um componente impactado, com a intenção da mudança, as layers e as avaliações que provam o impacto.' : 'Defina o que cada task deve entregar e como isso será avaliado.'}</p></div><div className="mx-actions">
+      {!alvo.recorte && <><button disabled={vista === 'desenho' ? !desenhoEditavel || !m : !podeEditar}
+        onClick={() => vista === 'desenho' ? setNovoComponente(n => n + 1) : setEixos(eixos === 'componentes' ? '' : 'componentes')}>+ Componente</button>
         <button disabled={!podeEditar} onClick={() => setEixos(eixos === 'layers' ? '' : 'layers')}>Layers</button></>}
       {solicitar && <button onClick={() => solicitar()}>✦ Preencher com Orquestrador</button>}<span className="mx-badge">r{e.versao} · {editar ? 'Editor' : 'Leitor'}</span></div></header>
-    <div className="mx-app"><strong>Aplicação {mapa?.documento.mapa?.nome ?? e.documento.aplicacao} · demanda {projeto?.nome ?? e.documento.id}</strong>
-      <small>Outra aplicação da equipe mantém seu próprio mapa e suas próprias obrigações.</small></div>
-    <nav className="mx-tabs" aria-label="Visões de Impactos">
-      {['matriz', ...(!alvo.recorte ? ['mapa'] : []), 'historico'].map(v => <button key={v} aria-pressed={vista === v} onClick={() => setVista(v)}>
-        {v === 'matriz' ? 'Matriz do projeto' : v === 'mapa' ? 'Mapa da aplicação ↗' : 'Histórico'}</button>)}
-    </nav></>}
+    {vista !== 'desenho' && <div className="mx-app"><strong>Aplicação {mapa?.documento.mapa?.nome ?? e.documento.aplicacao} · demanda {projeto?.nome ?? e.documento.id}</strong>
+      <small>Outra aplicação da equipe mantém seu próprio mapa e suas próprias obrigações.</small></div>}
+    {alvo.recorte ? <nav className="mx-tabs" aria-label="Visões de Impactos">
+      {['matriz', 'historico'].map(v => <button key={v} aria-pressed={vista === v} onClick={() => setVista(v)}>
+        {v === 'matriz' ? 'Matriz do projeto' : 'Histórico'}</button>)}
+    </nav> : vista !== 'desenho' && <div className="mx-desenho-barra">{visoes}</div>}</>}
     {aviso && <p role="status" className="mx-nota">{aviso}</p>}
     {!editar && <div className="mx-nota"><p role="status">Somente leitura · edição exige editor ou dono.</p>{solicitar && <button onClick={() => solicitar('Solicitar acesso de editor à definição da Matrix')}>Solicitar acesso</button>}</div>}
     <FalhaDaMatrix edicao={e} solicitar={solicitar} />
     {vista === 'mapa' && mapa && <MapaDaMatrix key={`${mapa.documento.aplicacao}-${mapa.versao}`} documento={mapa.documento} versao={mapa.versao} token={token} conta={conta} editar={editar}
-      matriz={m ?? null} aplicacoes={aplicacoes} selecionarAplicacao={selecionarAplicacao} voltar={() => setVista('matriz')} historico={() => setVista('historico')}
+      matriz={m ?? null} aplicacoes={aplicacoes} selecionarAplicacao={selecionarAplicacao} voltar={() => setVista(vistaDaMatriz)} historico={() => setVista('historico')}
       aoSalvar={r => { setMapas(h => [...h, r]); setAviso(`Revisão r${r.versao} do mapa salva. As obrigações da demanda foram preservadas.`); }} preparar={nova => {
         const antigas = historico.flatMap(r => r.documento.matriz?.celulas ?? []);
         // No contrato 2 as células vindas do mapa já nascem com a ".1" explícita: é a primeira revisão da demanda que grava o id estável.
@@ -134,7 +159,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
           <RegistrosDaCelula tipo="implementacao" celula={c} registros={registros} historico={historico} autores={alvo.autores} login={sessao?.login ?? ''} />
           <RegistrosDaCelula tipo="avaliacao" celula={c} registros={registros} historico={historico} autores={alvo.autores} login={sessao?.login ?? ''} /></article>] : [];
       })}</section>}
-    {vista === 'matriz' && (e.conflito ? <ConflitoDaMatrix edicao={e} /> : emRevisao ? <section className="mx-review"><header className="mx-heading"><div><h3>Revisar alterações antes de salvar</h3>
+    {naMatriz && (e.conflito ? <ConflitoDaMatrix edicao={e} /> : emRevisao ? <section className="mx-review"><header className="mx-heading"><div><h3>Revisar alterações antes de salvar</h3>
       <p>{e.previa ? `Matriz do projeto r${e.versao} → r${e.previa.revisao.versao}` : 'Alterações pendentes de nova revisão'} · nenhuma publicação ou integração.</p></div><span className="mx-badge">{editar ? 'Editor' : 'Leitor'}</span></header><div className="mx-review-grid">
       {e.previa ? <PreviaDaMatrix edicao={e} cabecalho={false} voltar={() => { e.voltar(); setPainelRevisao(false); }} /> :
         <section className="mx-card"><h3>Resumo da revisão</h3><p role="status">Eixos alterados. Confira novamente as células e tasks afetadas antes de salvar.</p>
@@ -149,7 +174,15 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
         {e.previa && <button disabled={!podeEditar || !!alvo.recorte} onClick={() => void e.revisar()}>Revisar eixos alterados</button>}<p>Desativar preserva o histórico e exige revisão das células e tasks afetadas.</p></section>
       <section className="mx-card"><h3>Definição ≠ comprovação</h3><p>Definição r{e.versao} · recorte {alvo.responsavel ?? 'do projeto'}.</p>
         <p>Implementador: atendimento e evidências. Avaliador: resultado e justificativa, revisão do recorte e SHAs conferidos. Desenvolvedor: aceite com motivo do resultado parcial ou não atendido.</p><p>Uma edição da definição não reescreve o resultado registrado.</p>
-        <button onClick={() => setVista('entregas')}>Consultar comprovação</button></section></div></section> : <>
+        <button onClick={() => setVista('entregas')}>Consultar comprovação</button></section></div></section> : vista === 'desenho' ? <>
+      {!m ? <><div className="mx-desenho-barra">{visoes}</div><p>Nenhuma matriz preparada. Abra o mapa da aplicação para selecionar os impactos da demanda.</p></>
+        : <DesenhoDaMatrix edicao={e} desenho={d} mapas={mapas} registros={registros} historico={historico} editar={editar} token={token} login={sessao?.login ?? ''}
+          projeto={projeto?.slug || e.documento.projeto || e.documento.id} aplicacao={mapa?.documento.mapa?.nome ?? e.documento.aplicacao}
+          repositorios={projeto?.repositorios ?? mapa?.documento.mapa?.repositorios ?? []} itens={projeto?.itens ?? []} navegacao={visoes} novoComponente={novoComponente}
+          aoSalvarMapa={r => setMapas(h => [...h, r])} abrirMapa={() => setVista('mapa')} />}
+      {m && eixos && <EixosDaMatrix titulo={eixos === 'componentes' ? 'Componentes' : 'Layers'} eixos={m[eixos]} desabilitado={!podeEditar}
+        mudar={lista => modificar({ ...m, [eixos]: lista, celulas: m.celulas.filter(c => lista.some(x => x.id === (eixos === 'componentes' ? c.componente : c.layer))) })} />}
+    </> : <>
       {!m ? <p>Nenhuma matriz preparada. Abra o mapa da aplicação para selecionar os impactos da demanda.</p> : <>
         {alvo.recorte?.length === 0 && <section className="mx-card" aria-label="Recorte sem obrigações"><h3>Nenhuma obrigação atribuída a esta task</h3>
           <p>O recorte está vinculado e carregado. As obrigações das demais tasks permanecem em consulta.</p>

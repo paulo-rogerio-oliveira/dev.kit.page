@@ -94,7 +94,7 @@ test('conta, projetos e Matrix conservam tema claro e leitura dos estados nas du
     await expect(page.getByRole('button', { name: 'Gravar', exact: true })).toBeDisabled();
     await conferirTema(page);
     await page.screenshot({ path: info.outputPath(`conta-disabled-${width}-${colorScheme}.png`), fullPage: true });
-    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
     await expect(page.getByRole('heading', { name: 'Matriz deste projeto' })).toBeVisible();
     await conferirTema(page);
     await page.screenshot({ path: info.outputPath(`projetos-matrix-${width}-${colorScheme}.png`), fullPage: true });
