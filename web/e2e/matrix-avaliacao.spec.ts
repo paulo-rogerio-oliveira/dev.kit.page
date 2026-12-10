@@ -61,7 +61,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
 
   // O documento v1 continua abrindo: uma obrigação por célula, os registros antigos valem para a ".1" e o rótulo é pela ação.
   await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.goto('/projetos?slug=matrix&visao=impactos');
+  await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
   await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008')).toContainText('Falta avaliar');
   await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008')).not.toContainText('Falta de');
   const v1 = await abrirCelula(page, 1440);
@@ -99,7 +99,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
     const pendentes = colorScheme === 'light' ? (width === 1440 ? 2 : 1) : 0;
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width, height: width === 390 ? 980 : 1100 });
-    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
     if (width === 390) await page.getByRole('combobox', { name: 'Componente', exact: true }).selectOption('componente-1');
     const celulaDaTask = celulaNaGrade(page, 'Avaliação × Page · imp-008');
     await expect(celulaDaTask).toContainText(pendentes ? `Falta ${pendentes} de 3` : 'Aceito por você');
@@ -180,7 +180,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   const paginaDeOutro = await page.context().browser()!.newPage();
   await paginaDeOutro.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), c.leitor);
   await paginaDeOutro.setViewportSize({ width: 1440, height: 1100 });
-  await paginaDeOutro.goto(new URL('/projetos?slug=matrix&visao=impactos', page.url()).href);
+  await paginaDeOutro.goto(new URL('/projetos?slug=matrix&visao=impactos&vista=grade', page.url()).href);
   await expect(celulaNaGrade(paginaDeOutro, 'Avaliação × Page · imp-008').locator('.mx-estado')).toHaveText('Aceito');
   await paginaDeOutro.close();
   await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008').locator('.mx-estado')).toHaveText('Aceito por você');
@@ -192,7 +192,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
     ? { ...celulaEditada, obrigacoes: celulaEditada.obrigacoes!.map(o => o.id === 'imp-008.3' ? { ...o, criterio: 'Rodar o cenário com usuário real depois da instalação' } : o) } : x) } },
     (await historico(request, leitura, 'matriz')).at(-1)!.versao);
   await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.goto('/projetos?slug=matrix&visao=impactos');
+  await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
   await expect(celulaNaGrade(page, 'Avaliação × Page · imp-008')).toContainText('Falta 1 de 3');
   const obsoleta = await abrirCelula(page, 1440);
   await obsoleta.getByRole('button', { name: 'Avaliação 1' }).click();
@@ -218,7 +218,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   const paginaLeitor = await page.context().browser()!.newPage();
   await paginaLeitor.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), c.leitor);
   await paginaLeitor.setViewportSize({ width: 1440, height: 1100 });
-  await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos', page.url()).href);
+  await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos&vista=grade', page.url()).href);
   const doLeitor = await abrirCelula(paginaLeitor, 1440);
   await doLeitor.getByRole('button', { name: 'Avaliação 1' }).click();
   await expect(doLeitor.getByRole('heading', { name: 'Obrigações desta célula · falta 1 de 3' })).toBeVisible();
@@ -231,7 +231,7 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   const antesDasMais = (await historico(request, leitura, 'matriz')).at(-1)!;
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.goto('/projetos?slug=matrix&visao=impactos');
+  await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
   const edicao = await abrirCelula(page, 1440);
   for (const [texto, criterio, evidencia] of [['Registrar a sessão com o usuário real', 'Sessão gravada', 'Log da sessão'], ['Publicar o recibo no histórico', 'Recibo visível no histórico', 'Link do recibo']]) {
     await edicao.getByRole('button', { name: '+ Adicionar obrigação' }).click();
@@ -243,6 +243,8 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   }
   await expect(edicao.getByText('2 obrigações alteradas · 1 célula alterada · afeta Item 4')).toBeVisible();
   await edicao.getByRole('button', { name: 'Revisar e salvar →' }).click();
+  // Como em matrix.spec e matrix-retomada: o diálogo da célula fecha quando a revisão começa (no quadro da troca, os dois mostram o resumo).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Tasks afetadas: item-4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: `Salvar r${antesDasMais.versao + 1} e distribuir` }).click();
   await expect(page.getByText(`Revisão r${antesDasMais.versao + 1} salva e disponível às tasks afetadas. Histórico anterior preservado.`)).toBeVisible();

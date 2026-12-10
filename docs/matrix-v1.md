@@ -130,6 +130,16 @@ anterior, pelo id e na mesma lista — como a elevação do v2 faz com as obriga
 host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`; com a
 API anterior recusa (409) sem enviar e sem gravar localmente.
 
+No Board, a aba Impactos do projeto abre no Desenho (as visões Grade, Mapa da aplicação e
+Histórico seguem ao lado; `?vista=grade` abre direto na grade, e o recorte da task não
+muda). O desenho segue o mesmo mapeamento abaixo: a paleta cadastra componente e layer no
+mapa (autor: o usuário logado), a layer solta na porta de cima liga a célula (a avaliação
+fica "a definir" até a da porta de baixo), o diálogo do impacto edita descrição, referência
+visual e rótulo (que não derrubam avaliação), liga relações do mapa (a matriz passa à
+revisão nova do mapa) e as layers, avaliações e evidências; Revisar e salvar grava a
+revisão da matriz pela prévia de sempre e, depois dela, as posições no documento de
+desenho. O leitor e a API sem a rota do desenho veem o desenho só leitura.
+
 O desenho lido sobre o contrato (`devcli matrix --id demanda --desenho --json`), sem
 mudar prontidão nem cobertura:
 

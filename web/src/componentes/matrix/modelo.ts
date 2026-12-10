@@ -1,4 +1,4 @@
-import type { CelulaMatrix, DocumentoMatrix, EdicaoMatrix, MatrizMatrix, ObrigacaoDaCelulaMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
+import type { CelulaMatrix, DocumentoMatrix, EdicaoMatrix, EixoMatrix, MatrizMatrix, ObrigacaoDaCelulaMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
 import { contratoConhecido } from '../../api/matrix';
 
 export const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -65,11 +65,20 @@ const estavel = (v: unknown): unknown => Array.isArray(v) ? v.map(estavel)
 /** Igualdade por conteúdo, sem depender da ordem das chaves. */
 export const igualEstavel = (a: unknown, b: unknown) => JSON.stringify(estavel(a)) === JSON.stringify(estavel(b));
 
-interface Eixos { componentes?: { id: string }[]; layers?: { id: string }[]; coberturas?: { celula: string }[] | null }
-/** O que derruba resultados de uma célula inteira: um eixo que ela usa mudou, ou a cobertura da relação que ela confere mudou. */
+/**
+ * A definição normativa do eixo (CadastroDosEixosMatrix.Definicao): id, nome e orientação. O cadastro (descrição, autor, papel,
+ * referência visual e rótulo, matrix-desenho-v1) fica fora — editá-lo não torna resultado obsoleto nem muda o recorte.
+ */
+export const definicaoDoEixo = (e: EixoMatrix | null | undefined) => e ? { id: e.id, nome: e.nome, orientacao: e.orientacao ?? '' } : null;
+/** Os campos do cadastro do eixo (matrix-desenho-v1), na ordem do contrato. */
+export const camposDoCadastro = ['descricao', 'autor', 'papel', 'referenciaVisual', 'rotulo'] as const;
+export const temCadastro = (e: EixoMatrix) => camposDoCadastro.some(c => e[c] !== undefined && e[c] !== null);
+
+interface Eixos { componentes?: EixoMatrix[]; layers?: EixoMatrix[]; coberturas?: { celula: string }[] | null }
+/** O que derruba resultados de uma célula inteira: a definição de um eixo que ela usa mudou, ou a cobertura da relação que ela confere mudou. */
 function atribuicaoAlterada(antes: Eixos | null | undefined, depois: Eixos | null | undefined) {
   const eixos = (campo: 'componentes' | 'layers') => [...(antes?.[campo] ?? []), ...(depois?.[campo] ?? [])]
-    .filter(e => !igualEstavel((antes?.[campo] ?? []).find(x => x.id === e.id), (depois?.[campo] ?? []).find(x => x.id === e.id))).map(e => e.id);
+    .filter(e => !igualEstavel(definicaoDoEixo((antes?.[campo] ?? []).find(x => x.id === e.id)), definicaoDoEixo((depois?.[campo] ?? []).find(x => x.id === e.id)))).map(e => e.id);
   const celulas = [...(antes?.coberturas ?? []), ...(depois?.coberturas ?? [])]
     .filter(c => !(antes?.coberturas ?? []).some(x => igualEstavel(x, c)) || !(depois?.coberturas ?? []).some(x => igualEstavel(x, c))).map(c => c.celula);
   return { componentes: new Set(eixos('componentes')), layers: new Set(eixos('layers')), relacoes: new Set(celulas) };
@@ -145,7 +154,19 @@ export function aceiteVigente(celula: string, obrigacao: string, registros: Revi
 
 /** O estado de uma obrigação ou da célula, como nas regras do contrato; vazio é "nada registrado". */
 export type EstadoMatrix = '' | 'A avaliar' | 'A avaliar · revisão alterada' | 'Não atendido' | 'Parcial' | 'Comprovado' | 'Aceito';
-const gravidade = (e: EstadoMatrix): number => ({ 'Não atendido': 5, Parcial: 4, Aceito: 1, Comprovado: 0, '': 2 } as Record<string, number>)[e] ?? 3;
+/** A ordem do pior estado (RegrasAvaliacaoMatrix.Gravidade): não atendido, parcial, a avaliar, nada registrado, aceito, comprovado. */
+export const gravidade = (e: EstadoMatrix): number => ({ 'Não atendido': 5, Parcial: 4, Aceito: 1, Comprovado: 0, '': 2 } as Record<string, number>)[e] ?? 3;
+/** O pior entre estados; sem nenhum, nada registrado. */
+export const piorEstado = (estados: EstadoMatrix[]): EstadoMatrix => estados.reduce<EstadoMatrix | null>((pior, e) => pior === null || gravidade(e) > gravidade(pior) ? e : pior, null) ?? '';
+
+/**
+ * O último registro (não aceite) da obrigação, na ordem do stream, qualquer que seja o desfecho (RegrasMatrix.UltimoResultadoDaObrigacao):
+ * as evidências dele são as que o desenho mostra como entregues.
+ */
+export function ultimoResultadoDaObrigacao(registros: RevisaoMatrix[], celula: string, obrigacao: string): RegistroMatrix | null {
+  return ultimo(registros.slice().sort((a, b) => a.versao - b.versao).map(x => x.documento.registro)
+    .filter((r): r is RegistroMatrix => !!r && r.tipo !== 'aceite' && r.celula === celula && obrigacaoEfetiva(r) === obrigacao)) ?? null;
+}
 
 /**
  * O estado de uma obrigação da célula (`obrigacao` nulo: qualquer uma). Aceite vigente vale como "Aceito"; sem ele, os

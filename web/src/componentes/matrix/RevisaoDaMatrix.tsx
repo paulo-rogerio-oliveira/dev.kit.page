@@ -3,6 +3,7 @@ import { useSessao } from '../../sessao';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
 import type { CelulaMatrix, DocumentoMatrix } from '../../api/matrix';
 import { celulasAlteradas, contextoDa, criterioDa, evidenciaEsperadaDa, exportarRascunho, igual, obrigacoesDa, textoDa } from './modelo';
+import { impactosComCadastroAlterado } from './desenho';
 
 /** Os campos da célula para comparar revisões: os da ".1" como antes, e cada obrigação a mais com os seus. */
 function campos(c: CelulaMatrix | undefined): Record<string, string> {
@@ -71,10 +72,12 @@ export function ConflitoDaMatrix({ edicao: e, acoesNoRodape = false }: { edicao:
 export function PreviaDaMatrix({ edicao: e, voltar, cabecalho = true }: { edicao: EdicaoDaMatrix; voltar?: () => void; cabecalho?: boolean }) {
   if (!e.previa) return null;
   const m = e.previa.mudancas;
+  const cadastro = impactosComCadastroAlterado(e.rascunho.base, e.documento);
   return <section className={cabecalho ? '' : 'mx-card'} aria-label="Revisar alterações antes de salvar"><h3>{cabecalho ? 'Revisar alterações antes de salvar' : 'Resumo da revisão'}</h3>
     {cabecalho && <p>Revisão r{e.versao} → r{e.previa.revisao.versao}</p>}
     <div className={cabecalho ? 'mx-card' : ''}>{cabecalho && <h4>Resumo da revisão</h4>}<p>{m.celulas.length} célula(s) alterada(s): {m.celulas.join(', ') || 'nenhuma obrigação do projeto'}</p>
       <p>Tasks afetadas: {m.responsaveis.join(', ') || 'nenhuma'}</p>
+      {cadastro.length > 0 && <p>Cadastro e rótulo do impacto alterados em {cadastro.join(', ')}: não derrubam as avaliações já feitas.</p>}
       <p className="mx-nota">Ao salvar, a revisão fica disponível às tasks afetadas pela mesma API. Definições e avaliações anteriores permanecem no histórico; somente as obrigações alteradas precisam de nova avaliação.</p>
       {m.celulas.map(id => {
         const antes = e.rascunho.base.matriz?.celulas.find(c => c.id === id), depois = e.documento.matriz?.celulas.find(c => c.id === id);

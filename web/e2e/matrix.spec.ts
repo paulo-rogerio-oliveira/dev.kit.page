@@ -15,7 +15,7 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
   let versao = 4;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
     await expect(page.getByRole('heading', { name: 'Matriz deste projeto' })).toBeVisible();
     await page.getByRole('button', { name: 'Minha task', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Matriz de impacto × API · imp-0-2' }).filter({ visible: true })).toHaveCount(0);
@@ -94,7 +94,7 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
   await paginaLeitor.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), c.leitor);
   for (const width of [1440, 390]) {
     await paginaLeitor.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos', page.url()).href);
+    await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos&vista=grade', page.url()).href);
     await expect(paginaLeitor.getByText('Somente leitura · edição exige editor ou dono.')).toBeVisible();
     await abrirCelula(paginaLeitor, width);
     await expect(paginaLeitor.getByRole('dialog').last().getByRole('textbox', { name: 'Como validar', exact: true })).toBeDisabled();

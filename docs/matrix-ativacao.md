@@ -62,12 +62,15 @@ operações de obrigação. O host só grava v2 quando o heartbeat anuncia `matr
 com API antiga mantém v1 e recusa o que o v1 não representa (várias obrigações por
 célula, desativação ou aceite), sem gravar nada.
 Para `matrix-desenho-v1` a ordem é a mesma, e também obrigatória: a API (que passa a
-anunciar `matrix-desenho-v1` e a servir a rota do desenho) e o Board (que passa a enviar
-`X-DevKit-Matrix-Desenho: 1` quando conhecer o cadastro e o desenho) antes do
-host/devcli. O host envia o cabeçalho desde já, mas só grava cadastro (descrição, autor,
-papel, referência visual, rótulo) e desenho quando o heartbeat anuncia o recurso; com
-API antiga recusa (409) sem enviar. Até o Board conhecer o cadastro, ele lê e grava sem
-o cabeçalho, e a API preserva o cadastro que ele não vê.
+anunciar `matrix-desenho-v1` e a servir a rota do desenho) e o Board (que envia
+`X-DevKit-Matrix-Desenho: 1` em toda chamada da matriz) antes do host/devcli. O host
+envia o cabeçalho desde já, mas só grava cadastro (descrição, autor, papel, referência
+visual, rótulo) e desenho quando o heartbeat anuncia o recurso; com API antiga recusa
+(409) sem enviar. O Board não recebe o heartbeat: para ele, o recurso é a rota do desenho
+respondendo (o histórico, vazio sem desenho). Com a API anterior a rota não existe (404):
+o desenho fica só leitura, com o aviso do motivo, e o Board não grava cadastro nem
+posições; a Grade segue como antes. O Board anterior a este recurso lê e grava sem o
+cabeçalho, e a API preserva o cadastro que ele não vê.
 Os workflows da API e da web são independentes: conferir ambos antes de ativar o
 uso remoto. A matriz permanece em journal separado dos snapshots de projetos.
 Um cliente antigo reenviando `/api/projetos` não remove a matriz.
@@ -101,7 +104,8 @@ na base temporária, sem dados pessoais no relatório.
 | Cliente matrix-v2 + API nova | Envia `X-DevKit-Matrix-Obrigacoes: 1`: recebe e grava `contrato` 2 (`obrigacoes[]` por célula, registro por obrigação, aceite com motivo, autor e data) e usa as operações de obrigação e de aceite da API |
 | Cliente matrix-v1 (Board atual, host antigo) + API nova com definição v2 | Sem o cabeçalho novo recebe a projeção v1: primeira obrigação nos campos da célula, sem `obrigacoes`, sem revisões de aceite e `contrato` 1. O que devolve é elevado: os campos da célula e a `.1` são dele, e as demais obrigações e as transferências ficam as da revisão anterior |
 | Cliente matrix-v2 (host/devcli) + API anterior | O host só grava v2 quando o heartbeat anuncia `matrix-v2`; sem o anúncio grava v1 e recusa o que o v1 não representa. Atualizar a API antes de usar obrigações |
-| Cliente sem `X-DevKit-Matrix-Desenho` (Board e host atuais) + API nova | Recebe os eixos sem o cadastro (só `id`, `nome`, `orientacao`), não vê o stream `desenho` na listagem e a rota do desenho não responde; ao gravar mapa ou matriz, o eixo que voltou sem cadastro recebe o da revisão anterior |
+| Cliente sem `X-DevKit-Matrix-Desenho` (Board e host anteriores) + API nova | Recebe os eixos sem o cadastro (só `id`, `nome`, `orientacao`), não vê o stream `desenho` na listagem e a rota do desenho não responde; ao gravar mapa ou matriz, o eixo que voltou sem cadastro recebe o da revisão anterior |
+| Board com o desenho + API anterior | Manda o cabeçalho (a API o ignora); a rota do desenho não existe (404): o desenho abre só leitura e diz por quê, sem gravar cadastro nem posições; a Grade e o diálogo da célula seguem como antes |
 | Cliente matrix-desenho-v1 (host/devcli) + API anterior | O host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`; sem o anúncio recusa (409) sem enviar, e o documento sem cadastro segue como sempre. Atualizar a API antes de cadastrar componentes |
 | Cliente atual + API anterior/indisponível | Falha não vira confirmação local; matriz remota vinculada permanece pendente. Atualizar API antes de habilitar uso remoto |
 

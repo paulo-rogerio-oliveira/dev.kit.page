@@ -43,11 +43,11 @@ it('documento de contrato desconhecido é recusado em consulta, sem tentativa de
   expect(gravar).not.toHaveBeenCalled();
 });
 
-it('documento do contrato 2 abre pela aba Impactos com as obrigações em linhas e pendentes por obrigação', async () => {
+it('documento do contrato 2 abre pela grade com as obrigações em linhas e pendentes por obrigação', async () => {
   vi.spyOn(api, 'matrizes').mockResolvedValue([{ aplicacao: 'demo', tipo: 'matriz', id: 'matrix', projeto: 'matrix', versao: 1 }]);
   vi.spyOn(api, 'historicoMatrix').mockImplementation(async (_t, alvo) => alvo.tipo === 'matriz' ? [revisaoDeTeste(documentoDeTesteV2())] : []);
   const gravar = vi.spyOn(api, 'editarMatrix');
-  renderizar('/projetos?slug=matrix&visao=impactos', tokenDoDev());
+  renderizar('/projetos?slug=matrix&visao=impactos&vista=grade', tokenDoDev());
   expect(await screen.findByRole('heading', { name: 'Matriz deste projeto' })).toBeInTheDocument();
   const celula = screen.getAllByRole('button', { name: 'Editor × Page · imp-page' })[0];
   expect(celula).toHaveTextContent('Falta 3 de 3');
