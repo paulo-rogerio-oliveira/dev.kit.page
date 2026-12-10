@@ -70,8 +70,8 @@ export function cenarioDoDesenho(login = 'demonstracao', em = '2026-12-09T10:00:
     responsaveis: [{ id: `item-${item}`, item }], obrigacoes: [{ id: `${componente}-${layer}.1`, texto: motivo, origem: 'planejamento do projeto',
       criterio: 'Não se aplica nesta demanda.', evidenciaEsperada: 'Motivo registrado na célula.' }] });
   const celulas: CelulaMatrix[] = [
-    ligada('chat-da-task', 'servico', 1, codigo, 'ChatDaTaskTests'), ligada('chat-da-task', 'desktop', 1, visual, 'Recaptura claro e escuro'),
-    ligada('chat-da-task', 'board', 1, visual, 'Recaptura claro e escuro'), ligada('chat-da-task', 'devcli', 1, codigo, 'ChatDaTaskTests'),
+    ligada('chat-da-task', 'servico', 1, codigo, 'ChatDaTaskTests · log de testes'), ligada('chat-da-task', 'desktop', 1, visual, 'Recaptura claro e escuro · PNG'),
+    ligada('chat-da-task', 'board', 1, visual, 'Recaptura claro e escuro · PNG'), ligada('chat-da-task', 'devcli', 1, codigo, 'ChatDaTaskTests · log de testes'),
     naoSeAplica('chat-da-task', 'catalogo', 1, 'sem skill nova neste impacto'),
     ligada('contratos', 'servico', 1, codigo, 'Ida e volta preserva o anexo'), ligada('contratos', 'board', 1, codigo, 'Ida e volta preserva o anexo'),
     naoSeAplica('contratos', 'desktop', 1, 'o desktop só lê pelo host'), naoSeAplica('contratos', 'catalogo', 1, 'sem skill nova neste impacto'),

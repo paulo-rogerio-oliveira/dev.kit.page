@@ -1,9 +1,9 @@
 import type { DocumentoMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
-  adicionarAvaliacao, adicionarComponente, ajustar, AVALIACOES_PADRAO, cadastrarNoMapa, caminhoDaSeta, colunas, definirEvidencia, definirResponsavel,
+  adicionarAvaliacao, adicionarComponente, ajustar, AVALIACOES_PADRAO, cadastrarNoMapa, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
   desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
-  lerDesenho, ligarLayer, linhaDoCartao, mapaDaRevisao, marcaDoAutor, naoSeAplica, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicoesEfetivas, relacionar,
-  removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, alturaEstimada,
+  lerDesenho, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
+  posicoesEfetivas, relacionar, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, textoDaEvidencia, alturaEstimada,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
 import { celulasAlteradas, obrigacoesAlteradas, registroVigente, validarCelula } from './modelo';
@@ -36,7 +36,10 @@ describe('desenho da matriz: a leitura sobre o contrato, igual à do git.kit', (
     expect(chat.avaliacoes.map(a => rotuloDaAvaliacao(a, chat.layers))).toEqual(['Avaliação de código · Serviço, devcli', 'Avaliação visual · Desktop, Board']);
     // Serviço conferido e devcli sem resultado: vale o pior (nada registrado), como no git.kit.
     expect(chat.avaliacoes[0]).toMatchObject({ obrigacoes: ['chat-da-task-servico.1', 'chat-da-task-devcli.1'], estado: '', evidencias: ['ChatDaTaskTests.trx'] });
-    expect(evidenciasDoCartao(chat)).toEqual(['ChatDaTaskTests', 'ChatDaTaskTests.trx', 'Recaptura claro e escuro']);
+    expect(evidenciasDoCartao(chat)).toEqual(['ChatDaTaskTests · log de testes', 'ChatDaTaskTests.trx', 'Recaptura claro e escuro · PNG']);
+    // O chip do cartão leva o nome do artefato; o texto inteiro (com o tipo) vai na dica e no diálogo.
+    expect(chipsDeEvidencia(chat)).toEqual([{ nome: 'ChatDaTaskTests', texto: 'ChatDaTaskTests · log de testes' },
+      { nome: 'ChatDaTaskTests.trx', texto: 'ChatDaTaskTests.trx' }, { nome: 'Recaptura claro e escuro', texto: 'Recaptura claro e escuro · PNG' }]);
     const ambas = ler(undefined, { registros: [registro({}), registro({ celula: 'chat-da-task-devcli', obrigacao: 'chat-da-task-devcli.1', evidencias: ['devcli.log'] })] });
     expect(ambas.cartoes[0].avaliacoes[0]).toMatchObject({ estado: 'Comprovado', evidencias: ['ChatDaTaskTests.trx', 'devcli.log'] });
     const parcial = ler(undefined, { registros: [registro({ resultado: 'parcial' }), registro({ celula: 'chat-da-task-devcli', obrigacao: 'chat-da-task-devcli.1' })] });
@@ -58,8 +61,17 @@ describe('desenho da matriz: a leitura sobre o contrato, igual à do git.kit', (
     const [chat, , campos, mensagens] = ler().cartoes;
     expect(marcaDoAutor(chat.autor, 'demonstracao')).toBe('agente');
     expect(marcaDoAutor(mensagens.autor, 'demonstracao')).toBe('você');
-    expect(marcaDoAutor(mensagens.autor, 'outra-pessoa')).toBe('demonstracao');
+    expect(marcaDoAutor(mensagens.autor, 'outra-pessoa')).toBe('demonstrac…');
     expect(marcaDoAutor(campos.autor, 'demonstracao')).toBe('mapa');
+    // O login longo de outro usuário (o leitor vê o do dono) não pode espremer o título: a marca é curta, com reticências.
+    expect(marcaDoAutor({ tipo: 'usuario', nome: 'demonstracao-matrix-1796873942943', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('demonstrac…');
+    expect(marcaDoAutor({ tipo: 'usuario', nome: 'bia@acme.com', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('bia');
+    expect(marcaDoAutor({ tipo: 'usuario', nome: 'paulo.rogerio', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('paulo');
+    expect(marcaDoAutor({ tipo: 'usuario', nome: 'demonstracao-matrix-1796873942943', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho').length).toBeLessThanOrEqual(MARCA_MAXIMA + 1);
+    expect(nomeDoArtefato('ChatDaTaskTests · log de testes')).toBe('ChatDaTaskTests');
+    expect(nomeDoArtefato('Log da entrega')).toBe('Log da entrega');
+    expect(textoDaEvidencia('Recaptura claro e escuro', 'PNG')).toBe('Recaptura claro e escuro · PNG');
+    expect(textoDaEvidencia('Diff', ' ')).toBe('Diff');
     expect(linhaDoCartao(chat)).toBe('Conversa da task no desktop e no Board · item 1');
     expect(responsaveisDoCartao({ responsaveis: [{ id: 'item-2', item: 2 }, { id: 'item-1', item: 1 }, { id: 'apoio', item: null }] })).toBe('itens 1 e 2, apoio');
   });
@@ -182,7 +194,7 @@ describe('operações do desenho, as mesmas do devcli', () => {
 
   it('a evidência da avaliação vale para as obrigações do grupo e só derruba o resultado delas', () => {
     const c = cenarioDoDesenho(), base = c.matriz(1);
-    const depois = definirEvidencia(base, ['chat-da-task-servico.1', 'chat-da-task-devcli.1'], 'ChatDaTaskTests · log de testes');
+    const depois = definirEvidencia(base, ['chat-da-task-servico.1', 'chat-da-task-devcli.1'], 'ChatDaTaskTests · log de testes e cobertura');
     expect([...obrigacoesAlteradas(base, depois)].map(x => x.replace('\u0000', ' '))).toEqual(['chat-da-task-servico chat-da-task-servico.1', 'chat-da-task-devcli chat-da-task-devcli.1']);
     expect(() => definirEvidencia(base, ['chat-da-task-servico.1'], '')).toThrow();
   });

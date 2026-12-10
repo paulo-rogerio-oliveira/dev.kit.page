@@ -5,7 +5,8 @@ import type { ItemDoProjeto } from '../../api/projetos';
 import { DialogoMatrix } from './DialogoMatrix';
 import {
   adicionarAvaliacao, adicionarLayer, avaliacaoADefinir, definirEvidencia, definirResponsavel, descricaoDoAutor, desligarLayerNova, editarImpacto,
-  impactosAlterados, ligarLayer, naoSeAplica, pendenciasDoDesenho, removerAvaliacaoNova, textoDaAvaliacao, type DesenhoLido, type ModeloDeAvaliacao,
+  impactosAlterados, ligarLayer, naoSeAplica, pendenciasDoDesenho, removerAvaliacaoNova, textoDaAvaliacao, textoDaEvidencia, TIPOS_DE_ARTEFATO,
+  type DesenhoLido, type ModeloDeAvaliacao,
 } from './desenho';
 import { celulasAlteradas, obrigacoesDa, obrigacoesEditadas, plural } from './modelo';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
@@ -43,8 +44,8 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapaAtual, hi
   // O preparo é só da abertura (cada abertura é uma instância nova): depois, o diálogo é do usuário.
   const [novaAvaliacao, setNovaAvaliacao] = useState<(ModeloDeAvaliacao & { layers: string[] }) | null>(() =>
     editavel && preparo?.avaliacao ? { ...preparo.avaliacao, layers: preparo.layers ?? [] } : null);
-  const [novaEvidencia, setNovaEvidencia] = useState<{ texto: string; avaliacao: number } | null>(() =>
-    editavel && preparo?.evidencia ? { texto: preparo.evidencia, avaliacao: 0 } : null);
+  const [novaEvidencia, setNovaEvidencia] = useState<{ texto: string; tipo: string; avaliacao: number } | null>(() =>
+    editavel && preparo?.evidencia ? { texto: preparo.evidencia, tipo: '', avaliacao: 0 } : null);
   const [novaRelacao, setNovaRelacao] = useState<{ saida: boolean; outro: string; motivo: string; gatilho: string; propagacao: string; verificacao: string; layers: string[] } | null>(null);
   const [relacionando, setRelacionando] = useState(false);
   const [visuais, setVisuais] = useState<OpcaoVisual[]>([]);
@@ -117,10 +118,13 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapaAtual, hi
             onChange={v => mudar(editarImpacto(e.documento, componente, { rotulo: v.target.value }))} />
           <p className="mx-muted">A intenção da mudança, como aparece no cartão.</p>
         </section>
-        <section className="mx-impacto-secao"><div className="mx-impacto-titulo"><h4>Impactado por</h4>
-          {editavel && <button type="button" className="mx-link" disabled={ocupado} onClick={() => setNovaRelacao({ saida: false, outro: '', motivo: '', gatilho: '', propagacao: '', verificacao: '', layers: ligadas.map(l => l.layer) })}>+ Ligar</button>}</div>
-          {entradas.length ? entradas.map(s => <div className="mx-impacto-linha" key={s.relacao}><span className="mx-chip mx-chip-impacto">← {nome(s.origem)}</span><span>{rotuloDe(s.origem)}</span></div>)
-            : <div className="mx-impacto-linha"><span>Nenhum: este impacto é a origem da alteração</span></div>}
+        {/* Como na proposta, o "+ Ligar" fica dentro da caixa, à direita: a origem do impacto se liga ali. */}
+        <section className="mx-impacto-secao"><h4>Impactado por</h4>
+          <div className="mx-impacto-linha mx-impacto-origens"><div className="mx-impacto-entradas">
+            {entradas.length ? entradas.map(s => <div className="mx-impacto-entrada" key={s.relacao}><span className="mx-chip mx-chip-impacto">← {nome(s.origem)}</span><span>{rotuloDe(s.origem)}</span></div>)
+              : <span>Nenhum: este impacto é a origem da alteração</span>}</div>
+            {editavel && <button type="button" className="mx-link mx-impacto-ligar" disabled={ocupado}
+              onClick={() => setNovaRelacao({ saida: false, outro: '', motivo: '', gatilho: '', propagacao: '', verificacao: '', layers: ligadas.map(l => l.layer) })}>+ Ligar</button>}</div>
         </section>
         <section className="mx-impacto-secao"><div className="mx-impacto-titulo"><h4>Próximos impactos</h4>
           {editavel && <button type="button" className="mx-link" disabled={ocupado} onClick={() => setNovaRelacao({ saida: true, outro: '', motivo: '', gatilho: eixo.rotulo ?? '', propagacao: '', verificacao: '', layers: [] })}>+ Impacto</button>}</div>
@@ -158,7 +162,8 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapaAtual, hi
         <section className="mx-impacto-secao"><div className="mx-impacto-titulo"><h4>Layers</h4>
           {editavel && <button type="button" className="mx-link" disabled={ocupado} onClick={() => setNovaLayer('')}>+ Layer</button>}</div>
           {cartao.layers.map(l => <div className={`mx-impacto-linha mx-impacto-layer-${l.estado}`} key={l.layer}>
-            <span className={`mx-chip ${l.estado === 'ligada' ? 'mx-chip-layer' : l.estado === 'sem-decisao' ? 'mx-chip-sem-decisao' : 'mx-chip-layer mx-chip-inativa'}`}><i aria-hidden="true" />{l.nome}</span>
+            {/* A layer é laranja ligada ou não se aplica (a decisão está ao lado); só a sem decisão é tracejada. */}
+            <span className={`mx-chip ${l.estado === 'sem-decisao' ? 'mx-chip-sem-decisao' : 'mx-chip-layer'}`}><i aria-hidden="true" />{l.nome}</span>
             <span className="mx-impacto-estado">{l.estado === 'ligada' ? <strong className="mx-impacto-ligada">Ligada</strong>
               : l.estado === 'nao-se-aplica' ? `Não se aplica · ${l.motivo}` : 'Sem decisão'}
               {l.estado === 'sem-decisao' && editavel && motivoPara !== l.layer && <button type="button" className="mx-link" disabled={ocupado} onClick={() => { setMotivoPara(l.layer); setMotivo(''); }}>Não se aplica…</button>}
@@ -205,7 +210,7 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapaAtual, hi
           </form>}
         </section>
         <section className="mx-impacto-secao"><div className="mx-impacto-titulo"><h4>Artefato e evidência</h4>
-          {editavel && <button type="button" className="mx-link" disabled={ocupado || !cartao.avaliacoes.length} onClick={() => setNovaEvidencia({ texto: '', avaliacao: 0 })}>+ Evidência</button>}</div>
+          {editavel && <button type="button" className="mx-link" disabled={ocupado || !cartao.avaliacoes.length} onClick={() => setNovaEvidencia({ texto: '', tipo: '', avaliacao: 0 })}>+ Evidência</button>}</div>
           {cartao.avaliacoes.flatMap(a => [
             ...(a.evidenciaEsperada.trim() ? [<div className="mx-impacto-linha" key={`${a.obrigacoes.join()}-esperada`}><span className="mx-chip mx-chip-evidencia"><i aria-hidden="true" />{a.evidenciaEsperada}</span><span>prova a {textoDaAvaliacao(a)}</span></div>] : []),
             ...a.evidencias.map(x => <div className="mx-impacto-linha" key={`${a.obrigacoes.join()}-${x}`}><span className="mx-chip mx-chip-evidencia"><i aria-hidden="true" />{x}</span><span>entregue · {textoDaAvaliacao(a)}</span></div>),
@@ -214,10 +219,12 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapaAtual, hi
           {novaEvidencia && cartao.avaliacoes.length > 0 && <form className="mx-impacto-form" aria-label="Nova evidência" onSubmit={ev => {
             ev.preventDefault();
             const a = cartao.avaliacoes[novaEvidencia.avaliacao];
-            tentar(() => { mudar(definirEvidencia(e.documento, a.obrigacoes, novaEvidencia.texto)); setNovaEvidencia(null); });
+            tentar(() => { mudar(definirEvidencia(e.documento, a.obrigacoes, textoDaEvidencia(novaEvidencia.texto, novaEvidencia.tipo))); setNovaEvidencia(null); });
           }}>
-            <label>Evidência ou artefato<input list="mx-evidencias-da-paleta" value={novaEvidencia.texto} onChange={v => setNovaEvidencia(x => x && { ...x, texto: v.target.value })} /></label>
+            <div className="mx-columns mx-pair"><label>Evidência ou artefato<input list="mx-evidencias-da-paleta" value={novaEvidencia.texto} onChange={v => setNovaEvidencia(x => x && { ...x, texto: v.target.value })} /></label>
+              <label>Tipo (opcional)<input list="mx-tipos-de-artefato" value={novaEvidencia.tipo} onChange={v => setNovaEvidencia(x => x && { ...x, tipo: v.target.value })} /></label></div>
             <datalist id="mx-evidencias-da-paleta">{evidencias.map(x => <option key={x} value={x} />)}</datalist>
+            <datalist id="mx-tipos-de-artefato">{TIPOS_DE_ARTEFATO.map(x => <option key={x} value={x} />)}</datalist>
             <label>Prova a avaliação<select value={novaEvidencia.avaliacao} onChange={v => setNovaEvidencia(x => x && { ...x, avaliacao: Number(v.target.value) })}>
               {cartao.avaliacoes.map((a, i) => <option key={a.obrigacoes.join()} value={i}>{textoDaAvaliacao(a)}</option>)}</select></label>
             <p className="mx-muted">É a evidência esperada da avaliação: mudá-la torna obsoleto só o resultado dela.</p>

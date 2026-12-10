@@ -100,13 +100,35 @@ export const rotuloSemDecisao = (l: LayerDoCartao) => `${l.nome} · sem decisão
 /** Evidência e artefato (cinza): a esperada de cada avaliação e as entregues no último resultado, sem repetir. */
 export const evidenciasDoCartao = (c: CartaoDoDesenho) =>
   [...new Set(c.avaliacoes.flatMap(a => [a.evidenciaEsperada.trim(), ...a.evidencias]).filter(Boolean))];
+/** Os chips de evidência do cartão: um por nome de artefato, com o texto inteiro (nome · tipo) para a dica. */
+export function chipsDeEvidencia(c: CartaoDoDesenho): { nome: string; texto: string }[] {
+  const chips = new Map<string, string>();
+  for (const texto of evidenciasDoCartao(c)) if (!chips.has(nomeDoArtefato(texto))) chips.set(nomeDoArtefato(texto), texto);
+  return [...chips].map(([nome, texto]) => ({ nome, texto }));
+}
 
-/** A marca do autor no cartão e na paleta: o agente, você (o usuário logado), o nome de outro usuário ou "mapa" (sem cadastro). */
+/** O tamanho da marca do autor: o nome de outro usuário (um login, às vezes um e-mail) não pode espremer o título do cartão. */
+export const MARCA_MAXIMA = 10;
+/**
+ * A marca do autor no cartão e na paleta: o agente, você (o usuário logado), o nome curto de outro usuário (o primeiro trecho do login,
+ * sem domínio, cortado em {@link MARCA_MAXIMA} letras com reticências; o nome inteiro vai na dica) ou "mapa" (sem cadastro).
+ */
 export function marcaDoAutor(autor: AutorDoEixoMatrix | null | undefined, login: string): string {
   if (!autor) return 'mapa';
   if (autor.tipo === 'agente') return 'agente';
-  return autor.nome === login && !!login ? 'você' : autor.nome;
+  if (autor.nome === login && !!login) return 'você';
+  const nome = autor.nome.split('@')[0].split(/[._-]/)[0].trim() || autor.nome.trim();
+  return nome.length > MARCA_MAXIMA ? `${nome.slice(0, MARCA_MAXIMA)}…` : nome;
 }
+/**
+ * O nome do artefato no chip do cartão: o texto da evidência até o primeiro " · " ("ChatDaTaskTests · log de testes" vira
+ * "ChatDaTaskTests"); o diálogo mostra o texto inteiro, com o tipo, como na proposta.
+ */
+export const nomeDoArtefato = (texto: string) => texto.split(' · ')[0].trim() || texto.trim();
+/** Os tipos de artefato sugeridos ao lado do nome, como na proposta ("ChatDaTaskTests · log de testes", "Recaptura claro e escuro · PNG"). */
+export const TIPOS_DE_ARTEFATO = ['log de testes', 'PNG', 'diff', 'pacote', 'log da entrega'];
+/** O texto da evidência esperada: o nome do artefato e, se houver, o tipo, separados por " · ". */
+export const textoDaEvidencia = (nome: string, tipo = '') => [nome.trim(), tipo.trim()].filter(Boolean).join(' · ');
 export function descricaoDoAutor(autor: AutorDoEixoMatrix | null | undefined, login: string): string {
   if (!autor) return 'Componente do mapa, sem autor cadastrado';
   if (autor.tipo === 'agente') return `Agente · ${autor.nome}`;

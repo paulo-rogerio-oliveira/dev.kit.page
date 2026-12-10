@@ -106,6 +106,17 @@ test('conta, projetos e Matrix conservam tema claro e leitura dos estados nas du
     await page.screenshot({ path: info.outputPath(`matrix-dialogo-${width}-${colorScheme}.png`), fullPage: false });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    // A visão padrão da aba (o Desenho) e o diálogo do impacto, no mesmo tema claro com texto AA, sem rolagem lateral.
+    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await expect(page.locator(width === 390 ? '.mx-desenho-lista article' : '.mx-desenho-area article').first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Visões de Impactos' }).getByRole('button', { name: 'Desenho', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await conferirTema(page);
+    await page.screenshot({ path: info.outputPath(`matrix-desenho-${width}-${colorScheme}.png`), fullPage: true });
+    await page.getByRole('button', { name: /^(Editar|Abrir) impacto Matriz de impacto$/ }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('dialog', { name: 'Matriz de impacto' })).toBeVisible();
+    await conferirTema(page);
+    await page.screenshot({ path: info.outputPath(`matrix-desenho-dialogo-${width}-${colorScheme}.png`), fullPage: false });
+    await page.keyboard.press('Escape');
     await page.goto('/board?aba=board');
     await expect(page.locator('.br-main')).toBeVisible();
     await conferirTema(page);

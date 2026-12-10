@@ -19,11 +19,13 @@ const projeto: Projeto = { id: 7, slug: 'chat-recursos', nome: 'Chat com work it
   itens: [1, 2, 3].map(numero => ({ numero, titulo: `Item ${numero} da demonstração`, descricao: '', fluxo: 'Tela', repositorios: [], componentes: [], dependencias: [],
     onda: numero, workItemId: 0, situacao: 'planejado', tipo: 'item', prioridade: 0, horas: 0, branch: '' })) };
 
-function montar({ editar = true, registros = [], historicoDoDesenho }: {
+function montar({ editar = true, registros = [], historicoDoDesenho, login = 'demonstracao', autor = 'demonstracao' }: {
   editar?: boolean; registros?: RevisaoMatrix[]; historicoDoDesenho?: () => Promise<RevisaoDoDesenhoMatrix[]>;
+  /** O usuário logado e o autor do componente "Mensagens" no cenário: diferentes, é o que vê outra pessoa (o leitor). */
+  login?: string; autor?: string;
 } = {}) {
-  sessionStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify({ token: 'token-ficticio', login: 'demonstracao', papel: 'dev', expiraEm: new Date(Date.now() + 3_600_000).toISOString() }));
-  const c = cenarioDoDesenho('demonstracao', EM), matriz = c.matriz(1);
+  sessionStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify({ token: 'token-ficticio', login, papel: 'dev', expiraEm: new Date(Date.now() + 3_600_000).toISOString() }));
+  const c = cenarioDoDesenho(autor, EM), matriz = c.matriz(1);
   vi.spyOn(api, 'historicoDoDesenho').mockImplementation(historicoDoDesenho ?? (async () => [{ versao: 1, autor: '1', em: EM, desenho: c.desenho }]));
   vi.spyOn(api, 'projetosDeDesign').mockResolvedValue([]);
   render(<MemoryRouter><SessaoProvider><EditorMatrix alvo={{ documento: matriz, historico: [revisao(matriz)], mapa: [revisao(c.mapa)], registros }}
@@ -73,6 +75,19 @@ describe('desenho da matriz no Board', () => {
     expect(screen.getByRole('button', { name: '✎ Editar' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('complementary', { name: 'Paleta' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Revisar e salvar' })).toBeDisabled();
+  });
+
+  it('o componente de outro autor mostra a marca curta, com o nome inteiro na dica, no cartão e na paleta', async () => {
+    montar({ login: 'leitor-desenho', autor: 'demonstracao-matrix-1796873942943' });
+    const mensagens = await cartao('Mensagens do Orquestrador às tasks');
+    const marca = mensagens.querySelector('.mx-cartao-autor')!;
+    expect(marca).toHaveTextContent('demonstrac…');
+    expect(marca).toHaveAttribute('title', 'Usuário · demonstracao-matrix-1796873942943');
+    expect(within(mensagens).getByText('Mensagens do Orquestrador às tasks').tagName).toBe('STRONG');
+    const paleta = screen.getByRole('complementary', { name: 'Paleta' });
+    const item = within(paleta).getByRole('button', { name: 'Mensagens do Orquestrador às tasks · no desenho' });
+    expect(item.querySelector('small')).toHaveTextContent('demonstrac…');
+    expect(item.querySelector('small')).toHaveAttribute('title', 'Usuário · demonstracao-matrix-1796873942943');
   });
 
   it('a lista do celular segue a ordem do Organizar, com os mesmos chips e a seta como linha', async () => {
@@ -178,12 +193,20 @@ describe('desenho da matriz no Board', () => {
     expect(d.getByText('Aplicação dev.kit · mapa r1 · matriz r1')).toBeInTheDocument();
     expect(d.getByLabelText('Autor')).toHaveTextContent('Agente · Claude Code (planejamento)');
     expect(d.getByLabelText('Referência visual (opcional)')).toHaveDisplayValue('agente-chat-seletor · v3');
-    expect(d.getByText('Nenhum: este impacto é a origem da alteração')).toBeInTheDocument();
+    // Como na proposta: o "+ Ligar" dentro da caixa de "Impactado por", à direita.
+    const origens = screen.getByRole('dialog').querySelector('.mx-impacto-origens')!;
+    expect(origens).toHaveTextContent('Nenhum: este impacto é a origem da alteração');
+    expect(within(origens as HTMLElement).getByRole('button', { name: '+ Ligar' })).toBeInTheDocument();
     expect(textos(screen.getByRole('dialog'), '.mx-chip-impacto')).toEqual(['→ Contratos e sincronização de projetos', '→ Campos e transição do work item']);
     expect(d.getByText('transporta o work item anexado')).toBeInTheDocument();
     expect(d.getByRole('checkbox', { name: 'Ligar Serviço' })).toBeChecked();
     expect(d.getByRole('checkbox', { name: 'Ligar Catálogo' })).not.toBeChecked();
     expect(d.getByText('Não se aplica · sem skill nova neste impacto')).toBeInTheDocument();
+    // A layer "não se aplica" segue laranja (a decisão está ao lado), como na proposta.
+    const catalogo = screen.getByRole('dialog').querySelector('.mx-impacto-layer-nao-se-aplica .mx-chip')!;
+    expect(catalogo).toHaveTextContent('Catálogo');
+    expect(catalogo).toHaveClass('mx-chip-layer');
+    expect(textos(screen.getByRole('dialog'), '.mx-impacto-secao .mx-chip-evidencia')).toEqual(['ChatDaTaskTests · log de testes', 'Recaptura claro e escuro · PNG']);
     expect(d.getAllByText(/^prova a /).map(x => x.textContent)).toEqual(['prova a Avaliação de código', 'prova a Avaliação visual']);
     await userEvent.clear(d.getByLabelText('Rótulo do impacto'));
     await userEvent.type(d.getByLabelText('Rótulo do impacto'), 'recebe o anexo do work item');
@@ -256,6 +279,24 @@ describe('desenho da matriz no Board', () => {
     expect(within(screen.getByRole('list', { name: 'Setas do desenho' })).getAllByRole('listitem')).toHaveLength(4);
   });
 
+  it('"+ Evidência" grava o artefato com o tipo; o diálogo mostra "nome · tipo" e o cartão, só o nome', async () => {
+    montar();
+    fireEvent.doubleClick(await cartao('Campos e transição do work item'));
+    const d = within(screen.getByRole('dialog', { name: 'Campos e transição do work item' }));
+    await userEvent.click(d.getByRole('button', { name: '+ Evidência' }));
+    const f = within(screen.getByRole('form', { name: 'Nova evidência' }));
+    await userEvent.clear(f.getByLabelText('Evidência ou artefato'));
+    await userEvent.type(f.getByLabelText('Evidência ou artefato'), 'CamposDoWorkItemTests');
+    await userEvent.type(f.getByLabelText('Tipo (opcional)'), 'log de testes');
+    await userEvent.click(f.getByRole('button', { name: 'Definir evidência' }));
+    expect(textos(screen.getByRole('dialog'), '.mx-impacto-secao .mx-chip-evidencia')).toEqual(['CamposDoWorkItemTests · log de testes']);
+    expect(d.getByText('1 impacto alterado')).toBeInTheDocument();
+    const chip = (await cartao('Campos e transição do work item')).querySelector('.mx-chip-evidencia')!;
+    expect(chip).toHaveTextContent('CamposDoWorkItemTests');
+    expect(chip).not.toHaveTextContent('log de testes');
+    expect(chip).toHaveAttribute('title', 'CamposDoWorkItemTests · log de testes');
+  });
+
   it('no diálogo, a layer ligada e não salva volta a sem decisão; a salva só sai como não se aplica, com motivo', async () => {
     montar();
     fireEvent.doubleClick(await cartao('Contratos e sincronização de projetos'));
@@ -285,6 +326,10 @@ describe('desenho da matriz no Board', () => {
     expect(within(chat).getByRole('button', { name: 'Porta de cima de Chat da task: ligar layer' })).toBeDisabled();
     fireEvent.keyDown(chat, { key: 'ArrowRight', shiftKey: true });
     expect(chat).toHaveStyle({ left: '16px' });
+    // O botão do cartão diz o que faz: o leitor abre o impacto para consultar (o texto visível acompanha o nome acessível).
+    fireEvent.click(chat);
+    expect(within(chat).getByRole('button', { name: 'Abrir impacto Chat da task' })).toHaveTextContent('› Abrir');
+    expect(within(chat).queryByRole('button', { name: /^Editar impacto/ })).not.toBeInTheDocument();
     fireEvent.doubleClick(chat);
     const d = within(screen.getByRole('dialog', { name: 'Chat da task' }));
     expect(d.getByText('IMPACTO · CHAT-DA-TASK')).toBeInTheDocument();

@@ -77,6 +77,9 @@ test('Desenho na API real: cartões, chips, setas, paleta, posição e o diálog
   await expect(dialogo.getByText('Nenhum: este impacto é a origem da alteração')).toBeVisible();
   await expect(dialogo.locator('.mx-chip-impacto')).toHaveText(['→ Contratos e sincronização de projetos', '→ Campos e transição do work item']);
   await expect(dialogo.getByText('Não se aplica · sem skill nova neste impacto')).toBeVisible();
+  await expect(dialogo.locator('.mx-impacto-layer-nao-se-aplica .mx-chip')).toHaveClass(/mx-chip-layer/);
+  await expect(dialogo.locator('.mx-impacto-origens').getByRole('button', { name: '+ Ligar' })).toBeVisible();
+  await expect(dialogo.locator('.mx-impacto-secao .mx-chip-evidencia')).toHaveText(['ChatDaTaskTests · log de testes', 'Recaptura claro e escuro · PNG']);
   await dialogo.getByRole('textbox', { name: 'Rótulo do impacto' }).fill('recebe o work item anexado como recurso');
   await dialogo.getByRole('textbox', { name: 'Descrição' }).fill('Conversa da task no desktop e no Board: mensagens, anexos e recursos que o agente recebe.');
   await expect(dialogo.getByText('1 impacto alterado')).toBeVisible();
@@ -146,6 +149,14 @@ test('Desenho: o leitor só vê, Execução não move cartões e a API anterior 
   await expect(leitor.getByRole('button', { name: '▶ Execução' })).toHaveAttribute('aria-pressed', 'true');
   await expect(leitor.getByRole('complementary', { name: 'Paleta' })).toHaveCount(0);
   await expect(leitor.getByRole('button', { name: 'Porta de cima de Chat da task: ligar layer' })).toBeDisabled();
+  // O leitor vê o login (longo) do dono como autor de "Mensagens": a marca se corta e o título continua legível, em linhas de palavras.
+  const mensagens = cartao(leitor, 'Mensagens do Orquestrador às tasks');
+  await expect(mensagens.locator('.mx-cartao-autor')).toHaveText('demonstrac…');
+  await expect(mensagens.locator('.mx-cartao-autor')).toHaveAttribute('title', `Usuário · ${c.sessao.login}`);
+  // Antes da correção o título ficava com uma letra por linha (cerca de 10 px de largura): uma palavra por linha é o mínimo.
+  const titulo = (await mensagens.locator('.mx-cartao-titulo strong').boundingBox())!;
+  expect(titulo.width, JSON.stringify(titulo)).toBeGreaterThan(85);
+  expect(titulo.height, JSON.stringify(titulo)).toBeLessThan(72);
   await cartao(leitor, 'Chat da task').dblclick();
   const consulta = leitor.getByRole('dialog', { name: 'Chat da task' });
   await expect(consulta.getByRole('textbox', { name: 'Rótulo do impacto' })).toBeDisabled();
@@ -155,6 +166,11 @@ test('Desenho: o leitor só vê, Execução não move cartões e a API anterior 
     headers: { Authorization: `Bearer ${c.leitor.token}`, 'X-DevKit-Matrix-Desenho': '1' }, data: { versaoEsperada: 1, desenho: c.cenario.desenho } });
   expect(recusa.status()).toBe(403);
   await leitor.screenshot({ path: info.outputPath('desenho-leitor-1440.png') });
+  await leitor.setViewportSize({ width: 390, height: 844 });
+  const naLista = leitor.getByRole('list', { name: 'Impactos na ordem do Organizar' }).getByRole('article', { name: 'Impacto Mensagens do Orquestrador às tasks' });
+  await expect(naLista.locator('.mx-cartao-autor')).toHaveText('demonstrac…');
+  expect((await naLista.locator('.mx-cartao-titulo strong').boundingBox())!.width).toBeGreaterThan(180);
+  await leitor.screenshot({ path: info.outputPath('desenho-leitor-390.png'), fullPage: true });
   await leitor.close();
 
   // O editor em Execução: o cartão não se move; voltar a Editar devolve a paleta.

@@ -4,7 +4,7 @@ import type { DocumentoMatrix, EixoMatrix, RelacaoMatrix, RevisaoMatrix } from '
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
   adicionarAvaliacao, adicionarComponente, adicionarLayer, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaSeta,
-  EVIDENCIAS_PADRAO, evidenciasConhecidas, evidenciasDoCartao, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
+  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
   marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, relacionar, rotuloDaAvaliacao, rotuloSemDecisao,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
@@ -246,7 +246,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
           <div className="mx-desenho-pontos" aria-hidden="true" />
           <div className="mx-desenho-escala" style={{ width: largura, height: altura, transform: `scale(${zoom})` }}>
             <svg className="mx-desenho-setas" width={largura} height={altura} aria-hidden="true">
-              <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+              <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
               {caminhos.map(c => <path key={c.s.relacao} d={c.d} markerEnd={`url(#${marcador})`} data-relacao={c.s.relacao} />)}
             </svg>
             {caminhos.map(c => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: c.rotulo.x, top: c.rotulo.y }}>impacta</span>)}
@@ -289,9 +289,9 @@ function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar,
   aoAlvo: (lado: 'cima' | 'baixo' | '') => void; aoSoltar: (item: { tipo: Arrastavel; valor: string }) => void; aoPorta: (lado: 'cima' | 'baixo') => void;
 }) {
   const inicio = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
-  const ligadas = layersLigadas(c), semDecisao = layersSemDecisao(c), evidencias = evidenciasDoCartao(c), linha = linhaDoCartao(c);
-  const movel = variante === 'quadro' && modo === 'editar' && podeEditar;
-  const lado = (item: { tipo: Arrastavel } | null) => item?.tipo === 'layer' ? 'cima' : item?.tipo === 'avaliacao' || item?.tipo === 'evidencia' ? 'baixo' : '';
+  const ligadas = layersLigadas(c), semDecisao = layersSemDecisao(c), evidencias = chipsDeEvidencia(c), linha = linhaDoCartao(c);
+  const movel = variante === 'quadro' && modo === 'editar' && podeEditar, editavel = podeEditar && modo === 'editar';
+  const lado =(item: { tipo: Arrastavel } | null) => item?.tipo === 'layer' ? 'cima' : item?.tipo === 'avaliacao' || item?.tipo === 'evidencia' ? 'baixo' : '';
   return <article ref={registrar} tabIndex={0} aria-label={`Impacto ${c.nome}`} data-componente={c.componente}
     className={`mx-cartao mx-cartao-${variante}${selecionado ? ' mx-selecionado' : ''}${movel ? ' mx-movel' : ''}`}
     style={variante === 'quadro' ? { left: posicao.x, top: posicao.y } : undefined}
@@ -323,9 +323,10 @@ function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar,
       {semDecisao.map(l => <span key={l.layer} className="mx-chip mx-chip-sem-decisao">{rotuloSemDecisao(l)}</span>)}</div>}
     <div className="mx-cartao-corpo">
       <div className="mx-cartao-titulo"><span className="mx-cartao-icone" aria-hidden="true" /><strong>{c.nome}</strong>
-        <span className="mx-cartao-autor">{marcaDoAutor(c.autor, login)}</span>
-        <button type="button" className="mx-cartao-editar" aria-label={`${podeEditar && modo === 'editar' ? 'Editar' : 'Abrir'} impacto ${c.nome}`} onClick={ev => { ev.stopPropagation(); aoEditar(); }}>
-          ✎{selecionado ? ' Editar' : ''}</button></div>
+        <span className="mx-cartao-autor" title={c.autor ? descricaoDoAutor(c.autor, login) : 'Componente do mapa da aplicação'}>{marcaDoAutor(c.autor, login)}</span>
+        {/* O texto visível acompanha o nome acessível: Editar só quando o diálogo abre editável; no leitor e na Execução, Abrir. */}
+        <button type="button" className="mx-cartao-editar" aria-label={`${editavel ? 'Editar' : 'Abrir'} impacto ${c.nome}`} onClick={ev => { ev.stopPropagation(); aoEditar(); }}>
+          {editavel ? '✎' : '›'}{selecionado ? (editavel ? ' Editar' : ' Abrir') : ''}</button></div>
       {c.rotulo ? <p className="mx-cartao-rotulo">“{c.rotulo}”</p> : <p className="mx-cartao-sem-rotulo">Sem rótulo do impacto</p>}
       {linha && <p className="mx-cartao-linha">{linha}</p>}
     </div>
@@ -336,7 +337,7 @@ function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar,
           title={aDefinir ? 'Solte uma avaliação na porta de baixo' : `${a.criterio} · ${acao}`} aria-label={`${rotuloDaAvaliacao(a, c.layers)}${modo === 'execucao' && !aDefinir ? ` · ${acao}` : ''}`}>
           <i aria-hidden="true" />{rotuloDaAvaliacao(a, c.layers)}</span>;
       })}
-      {evidencias.map(x => <span key={x} className="mx-chip mx-chip-evidencia" title={x}><i aria-hidden="true" />{x}</span>)}
+      {evidencias.map(x => <span key={x.nome} className="mx-chip mx-chip-evidencia" title={x.texto}><i aria-hidden="true" />{x.nome}</span>)}
       {!c.avaliacoes.length && <span className="mx-cartao-sem-avaliacao">Nenhuma avaliação ligada</span>}
     </div>
     {variante === 'quadro' && <button type="button" className={`mx-porta mx-porta-avaliacao${alvo === 'baixo' ? ' mx-alvo' : ''}`} aria-label={`Porta de baixo de ${c.nome}: ligar avaliação`}
@@ -367,7 +368,7 @@ function PaletaDoDesenho({ componentes, layers, avaliacoes, evidencias, noDesenh
       <ul className="mx-paleta-componentes">{componentes.filter(c => confere(c.nome)).map(c => <li key={c.id}>
         <button type="button" {...arrastavel('componente', c.id)} aria-label={noDesenho.includes(c.id) ? `${c.nome} · no desenho` : `Adicionar ${c.nome} ao desenho`}
           className={noDesenho.includes(c.id) ? 'mx-no-desenho' : ''} onClick={() => ativar('componente', c.id)}>
-          <span>{c.nome}</span><small>{marcaDoAutor(c.autor, login)}</small></button></li>)}</ul></section>
+          <span title={c.nome}>{c.nome}</span><small title={c.autor ? descricaoDoAutor(c.autor, login) : 'Componente do mapa da aplicação'}>{marcaDoAutor(c.autor, login)}</small></button></li>)}</ul></section>
     <section><div className="mx-paleta-secao"><h5>Layers</h5><button type="button" className="mx-link" onClick={() => setCadastrando(cadastrando === 'layer' ? null : 'layer')}>+ Nova</button></div>
       {cadastrando === 'layer' && <CadastroNaPaleta papel="layer" cancelar={() => setCadastrando(null)} cadastrar={cadastrar} />}
       <div className="mx-paleta-chips">{layers.filter(l => confere(l.nome)).map(l => <button type="button" key={l.id} {...arrastavel('layer', l.id)} className="mx-chip mx-chip-layer"
