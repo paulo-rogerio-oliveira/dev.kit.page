@@ -3,8 +3,8 @@ import { api, ErroDaApi, mensagemDaFalha } from '../../api/cliente';
 import type { DocumentoMatrix, EixoMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
-  adicionarAvaliacao, adicionarComponente, adicionarLayer, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaSeta,
-  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
+  adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaSeta,
+  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, levarEixoDoMapa, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
   marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, relacionar, rotuloDaAvaliacao, rotuloSemDecisao,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
@@ -84,10 +84,6 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   const semDecisao = lido.cartoes.reduce((n, c) => n + layersSemDecisao(c).length, 0);
   const todasAvaliacoes = lido.cartoes.flatMap(c => c.avaliacoes.filter(a => !avaliacaoADefinir(a)));
 
-  // O eixo novo de uma revisão do mapa posterior à fixada leva a matriz a essa revisão (trocar a referência não derruba avaliação).
-  const comMapaAtual = (doc: DocumentoMatrix, eixo: EixoMatrix, lista: 'componentes' | 'layers') =>
-    mapaAtual && !mapaFixado?.[lista].some(x => x.id === eixo.id) && mapaAtual.documento.mapa?.[lista].some(x => x.id === eixo.id)
-      ? { ...doc, matriz: { ...doc.matriz!, revisaoDoMapa: Math.max(doc.matriz!.revisaoDoMapa, mapaAtual.versao) } } : doc;
   const mudar = (doc: DocumentoMatrix) => { e.mudar(doc); setErros([]); };
   const selecionar = (id: string) => setSelecionado(id);
 
@@ -96,7 +92,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     if (m.componentes.some(c => c.id === id)) { selecionar(id); setAviso(`${cartaoDe(id)?.nome ?? id} já está no desenho.`); return; }
     const eixo = componentesDaPaleta.find(c => c.id === id);
     if (!eixo) return;
-    mudar(comMapaAtual(adicionarComponente(e.documento, eixo), eixo, 'componentes'));
+    // O eixo de uma revisão do mapa posterior à fixada leva a matriz a essa revisão (o mesmo caminho do "+ Layer" do impacto).
+    mudar(levarEixoDoMapa(e.documento, eixo, 'componentes', mapas));
     // Sem coordenadas finitas (soltar pelo teclado ou um evento sem posição), o cartão vai para a posição livre.
     d.mover(id, posicao && Number.isFinite(posicao.x) && Number.isFinite(posicao.y) ? posicao : posicaoLivre(posicoes));
     selecionar(id);
@@ -107,8 +104,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     const cartao = cartaoDe(componente), eixo = layersDaPaleta.find(l => l.id === layer);
     if (!cartao || !eixo) return;
     if (cartao.layers.some(l => l.layer === layer && l.estado === 'ligada')) { setAviso(`${eixo.nome} já está ligada a ${cartao.nome}.`); return; }
-    const doc = m.layers.some(l => l.id === layer) ? e.documento : comMapaAtual(adicionarLayer(e.documento, eixo), eixo, 'layers');
-    mudar(ligarLayer(doc, historico, componente, layer));
+    mudar(ligarLayer(levarEixoDoMapa(e.documento, eixo, 'layers', mapas), historico, componente, layer));
     selecionar(componente);
     setAviso(`${eixo.nome} ligada a ${cartao.nome}. Solte a avaliação na porta de baixo.`);
   }
@@ -144,7 +140,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
       await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, false);
       const r = await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, true);
       aoSalvarMapa(r.revisao);
-      setAviso(`${papel === 'layer' ? 'Layer' : 'Componente'} ${dados.nome} criado no mapa r${r.revisao.versao}. ${papel === 'layer' ? 'Solte-a na porta de cima de um cartão.' : 'Arraste-o para o desenho.'}`);
+      setAviso(papel === 'layer' ? `Layer ${dados.nome} criada no mapa r${r.revisao.versao}. Solte-a na porta de cima de um cartão.`
+        : `Componente ${dados.nome} criado no mapa r${r.revisao.versao}. Arraste-o para o desenho.`);
       return '';
     } catch (falha) {
       return falha instanceof ErroDaApi && falha.status === 409 ? 'O mapa mudou em outro cliente: releia a aplicação antes de cadastrar.' : mensagemDaFalha(falha);
@@ -167,7 +164,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   }
   async function revisarESalvar() {
     if (e.alterado) {
-      const pendencias = pendenciasDoDesenho(e.documento);
+      const pendencias = pendenciasDoDesenho(e.documento, e.rascunho.base);
       setErros(pendencias);
       if (!pendencias.length) void e.revisar();
       return;
@@ -276,7 +273,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
       {lido.setas.filter(s => s.origem === c.componente).map(s => <p key={s.relacao} className="mx-desenho-lista-seta"><span className="mx-seta-rotulo">impacta</span> → {cartaoDe(s.destino)?.nome}</p>)}
     </li>)}</ol>
     {!lido.cartoes.length && <p className="mx-desenho-lista-vazia">Nenhum impacto no desenho. <button type="button" className="mx-link" onClick={abrirMapa}>Abrir o mapa da aplicação</button></p>}
-    {dialogo && <DialogoDoImpacto key={dialogo.abertura} componente={dialogo.componente} edicao={e} desenho={lido} mapaAtual={mapaAtual} historico={historico}
+    {dialogo && <DialogoDoImpacto key={dialogo.abertura} componente={dialogo.componente} edicao={e} desenho={lido} mapas={mapas} historico={historico}
       editavel={podeEditar && modo === 'editar'} token={token} login={login} itens={itens} projeto={projeto} aplicacao={aplicacao} repositorios={repositorios}
       avaliacoes={avaliacoes} evidencias={evidencias} layersDoMapa={layersDaPaleta} preparo={dialogo.preparo}
       trocar={componente => { setSelecionado(componente); setDialogo(x => x && { ...x, componente }); }} fechar={() => setDialogo(null)} relacionar={criarRelacao} />}

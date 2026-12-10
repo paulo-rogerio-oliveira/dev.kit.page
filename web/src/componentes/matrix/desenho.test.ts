@@ -2,7 +2,7 @@ import type { DocumentoMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/m
 import {
   adicionarAvaliacao, adicionarComponente, ajustar, AVALIACOES_PADRAO, cadastrarNoMapa, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
   desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
-  lerDesenho, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
+  lerDesenho, levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
   posicoesEfetivas, relacionar, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, textoDaEvidencia, alturaEstimada,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
@@ -67,6 +67,8 @@ describe('desenho da matriz: a leitura sobre o contrato, igual à do git.kit', (
     expect(marcaDoAutor({ tipo: 'usuario', nome: 'demonstracao-matrix-1796873942943', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('demonstrac…');
     expect(marcaDoAutor({ tipo: 'usuario', nome: 'bia@acme.com', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('bia');
     expect(marcaDoAutor({ tipo: 'usuario', nome: 'paulo.rogerio', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('paulo');
+    // O nome completo (o devcli grava o login do dev.kit ou o usuário do Windows) vira o primeiro nome.
+    expect(marcaDoAutor({ tipo: 'usuario', nome: 'Paulo Rogério Oliveira da Silva', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho')).toBe('Paulo');
     expect(marcaDoAutor({ tipo: 'usuario', nome: 'demonstracao-matrix-1796873942943', em: '2026-12-09T10:00:00Z' }, 'leitor-desenho').length).toBeLessThanOrEqual(MARCA_MAXIMA + 1);
     expect(nomeDoArtefato('ChatDaTaskTests · log de testes')).toBe('ChatDaTaskTests');
     expect(nomeDoArtefato('Log da entrega')).toBe('Log da entrega');
@@ -190,6 +192,44 @@ describe('operações do desenho, as mesmas do devcli', () => {
     const ligado = adicionarAvaliacao(ligarLayer(com, [revisao(base)], 'prontidao', 'servico'), base, 'prontidao', AVALIACOES_PADRAO[0], ['servico']);
     expect(pendenciasDoDesenho(ligado)).toEqual(['Prontidão da matriz e disparo × Serviço: falta o responsável da layer ligada — defina no impacto.']);
     expect(pendenciasDoDesenho(definirResponsavel(ligado, 'prontidao', { id: 'item-3', item: 3 }))).toEqual([]);
+  });
+
+  it('não se aplica num cartão novo pede o dono, como a prontidão do disparo; a não aplicação já salva sem dono não trava outra edição', () => {
+    const c = cenarioDoDesenho(), base = c.matriz(1), h = [revisao(base)];
+    const prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
+    // O cartão recém-arrastado não tem dono em nenhuma célula: a decisão "não se aplica" nasce sem responsável.
+    const decidido = naoSeAplica(adicionarComponente(base, prontidao), h, 'prontidao', 'catalogo', 'sem skill nova neste impacto', '2026-12-09');
+    expect(decidido.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')).toMatchObject({ aplicavel: false, responsaveis: [] });
+    expect(pendenciasDoDesenho(decidido, base)).toEqual(['Prontidão da matriz e disparo × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.']);
+    // O responsável escolhido no impacto vale também para a não aplicação (RegrasProntidaoMatrix: "inclusive na não aplicação").
+    const comDono = definirResponsavel(decidido, 'prontidao', { id: 'item-2', item: 2 });
+    expect(comDono.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')!.responsaveis).toEqual([{ id: 'item-2', item: 2 }]);
+    expect(pendenciasDoDesenho(comDono, base)).toEqual([]);
+    // A não aplicação salva sem dono (a API a aceita) não trava a edição de outro impacto; sem a base, toda ela é cobrada.
+    const legado = structuredClone(base);
+    legado.matriz!.celulas.find(x => x.id === 'chat-da-task-catalogo')!.responsaveis = [];
+    const rotulado = editarImpacto(legado, 'campos', { rotulo: 'lê o anexo' });
+    expect(pendenciasDoDesenho(rotulado, legado)).toEqual([]);
+    expect(pendenciasDoDesenho(rotulado)).toEqual(['Chat da task × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.']);
+  });
+
+  it('o eixo de um mapa mais novo leva a matriz a essa revisão do mapa, no arraste e no "+ Layer"; o que a matriz já tem não muda', () => {
+    const c = cenarioDoDesenho(), base = c.matriz(1);
+    const r2 = cadastrarNoMapa(c.mapa, 'layer', { id: 'api', nome: 'API' }, 'demonstracao', '2026-12-09T10:00:00Z');
+    const mapas = [revisao(c.mapa, 1), revisao(r2, 2)];
+    const api = r2.mapa!.layers.find(x => x.id === 'api')!;
+    const comApi = levarEixoDoMapa(base, api, 'layers', mapas);
+    expect(base.matriz!.revisaoDoMapa).toBe(1);
+    expect(comApi.matriz!.revisaoDoMapa).toBe(2);
+    expect(comApi.matriz!.layers.at(-1)).toMatchObject({ id: 'api', nome: 'API', papel: 'layer' });
+    // Ligada, a layer nova não deixa a matriz apontar para um mapa sem ela (a prontidão recusaria "Eixo da matriz ausente na revisão do mapa").
+    const ligada = ligarLayer(comApi, [revisao(base)], 'campos', 'api');
+    const fixado = mapaDaRevisao(mapas, ligada.matriz!.revisaoDoMapa)!;
+    expect(ligada.matriz!.layers.every(l => fixado.layers.some(x => x.id === l.id))).toBe(true);
+    // O eixo que já está no mapa fixado não muda a referência; o que a matriz já tem não muda nada.
+    const prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
+    expect(levarEixoDoMapa(base, prontidao, 'componentes', mapas).matriz!.revisaoDoMapa).toBe(1);
+    expect(levarEixoDoMapa(base, base.matriz!.layers[0], 'layers', mapas)).toBe(base);
   });
 
   it('a evidência da avaliação vale para as obrigações do grupo e só derruba o resultado delas', () => {

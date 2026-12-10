@@ -4,7 +4,7 @@ import type {
 } from '../../api/matrix';
 import {
   camposDoCadastro, celulasAlteradas, comoV2, estadoDaObrigacao, identificador, igualEstavel, normalizar, obrigacoesAtivasDa, obrigacoesDa, piorEstado,
-  proximoIdDeObrigacao, temCadastro, textoDa, ultimoResultadoDaObrigacao, validarCelula, type EstadoMatrix,
+  proximoIdDeObrigacao, temCadastro, textoDa, ultimo, ultimoResultadoDaObrigacao, validarCelula, type EstadoMatrix,
 } from './modelo';
 
 /**
@@ -117,7 +117,7 @@ export function marcaDoAutor(autor: AutorDoEixoMatrix | null | undefined, login:
   if (!autor) return 'mapa';
   if (autor.tipo === 'agente') return 'agente';
   if (autor.nome === login && !!login) return 'você';
-  const nome = autor.nome.split('@')[0].split(/[._-]/)[0].trim() || autor.nome.trim();
+  const nome = autor.nome.split('@')[0].split(/[\s._-]/)[0].trim() || autor.nome.trim();
   return nome.length > MARCA_MAXIMA ? `${nome.slice(0, MARCA_MAXIMA)}…` : nome;
 }
 /**
@@ -307,6 +307,21 @@ export function adicionarLayer(d: DocumentoMatrix, eixo: EixoMatrix): DocumentoM
   const m = d.matriz!;
   return m.layers.some(c => c.id === eixo.id) ? d : { ...d, matriz: { ...m, layers: [...m.layers, copiaDoEixo(eixo)] } };
 }
+/**
+ * Leva à matriz um eixo do mapa — o componente arrastado ao quadro, a layer da paleta ou a do "+ Layer" do impacto —, por um caminho
+ * só: a cópia sem rótulo e, quando o eixo só existe numa revisão do mapa posterior à fixada pela matriz, a matriz passa a essa revisão
+ * (trocar a referência do mapa não derruba avaliação; sem isso, a prontidão recusa "Eixo da matriz ausente na revisão do mapa").
+ * O eixo que a matriz já tem não muda nada.
+ */
+export function levarEixoDoMapa(d: DocumentoMatrix, eixo: EixoMatrix, lista: 'componentes' | 'layers', mapas: RevisaoMatrix[]): DocumentoMatrix {
+  const m = d.matriz!;
+  if (m[lista].some(x => x.id === eixo.id)) return d;
+  const com = lista === 'componentes' ? adicionarComponente(d, eixo) : adicionarLayer(d, eixo);
+  const atual = ultimo(mapas);
+  const noFixado = mapaDaRevisao(mapas, m.revisaoDoMapa)?.[lista].some(x => x.id === eixo.id);
+  if (!atual || noFixado || !atual.documento.mapa?.[lista].some(x => x.id === eixo.id)) return com;
+  return { ...com, matriz: { ...com.matriz!, revisaoDoMapa: Math.max(m.revisaoDoMapa, atual.versao) } };
+}
 
 /** O id da célula da coordenada (IdDaCelula): o que ela já teve em alguma revisão, senão componente-layer, senão um novo. */
 export function idDaCelula(historico: RevisaoMatrix[], d: DocumentoMatrix, componente: string, layer: string): string {
@@ -367,10 +382,13 @@ export function desligarLayerNova(d: DocumentoMatrix, base: DocumentoMatrix, com
   return { ...d, matriz: { ...m, celulas: m.celulas.filter(x => x.id !== c.id) } };
 }
 
-/** Os responsáveis das células do cartão que ainda não têm dono (a layer ligada exige um). */
+/**
+ * O responsável das células do cartão que ainda não têm dono: a layer ligada e também a decisão "não se aplica" — a prontidão do
+ * disparo exige dono nas duas ("Célula sem responsável, inclusive na não aplicação"), como o devcli NaoSeAplica pede o --responsavel.
+ */
 export function definirResponsavel(d: DocumentoMatrix, componente: string, responsavel: ResponsavelMatrix): DocumentoMatrix {
   const m = d.matriz!;
-  return { ...d, matriz: { ...m, celulas: m.celulas.map(c => c.componente === componente && c.aplicavel && !c.responsaveis.length ? { ...c, responsaveis: [responsavel] } : c) } };
+  return { ...d, matriz: { ...m, celulas: m.celulas.map(c => c.componente === componente && !c.responsaveis.length ? { ...c, responsaveis: [responsavel] } : c) } };
 }
 
 /**
@@ -443,15 +461,19 @@ export function cadastrarNoMapa(mapa: DocumentoMatrix, papel: 'componente' | 'la
 
 /**
  * O que falta para salvar a matriz desenhada, com o nome do impacto e da layer: a avaliação a definir, o responsável da layer
- * ligada e as demais regras da célula (validarCelula). Vazio quando tudo pode ir à revisão.
+ * ligada, o da decisão "não se aplica" tomada ou mudada nesta edição e as demais regras da célula (validarCelula). Vazio quando tudo
+ * pode ir à revisão. A não aplicação já salva sem dono (a API a aceita) não trava a edição de outro impacto: a prontidão a cobra, e o
+ * diálogo do impacto ou a Grade a corrigem. Sem a base, toda não aplicação sem dono é cobrada.
  */
-export function pendenciasDoDesenho(d: DocumentoMatrix): string[] {
+export function pendenciasDoDesenho(d: DocumentoMatrix, base?: DocumentoMatrix | null): string[] {
   const m = d.matriz;
   if (!m) return [];
   const nome = (c: CelulaMatrix) => `${m.componentes.find(x => x.id === c.componente)?.nome ?? c.componente} × ${m.layers.find(x => x.id === c.layer)?.nome ?? c.layer}`;
+  const decididasAgora = new Set(celulasAlteradas(base?.matriz, m));
   return m.celulas.flatMap(c => {
     if (c.aplicavel && obrigacoesAtivasDa(c).some(o => !o.texto.trim())) return [`${nome(c)}: falta a avaliação — solte uma avaliação na porta de baixo ou use + Avaliação no impacto.`];
     if (c.aplicavel && !c.responsaveis.length) return [`${nome(c)}: falta o responsável da layer ligada — defina no impacto.`];
+    if (!c.aplicavel && !c.responsaveis.length && decididasAgora.has(c.id)) return [`${nome(c)}: falta o responsável da decisão “não se aplica” — defina no impacto.`];
     const falha = validarCelula(c);
     return falha ? [`${nome(c)}: ${falha}`] : [];
   });

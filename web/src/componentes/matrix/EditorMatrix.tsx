@@ -53,6 +53,8 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
   // A visão da matriz a que o mapa volta: o desenho (padrão no projeto) ou a grade.
   const [vistaDaMatriz, setVistaDaMatriz] = useState(visao === 'desenho' ? 'desenho' : 'matriz');
   useEffect(() => { if (vista === 'desenho' || vista === 'matriz') setVistaDaMatriz(vista); }, [vista]);
+  // O desenho da matriz (aplicação e id são os do alvo: o editor é recriado quando a matriz muda) vem antes da edição, que o usa ao salvar.
+  const d = useDesenhoMatrix({ token, aplicacao: alvo.documento.aplicacao, matriz: alvo.documento.id, existe: historico.length > 0, ativo: !alvo.recorte && vista === 'desenho' });
   const e = useEdicaoMatrix({ documento: alvo.documento, versao: ultimo(historico)?.versao ?? 0, token, conta,
     aoSalvar: r => {
       setHistorico(h => [...h, r]); setCelula(''); setPainelRevisao(false); setAviso(`Revisão r${r.versao} salva e disponível às tasks afetadas. Histórico anterior preservado.`);
@@ -64,7 +66,6 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
         });
       }
     } });
-  const d = useDesenhoMatrix({ token, aplicacao: e.documento.aplicacao, matriz: e.documento.id, existe: historico.length > 0, ativo: !alvo.recorte && vista === 'desenho' });
   useEffect(() => { if (e.previa) setPainelRevisao(true); }, [e.previa]);
   const emRevisao = !!e.previa || painelRevisao;
   const naMatriz = vista === 'matriz' || vista === 'desenho';

@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { api, ErroDaApi } from '../../api/cliente';
 import type { DocumentoMatrix, EdicaoDoDesenhoMatrix, RevisaoDoDesenhoMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { Projeto } from '../../api/projetos';
+import type { ProjetoDeDesign, VersaoDeDesign } from '../../api/tipos';
 import { CHAVE_DA_SESSAO, SessaoProvider } from '../../sessao';
 import { servidor } from '../../testes/servidor';
 import { EditorMatrix } from './EditorMatrix';
@@ -19,17 +20,19 @@ const projeto: Projeto = { id: 7, slug: 'chat-recursos', nome: 'Chat com work it
   itens: [1, 2, 3].map(numero => ({ numero, titulo: `Item ${numero} da demonstração`, descricao: '', fluxo: 'Tela', repositorios: [], componentes: [], dependencias: [],
     onda: numero, workItemId: 0, situacao: 'planejado', tipo: 'item', prioridade: 0, horas: 0, branch: '' })) };
 
-function montar({ editar = true, registros = [], historicoDoDesenho, login = 'demonstracao', autor = 'demonstracao' }: {
+function montar({ editar = true, registros = [], historicoDoDesenho, login = 'demonstracao', autor = 'demonstracao', repositorios, design = [] }: {
   editar?: boolean; registros?: RevisaoMatrix[]; historicoDoDesenho?: () => Promise<RevisaoDoDesenhoMatrix[]>;
   /** O usuário logado e o autor do componente "Mensagens" no cenário: diferentes, é o que vê outra pessoa (o leitor). */
   login?: string; autor?: string;
+  /** Os repositórios do projeto (a referência visual lista as telas do Design deles) e os projetos de design que a API devolve. */
+  repositorios?: string[]; design?: ProjetoDeDesign[];
 } = {}) {
   sessionStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify({ token: 'token-ficticio', login, papel: 'dev', expiraEm: new Date(Date.now() + 3_600_000).toISOString() }));
   const c = cenarioDoDesenho(autor, EM), matriz = c.matriz(1);
   vi.spyOn(api, 'historicoDoDesenho').mockImplementation(historicoDoDesenho ?? (async () => [{ versao: 1, autor: '1', em: EM, desenho: c.desenho }]));
-  vi.spyOn(api, 'projetosDeDesign').mockResolvedValue([]);
+  vi.spyOn(api, 'projetosDeDesign').mockResolvedValue(design);
   render(<MemoryRouter><SessaoProvider><EditorMatrix alvo={{ documento: matriz, historico: [revisao(matriz)], mapa: [revisao(c.mapa)], registros }}
-    projeto={projeto} token="token-ficticio" conta="demonstracao" editar={editar} visao="desenho" /></SessaoProvider></MemoryRouter>);
+    projeto={repositorios ? { ...projeto, repositorios } : projeto} token="token-ficticio" conta="demonstracao" editar={editar} visao="desenho" /></SessaoProvider></MemoryRouter>);
   return c;
 }
 const quadro = () => document.querySelector<HTMLElement>('.mx-desenho-area')!;
@@ -118,6 +121,46 @@ describe('desenho da matriz no Board', () => {
     expect(editarMatrix).not.toHaveBeenCalled();
   });
 
+  it('409 ao gravar as posições: relê o desenho, conserva o rascunho e o próximo salvar vai sobre a revisão nova', async () => {
+    const c = cenarioDoDesenho('demonstracao', EM);
+    const deOutroCliente = { ...c.desenho, cartoes: c.desenho.cartoes.map(x => x.componente === 'mensagens' ? { ...x, x: 640 } : x) };
+    const leituras = vi.fn()
+      .mockResolvedValueOnce([{ versao: 1, autor: '1', em: EM, desenho: c.desenho }])
+      .mockResolvedValue([{ versao: 1, autor: '1', em: EM, desenho: c.desenho }, { versao: 2, autor: '2', em: EM, desenho: deOutroCliente }]);
+    const editarDesenho = vi.spyOn(api, 'editarDesenho').mockRejectedValueOnce(new ErroDaApi(409, 'Conflict'))
+      .mockImplementation(async (_t, edicao: EdicaoDoDesenhoMatrix) => ({ aplicado: true, revisao: { versao: edicao.versaoEsperada + 1, autor: '1', em: EM, desenho: edicao.desenho } }));
+    montar({ historicoDoDesenho: leituras });
+    const chat = await cartao('Chat da task');
+    await waitFor(() => expect(chat).toHaveStyle({ left: '16px' }));
+    fireEvent.keyDown(chat, { key: 'ArrowRight', shiftKey: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar e salvar' }));
+    expect(await screen.findByText('O desenho mudou em outro cliente. Suas posições ficaram nesta aba: salve de novo para gravá-las sobre a revisão atual.')).toBeInTheDocument();
+    expect(leituras).toHaveBeenCalledTimes(2);
+    // O rascunho fica (o Chat da task movido nesta aba) e a posição gravada pelo outro cliente aparece (Mensagens).
+    expect(chat).toHaveStyle({ left: '56px' });
+    await waitFor(async () => expect(await cartao('Mensagens do Orquestrador às tasks')).toHaveStyle({ left: '640px' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar e salvar' }));
+    await waitFor(() => expect(editarDesenho).toHaveBeenCalledTimes(2));
+    const [, segunda] = editarDesenho.mock.calls[1];
+    expect(segunda.versaoEsperada).toBe(2);
+    expect(segunda.desenho.cartoes.filter(x => x.componente === 'chat-da-task' || x.componente === 'mensagens')).toEqual([
+      { componente: 'chat-da-task', x: 56, y: 150 }, { componente: 'mensagens', x: 640, y: 300 }]);
+    expect(await screen.findByText('Posições salvas no desenho r3. Nenhuma avaliação foi alterada.')).toBeInTheDocument();
+  });
+
+  it('403 ao gravar as posições: diz que mover exige editor ou dono, e as posições ficam na aba', async () => {
+    const editarDesenho = vi.spyOn(api, 'editarDesenho').mockRejectedValue(new ErroDaApi(403, 'Forbidden'));
+    montar();
+    const chat = await cartao('Chat da task');
+    await waitFor(() => expect(chat).toHaveStyle({ top: '150px' }));
+    fireEvent.keyDown(chat, { key: 'ArrowDown' });
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar e salvar' }));
+    expect(await screen.findByText('Mover os cartões exige editor ou dono; as posições ficaram só nesta aba.')).toBeInTheDocument();
+    expect(editarDesenho).toHaveBeenCalledTimes(1);
+    expect(chat).toHaveStyle({ top: '158px' });
+    expect(screen.getByRole('button', { name: 'Revisar e salvar' })).toBeEnabled();
+  });
+
   it('Organizar e o zoom: os cartões vão às colunas pela direção das setas e o zoom fica entre 50% e 150%', async () => {
     montar();
     const mensagens = await cartao('Mensagens do Orquestrador às tasks');
@@ -168,7 +211,7 @@ describe('desenho da matriz no Board', () => {
     expect(editarMatrix).not.toHaveBeenCalled();
     await userEvent.click(within(prontidao).getByRole('button', { name: 'Editar impacto Prontidão da matriz e disparo' }));
     const d = within(screen.getByRole('dialog', { name: 'Prontidão da matriz e disparo' }));
-    await userEvent.selectOptions(d.getByLabelText('Responsável pelas layers ligadas'), '2');
+    await userEvent.selectOptions(d.getByLabelText('Responsável pelas layers sem dono'), '2');
     await userEvent.click(d.getByRole('button', { name: 'Revisar e salvar →' }));
     await waitFor(() => expect(editarMatrix).toHaveBeenCalledTimes(1));
     const [, edicao, aplicar] = editarMatrix.mock.calls[0];
@@ -312,6 +355,59 @@ describe('desenho da matriz no Board', () => {
     await userEvent.click(d.getByRole('button', { name: 'Marcar não se aplica' }));
     expect(d.getByText('Não se aplica · o Board só lê o projeto')).toBeInTheDocument();
     expect(d.getByText(/1 célula alterada/)).toBeInTheDocument();
+  });
+
+  it('"Não se aplica" num cartão novo pede o dono, como a prontidão do disparo: o responsável escolhido vale também para a não aplicação', async () => {
+    const editarMatrix = simulacao();
+    montar();
+    await userEvent.click(await screen.findByRole('button', { name: 'Adicionar Prontidão da matriz e disparo ao desenho' }));
+    const prontidao = await cartao('Prontidão da matriz e disparo');
+    await userEvent.click(within(prontidao).getByRole('button', { name: 'Editar impacto Prontidão da matriz e disparo' }));
+    const d = within(screen.getByRole('dialog', { name: 'Prontidão da matriz e disparo' }));
+    // As cinco layers estão sem decisão; a última é o Catálogo.
+    await userEvent.click(d.getAllByRole('button', { name: 'Não se aplica…' }).at(-1)!);
+    await userEvent.type(d.getByLabelText('Motivo de não se aplicar Catálogo'), 'sem skill nova neste impacto');
+    await userEvent.click(d.getByRole('button', { name: 'Marcar não se aplica' }));
+    expect(d.getByText('Não se aplica · sem skill nova neste impacto')).toBeInTheDocument();
+    await userEvent.click(d.getByRole('button', { name: 'Revisar e salvar →' }));
+    expect(d.getByText('Prontidão da matriz e disparo × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.')).toBeInTheDocument();
+    expect(editarMatrix).not.toHaveBeenCalled();
+    await userEvent.selectOptions(d.getByLabelText('Responsável pelas layers sem dono'), '2');
+    await userEvent.click(d.getByRole('button', { name: 'Revisar e salvar →' }));
+    await waitFor(() => expect(editarMatrix).toHaveBeenCalledTimes(1));
+    expect(editarMatrix.mock.calls[0][1].documento.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')).toMatchObject({ aplicavel: false,
+      justificativa: 'sem skill nova neste impacto', responsaveis: [{ id: 'item-2', item: 2 }] });
+  });
+
+  it('"+ Layer" no impacto, com a layer de um mapa mais novo, leva a matriz a essa revisão do mapa, como o arraste da paleta', async () => {
+    simulacao();
+    montar();
+    const paleta = await screen.findByRole('complementary', { name: 'Paleta' });
+    await userEvent.click(within(paleta).getByRole('button', { name: '+ Nova' }));
+    const form = within(screen.getByRole('form', { name: 'Nova layer no mapa' }));
+    await userEvent.type(form.getByLabelText('Identificador estável'), 'api');
+    await userEvent.type(form.getByLabelText('Nome'), 'API');
+    await userEvent.click(form.getByRole('button', { name: 'Criar layer' }));
+    expect(await screen.findByText('Layer API criada no mapa r2. Solte-a na porta de cima de um cartão.')).toBeInTheDocument();
+    fireEvent.doubleClick(await cartao('Campos e transição do work item'));
+    const d = within(screen.getByRole('dialog', { name: 'Campos e transição do work item' }));
+    expect(d.getByText('Aplicação dev.kit · mapa r1 · matriz r1')).toBeInTheDocument();
+    await userEvent.click(d.getByRole('button', { name: '+ Layer' }));
+    await userEvent.selectOptions(d.getByLabelText('Layer do mapa'), 'api');
+    await userEvent.click(d.getByRole('button', { name: 'Ligar layer' }));
+    expect(d.getByRole('checkbox', { name: 'Ligar API' })).toBeChecked();
+    // Sem isso, a matriz apontaria para o mapa r1, sem a layer, e a prontidão recusaria "Eixo da matriz ausente na revisão do mapa".
+    expect(d.getByText('Aplicação dev.kit · mapa r2 · matriz r1')).toBeInTheDocument();
+    expect(screen.getByText(/^dev\.kit · mapa r2 · /)).toBeInTheDocument();
+  });
+
+  it('a referência visual lista as telas do Design do repositório do projeto, também quando ele está em SSH', async () => {
+    const tela = { id: 'projetos-impactos-desenho', nome: 'Desenho', estado: 'light', versoes: [{ numero: 3 } as VersaoDeDesign] };
+    montar({ repositorios: ['git@example.test:demo/dev.kit.page.git'], design: [{ id: 1, repositorio: 'https://example.test/demo/dev.kit.page',
+      chave: 'example.test/demo/dev.kit.page', time: '', dono: 'demonstracao', atualizadoEm: EM, telas: [tela] } as unknown as ProjetoDeDesign] });
+    fireEvent.doubleClick(await cartao('Campos e transição do work item'));
+    const d = within(screen.getByRole('dialog', { name: 'Campos e transição do work item' }));
+    expect(await d.findByRole('option', { name: 'projetos-impactos-desenho · v3' })).toBeInTheDocument();
   });
 
   it('o leitor só vê: Execução, sem paleta e sem portas, o cartão não se move e o diálogo só consulta', async () => {
