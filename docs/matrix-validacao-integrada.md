@@ -50,8 +50,9 @@ nova implementação com recibo de abertura herdado, envio local e resultados do
 dois avaliadores, vinculados à revisão e ao SHA recebido. Critérios foram
 adaptados explicitamente ao ensaio sem nova UI; não houve aprovação de design
 novo nem Fechamento. O mapa por requisito, os registros e os limites ficaram no documento
-da entrega do item 7, no histórico do git.kit (commit `6ea9639c`; a pasta `docs` saiu da
-árvore do git.kit em `f4775dab`, quando a documentação ganhou repositório próprio).
+da entrega do item 7, no histórico do git.kit (criado no commit `6ea9639c`; saiu da árvore no
+merge `740c3150`, que conciliou a matriz com a semana em que a documentação ganhou repositório
+próprio, e não foi para o dev.kit.docs).
 Orquestrador real (395), cobertura final
 dos chats com resultados sintéticos (398) e log automático do runner (388)
 completam as evidências devolvidas na primeira avaliação.
