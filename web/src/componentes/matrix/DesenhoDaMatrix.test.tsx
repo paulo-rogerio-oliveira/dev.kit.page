@@ -380,7 +380,7 @@ describe('desenho da matriz no Board', () => {
   });
 
   it('"+ Layer" no impacto, com a layer de um mapa mais novo, leva a matriz a essa revisão do mapa, como o arraste da paleta', async () => {
-    simulacao();
+    const gravar = simulacao();
     montar();
     const paleta = await screen.findByRole('complementary', { name: 'Paleta' });
     await userEvent.click(within(paleta).getByRole('button', { name: '+ Nova' }));
@@ -388,7 +388,9 @@ describe('desenho da matriz no Board', () => {
     await userEvent.type(form.getByLabelText('Identificador estável'), 'api');
     await userEvent.type(form.getByLabelText('Nome'), 'API');
     await userEvent.click(form.getByRole('button', { name: 'Criar layer' }));
-    expect(await screen.findByText('Layer API criada no mapa r2. Solte-a na porta de cima de um cartão.')).toBeInTheDocument();
+    // A layer nova está no mapa r2 (a paleta já a oferece); a matriz continua fixada no mapa r1.
+    await waitFor(() => expect(gravar).toHaveBeenCalledTimes(2));
+    await within(paleta).findByRole('button', { name: /^Ligar a layer API/ });
     fireEvent.doubleClick(await cartao('Campos e transição do work item'));
     const d = within(screen.getByRole('dialog', { name: 'Campos e transição do work item' }));
     expect(d.getByText('Aplicação dev.kit · mapa r1 · matriz r1')).toBeInTheDocument();
@@ -399,6 +401,7 @@ describe('desenho da matriz no Board', () => {
     // Sem isso, a matriz apontaria para o mapa r1, sem a layer, e a prontidão recusaria "Eixo da matriz ausente na revisão do mapa".
     expect(d.getByText('Aplicação dev.kit · mapa r2 · matriz r1')).toBeInTheDocument();
     expect(screen.getByText(/^dev\.kit · mapa r2 · /)).toBeInTheDocument();
+    expect(screen.getByText('Layer API criada no mapa r2. Solte-a na porta de cima de um cartão.')).toBeInTheDocument();
   });
 
   it('a referência visual lista as telas do Design do repositório do projeto, também quando ele está em SSH', async () => {
