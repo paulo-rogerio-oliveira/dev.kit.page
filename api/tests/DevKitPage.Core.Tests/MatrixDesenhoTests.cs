@@ -167,6 +167,30 @@ public sealed class MatrixDesenhoTests
         Assert.Null(limpo.PreservarCadastro(anterior).Matriz!.Componentes[0].Descricao);
     }
 
+    /// <summary>
+    /// (D1 da avaliação 408) Espelho da regra que o host usa ao sincronizar: a revisão importada sem o cadastro é a mesma definição da
+    /// origem completa; cadastro dos dois lados ou outra definição continuam divergência.
+    /// </summary>
+    [Fact]
+    public void So_a_forma_sem_cadastro_da_origem_e_a_mesma_definicao()
+    {
+        var origem = Cadastrada(Matriz());
+        var local = origem.SemCadastro();
+        Assert.True(RegrasMatrix.SoFaltaCadastro(local, origem));
+        Assert.False(RegrasMatrix.SoFaltaCadastro(local, local));
+        Assert.False(RegrasMatrix.SoFaltaCadastro(origem, origem));
+        Assert.False(RegrasMatrix.SoFaltaCadastro(origem, Cadastrada(Matriz(), "outro rótulo")));
+        var m = local.Matriz!;
+        // As células daqui já são v2: o critério que conta é o da obrigação (o da célula só espelha a ".1" e não é gravado).
+        var c1 = m.Celulas[0];
+        Assert.False(RegrasMatrix.SoFaltaCadastro(local with { Matriz = m with
+            { Celulas = [c1 with { Obrigacoes = [c1.Obrigacoes![0] with { Criterio = "Outro critério" }] }, m.Celulas[1]] } }, origem));
+        Assert.False(RegrasMatrix.SoFaltaCadastro(local with { Matriz = m with { Componentes = [m.Componentes[0] with { Nome = "Chat da task" }, m.Componentes[1]] } }, origem));
+        // A célula ainda na forma v1 na origem e com as obrigações no journal: a comparação é na forma canônica.
+        var v2 = JsonSerializer.Deserialize<DocumentoMatrix>(MatrizV1, RegrasMatrix.Json)! with { Contrato = VersoesDaMatrix.V2 };
+        Assert.True(RegrasMatrix.SoFaltaCadastro(v2.Normalizar(), Cadastrada(v2)));
+    }
+
     [Fact]
     public void O_desenho_e_conferido_contra_a_revisao_atual_da_matriz()
     {

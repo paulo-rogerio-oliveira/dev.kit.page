@@ -184,6 +184,16 @@ public static class RegrasMatrix
     private static string JsonDa(ObrigacaoDaCelulaMatrix? o) => o is null ? "" : JsonSerializer.Serialize(o, Json);
 
     /// <summary>
+    /// matrix-desenho-v1: a revisão <paramref name="local"/> é a forma sem cadastro de <paramref name="origem"/> — o local não tem cadastro
+    /// nenhum, a origem tem, e, tirado o cadastro da origem, os dois são o mesmo documento (na forma canônica v2). É o que guarda o cliente
+    /// que leu sem o cabeçalho do desenho a revisão que a origem tem completa: a mesma definição, e não uma divergência. Qualquer outra
+    /// diferença (de definição, ou de cadastro dos dois lados) não é.
+    /// </summary>
+    public static bool SoFaltaCadastro(DocumentoMatrix local, DocumentoMatrix origem)
+        => !local.TemCadastro() && origem.TemCadastro()
+            && JsonSerializer.Serialize(local.Normalizar(), Json) == JsonSerializer.Serialize(origem.Normalizar().SemCadastro(), Json);
+
+    /// <summary>
     /// Eixos cuja definição (Id, Nome e Orientação) mudou. O cadastro (descrição, autor, papel, referência visual e rótulo) não entra:
     /// editá-lo não torna resultado obsoleto nem muda o recorte (matrix-desenho-v1).
     /// </summary>
