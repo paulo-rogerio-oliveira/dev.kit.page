@@ -842,7 +842,11 @@ Conferir `dbo.RevisoesMatrix` e seu índice único por espaço, aplicação, tip
 versão. O SQLite aplica `20261110170000_Matrix` na inicialização habitual.
 Os recibos e resultados do projeto usam o mesmo journal, sem migration adicional
 no Page. Conferir também `matrix-avaliacao-v1` no heartbeat e o cabeçalho
-`X-DevKit-Matrix-Avaliacao: 1` nos clientes atuais.
+`X-DevKit-Matrix-Avaliacao: 1` nos clientes atuais. `matrix-v2` (obrigação por linha e
+aceite) e `matrix-desenho-v1` (cadastro dos componentes e desenho da matriz) não pedem
+script: conferir os quatro recursos no heartbeat e os cabeçalhos
+`X-DevKit-Matrix-Obrigacoes: 1` e `X-DevKit-Matrix-Desenho: 1`, com a API e o Board
+publicados antes do host e o catálogo por último.
 O roteiro completo, com prechecagens, convivência de versões, checklist de
 ativação, diagnóstico e recuperação sem apagar histórico, está em
 [matrix-ativacao.md](matrix-ativacao.md); o contrato está em [matrix-v1.md](matrix-v1.md)
