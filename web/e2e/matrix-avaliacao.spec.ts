@@ -243,6 +243,8 @@ test('Matrix v2: obrigação por linha, rótulos pela ação, aceite do desenvol
   }
   await expect(edicao.getByText('2 obrigações alteradas · 1 célula alterada · afeta Item 4')).toBeVisible();
   await edicao.getByRole('button', { name: 'Revisar e salvar →' }).click();
+  // Como em matrix.spec e matrix-retomada: o diálogo da célula fecha quando a revisão começa (no quadro da troca, os dois mostram o resumo).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Tasks afetadas: item-4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: `Salvar r${antesDasMais.versao + 1} e distribuir` }).click();
   await expect(page.getByText(`Revisão r${antesDasMais.versao + 1} salva e disponível às tasks afetadas. Histórico anterior preservado.`)).toBeVisible();
