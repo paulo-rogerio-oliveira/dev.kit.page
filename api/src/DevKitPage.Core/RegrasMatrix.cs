@@ -194,6 +194,27 @@ public static class RegrasMatrix
             && JsonSerializer.Serialize(local.Normalizar(), Json) == JsonSerializer.Serialize(origem.Normalizar().SemCadastro(), Json);
 
     /// <summary>
+    /// matrix-v2: a revisão <paramref name="local"/> é a projeção v1 de <paramref name="origem"/> (contrato 2) — a que a API serve a quem
+    /// não manda o cabeçalho da matrix-v2 (<c>ParaV1</c>: contrato 1, a primeira obrigação nos campos da célula, o registro sem os campos
+    /// do v2) —, sem ou com o cadastro dos eixos (o host anterior à matrix-v2 também não manda o cabeçalho do desenho). É o que esse host
+    /// guardou de uma revisão gravada em v2: a mesma definição, que a origem tem completa. Qualquer outra diferença não é.
+    /// </summary>
+    public static bool SoProjecaoV1(DocumentoMatrix local, DocumentoMatrix origem)
+    {
+        if (local.Contrato >= VersoesDaMatrix.V2 || origem.Contrato < VersoesDaMatrix.V2) return false;
+        var lido = JsonSerializer.Serialize(local, Json);
+        var v1 = origem.Normalizar().ParaV1()!;
+        return lido == JsonSerializer.Serialize(v1.SemCadastro(), Json) || lido == JsonSerializer.Serialize(v1, Json);
+    }
+
+    /// <summary>
+    /// A cópia <paramref name="local"/> é a mesma revisão de <paramref name="origem"/>, incompleta: o que a API serviu a um cliente anterior
+    /// (<see cref="SoFaltaCadastro"/> ou <see cref="SoProjecaoV1"/>). A sincronização a completa com a origem, sem pendência.
+    /// </summary>
+    public static bool CopiaIncompleta(DocumentoMatrix local, DocumentoMatrix origem)
+        => SoFaltaCadastro(local, origem) || SoProjecaoV1(local, origem);
+
+    /// <summary>
     /// Eixos cuja definição (Id, Nome e Orientação) mudou. O cadastro (descrição, autor, papel, referência visual e rótulo) não entra:
     /// editá-lo não torna resultado obsoleto nem muda o recorte (matrix-desenho-v1).
     /// </summary>

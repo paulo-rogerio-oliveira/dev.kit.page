@@ -191,6 +191,31 @@ public sealed class MatrixDesenhoTests
         Assert.True(RegrasMatrix.SoFaltaCadastro(v2.Normalizar(), Cadastrada(v2)));
     }
 
+    /// <summary>
+    /// (Proposta B da avaliação 408) Espelho da regra que o host usa ao sincronizar: a projeção v1 da origem v2 — a que a API serve a
+    /// quem não manda o cabeçalho da matrix-v2 —, sem ou com o cadastro, é a mesma definição, inclusive com a segunda obrigação que a v1
+    /// não expressa; outra definição não é.
+    /// </summary>
+    [Fact]
+    public void A_projecao_v1_da_origem_v2_e_a_mesma_definicao()
+    {
+        var normal = Cadastrada(Matriz()).Normalizar();
+        var c1 = normal.Matriz!.Celulas[0];
+        var origem = normal with { Matriz = normal.Matriz with { Celulas = [c1 with { Obrigacoes = [.. c1.Obrigacoes!,
+            new("c1.2", "Conferir a ida e volta", "rule:28", "Contexto igual nos dois lados", "log da ida e volta")] }, normal.Matriz.Celulas[1]] } };
+        var local = origem.ParaV1()!.SemCadastro();
+        Assert.True(RegrasMatrix.SoProjecaoV1(local, origem));
+        Assert.True(RegrasMatrix.SoProjecaoV1(origem.ParaV1()!, origem));
+        Assert.True(RegrasMatrix.CopiaIncompleta(local, origem));
+        Assert.False(RegrasMatrix.SoFaltaCadastro(local, origem));
+        Assert.False(RegrasMatrix.SoProjecaoV1(origem, origem));
+        Assert.False(RegrasMatrix.SoProjecaoV1(local, local));
+        var lm = local.Matriz!;
+        Assert.False(RegrasMatrix.SoProjecaoV1(local with { Matriz = lm with { Celulas = [lm.Celulas[0] with { Justificativa = "Outra obrigação" }, lm.Celulas[1]] } }, origem));
+        var mapa = Mapa();
+        Assert.True(RegrasMatrix.CopiaIncompleta(mapa.ParaV1()!, mapa));
+    }
+
     [Fact]
     public void O_desenho_e_conferido_contra_a_revisao_atual_da_matriz()
     {
