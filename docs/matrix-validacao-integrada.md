@@ -49,8 +49,11 @@ Tela foi concluído separadamente em 410/417: proposta com nota e objetivo reais
 nova implementação com recibo de abertura herdado, envio local e resultados dos
 dois avaliadores, vinculados à revisão e ao SHA recebido. Critérios foram
 adaptados explicitamente ao ensaio sem nova UI; não houve aprovação de design
-novo nem Fechamento. O mapa por requisito, os registros e os limites estão em
-`git.kit/docs/matrix-entrega-item-7.md`. Orquestrador real (395), cobertura final
+novo nem Fechamento. O mapa por requisito, os registros e os limites ficaram no documento
+da entrega do item 7, no histórico do git.kit (criado no commit `6ea9639c`; saiu da árvore no
+merge `740c3150`, que conciliou a matriz com a semana em que a documentação ganhou repositório
+próprio, e não foi para o dev.kit.docs).
+Orquestrador real (395), cobertura final
 dos chats com resultados sintéticos (398) e log automático do runner (388)
 completam as evidências devolvidas na primeira avaliação.
 
@@ -61,7 +64,7 @@ completam as evidências devolvidas na primeira avaliação.
 - Desktop/serviço: nenhuma operação mudou; o cenário de runner, herança e
   recortes está em `git.kit/tests/GitKit.Presentation.Processes.Tests/Jobs/AgentHookRunnerMatrixJornadaTests.cs`.
 - devcli: o exemplo dos chats, atribuições e isolamento é exercitado em
-  `git.kit/tests/GitKit.Core.Tests/Projetos/MatrixJornadaChatsTests.cs`.
+  `git.kit/tests/GitKit.Core.Projetos.Tests/Projetos/MatrixJornadaChatsTests.cs`.
 
 Sem mudança visual, dispensa-se proposta nova. Permanecem as propostas D1/D2/D3 e
 as recapturas dos itens de tela como referências de comparação. A nova prova de

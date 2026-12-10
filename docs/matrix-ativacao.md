@@ -42,7 +42,8 @@ completa não aprova projeto, envio, PR, merge, integração ou publicação.
 A ordem explícita do job `sql` em `.github/workflows/main_devkit.yml` é:
 `Remoto.sql`, `Provisao.sql`, `Conversa.sql`, `Decisoes.sql`, `Push.sql`,
 `CatalogoRemoto.sql`, `ClienteDaMaquina.sql`, `BoardRemoto.sql`,
-`ArtefatosDosProjetos.sql`, `Matrix.sql`. Os scripts históricos anteriores ao
+`ArtefatosDosProjetos.sql`, `ConversaDaTask.sql`, `Matrix.sql`, `CatalogoGit.sql`.
+`matrix-v2` e `matrix-desenho-v1` não acrescentam script. Os scripts históricos anteriores ao
 controle remoto permanecem pré-requisitos da base existente; o job não os substitui
 nem os reaplica indiscriminadamente. A lista central fica em
 [publicacao-azure.md](publicacao-azure.md#scripts-sql-do-controle-remoto-na-ordem).
@@ -153,6 +154,17 @@ validade de avaliação sem recibo do host.
    `--por-ordem-do-dev` e a ordem recebida) e `--cobertura` deixa de apontar a
    obrigação aceita. Conferir que um cliente sem o cabeçalho novo continua lendo e
    editando a mesma definição em v1 sem perder as obrigações que ele não vê.
+9. Com a API anunciando `matrix-desenho-v1`, cadastrar no mapa de teste um componente
+   e uma layer (`devcli matrix --aplicacao demo --tipo mapa --componente chat --nome
+   "Chat" --descricao "..." --versao N` simula; conferido, o mesmo comando com
+   `--aplicar`; a layer com `--papel layer`), relacionar (`--relacionar chat --destino
+   tasks --layers ...`), levar a matriz à revisão nova do mapa, rotular (`--rotular chat
+   --rotulo "..."`), ligar uma layer e marcar outra não se aplica (`--ligar`,
+   `--nao-se-aplica --motivo`) e ler `--desenho --json`. Conferir o mesmo desenho no
+   desktop e no Board; mover um cartão grava só o documento de desenho (a matriz não
+   ganha revisão); editar descrição, rótulo ou posição conserva os resultados, e editar
+   nome ou orientação os torna obsoletos. Um cliente sem `X-DevKit-Matrix-Desenho` lê os
+   eixos sem o cadastro, não vê o desenho e, ao gravar, preserva o cadastro.
 
 Guardar revisão, comandos/resultados, logs e evidência da mesma entrega. Na preparação
 do item 6, os passos que dependem de execução existente são cobertos pelos testes
@@ -168,6 +180,8 @@ focados de API/host dos itens anteriores, sem criar nova execução automaticame
 | 409 / journal local e remoto divergentes | Histórico e origem da demanda nos dois lados | Preservar rascunho e ambas as revisões; comparar/reaplicar sobre a versão atual. Não trocar só `versaoEsperada` e sobrescrever |
 | Recorte pendente / avaliação obsoleta | Vínculo da sessão, evento persistido, SHAs, manifesto, células e dependências alteradas | Restabelecer sincronia e usar o evento de reavaliação autorizado; não reutilizar recibo nem inventar nota |
 | 400 em obrigação ou aceite (`exige motivo`, `não tem resultado parcial`, `revisão atual`) | `devcli matrix --help`, a revisão atual da definição e o último resultado da obrigação | Avaliar antes de aceitar, informar o motivo e releia a versão atual; o aceite não substitui avaliação |
+| Cobertura com `resultado parcial não comprova a obrigação definida` (ou `nao-atendido`) | `devcli matrix --cobertura --json`, o último resultado e as evidências da obrigação | Corrigir e avaliar de novo, ou o aceite do desenvolvedor com motivo (`--aceitar <célula>.N --motivo`); não concluir o projeto à mão por ela |
+| 409 `A API ainda não anunciou matrix-desenho-v1` ao cadastrar, rotular ou mover cartões | Heartbeat da API e versões da API, do Board e do host | Publicar a API e o Board antes do host; não reenviar o documento sem o cadastro para contornar |
 
 Se for preciso recuar binários, suspender novas edições/avaliações pelo processo
 operacional existente e voltar ao conjunto anterior compatível com o journal

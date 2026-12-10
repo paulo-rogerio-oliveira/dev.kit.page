@@ -140,6 +140,24 @@ revisão nova do mapa) e as layers, avaliações e evidências; Revisar e salvar
 revisão da matriz pela prévia de sempre e, depois dela, as posições no documento de
 desenho. O leitor e a API sem a rota do desenho veem o desenho só leitura.
 
+No desktop, a aba Impactos do projeto também abre no Desenho, com as visões Grade (a de
+sempre, com o modal da célula), Mapa da aplicação e Histórico; a aba Impactos da task não
+muda. O cartão é o componente impactado, com o selo do autor (agente, você, outro usuário ou
+mapa), o rótulo e a descrição; a layer solta na porta de cima vira chip laranja, a avaliação
+solta na de baixo vira chip ciano, evidência e artefato são chips cinza e a layer sem
+decisão aparece tracejada; só o impacto entre componentes tem seta. A paleta traz os
+componentes do mapa, as layers, as avaliações e as evidências; + Novo componente, ✎ Editar
+e o duplo clique abrem o modal do impacto (componente com id estável, descrição, autor e
+referência visual; rótulo; impactado por; layers ligadas, não se aplica com motivo ou sem
+decisão; avaliações com as layers; artefato e evidência; próximos impactos). Organizar,
+Ajustar e zoom; modos Editar e Execução (só leitura, com o estado das avaliações nos
+chips). As edições são as mesmas operações do devcli sobre um rascunho: Salvar revisão
+grava o mapa, quando se cadastrou ou relacionou, e a revisão da matriz pela mesma fonte da
+grade; mover e Organizar gravam as posições no documento de desenho, sem revisão da matriz.
+O usuário cria e edita componentes, inclusive os que o agente criou (autor: o dev
+conectado). Sem `matrix-desenho-v1` na API, as posições ficam só na tela, com o aviso do
+motivo, e o host recusa o cadastro sem enviar.
+
 O desenho lido sobre o contrato (`devcli matrix --id demanda --desenho --json`), sem
 mudar prontidão nem cobertura:
 
@@ -193,8 +211,11 @@ Para associar uma sessão, envie documento do tipo `vinculo`, com `responsavel`,
 `--remoto` usa a API autenticada com o login do dev.kit. Streams recebidos da API
 mantêm a origem remota também sem essa opção, inclusive novos registros da mesma
 demanda. Falha remota não vira sucesso local. `impacto --sugerir` continua cuidando das sugestões de Rules, sem
-interferência deste comando. A operação está disponível ao serviço e desktop
-através de `ServicoMatrix`/`IArmazemMatrix`; nenhuma ação visual foi adicionada.
+interferência deste comando. O serviço e o desktop usam as mesmas operações do devcli
+(`ServicoMatrix`/`IArmazemMatrix`, as operações de obrigação, de componente e do desenho);
+`devcli paridade` liga cada ação das telas Impactos ao comando e às opções equivalentes.
+O agente aprende o caminho completo, do cadastro do componente ao desenho apresentado com
+o plano, pelas skills `operar-matrix` e `projetos` do catálogo básico.
 
 ## API e compatibilidade
 
@@ -265,13 +286,16 @@ preservando as obrigações que ele não vê.
 - Serviço/local: `AppDatabaseMatrix` cria journal SQLite aditivo/idempotente;
   `ServicoMatrix` valida referências e sessão sem dependência da UI.
 - devcli: `MatrixTool`, contrato de ajuda e comandos remotos; ações dos editores
-  compartilham `ServicoMatrix` e a paridade versionada no git.kit.
+  compartilham `ServicoMatrix` e a paridade versionada no git.kit. As skills
+  `operar-matrix` e `projetos` do catálogo básico ensinam esses comandos e as telas ao
+  agente; o catálogo é publicado depois do host compatível, na ordem de
+  [matrix-ativacao.md](matrix-ativacao.md).
 - API: `MatrizesNoBanco`, ACL de `ConsultaDosProjetos`/`RegrasDeAcesso`, migração
   `20261110170000_Matrix` e script SQL Server `Matrix.sql`.
-- Desktop/Board: abas Impactos e editores do mapa/recorte já integrados, inclusive
-  no celular. O item 6 não muda essas telas; layout/proposta/recapturas de interface
-  não se aplicam a esta revisão de publicação. Consumidores antigos continuam
-  usando `/api/projetos`; o journal é independente dos snapshots de projetos.
+- Desktop/Board: a aba Impactos da task (grade e modal da célula) e a aba Impactos do
+  projeto (Desenho, Grade, Mapa da aplicação e Histórico), no Board também no celular.
+  Consumidores antigos continuam usando `/api/projetos`; o journal é independente dos
+  snapshots de projetos.
 
 Publicação: aplicar o script idempotente `api/scripts/sqlserver/Matrix.sql` antes
 da API nova (passo Matrix.sql no job SQL, desligado por padrão), conferir a tabela
