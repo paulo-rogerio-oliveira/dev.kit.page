@@ -18,7 +18,9 @@ namespace DevKitPage.Api;
 /// <item><c>/projetos/{id}/acessos</c> e <c>/projetos/{id}/dono</c>: o acesso ao projeto (<see cref="EndpointsDoAcessoAoDesign"/>);</item>
 /// <item><c>GET /{projeto}/{tela}/v{n}</c>: o PNG pelo LINK ESTÁVEL (o da PR da semana); <c>DELETE</c> no mesmo caminho,
 /// só o autor ou o gestor;</item>
-/// <item><c>GET /uso</c>: o uso do teto do plano.</item>
+/// <item><c>GET /uso</c>: o uso do teto do plano;</item>
+/// <item><c>POST /propostas</c> (as referências fixadas num plano): só os projetos, as telas e as versões que elas pedem
+/// (projeto visual · item 5).</item>
 /// </list>
 /// </summary>
 public static class EndpointsDaUs669
@@ -37,6 +39,13 @@ public static class EndpointsDaUs669
 
         grupo.MapGet("/uso", (ClaimsPrincipal quem, IDesignDaEmpresa design, CancellationToken ct)
             => ComEscopo(quem, async escopo => Results.Ok(await design.UsoAsync(escopo, ct))));
+
+        // (projeto visual · item 5) Só o que as propostas fixadas num plano pedem: a aba Propostas visuais do Board baixava
+        // todas as telas e versões de todos os projetos para conferir meia dúzia de referências. POST porque a lista vai no corpo.
+        grupo.MapPost("/propostas", (PedidoDePropostasV1? pedido, ClaimsPrincipal quem, IDesignDaEmpresa design, CancellationToken ct)
+            => ComEscopo(quem, async escopo => RegrasDoDesign.ValidarReferencias(pedido) is { Length: > 0 } erro
+                ? Results.Problem(erro, statusCode: StatusCodes.Status400BadRequest)
+                : Results.Ok(await design.PropostasAsync(escopo, pedido!.Referencias!, ct))));
 
         // O multipart é lido à mão: os metadados são campos do formulário e o PNG vai em 'imagem'.
         grupo.MapPost("/versoes", (HttpRequest pedido, ClaimsPrincipal quem, IDesignDaEmpresa design, CancellationToken ct)
