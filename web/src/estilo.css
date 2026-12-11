@@ -489,6 +489,8 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
   --alerta: #825515; --alerta-tinta: #fbf0dd;
   --info: #205da5; --info-tinta: #e7effa;
   --info-painel: #edf3fa; --info-painel-borda: #d5e1f0; /* (US #878) o painel da marcação de compilação da skill */
+  /* (projeto visual, item 1) A borda dos selos sobre as tintas: o "novo" e os de origem do pacote ficam visíveis no painel. */
+  --sucesso-borda: #b9dcc4; --info-borda: #bcd0ec; --alerta-borda: #ecd3a6;
   --papel: #6540a0; --papel-tinta: #f3effd;
   --marca-texto: #b3261e; --marca-tinta: #fbebe9;
   --neutro-tinta: #eef1f5;
@@ -691,7 +693,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .uso-pelo-devkit .dica-da-compilacao { padding-left: 26px; }
 .uso-pelo-devkit-divisor { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--info-painel-borda); }
 .uso-pelo-devkit-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.selo-novo { padding: 0 7px; border: 1px solid var(--sucesso-tinta); border-radius: 999px; background: var(--sucesso-tinta);
+.selo-novo { padding: 0 7px; border: 1px solid var(--sucesso-borda); border-radius: 999px; background: var(--sucesso-tinta);
   color: var(--sucesso); font-size: 0.7rem; font-weight: 600; line-height: 1.5; }
 .resolucao-do-pacote { margin: 2px 0 0 26px; padding: 8px 10px; border: 1px solid var(--grade); border-radius: 6px; background: var(--superficie);
   color: var(--texto); font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
