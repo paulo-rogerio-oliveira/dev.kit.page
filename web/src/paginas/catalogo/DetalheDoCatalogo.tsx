@@ -225,6 +225,7 @@ export function DetalheDoCatalogo({ token, catalogo, aoVoltar, aoMudar, aoPublic
           aoSalvar={(item) => void salvo(item, modo.item === null)}
           aoCancelar={() => setModo({ tipo: 'lista' })}
           tratar={tratar}
+          itens={itens ?? []}
         />
       ) : modo.tipo === 'publicar' ? (
         <Publicacao token={token} catalogo={catalogo} aoPublicar={aoPublicar} aoCancelar={() => setModo({ tipo: 'lista' })} tratar={tratar} />

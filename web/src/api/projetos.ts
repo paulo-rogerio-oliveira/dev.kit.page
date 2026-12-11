@@ -45,9 +45,18 @@ export interface Projeto {
 
 /** A tela recebe somente metadados; conteúdo, comando e argumentos ficam no host. */
 export interface OpcaoDeSkillDoPacote { nome: string; tipo: 'somente-comando' | 'com-parametros' }
-export interface MetadadosDoProdutor { nome: string; tipo: 'skill' | 'principal' | 'todos-os-executaveis' | 'previa' | 'nao-aplicavel' }
+/** (projeto visual, item 1) De onde vem a skill do pacote de um repositório; ausente no host anterior. */
+export type OrigemDaSkillDoPacote = 'especifica' | 'global' | 'legado' | 'nativo';
+export interface MetadadosDoProdutor {
+  nome: string; tipo: 'skill' | 'principal' | 'todos-os-executaveis' | 'previa' | 'nao-aplicavel';
+  origem?: OrigemDaSkillDoPacote | null;
+}
 export interface PrevisaoRemotaDoPacote { repositorio: string; produtor: MetadadosDoProdutor; motivo: string; aplicavel: boolean; formato: string }
-export interface ProdutorDoPacote { repositorio: string; formato: string; aplicavel: boolean; motivo: string; produtor?: string; falhou?: boolean }
+/** A previsão de um repositório no painel: o rótulo do produtor e, desde a skill por repositório, a skill e a origem dela. */
+export interface ProdutorDoPacote {
+  repositorio: string; formato: string; aplicavel: boolean; motivo: string; produtor?: string; falhou?: boolean;
+  skill?: string; origem?: OrigemDaSkillDoPacote | '';
+}
 export interface OrigensDoPacote { tipo: 'origens-artefato'; projeto: string; resultados: ProdutorDoPacote[]; comandoId?: string }
 export interface ResultadoDoPacote {
   id: number; projetoId: number; tipo: string; repositorio: string; sha: string; situacao: string; link: string;

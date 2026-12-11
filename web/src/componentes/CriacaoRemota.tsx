@@ -58,11 +58,22 @@ export function origensDoPacote(texto: string): OrigensDoPacote | null {
   try {
     const origem = JSON.parse(texto) as { tipo: string; projeto: string; resultados: Record<string, unknown>[] };
     if (origem.tipo !== 'origens-artefato' || typeof origem.projeto !== 'string' || !Array.isArray(origem.resultados)) return null;
-    return { tipo: 'origens-artefato', projeto: origem.projeto, resultados: origem.resultados.map(o => ({
-      repositorio: String(o.repositorio ?? o.Repositorio ?? ''), formato: String(o.formato ?? o.Formato ?? ''),
-      aplicavel: (o.aplicavel ?? o.Aplicavel) === true, motivo: String(o.motivo ?? o.Motivo ?? ''),
-      produtor: String(o.produtor ?? o.Produtor ?? ''), falhou: (o.falhou ?? o.Falhou) === true,
-    })) };
+    return { tipo: 'origens-artefato', projeto: origem.projeto, resultados: origem.resultados.map(o => {
+      // (projeto visual, item 1) A origem da skill do repositório: com ela, o produtor é a skill. O host anterior não a manda;
+      // nele o Produtor é o nome da skill do projeto ou, sem skill, o próprio formato — o Produtor que não é o formato é a
+      // escolha antiga do projeto (o legado).
+      const bruta = String(o.origem ?? o.Origem ?? '');
+      const produtor = String(o.produtor ?? o.Produtor ?? '');
+      const formato = String(o.formato ?? o.Formato ?? '');
+      const aplicavel = (o.aplicavel ?? o.Aplicavel) === true;
+      const doHostAnterior = !bruta && aplicavel && !!produtor && produtor !== formato;
+      const origemDaSkill = (['especifica', 'global', 'legado', 'nativo'] as const).find(v => v === bruta) ?? (doHostAnterior ? 'legado' : '');
+      return {
+        repositorio: String(o.repositorio ?? o.Repositorio ?? ''), formato, aplicavel, motivo: String(o.motivo ?? o.Motivo ?? ''),
+        produtor, falhou: (o.falhou ?? o.Falhou) === true,
+        origem: origemDaSkill, skill: ['especifica', 'global', 'legado'].includes(origemDaSkill) ? produtor : '',
+      };
+    }) };
   } catch { return null; }
 }
 

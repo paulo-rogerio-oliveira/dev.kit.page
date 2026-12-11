@@ -9,10 +9,22 @@ const porta = Number(process.env.DEVKIT_DEMO_PACOTE_PORTA ?? process.argv[2] ?? 
 const cenarios = new Map();
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const agora = () => new Date().toISOString();
-const repositorios = ['https://github.com/acme/git.kit', 'https://github.com/acme/dev.kit.page'];
+const repositorios = ['https://github.com/acme/git.kit', 'https://github.com/acme/dev.kit.page', 'https://github.com/acme/portal-web'];
 // Projeção real do host: a API de projetos conserva URL, mas o retrato publica host/caminho.
 const nomeNoRetrato = repo => { const url = new URL(repo); return (url.hostname + url.pathname).replace(/\/+$/, '').replace(/\.git$/i, ''); };
 const pedidoAtual = 'a'.repeat(32), pedidoAnterior = 'b'.repeat(32);
+// (projeto visual, item 1) A skill do pacote de CADA repositório, como o host a resolve: a específica no git.kit, a global no
+// dev.kit.page — no estado skill-legado, sem a global, vale ali a escolha antiga do projeto — e a prévia nativa do front.
+const ehWeb = i => i === 2;
+const skillDe = (estado, i) => ehWeb(i) ? null : i === 0 ? { nome: 'empacotar-gitkit', origem: 'especifica' }
+  : estado === 'skill-legado' ? { nome: 'pacote-demo', origem: 'legado' } : { nome: 'empacotar-padrao', origem: 'global' };
+const rotuloCurto = { especifica: 'específica', global: 'global', legado: 'legado' };
+// O que o host manda por repositório: o produtor (nome, tipo e origem), o motivo e o formato — nunca o comando da skill.
+const previsaoDe = (estado, i) => {
+  const skill = skillDe(estado, i);
+  return skill ? { produtor: { nome: skill.nome, tipo: 'skill', origem: skill.origem }, motivo: `skill ${skill.nome} (${rotuloCurto[skill.origem]}): comando direto`, formato: 'pacote' }
+    : { produtor: { nome: '', tipo: 'previa', origem: 'nativo' }, motivo: 'Front Vite', formato: 'preview' };
+};
 function cenario(estado) {
   if (cenarios.has(estado)) return cenarios.get(estado);
   const projeto = { id: 11, slug: 'fixes', nome: 'fixes', nivel: 'usuario', time: '', repositorios, branch: 'feature/dev/projeto-fixes',
@@ -21,28 +33,29 @@ function cenario(estado) {
     iteracao: '', board: 'nao', papel: estado === 'leitor' ? 'leitor' : 'editor', skillDoPacote: 'pacote-demo',
     skillsDoPacote: [{ nome: 'pacote-demo', tipo: 'somente-comando' }, { nome: 'pacote-com-parametros', tipo: 'com-parametros' }] };
   const resultado = (i, antigo = false) => {
-    const web = i === 1;
+    const web = ehWeb(i);
+    const skill = skillDe(estado, i);
     const ciclo = antigo ? 'publicado' : estado === 'gerando' ? 'agente-pendente' : estado === 'falhou' ? 'falhou'
       : estado === 'local' ? 'local-pronto' : web ? 'nao-aplicavel' : 'publicado';
     return { id: (antigo ? 1 : 7) + i, projetoId: 11, tipo: web ? 'preview' : 'pacote', repositorio: repositorios[i],
-      sha: (web ? '7' : '8').repeat(40), situacao: ciclo === 'falhou' ? 'falhou' : ciclo === 'agente-pendente' ? 'gerando' : 'pronto',
+      sha: (web ? '7' : i ? '9' : '8').repeat(40), situacao: ciclo === 'falhou' ? 'falhou' : ciclo === 'agente-pendente' ? 'gerando' : 'pronto',
       link: ciclo === 'publicado' ? `http://127.0.0.1:${porta}/resultado-demo/${web ? 'previa' : 'pacote.zip'}` : '',
       validoAte: ciclo === 'publicado' ? new Date(Date.now() + (estado === 'vencido' && !antigo ? -60000 : 23 * 3600_000)).toISOString() : null,
-      hash: web ? '' : 'a'.repeat(64), tamanho: web ? 0 : 43_200_000, ambiente: web ? 'fixes' : '',
+      hash: web ? '' : 'a'.repeat(64), tamanho: web ? 0 : i ? 12_800_000 : 43_200_000, ambiente: web ? 'fixes' : '',
       detalhe: antigo ? 'Resultado anterior da demonstração.' : ciclo === 'agente-pendente' ? 'Agente resolvendo os parâmetros da skill.'
         : ciclo === 'falhou' ? 'SDK necessário ausente no host. Instale a capacidade indicada pelo serviço antes de gerar novamente.'
           : ciclo === 'local-pronto' ? 'Resultado local preservado. O registro remoto ainda não foi concluído.'
             : web ? 'Destino da prévia não configurado. Informe o Static Web App da prévia do projeto. Nada foi compilado nem publicado neste repositório.'
-              : 'Gerado pela skill pacote-demo: aplicativo, agendador, CLI e sandbox.',
+              : `Gerado pela skill ${skill.nome}: aplicativo, agendador, CLI e sandbox.`,
       criadoEm: new Date(Date.now() - (antigo ? 86400_000 : 12 * 60000)).toISOString(),
       idRemoto: ciclo === 'publicado' ? (antigo ? 41 : 51) + i : 0, estado: ciclo,
-      produtor: { nome: web ? '' : projeto.skillDoPacote, tipo: web ? 'previa' : 'skill' },
+      produtor: previsaoDe(estado, i).produtor,
       ciclo: { estado: ciclo, etapa: 'demonstracao', branch: projeto.branch, pedidoId: antigo ? pedidoAnterior : pedidoAtual },
     };
   };
   const pedidos = [false, true].map(antigo => ({ id: antigo ? pedidoAnterior : pedidoAtual, projetoId: 11,
     criadoEm: resultado(0, antigo).criadoEm, estado: antigo ? 'publicado' : estado === 'gerando' ? 'em-andamento' : estado === 'falhou' ? 'falhou'
-      : estado === 'local' ? 'local-pronto' : estado === 'vencido' ? 'expirado' : 'publicado', resultados: [resultado(0, antigo), resultado(1, antigo)] }));
+      : estado === 'local' ? 'local-pronto' : estado === 'vencido' ? 'expirado' : 'publicado', resultados: repositorios.map((_, i) => resultado(i, antigo)) }));
   if (estado === 'anteriores') {
     pedidos[1].estado = 'em-andamento';
     pedidos[1].resultados[0].estado = 'agente-pendente';
@@ -53,9 +66,12 @@ function cenario(estado) {
   const comando = { id: 'c-demo', maquinaId: 'demo', tipo: 'projeto', texto: JSON.stringify({ acao: 'artefato', projeto: 'fixes' }),
     dispositivo: 'desktop', estado: 'concluido', criadoEm: pedidos[0].criadoEm, expiraEm: new Date(Date.now() + 3600_000).toISOString(),
     entregueEm: agora(), concluidoEm: agora(), erro: '' };
-  const origens = { tipo: 'origens-artefato', projeto: 'fixes', resultados: repositorios.map((r, i) => ({ Repositorio: r,
-    Sha: (i ? '7' : '8').repeat(40), Formato: i ? 'preview' : 'pacote', Aplicavel: true,
-    Produtor: i ? 'prévia web' : 'pacote-demo', Motivo: i ? 'Front Vite' : 'Skill pacote-demo · roda direto' })) };
+  // A conferência como o host a responde: o Produtor é o nome da skill ou, sem skill, o formato; a Origem diz de onde ela vem.
+  const origens = { tipo: 'origens-artefato', projeto: 'fixes', resultados: repositorios.map((r, i) => {
+    const p = previsaoDe(estado, i);
+    return { Repositorio: r, Sha: (ehWeb(i) ? '7' : i ? '9' : '8').repeat(40), Formato: p.formato, Aplicavel: true,
+      Produtor: p.produtor.nome || p.formato, Origem: p.produtor.origem, Motivo: p.motivo };
+  }) };
   const comandos = [comando, { ...comando, id: 'c-anterior', criadoEm: pedidos[1].criadoEm },
     { ...comando, id: 'c-previsao', texto: JSON.stringify({ acao: 'artefato', projeto: 'fixes', conferir: true }) }];
   const respostas = [pedidoAtual, pedidoAnterior].map((id, i) => ({ id: `r-${i}`, comandoId: comandos[i].id, maquinaId: 'demo', tipo: 'concluido',
@@ -92,8 +108,7 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname === '/api/remoto/maquinas') return json(res, [maquina]);
       if (url.pathname.endsWith('/retrato')) return json(res, { maquina, recebidoEm: agora(), retrato: { contrato: 1, maquinaId: 'demo', geradoEm: agora(), pendencias: [], fluxos: [],
         projetos: [{ ...dados.projeto, repositorios: dados.projeto.repositorios.map(nomeNoRetrato), ondaAtual: 3, itens: [], podeGerarArtefato: estado !== 'leitor',
-          previsaoDoPacote: dados.projeto.repositorios.map((repo, i) => ({ repositorio: nomeNoRetrato(repo), produtor: { nome: i ? '' : dados.projeto.skillDoPacote, tipo: i ? 'previa' : 'skill' },
-            motivo: i ? 'Front Vite' : 'Comando direto', aplicavel: true, formato: i ? 'preview' : 'pacote' })),
+          previsaoDoPacote: dados.projeto.repositorios.map((repo, i) => ({ repositorio: nomeNoRetrato(repo), ...previsaoDe(estado, i), aplicavel: true })),
           artefatos: dados.pedidos.flatMap(p => p.resultados).map(r => ({ id: r.id, tipo: r.tipo,
           repositorio: nomeNoRetrato(r.repositorio), sha: r.sha, estado: r.estado, etapa: r.ciclo.etapa, detalhe: r.detalhe, idRemoto: r.idRemoto, criadoEm: r.criadoEm,
           pedidoId: r.ciclo.pedidoId, branch: r.ciclo.branch, produtor: r.produtor })) }] } });
@@ -130,10 +145,7 @@ export const servidor = createServer(async (req, res) => {
             r.validoAte = new Date(Date.now() + 23 * 3600_000).toISOString(); r.detalhe = 'Retomada concluída no mesmo ID pelo cenário isolado.'; }
         }
         const comando = { ...dados.comandos[0], ...corpo, estado: 'concluido', criadoEm: agora() };
-        const previsaoAtual = { ...dados.origens, resultados: dados.origens.resultados.map((r, i) => ({ ...r,
-          Produtor: i ? 'prévia web' : dados.projeto.skillDoPacote || 'Executável principal',
-          Motivo: i ? 'Front Vite' : dados.projeto.skillDoPacote === 'pacote-com-parametros' ? 'Agente resolve os parâmetros'
-            : dados.projeto.skillDoPacote ? 'Comando direto' : 'src/App/App.csproj' })) };
+        const previsaoAtual = dados.origens;
         const resposta = { ...dados.respostas[0], id: `r-${corpo.id}`, comandoId: corpo.id,
           texto: opcoes.conferir ? JSON.stringify(previsaoAtual) : `Pedido ${pedidoAtual}: em-andamento. Demonstração isolada.` };
         dados.comandos.push(comando); dados.respostas.push(resposta);

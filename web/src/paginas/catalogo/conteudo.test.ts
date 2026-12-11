@@ -3,8 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fluxoDeExemplo } from '../../testes/servidor';
 import {
-  lerFluxo, lerPlano, lerSkill, lerSkillMarkdown, montarPlano, montarSkill, PLANO_VAZIO, SKILL_VAZIA, skillMarkdown, soSomenteComando, tamanhoEmBytes,
-  tamanhoLegivel, textoDoFluxo, validarPlano, validarSkill,
+  avisoDeConcorrentesDoPacote, concorrentesDoPacote, exclusivaComACompilacao, lerFluxo, lerPlano, lerSkill, lerSkillMarkdown, montarPlano, montarSkill,
+  nomeDoRepositorio, PLANO_VAZIO, resolucaoNoRepositorio, SKILL_VAZIA, skillMarkdown, soSomenteComando, soSomenteComandoNoPacote, tamanhoEmBytes,
+  tamanhoLegivel, textoDoFluxo, trechosDaResolucao, validarPlano, validarSkill,
 } from './conteudo';
 
 /**
@@ -14,6 +15,10 @@ import {
  */
 const SKILL_DE_COMPILACAO = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   '../../../../api/tests/DevKitPage.Core.Tests/Fixtures/skill-de-compilacao/compilar-produto.json'), 'utf8').replace(/\r\n/g, '\n');
+
+/** (projeto visual, item 1) A fixture de paridade da skill de PACOTE: o mesmo arquivo, com o mesmo hash, no git.kit e na API. */
+const SKILL_DE_PACOTE = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
+  '../../../../api/tests/DevKitPage.Core.Tests/Fixtures/skill-de-pacote/empacotar-produto.json'), 'utf8').replace(/\r\n/g, '\n');
 
 describe('Conteúdo dos itens do catálogo (US #461) — o formato do dev.kit', () => {
   it('monta a skill como o SkillJson: os campos na ordem do arquivo, indentado com dois espaços', () => {
@@ -112,6 +117,72 @@ describe('Conteúdo dos itens do catálogo (US #461) — o formato do dev.kit', 
     expect(soSomenteComando('compilar-uau')).toBe(validarSkill(invalida)[0]);
     expect(validarSkill({ ...invalida, isCommand: true })).toEqual([]);
     expect(validarSkill({ ...invalida, isCompilation: false })).toEqual([]);
+  });
+
+  // (projeto visual, item 1) A skill de PACOTE passa pelo formulário como a de compilação: a marcação fecha o arquivo, e a ida
+  // e volta desktop ↔ API ↔ Board é o mesmo texto da fixture de paridade.
+  it('lê a skill marcada para o pacote e a remonta byte a byte como o app e a API', () => {
+    const campos = lerSkill(SKILL_DE_PACOTE);
+
+    expect(campos).toEqual({
+      ...SKILL_VAZIA, name: 'empacotar-produto', description: 'Gera o pacote do produto pela ferramenta da empresa.',
+      content: 'dotnet publish "{REPO_PACOTE}\\src\\App\\App.csproj" -c {CONFIGURACAO} -o "{SAIDA_DO_PACOTE}"', repositories: 'produto',
+      isCommand: true, isPackage: true,
+    });
+    expect(montarSkill(campos)).toBe(SKILL_DE_PACOTE);
+    expect(Object.keys(JSON.parse(montarSkill(campos)) as object).at(-1)).toBe('isPackage');
+  });
+
+  it('não declara a marcação de pacote que não veio; o false vai só quando o formulário desmarca; lê com a tolerância do app', () => {
+    const antiga = lerSkill(JSON.stringify({ name: 'empacotar', content: 'x', repositories: ['produto'], isCommand: true }));
+    expect(antiga).not.toHaveProperty('isPackage');
+    expect(montarSkill(antiga)).not.toContain('isPackage');
+
+    const desmarcada = JSON.parse(montarSkill({ ...lerSkill(SKILL_DE_PACOTE), isPackage: false })) as Record<string, unknown>;
+    expect(desmarcada).toMatchObject({ isCommand: true, repositories: ['produto'], isPackage: false });
+    expect(lerSkill({ name: 'a', isPackage: ' True ' }).isPackage).toBe(true);
+    expect(lerSkill({ name: 'a', isPackage: 0 }).isPackage).toBe(false);
+    expect(lerSkill({ name: 'a', isPackage: 'sim' })).not.toHaveProperty('isPackage');
+  });
+
+  // (projeto visual, item 1, negativos) As recusas do app e da API: a de pacote só na somente comando, e uma marcação por skill.
+  it('recusa a skill de pacote que não é somente comando e a que tem as duas marcações, com as mensagens do app', () => {
+    const invalida = { ...SKILL_VAZIA, name: 'empacotar', content: 'x', isPackage: true };
+    expect(validarSkill(invalida)).toEqual([soSomenteComandoNoPacote('empacotar')]);
+    expect(soSomenteComandoNoPacote('empacotar')).toBe('A skill "empacotar" está marcada como a do pacote (campo "isPackage"), mas não é somente comando: '
+      + 'o Gerar pacote roda o comando no executor, sem agente. Marque "somente comando" ou desmarque o pacote.');
+    expect(validarSkill({ ...invalida, isCommand: true })).toEqual([]);
+    expect(validarSkill({ ...invalida, isCommand: true, isCompilation: true })).toEqual([exclusivaComACompilacao('empacotar')]);
+    expect(exclusivaComACompilacao('empacotar')).toBe('A skill "empacotar" está marcada para a compilação e para o pacote (campos "isCompilation" e "isPackage"): '
+      + 'uma marcação por skill. Desmarque uma das duas.');
+    expect(validarSkill({ ...invalida, isCommand: true, isCompilation: false })).toEqual([]);
+  });
+
+  // (projeto visual, item 1) A resolução no repositório: a regra do ResolucaoDoPacote do app contra as outras skills de pacote.
+  it('resolve no repositório: a específica substitui a global, duas no mesmo nível disputam, e a global segue a prévia nativa', () => {
+    const pacote = { ...SKILL_VAZIA, name: 'empacotar-cliente', content: 'x', repositories: 'https://github.com/acme/aplicacao-exemplo.git', isCommand: true, isPackage: true };
+    const outras = [
+      { nome: 'empacotar-padrao', repositorios: [] },
+      { nome: 'empacotar-outra', repositorios: ['git@github.com:acme/Aplicacao-Exemplo.git'] },
+      { nome: 'empacotar-web', repositorios: ['web'] },
+      { nome: 'EMPACOTAR-CLIENTE', repositorios: ['aplicacao-exemplo'] },
+    ];
+    expect(nomeDoRepositorio('https://github.com/acme/aplicacao-exemplo.git/')).toBe('aplicacao-exemplo');
+    expect(nomeDoRepositorio('C:\\src\\produto')).toBe('produto');
+    expect(concorrentesDoPacote(pacote, outras)).toEqual(['empacotar-outra']);
+    expect(resolucaoNoRepositorio(pacote, outras)).toBe('Resolução em aplicacao-exemplo: esta skill (específica do repositório) · substitui empacotar-padrao (global) '
+      + '· disputa com empacotar-outra. Duas no mesmo repositório pedem confirmação ao salvar, e o Gerar pacote as recusa até sobrar uma.');
+    expect(trechosDaResolucao(pacote, outras).filter((t) => t.nome).map((t) => t.texto)).toEqual(['aplicacao-exemplo', 'empacotar-padrao', 'empacotar-outra']);
+
+    const global = { ...pacote, repositories: '' };
+    expect(concorrentesDoPacote(global, outras)).toEqual(['empacotar-padrao']);
+    expect(resolucaoNoRepositorio(global, outras)).toMatch(/^Resolução: esta skill \(global\) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa · disputa com empacotar-padrao\./);
+    expect(avisoDeConcorrentesDoPacote(global, ['empacotar-padrao'])).toBe('Atenção: "empacotar-padrao" também está marcada para o pacote sem repositório (global). '
+      + 'Com duas globais, o Gerar pacote do repositório sem skill própria recusa com diagnóstico até sobrar uma.');
+    expect(avisoDeConcorrentesDoPacote(pacote, ['a', 'b'])).toMatch(/^Atenção: "a", "b" também estão marcadas para o pacote de um repositório desta skill\./);
+
+    expect(resolucaoNoRepositorio({ ...pacote, isPackage: false }, outras)).toBe('');
+    expect(concorrentesDoPacote({ ...pacote, isPackage: undefined }, outras)).toEqual([]);
   });
 
   it('confere o envelope do fluxo e monta a prévia dos passos', () => {

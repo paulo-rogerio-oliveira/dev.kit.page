@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import type { ItemEditavel } from '../../api/tipos';
 import { renderizar } from '../../testes/renderizar';
 import {
   API, catalogoBasico, catalogoUau, escritas, fluxoDeExemplo, itensDoCatalogo, relatorioDePublicacao, requisicoes, servidor, tokenValido,
@@ -298,7 +299,9 @@ describe('Marcação de compilação no editor da skill (US #878)', () => {
     const editor = screen.getByRole('form', { name: 'Nova skill' });
     const compilacao = within(editor).getByLabelText('Usar para compilação dos repositórios');
     expect(compilacao).toBeDisabled();
-    expect(compilacao).toHaveAccessibleDescription('O devcli aciona esta skill com os projetos ou soluções solicitados. Disponível somente para skills de comando.');
+    // (projeto visual, item 1) O "disponível somente para skills de comando" subiu para o título do bloco Uso pelo dev.kit.
+    expect(compilacao).toHaveAccessibleDescription('O devcli aciona esta skill com os projetos ou soluções solicitados.');
+    expect(within(editor).getByRole('group', { name: 'Uso pelo dev.kit' })).toHaveTextContent('disponível somente para skills de comando, uma marcação por skill');
 
     fireEvent.change(within(editor).getByLabelText('Nome'), { target: { value: 'compilar-cliente' } });
     fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Compila os projetos ou soluções solicitados.' } });
@@ -391,5 +394,173 @@ describe('Marcação de compilação no editor da skill (US #878)', () => {
 
     await waitFor(() => expect(escritas).toHaveLength(1));
     expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({ isCommand: false, isCompilation: false });
+  });
+});
+
+/**
+ * (projeto visual, item 1, proposta skill-editor-board v9) A marcação "Usar para pacote dos repositórios", em paridade com o
+ * desktop: só na skill somente comando, EXCLUSIVA com a de compilação (recusada com o porquê), a resolução no repositório
+ * contra as outras skills de pacote do catálogo e a confirmação da disputa NOVA ao salvar. O site só configura o catálogo.
+ */
+describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () => {
+  const global: ItemEditavel = { ...itensDoCatalogo[0], id: 31, nome: 'empacotar-padrao', repositoriosDoPacote: [] };
+  const especifica: ItemEditavel = { ...itensDoCatalogo[0], id: 32, nome: 'empacotar-exemplo', repositoriosDoPacote: ['aplicacao-exemplo'] };
+  const comando = 'dotnet publish "{REPO_PACOTE}\\src\\App\\App.csproj" -c {ARGUMENTO} -o "{SAIDA_DO_PACOTE}"';
+
+  /** A lista do catálogo com as skills de pacote dadas (a API diz os repositórios de cada uma). */
+  function listarComPacote(...extras: ItemEditavel[]) {
+    servidor.use(http.get(`${API}/api/catalogos/:slug/itens`, ({ params }) => HttpResponse.json(params.slug === 'basico' ? [] : [...itensDoCatalogo, ...extras])));
+  }
+  /** A skill compilar-uau guardada com o conteúdo dado (o canônico que a API devolve). */
+  function guardar(campos: Record<string, unknown>) {
+    servidor.use(http.get(`${API}/api/catalogos/:slug/itens/:id`, () => HttpResponse.json({
+      ...itensDoCatalogo[0],
+      conteudo: JSON.stringify({ name: 'compilar-uau', description: 'Empacota o UAU', content: comando, arguments: ['Debug', 'Release'],
+        repositories: ['aplicacao-exemplo'], isCommand: true, isBackground: false, isPinned: false, ...campos }, null, 2),
+    })));
+  }
+  async function novaSkillDeComando(repositorios: string) {
+    await userEvent.click(screen.getByRole('button', { name: 'Nova skill' }));
+    const editor = screen.getByRole('form', { name: 'Nova skill' });
+    fireEvent.change(within(editor).getByLabelText('Nome'), { target: { value: 'empacotar-cliente' } });
+    fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Gera o pacote .NET do repositório para instalar e testar.' } });
+    fireEvent.change(within(editor).getByLabelText('Conteúdo'), { target: { value: comando } });
+    fireEvent.change(within(editor).getByLabelText('Argumentos (um por linha)'), { target: { value: 'Debug\nRelease' } });
+    fireEvent.change(within(editor).getByLabelText('Repositórios (um por linha)'), { target: { value: repositorios } });
+    return editor;
+  }
+
+  it('cria a skill de pacote: só no somente comando, com a resolução no repositório, e a marcação fecha o JSON', async () => {
+    listarComPacote(global);
+    const confirmar = vi.spyOn(window, 'confirm');
+    await abrirUau();
+    const editor = await novaSkillDeComando('aplicacao-exemplo');
+    const pacote = within(editor).getByLabelText('Usar para pacote dos repositórios');
+    expect(pacote).toBeDisabled();
+    expect(pacote).toHaveAccessibleDescription('O Gerar pacote do projeto aciona esta skill em cada repositório da lista acima, no lugar da skill escolhida no projeto.');
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    expect(pacote).toBeEnabled();
+    expect(within(editor).queryByRole('note', { name: 'Resolução no repositório' })).not.toBeInTheDocument();
+
+    await userEvent.click(pacote);
+    const resolucao = within(editor).getByRole('note', { name: 'Resolução no repositório' });
+    expect(resolucao).toHaveTextContent('Resolução em aplicacao-exemplo: esta skill (específica do repositório) · substitui empacotar-padrao (global). '
+      + 'Duas no mesmo repositório pedem confirmação ao salvar, e o Gerar pacote as recusa até sobrar uma.');
+    expect([...resolucao.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['aplicacao-exemplo', 'empacotar-padrao']);
+    expect(within(editor).queryByRole('button', { name: /pacote/i })).not.toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(confirmar).not.toHaveBeenCalled();
+    expect((escritas[0].corpo as { conteudo: string }).conteudo).toBe(JSON.stringify({
+      name: 'empacotar-cliente', description: 'Gera o pacote .NET do repositório para instalar e testar.', content: comando,
+      arguments: ['Debug', 'Release'], repositories: ['aplicacao-exemplo'], isCommand: true, isBackground: false, isPinned: false, isPackage: true,
+    }, null, 2));
+    confirmar.mockRestore();
+  });
+
+  it('a global sem repositórios diz que vale onde não há específica e que a prévia do front segue nativa', async () => {
+    listarComPacote(especifica);
+    await abrirUau();
+    const editor = await novaSkillDeComando('');
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
+    expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent(
+      'Resolução: esta skill (global) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa. Duas no mesmo');
+  });
+
+  it('a skill de instruções não marca o pacote: a caixa fica desabilitada e nada da marcação vai à API', async () => {
+    await abrirUau();
+    const editor = await novaSkillDeComando('aplicacao-exemplo');
+    await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
+    expect(within(editor).getByLabelText('Usar para pacote dos repositórios')).not.toBeChecked();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).not.toHaveProperty('isPackage');
+  });
+
+  it('marcar o pacote na de compilação é recusado com o porquê; desmarcada a compilação, o pacote marca', async () => {
+    guardar({ isCompilation: true });
+    await abrirUau();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    const pacote = within(editor).getByLabelText('Usar para pacote dos repositórios');
+
+    await userEvent.click(pacote);
+    expect(pacote).not.toBeChecked();
+    expect(within(editor).getByRole('status')).toHaveTextContent(
+      'A skill "compilar-uau" já está marcada para a compilação: uma marcação por skill — desmarque a compilação antes de marcá-la para o pacote.');
+    await userEvent.click(within(editor).getByLabelText('Usar para compilação dos repositórios'));
+    await userEvent.click(pacote);
+    expect(pacote).toBeChecked();
+    expect(within(editor).queryByRole('status')).not.toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    const salvo = JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo) as Record<string, unknown>;
+    expect(salvo).toMatchObject({ isCompilation: false, isPackage: true });
+    expect(Object.keys(salvo).at(-1)).toBe('isPackage');
+  });
+
+  it('marcar a compilação na de pacote é recusado no outro sentido; reabre marcada e conserva a marcação no fim do JSON', async () => {
+    guardar({ isPackage: true });
+    await abrirUau();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    expect(within(editor).getByLabelText('Usar para pacote dos repositórios')).toBeChecked();
+
+    await userEvent.click(within(editor).getByLabelText('Usar para compilação dos repositórios'));
+    expect(within(editor).getByLabelText('Usar para compilação dos repositórios')).not.toBeChecked();
+    expect(within(editor).getByRole('status')).toHaveTextContent(
+      'A skill "compilar-uau" já está marcada para o pacote: uma marcação por skill — desmarque o pacote antes de marcá-la para a compilação.');
+    fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Empacota o UAU (release)' } });
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    const salvo = JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo) as Record<string, unknown>;
+    expect(salvo).toMatchObject({ description: 'Empacota o UAU (release)', isPackage: true });
+    expect(salvo).not.toHaveProperty('isCompilation');
+    expect(Object.keys(salvo).at(-1)).toBe('isPackage');
+  });
+
+  it('a disputa nova no repositório pede confirmação ao salvar: recusada, nada vai à API; confirmada, salva', async () => {
+    listarComPacote(especifica);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await abrirUau();
+    const editor = await novaSkillDeComando('aplicacao-exemplo');
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
+    expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent('· disputa com empacotar-exemplo.');
+
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+    expect(confirmar).toHaveBeenCalledExactlyOnceWith('Atenção: "empacotar-exemplo" também está marcada para o pacote de um repositório desta skill. '
+      + 'Com duas candidatas no mesmo repositório, o Gerar pacote dele recusa com diagnóstico até sobrar uma.\n\n'
+      + 'Salvar assim mesmo? Depois, desmarque a que não deve gerar o pacote.');
+    expect(within(editor).getByRole('alert')).toHaveTextContent(
+      'Skill "empacotar-cliente" não salva: ela disputaria o pacote com outra skill marcada. Desmarque uma das duas e salve de novo.');
+    expect(escritas).toEqual([]);
+
+    confirmar.mockReturnValue(true);
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({ isPackage: true });
+    confirmar.mockRestore();
+  });
+
+  it('a disputa que a skill guardada já tinha não pede confirmação de novo', async () => {
+    listarComPacote(especifica);
+    guardar({ isPackage: true });
+    const confirmar = vi.spyOn(window, 'confirm');
+    await abrirUau();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent('· disputa com empacotar-exemplo.');
+    fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Empacota o UAU (release)' } });
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(confirmar).not.toHaveBeenCalled();
+    confirmar.mockRestore();
   });
 });
