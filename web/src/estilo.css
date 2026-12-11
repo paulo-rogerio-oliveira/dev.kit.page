@@ -698,6 +698,8 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .resolucao-do-pacote { margin: 2px 0 0 26px; padding: 8px 10px; border: 1px solid var(--grade); border-radius: 6px; background: var(--superficie);
   color: var(--texto); font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .resolucao-do-pacote code { font-family: var(--mono); font-size: 0.95em; }
+/* A recusa de marcar (uma marcação por skill) na escala e no recuo das dicas do painel, em vermelho. */
+.uso-pelo-devkit .erro { padding-left: 26px; font-size: 0.78rem; line-height: 1.45; }
 /* (avaliação visual 357 D2) O editor da skill com as medidas da proposta fixada: o título a 14 px do primeiro rótulo, rótulos
    regulares, campos em fonte mono com entrelinha 1,55, o conteúdo de 270 px e as listas de 80 px (a mesma altura ao criar e
    ao reabrir), as caixas de 18 px sem a margem do navegador e as ações de 14 px. */
