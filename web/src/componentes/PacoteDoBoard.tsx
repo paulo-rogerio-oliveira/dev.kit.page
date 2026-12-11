@@ -82,7 +82,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
   // da previsão é a escolha antiga do projeto.
   const produtores: ProdutorDoPacote[] | undefined = previsaoRemotaAtual
     ? previsaoRemota.map(p => ({ ...p, produtor: rotuloDoProdutor(p.produtor), skill: p.produtor.tipo === 'skill' ? p.produtor.nome : '',
-      origem: p.produtor.origem ?? '' })) : previsao?.resultados;
+      origem: p.produtor.origem ?? '', legadoAceito: p.legadoAceito ?? undefined })) : previsao?.resultados;
   // A previsão usa a consulta do projeto inteiro já oferecida pelo host; não enfileira geração.
   useEffect(() => {
     if (!aberto || bloqueado || !projeto || previsaoRemotaAtual || previsaoPedida.current === assinatura) return;

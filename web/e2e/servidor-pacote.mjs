@@ -19,11 +19,16 @@ const ehWeb = i => i === 2;
 const skillDe = (estado, i) => ehWeb(i) ? null : i === 0 ? { nome: 'empacotar-gitkit', origem: 'especifica' }
   : estado === 'skill-legado' ? { nome: 'pacote-demo', origem: 'legado' } : { nome: 'empacotar-padrao', origem: 'global' };
 const rotuloCurto = { especifica: 'específica', global: 'global', legado: 'legado' };
-// O que o host manda por repositório: o produtor (nome, tipo e origem), o motivo e o formato — nunca o comando da skill.
+// Onde o filtro da escolha antiga (pacote-demo) aceita o repositório: o git.kit, como na proposta v70; no skill-legado, também
+// o dev.kit.page, onde ela vale de fato por não haver global.
+const legadoAceitoEm = (estado, i) => estado === 'skill-legado' ? !ehWeb(i) : i === 0;
+// O que o host manda por repositório: o produtor (nome, tipo e origem), o motivo, o formato e onde o legado é aceito — nunca o
+// comando da skill.
 const previsaoDe = (estado, i) => {
   const skill = skillDe(estado, i);
-  return skill ? { produtor: { nome: skill.nome, tipo: 'skill', origem: skill.origem }, motivo: `skill ${skill.nome} (${rotuloCurto[skill.origem]}): comando direto`, formato: 'pacote' }
+  const base = skill ? { produtor: { nome: skill.nome, tipo: 'skill', origem: skill.origem }, motivo: `skill ${skill.nome} (${rotuloCurto[skill.origem]}): comando direto`, formato: 'pacote' }
     : { produtor: { nome: '', tipo: 'previa', origem: 'nativo' }, motivo: 'Front Vite', formato: 'preview' };
+  return { ...base, legadoAceito: legadoAceitoEm(estado, i) };
 };
 function cenario(estado) {
   if (cenarios.has(estado)) return cenarios.get(estado);
@@ -70,7 +75,7 @@ function cenario(estado) {
   const origens = { tipo: 'origens-artefato', projeto: 'fixes', resultados: repositorios.map((r, i) => {
     const p = previsaoDe(estado, i);
     return { Repositorio: r, Sha: (ehWeb(i) ? '7' : i ? '9' : '8').repeat(40), Formato: p.formato, Aplicavel: true,
-      Produtor: p.produtor.nome || p.formato, Origem: p.produtor.origem, Motivo: p.motivo };
+      Produtor: p.produtor.nome || p.formato, Origem: p.produtor.origem, Motivo: p.motivo, LegadoAceito: p.legadoAceito };
   }) };
   const comandos = [comando, { ...comando, id: 'c-anterior', criadoEm: pedidos[1].criadoEm },
     { ...comando, id: 'c-previsao', texto: JSON.stringify({ acao: 'artefato', projeto: 'fixes', conferir: true }) }];

@@ -175,6 +175,32 @@ describe('pacote do projeto sem confirmação', () => {
     expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-dev (legado), não vale em nenhum repositório agora: a marcação por repositório prevalece. Retire-a no dev.kit.');
   });
 
+  // (proposta artefato-geracao-board v70) "válida em git.kit até ser retirada": com o escopo dito pelo host (legadoAceito), o
+  // legado é válido onde o filtro dele aceita — inclusive onde a específica prevalece, que a lista mostra.
+  it('com o escopo do host, o legado é válido onde o filtro dele aceita, mesmo onde a específica prevalece', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-demo" produtores={[
+      { repositorio: repo, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-desktop (específica): comando direto', skill: 'empacotar-desktop', origem: 'especifica', legadoAceito: true },
+      { repositorio: web, formato: 'preview', aplicavel: true, motivo: 'Front Vite', skill: '', origem: 'nativo', legadoAceito: false },
+    ]} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-demo (legado), válida em desktop até ser retirada no dev.kit.');
+    expect(within(screen.getByLabelText('Skill do pacote por repositório')).getByText('específica')).toHaveClass('pacote-origem-especifica');
+  });
+
+  it('com o escopo do host vazio, o legado não vale em nenhum repositório do projeto', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-demo" produtores={[repo, web].map(r => (
+      { repositorio: r, formato: 'pacote', aplicavel: true, motivo: 'm', skill: '', origem: 'nativo' as const, legadoAceito: false }))} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-demo (legado), não vale em nenhum repositório do projeto: '
+      + 'o filtro dela não aceita nenhum. Retire-a no dev.kit.');
+  });
+
+  it('a conferência do host leva o escopo do legado (LegadoAceito) e o host anterior, sem ele, não', () => {
+    const previsao = origensDoPacote(JSON.stringify({ tipo: 'origens-artefato', projeto: 'projeto', resultados: [
+      { Repositorio: repo, Formato: 'pacote', Aplicavel: true, Motivo: 'm', Produtor: 'empacotar-desktop', Origem: 'especifica', LegadoAceito: true },
+      { Repositorio: web, Formato: 'preview', Aplicavel: true, Motivo: 'm', Produtor: 'preview', Origem: 'nativo', LegadoAceito: null },
+    ] }))!;
+    expect(previsao.resultados.map(r => r.legadoAceito)).toEqual([true, undefined]);
+  });
+
   it('sem a previsão do host, o aviso do legado enuncia a regra sem afirmar onde ele vale', () => {
     render(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" />);
     expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-dev (legado), vale onde nenhuma skill marcada vale, até ser retirada no dev.kit.');

@@ -51,11 +51,17 @@ export interface MetadadosDoProdutor {
   nome: string; tipo: 'skill' | 'principal' | 'todos-os-executaveis' | 'previa' | 'nao-aplicavel';
   origem?: OrigemDaSkillDoPacote | null;
 }
-export interface PrevisaoRemotaDoPacote { repositorio: string; produtor: MetadadosDoProdutor; motivo: string; aplicavel: boolean; formato: string }
-/** A previsão de um repositório no painel: o rótulo do produtor e, desde a skill por repositório, a skill e a origem dela. */
+/**
+ * A previsão de um repositório no retrato. `legadoAceito` (projeto visual, item 1): o filtro da escolha antiga do projeto aceita
+ * o repositório — onde ela continua valendo como legado até ser retirada; ausente sem escolha antiga e no host anterior.
+ */
+export interface PrevisaoRemotaDoPacote {
+  repositorio: string; produtor: MetadadosDoProdutor; motivo: string; aplicavel: boolean; formato: string; legadoAceito?: boolean | null;
+}
+/** A previsão de um repositório no painel: o rótulo do produtor e, desde a skill por repositório, a skill, a origem e o legado. */
 export interface ProdutorDoPacote {
   repositorio: string; formato: string; aplicavel: boolean; motivo: string; produtor?: string; falhou?: boolean;
-  skill?: string; origem?: OrigemDaSkillDoPacote | '';
+  skill?: string; origem?: OrigemDaSkillDoPacote | ''; legadoAceito?: boolean;
 }
 export interface OrigensDoPacote { tipo: 'origens-artefato'; projeto: string; resultados: ProdutorDoPacote[]; comandoId?: string }
 export interface ResultadoDoPacote {

@@ -84,6 +84,18 @@ it('a escolha antiga do projeto é mostrada como legado, sem ação de gravar no
   expect(salvar).not.toHaveBeenCalled(); expect(tela.conferir).not.toHaveBeenCalled();
 });
 
+it('o retrato leva o escopo do legado: válida onde o filtro aceita, mesmo com a específica valendo ali', async () => {
+  const tela = montar({ ...projeto, skillDoPacote: 'pacote-demo' }); tela.unmount();
+  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+    capacidade desabilitado={false} agora={Date.now()} criacao={tela.criacao} skillNoRetrato="pacote-demo"
+    previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'empacotar-repo', tipo: 'skill', origem: 'especifica' },
+      motivo: 'skill empacotar-repo (específica): comando direto', aplicavel: true, formato: 'pacote', legadoAceito: true }]} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-demo (legado), válida em repo até ser retirada no dev.kit.'));
+  expect(screen.getByText('empacotar-repo · comando direto')).toBeInTheDocument();
+  expect(screen.getByText('específica')).toHaveClass('pacote-origem-especifica');
+});
+
 it('leitor consulta o pacote mas não gera', async () => {
   const tela = montar({ ...projeto, papel: 'leitor' });
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));

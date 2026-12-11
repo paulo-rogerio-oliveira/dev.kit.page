@@ -94,8 +94,10 @@ public sealed class RemotoApiTests : IDisposable
             SkillDoPacote = "pacote-demo",
             PrevisaoDoPacote =
             [
-                new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "especifica"), "skill empacotar-gitkit (específica): comando direto", true, "pacote"),
-                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote"),
+                new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "especifica"), "skill empacotar-gitkit (específica): comando direto", true, "pacote",
+                    LegadoAceito: true),
+                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote",
+                    LegadoAceito: false),
                 new("github.com/acme/portal-web", new("", "previa", "nativo"), "Front Vite", true, "preview"),
                 new("github.com/acme/legado", new("pacote-demo", "skill"), "Comando direto", true, "pacote"),
             ],
@@ -106,6 +108,10 @@ public sealed class RemotoApiTests : IDisposable
         Assert.Equal(projeto.PrevisaoDoPacote, lido.PrevisaoDoPacote);
         Assert.Equal(new string?[] { "especifica", "global", "nativo", null }, lido.PrevisaoDoPacote!.Select(p => p.Produtor.Origem));
         Assert.Equal("pacote-demo", lido.SkillDoPacote);
+        // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel): ida e volta; sem o campo, nulo e omitido.
+        Assert.Equal(new bool?[] { true, false, null, null }, lido.PrevisaoDoPacote!.Select(p => p.LegadoAceito));
+        Assert.DoesNotContain("legadoAceito", JsonSerializer.Serialize(projeto.PrevisaoDoPacote![2], new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            StringComparison.OrdinalIgnoreCase);
 
         var invalida = projeto with { PrevisaoDoPacote = [new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "qualquer"), "x", true, "pacote")] };
         Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/retrato",

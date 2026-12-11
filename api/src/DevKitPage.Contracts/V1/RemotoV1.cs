@@ -45,7 +45,14 @@ public sealed record ArtefatoNoRetratoV1(long Id, string Tipo, string Repositori
 public sealed record ProdutorDoArtefatoV1(string Nome, string Tipo,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? Origem = null);
-public sealed record PrevisaoDoPacoteV1(string Repositorio, ProdutorDoArtefatoV1 Produtor, string Motivo, bool Aplicavel, string Formato);
+/// <summary>
+/// A previsão do pacote de um repositório. <paramref name="LegadoAceito"/> (projeto visual, item 1) diz se o filtro da escolha
+/// ANTIGA do projeto aceita o repositório — onde ela continua valendo como legado até ser retirada (o "válida em …" do painel);
+/// opcional: nulo sem escolha antiga e no host anterior.
+/// </summary>
+public sealed record PrevisaoDoPacoteV1(string Repositorio, ProdutorDoArtefatoV1 Produtor, string Motivo, bool Aplicavel, string Formato,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? LegadoAceito = null);
 
 /// <summary>Um item do plano no retrato: a situação é uma de <see cref="ProjetosV1.SituacoesDoItem"/>.</summary>
 public sealed record ItemNoRetratoV1(int Numero, string Titulo, string Situacao, int Onda);

@@ -400,7 +400,7 @@ describe('Marcação de compilação no editor da skill (US #878)', () => {
 /**
  * (projeto visual, item 1, proposta skill-editor-board v9) A marcação "Usar para pacote dos repositórios", em paridade com o
  * desktop: só na skill somente comando, EXCLUSIVA com a de compilação (recusada com o porquê), a resolução no repositório
- * contra as outras skills de pacote do catálogo e a confirmação da disputa NOVA ao salvar. O site só configura o catálogo.
+ * contra as outras skills de pacote do catálogo e a disputa no mesmo nível RECUSADA ao salvar. O site só configura o catálogo.
  */
 describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () => {
   const global: ItemEditavel = { ...itensDoCatalogo[0], id: 31, nome: 'empacotar-padrao', repositoriosDoPacote: [] };
@@ -444,8 +444,9 @@ describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () 
 
     await userEvent.click(pacote);
     const resolucao = within(editor).getByRole('note', { name: 'Resolução no repositório' });
+    // O texto exato da proposta fixada (skill-editor-board v9).
     expect(resolucao).toHaveTextContent('Resolução em aplicacao-exemplo: esta skill (específica do repositório) · substitui empacotar-padrao (global). '
-      + 'Duas no mesmo repositório pedem confirmação ao salvar, e o Gerar pacote as recusa até sobrar uma.');
+      + 'Duas específicas no mesmo repositório são recusadas ao salvar.');
     expect([...resolucao.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['aplicacao-exemplo', 'empacotar-padrao']);
     expect(within(editor).queryByRole('button', { name: /pacote/i })).not.toBeInTheDocument();
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
@@ -466,7 +467,8 @@ describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () 
     await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
     await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
     expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent(
-      'Resolução: esta skill (global) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa. Duas no mesmo');
+      'Resolução: esta skill (global) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa. '
+      + 'Duas globais são recusadas ao salvar.');
   });
 
   it('a skill de instruções não marca o pacote: a caixa fica desabilitada e nada da marcação vai à API', async () => {
@@ -524,34 +526,34 @@ describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () 
     expect(Object.keys(salvo).at(-1)).toBe('isPackage');
   });
 
-  it('a disputa nova no repositório pede confirmação ao salvar: recusada, nada vai à API; confirmada, salva', async () => {
+  it('duas específicas no mesmo repositório são recusadas ao salvar: sem pergunta, nada vai à API', async () => {
     listarComPacote(especifica);
-    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await abrirUau();
     const editor = await novaSkillDeComando('aplicacao-exemplo');
     await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
     await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
-    expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent('· disputa com empacotar-exemplo.');
+    expect(within(editor).getByRole('note', { name: 'Resolução no repositório' })).toHaveTextContent(
+      '· disputa com empacotar-exemplo. Duas específicas no mesmo repositório são recusadas ao salvar.');
 
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
-    expect(confirmar).toHaveBeenCalledExactlyOnceWith('Atenção: "empacotar-exemplo" também está marcada para o pacote de um repositório desta skill. '
-      + 'Com duas candidatas no mesmo repositório, o Gerar pacote dele recusa com diagnóstico até sobrar uma.\n\n'
-      + 'Salvar assim mesmo? Depois, desmarque a que não deve gerar o pacote.');
-    expect(within(editor).getByRole('alert')).toHaveTextContent(
-      'Skill "empacotar-cliente" não salva: ela disputaria o pacote com outra skill marcada. Desmarque uma das duas e salve de novo.');
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(within(editor).getByRole('alert')).toHaveTextContent('A skill "empacotar-cliente" não pode ficar marcada para o pacote: '
+      + '"empacotar-exemplo" também está marcada para o pacote de um repositório dela. Duas específicas no mesmo repositório são '
+      + 'recusadas ao salvar. Desmarque uma das duas.');
     expect(escritas).toEqual([]);
 
-    confirmar.mockReturnValue(true);
+    // Desmarcado o pacote, a skill salva — sem a marcação.
+    await userEvent.click(within(editor).getByLabelText('Usar para pacote dos repositórios'));
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
     await waitFor(() => expect(escritas).toHaveLength(1));
-    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({ isPackage: true });
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({ isPackage: false });
     confirmar.mockRestore();
   });
 
-  it('a disputa que a skill guardada já tinha não pede confirmação de novo', async () => {
+  it('a skill guardada que já disputa o repositório também é recusada ao salvar, até sair da disputa', async () => {
     listarComPacote(especifica);
     guardar({ isPackage: true });
-    const confirmar = vi.spyOn(window, 'confirm');
     await abrirUau();
     await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
     const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
@@ -559,8 +561,7 @@ describe('Marcação de pacote no editor da skill (projeto visual, item 1)', () 
     fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Empacota o UAU (release)' } });
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
 
-    await waitFor(() => expect(escritas).toHaveLength(1));
-    expect(confirmar).not.toHaveBeenCalled();
-    confirmar.mockRestore();
+    expect(within(editor).getByRole('alert')).toHaveTextContent('Duas específicas no mesmo repositório são recusadas ao salvar.');
+    expect(escritas).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useState, type ChangeEvent, type FormEvent 
 import { api } from '../../api/cliente';
 import type { ItemEditavel, TipoDeItem } from '../../api/tipos';
 import {
-  concorrentesDoPacote, confirmacaoDaDisputaDoPacote, disputaNaoConfirmada, jaEDeCompilacao, jaEDePacote, lerFluxo, lerPlano, lerSkill,
+  concorrentesDoPacote, disputaRecusada, jaEDeCompilacao, jaEDePacote, lerFluxo, lerPlano, lerSkill,
   montarPlano, montarSkill, PLANO_VAZIO, SKILL_VAZIA, textoDoFluxo, trechosDaResolucao, validarPlano, validarSkill,
   type CamposDaSkill, type CamposDoPlano, type SkillDePacoteDoCatalogo,
 } from './conteudo';
@@ -105,8 +105,6 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
     .map((i) => ({ nome: i.nome, repositorios: i.repositoriosDoPacote ?? [] }));
   const [carregando, setCarregando] = useState(item !== null);
   const [skill, setSkill] = useState<CamposDaSkill>(SKILL_VAZIA);
-  // (projeto visual, item 1) A skill como veio da API: a disputa que ela JÁ tinha não pede confirmação de novo.
-  const [skillGuardada, setSkillGuardada] = useState<CamposDaSkill>(SKILL_VAZIA);
   const [plano, setPlano] = useState<CamposDoPlano>(PLANO_VAZIO);
   const [fluxo, setFluxo] = useState('');
   const [categoria, setCategoria] = useState(item?.categoria ?? '');
@@ -120,7 +118,7 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
     api.itemDoCatalogo(token, slug, item.id)
       .then((detalhe) => {
         if (!vivo) return;
-        if (tipo === 'skill') { setSkill(lerSkill(detalhe.conteudo)); setSkillGuardada(lerSkill(detalhe.conteudo)); }
+        if (tipo === 'skill') setSkill(lerSkill(detalhe.conteudo));
         else if (tipo === 'plan') setPlano(lerPlano(detalhe.conteudo));
         else setFluxo(textoDoFluxo(detalhe.conteudo));
         setCategoria(detalhe.categoria ?? '');
@@ -147,13 +145,12 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
     const problemas = tipo === 'skill' ? validarSkill(skill) : tipo === 'plan' ? validarPlano(plano) : lido!.erros;
     setErros(problemas);
     if (problemas.length > 0) return;
-    // (projeto visual, item 1) Como o desktop: a skill de pacote que passaria a disputar um repositório com outra marcada
-    // pede confirmação; a disputa que ela já tinha, não. Recusada, nada vai à API.
+    // (projeto visual, item 1, proposta skill-editor-board v9) "Duas específicas no mesmo repositório são recusadas ao salvar":
+    // a skill de pacote que ficaria no mesmo nível de outra marcada do catálogo não vai à API — como o salvar do desktop.
     if (tipo === 'skill' && skill.isCommand && skill.isPackage === true) {
-      const antes = skillGuardada.isPackage === true ? concorrentesDoPacote(skillGuardada, skillsDePacote).map((n) => n.toLowerCase()) : [];
-      const depois = concorrentesDoPacote(skill, skillsDePacote);
-      if (depois.some((n) => !antes.includes(n.toLowerCase())) && !window.confirm(confirmacaoDaDisputaDoPacote(skill, depois))) {
-        setErros([disputaNaoConfirmada(skill.name.trim())]);
+      const concorrentes = concorrentesDoPacote(skill, skillsDePacote);
+      if (concorrentes.length > 0) {
+        setErros([disputaRecusada(skill, concorrentes)]);
         return;
       }
     }

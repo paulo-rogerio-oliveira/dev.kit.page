@@ -68,10 +68,13 @@ export function origensDoPacote(texto: string): OrigensDoPacote | null {
       const aplicavel = (o.aplicavel ?? o.Aplicavel) === true;
       const doHostAnterior = !bruta && aplicavel && !!produtor && produtor !== formato;
       const origemDaSkill = (['especifica', 'global', 'legado', 'nativo'] as const).find(v => v === bruta) ?? (doHostAnterior ? 'legado' : '');
+      // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel); ausente sem escolha e no host anterior.
+      const legado = o.legadoAceito ?? o.LegadoAceito;
       return {
         repositorio: String(o.repositorio ?? o.Repositorio ?? ''), formato, aplicavel, motivo: String(o.motivo ?? o.Motivo ?? ''),
         produtor, falhou: (o.falhou ?? o.Falhou) === true,
         origem: origemDaSkill, skill: ['especifica', 'global', 'legado'].includes(origemDaSkill) ? produtor : '',
+        ...(typeof legado === 'boolean' ? { legadoAceito: legado } : {}),
       };
     }) };
   } catch { return null; }

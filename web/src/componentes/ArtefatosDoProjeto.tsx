@@ -180,6 +180,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
   const semPedido = estados.filter(e => !idsAgrupados.has(e.id));
   const semEstado = artefatos.filter(a => !estados.some(e => e.idRemoto === a.id) && !resultados.some(r => r.idRemoto === a.id));
   const legadoValido = skillDoPacote ? legadoValeEm(repositorios, produtores) : [];
+  const comEscopoDoLegado = produtores.some(p => typeof p.legadoAceito === 'boolean');
   return <section className="br-artefatos pacote-projeto" aria-label={`Artefatos de ${nome}`}>
     <div className="br-artefatos-titulo"><span>Pacote do projeto · {nome}</span>
       <button className="br-btn br-gerar" disabled={bloqueado} title={razao} onClick={() => void pedir()}>Gerar pacote</button></div>
@@ -202,7 +203,8 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       {skillDoPacote && <p className="pacote-legado" role="note">Escolha antiga do projeto: <strong>{skillDoPacote}</strong> (legado), {
         !produtores.length ? 'vale onde nenhuma skill marcada vale, até ser retirada no dev.kit.'
           : legadoValido.length > 0 ? `válida em ${legadoValido.join(', ')} até ser retirada no dev.kit.`
-            : 'não vale em nenhum repositório agora: a marcação por repositório prevalece. Retire-a no dev.kit.'}</p>}
+            : comEscopoDoLegado ? 'não vale em nenhum repositório do projeto: o filtro dela não aceita nenhum. Retire-a no dev.kit.'
+              : 'não vale em nenhum repositório agora: a marcação por repositório prevalece. Retire-a no dev.kit.'}</p>}
       <a className="pacote-editar-skills" href="/catalogo">Editar as skills no Catálogo</a>
     </div>
     {(mensagem || erroDoPedido) && <p role="status">{erroDoPedido || mensagem}</p>}
@@ -231,10 +233,15 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
   </section>;
 }
 
-/** (projeto visual, item 1) Os repositórios onde a escolha antiga do projeto ainda vale: a previsão diz origem "legado". */
+/**
+ * (projeto visual, item 1, proposta artefato-geracao-board v70) Onde a escolha antiga do projeto é válida — "válida em git.kit
+ * até ser retirada": os repositórios que o filtro dela aceita (`legadoAceito`, dito pelo host). Nesses, a marcada prevalece
+ * onde houver, e a lista acima mostra a origem que vale. O host anterior não manda o escopo: vale onde a origem é o legado.
+ */
 function legadoValeEm(repositorios: string[], produtores: ProdutorDoPacote[]) {
+  const comEscopo = produtores.some(p => typeof p.legadoAceito === 'boolean');
   return repositorios.filter(repo => produtores.some(p => normalizarRepo(p.repositorio) === normalizarRepo(repo)
-    && (p.origem === 'legado' || (!p.origem && !!p.skill)))).map(repositorioCurto);
+    && (comEscopo ? p.legadoAceito === true : p.origem === 'legado' || (!p.origem && !!p.skill)))).map(repositorioCurto);
 }
 
 function estadoDe(a: Artefato): EstadoDoArtefato {

@@ -163,8 +163,16 @@ export function trechosDaResolucao(c: CamposDaSkill, outras: SkillDePacoteDoCata
     : [{ texto: 'Resolução em ' }, ...lista(repositorios), { texto: ': esta skill (específica do repositório)' },
       ...(globais.length > 0 ? [{ texto: ' · substitui ' }, ...lista(globais), { texto: ' (global)' }] : [])];
   if (concorrentes.length > 0) trechos.push({ texto: ' · disputa com ' }, ...lista(concorrentes));
-  trechos.push({ texto: '. Duas no mesmo repositório pedem confirmação ao salvar, e o Gerar pacote as recusa até sobrar uma.' });
+  trechos.push({ texto: `. ${regraDaDisputa(repositorios.length === 0)}` });
   return trechos;
+}
+
+/**
+ * (projeto visual, item 1, propostas skill-editor-board v9 e visual-skill-editor v3) A regra da disputa no salvar — o
+ * `PacoteDaSkill.RegraDaDisputa` do app: duas específicas no mesmo repositório (ou duas globais) são recusadas ao salvar.
+ */
+export function regraDaDisputa(global: boolean): string {
+  return global ? 'Duas globais são recusadas ao salvar.' : 'Duas específicas no mesmo repositório são recusadas ao salvar.';
 }
 
 /**
@@ -181,25 +189,27 @@ export function concorrentesDoPacote(c: CamposDaSkill, outras: SkillDePacoteDoCa
   return demais.filter((s) => s.repositorios.some((r) => meus.has(nomeDoRepositorio(r).toLowerCase()))).map((s) => s.nome).sort();
 }
 
-/** (projeto visual, item 1) O aviso da disputa — o `SkillEditorViewModel.AvisoDeConcorrentesDoPacote` do app. */
+/** (projeto visual, item 1) O aviso da disputa ao marcar — o `SkillEditorViewModel.AvisoDeConcorrentesDoPacote` do app. */
 export function avisoDeConcorrentesDoPacote(c: CamposDaSkill, concorrentes: string[]): string {
   const quem = concorrentes.map((n) => `"${n}"`).join(', ');
   const marcadas = concorrentes.length === 1 ? 'também está marcada' : 'também estão marcadas';
   return linhas(c.repositories).length === 0
-    ? `Atenção: ${quem} ${marcadas} para o pacote sem repositório (global). Com duas globais, o Gerar pacote do `
-      + 'repositório sem skill própria recusa com diagnóstico até sobrar uma.'
-    : `Atenção: ${quem} ${marcadas} para o pacote de um repositório desta skill. Com duas candidatas no mesmo `
-      + 'repositório, o Gerar pacote dele recusa com diagnóstico até sobrar uma.';
+    ? `Atenção: ${quem} ${marcadas} para o pacote sem repositório (global). ${regraDaDisputa(true)} Desmarque uma das duas.`
+    : `Atenção: ${quem} ${marcadas} para o pacote de um repositório desta skill. ${regraDaDisputa(false)} Desmarque uma das duas.`;
 }
 
-/** (projeto visual, item 1) A pergunta ao salvar uma disputa NOVA — a do `SkillsViewModel.ConfirmarDisputaDoPacote` do app. */
-export function confirmacaoDaDisputaDoPacote(c: CamposDaSkill, concorrentes: string[]): string {
-  return `${avisoDeConcorrentesDoPacote(c, concorrentes)}\n\nSalvar assim mesmo? Depois, desmarque a que não deve gerar o pacote.`;
-}
-
-/** (projeto visual, item 1) O motivo de não salvar quando a disputa não é confirmada — o status do app. */
-export function disputaNaoConfirmada(nome: string): string {
-  return `Skill "${nome}" não salva: ela disputaria o pacote com outra skill marcada. Desmarque uma das duas e salve de novo.`;
+/**
+ * (projeto visual, item 1) A recusa de salvar a skill de pacote que ficaria no mesmo nível de outra marcada — o
+ * `PacoteDaSkill.DisputaRecusada` do app (o mesmo texto no editor do desktop e no devcli).
+ */
+export function disputaRecusada(c: CamposDaSkill, concorrentes: string[]): string {
+  const nome = c.name.trim();
+  const quem = concorrentes.map((n) => `"${n}"`).join(', ');
+  const marcadas = concorrentes.length === 1 ? 'também está marcada' : 'também estão marcadas';
+  return linhas(c.repositories).length === 0
+    ? `A skill "${nome}" não pode ficar marcada para o pacote: ${quem} ${marcadas} como global. ${regraDaDisputa(true)} Desmarque uma das duas.`
+    : `A skill "${nome}" não pode ficar marcada para o pacote: ${quem} ${marcadas} para o pacote de um repositório dela. `
+      + `${regraDaDisputa(false)} Desmarque uma das duas.`;
 }
 
 /**

@@ -688,7 +688,8 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 /* (projeto visual, item 1) O painel USO PELO DEV.KIT da proposta skill-editor-board v9: o título em versalete, as duas
    marcações separadas por um fio, o selo "novo" da de pacote, as legendas recuadas sob a caixa e a resolução no repositório
    numa caixa clara, que quebra em vez de alargar o cartão. */
-.uso-pelo-devkit .uso-pelo-devkit-titulo { margin: 0 0 4px; color: var(--texto-2); font-size: 0.75rem; line-height: 1.4; }
+/* (proposta skill-editor-board v9) O subtítulo inteiro em seminegrito, como no desktop (visual-skill-editor v3). */
+.uso-pelo-devkit .uso-pelo-devkit-titulo { margin: 0 0 4px; color: var(--texto); font-size: 0.75rem; font-weight: 600; line-height: 1.4; }
 .uso-pelo-devkit .uso-pelo-devkit-titulo strong { color: var(--texto); font-weight: 600; }
 .uso-pelo-devkit .dica-da-compilacao { padding-left: 26px; }
 .uso-pelo-devkit-divisor { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--info-painel-borda); }
@@ -701,13 +702,14 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 /* A recusa de marcar (uma marcação por skill) na escala e no recuo das dicas do painel, em vermelho. */
 .uso-pelo-devkit .erro { padding-left: 26px; font-size: 0.78rem; line-height: 1.45; }
 /* (avaliação visual 357 D2) O editor da skill com as medidas da proposta fixada: o título a 14 px do primeiro rótulo, rótulos
-   regulares, campos em fonte mono com entrelinha 1,55, o conteúdo de 270 px e as listas de 80 px (a mesma altura ao criar e
-   ao reabrir), as caixas de 18 px sem a margem do navegador e as ações de 14 px. */
+   regulares, campos em fonte mono com entrelinha 1,55, as listas de 80 px (a mesma altura ao criar e ao reabrir), as caixas
+   de 18 px sem a margem do navegador e as ações de 14 px. O conteúdo tem 140 px, a medida da proposta fixada mais nova
+   (skill-editor-board v9, projeto visual, item 1), que abre espaço para o bloco Uso pelo dev.kit. */
 .cartao.editor-da-skill { border-radius: 14px; }
 .cartao.editor-da-skill > .titulo-do-cartao { padding-bottom: 14px; line-height: normal; }
 .formulario-da-skill label { font-weight: 400; }
 .formulario-da-skill input:not([type='checkbox']), .formulario-da-skill textarea { font-family: var(--mono); font-size: 14px; line-height: 1.55; }
-.formulario-da-skill .conteudo-da-skill { height: 270px; }
+.formulario-da-skill .conteudo-da-skill { height: 140px; }
 .formulario-da-skill .lista-da-skill { height: 80px; }
 .formulario-da-skill .marcacoes { gap: 12px 22px; }
 .formulario-da-skill .marcacao { gap: 8px !important; line-height: normal; }

@@ -3,7 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fluxoDeExemplo } from '../../testes/servidor';
 import {
-  avisoDeConcorrentesDoPacote, concorrentesDoPacote, exclusivaComACompilacao, lerFluxo, lerPlano, lerSkill, lerSkillMarkdown, montarPlano, montarSkill,
+  avisoDeConcorrentesDoPacote, concorrentesDoPacote, disputaRecusada, exclusivaComACompilacao, lerFluxo, lerPlano, lerSkill, lerSkillMarkdown, montarPlano, montarSkill,
+  regraDaDisputa,
   nomeDoRepositorio, PLANO_VAZIO, resolucaoNoRepositorio, SKILL_VAZIA, skillMarkdown, soSomenteComando, soSomenteComandoNoPacote, tamanhoEmBytes,
   tamanhoLegivel, textoDoFluxo, trechosDaResolucao, validarPlano, validarSkill,
 } from './conteudo';
@@ -171,15 +172,23 @@ describe('Conteúdo dos itens do catálogo (US #461) — o formato do dev.kit', 
     expect(nomeDoRepositorio('C:\\src\\produto')).toBe('produto');
     expect(concorrentesDoPacote(pacote, outras)).toEqual(['empacotar-outra']);
     expect(resolucaoNoRepositorio(pacote, outras)).toBe('Resolução em aplicacao-exemplo: esta skill (específica do repositório) · substitui empacotar-padrao (global) '
-      + '· disputa com empacotar-outra. Duas no mesmo repositório pedem confirmação ao salvar, e o Gerar pacote as recusa até sobrar uma.');
+      + '· disputa com empacotar-outra. Duas específicas no mesmo repositório são recusadas ao salvar.');
     expect(trechosDaResolucao(pacote, outras).filter((t) => t.nome).map((t) => t.texto)).toEqual(['aplicacao-exemplo', 'empacotar-padrao', 'empacotar-outra']);
 
     const global = { ...pacote, repositories: '' };
     expect(concorrentesDoPacote(global, outras)).toEqual(['empacotar-padrao']);
-    expect(resolucaoNoRepositorio(global, outras)).toMatch(/^Resolução: esta skill \(global\) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa · disputa com empacotar-padrao\./);
+    expect(resolucaoNoRepositorio(global, outras)).toBe('Resolução: esta skill (global) vale em todo repositório sem skill específica marcada — '
+      + 'a prévia de um front segue nativa · disputa com empacotar-padrao. Duas globais são recusadas ao salvar.');
     expect(avisoDeConcorrentesDoPacote(global, ['empacotar-padrao'])).toBe('Atenção: "empacotar-padrao" também está marcada para o pacote sem repositório (global). '
-      + 'Com duas globais, o Gerar pacote do repositório sem skill própria recusa com diagnóstico até sobrar uma.');
-    expect(avisoDeConcorrentesDoPacote(pacote, ['a', 'b'])).toMatch(/^Atenção: "a", "b" também estão marcadas para o pacote de um repositório desta skill\./);
+      + 'Duas globais são recusadas ao salvar. Desmarque uma das duas.');
+    expect(avisoDeConcorrentesDoPacote(pacote, ['a', 'b'])).toBe('Atenção: "a", "b" também estão marcadas para o pacote de um repositório desta skill. '
+      + 'Duas específicas no mesmo repositório são recusadas ao salvar. Desmarque uma das duas.');
+    // A recusa ao salvar — o texto do `PacoteDaSkill.DisputaRecusada` do app.
+    expect(disputaRecusada(pacote, ['empacotar-outra'])).toBe('A skill "empacotar-cliente" não pode ficar marcada para o pacote: "empacotar-outra" '
+      + 'também está marcada para o pacote de um repositório dela. Duas específicas no mesmo repositório são recusadas ao salvar. Desmarque uma das duas.');
+    expect(disputaRecusada(global, ['empacotar-padrao'])).toBe('A skill "empacotar-cliente" não pode ficar marcada para o pacote: "empacotar-padrao" '
+      + 'também está marcada como global. Duas globais são recusadas ao salvar. Desmarque uma das duas.');
+    expect(regraDaDisputa(false)).toBe('Duas específicas no mesmo repositório são recusadas ao salvar.');
 
     expect(resolucaoNoRepositorio({ ...pacote, isPackage: false }, outras)).toBe('');
     expect(concorrentesDoPacote({ ...pacote, isPackage: undefined }, outras)).toEqual([]);
