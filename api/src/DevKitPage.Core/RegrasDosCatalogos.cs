@@ -6,8 +6,14 @@ namespace DevKitPage.Core;
 
 /// <summary>Um item editável já conferido: a identidade, o conteúdo canônico (o JSON que vai no zip) e o que ele usa.</summary>
 /// <param name="Embutidos">Os Tech Plans que o fluxo traz dentro de si (<c>planos[]</c>): a importação os cria na máquina.</param>
+/// <param name="CompilacaoOmitida">
+/// (US #878) A skill recebida NÃO declarou a marcação de compilação — o editor anterior a ela. No conteúdo canônico o não
+/// declarado e o <c>false</c> são o mesmo arquivo, então é esta marca que diz à gravação para preservar a marcação do item
+/// (<see cref="FormatosDoCatalogo.PreservarCompilacao"/>). Falsa nos outros tipos.
+/// </param>
 public sealed record ItemConferido(
-    string Tipo, string Nome, string Descricao, string Conteudo, string Hash, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos);
+    string Tipo, string Nome, string Descricao, string Conteudo, string Hash, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos,
+    bool CompilacaoOmitida = false);
 
 /// <summary>Um item ativo de um catálogo, para a conferência das dependências na publicação.</summary>
 public sealed record ItemParaPublicar(string Tipo, string Nome, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos);
@@ -283,7 +289,29 @@ public static partial class RegrasDosCatalogos
     private static ItemConferido Skill(string conteudo)
     {
         var skill = FormatosDoCatalogo.LerSkill(conteudo);
-        return new ItemConferido(TiposDeItem.Skill, skill.Name, skill.Description, FormatosDoCatalogo.ExportarSkill(skill), FormatosDoCatalogo.HashDaSkill(skill), [], []);
+        return new ItemConferido(TiposDeItem.Skill, skill.Name, skill.Description, FormatosDoCatalogo.ExportarSkill(skill), FormatosDoCatalogo.HashDaSkill(skill), [], [],
+            CompilacaoOmitida: skill.IsCompilation is null);
+    }
+
+    /// <summary>
+    /// (US #878) O item a GRAVAR por cima do <paramref name="gravado"/> (o conteúdo do item como está): ele mesmo, salvo a
+    /// skill que não declarou a marcação de compilação por cima da marcada — essa sai de novo conferida, com a marcação
+    /// preservada (<see cref="FormatosDoCatalogo.PreservarCompilacao"/>). Sem item gravado (o novo), nada a preservar.
+    /// </summary>
+    /// <returns>O item a gravar, ou o erro (o item nulo) quando a marcação preservada ficaria numa skill sem somente comando.</returns>
+    public static (ItemConferido? Item, string Erro) PreservarCompilacao(ItemConferido conferido, string? gravado)
+    {
+        if (conferido.Tipo != TiposDeItem.Skill || !conferido.CompilacaoOmitida || string.IsNullOrWhiteSpace(gravado))
+            return (conferido, string.Empty);
+        try
+        {
+            var preservado = FormatosDoCatalogo.PreservarCompilacao(conferido.Conteudo, gravado);
+            return ReferenceEquals(preservado, conferido.Conteudo) ? (conferido, string.Empty) : (Skill(preservado), string.Empty);
+        }
+        catch (FormatException ex)
+        {
+            return (null, ex.Message);
+        }
     }
 
     private static ItemConferido Plan(string conteudo)

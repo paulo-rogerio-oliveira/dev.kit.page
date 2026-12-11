@@ -2,7 +2,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderizar } from '../../testes/renderizar';
-import { API, catalogoBasico, catalogoUau, escritas, fluxoDeExemplo, relatorioDePublicacao, requisicoes, servidor, tokenValido } from '../../testes/servidor';
+import {
+  API, catalogoBasico, catalogoUau, escritas, fluxoDeExemplo, itensDoCatalogo, relatorioDePublicacao, requisicoes, servidor, tokenValido,
+} from '../../testes/servidor';
 
 /** Os testes que digitam o formulário inteiro: o userEvent digita tecla a tecla, e o editor remonta a cada uma. */
 const DIGITACAO_LONGA = 20_000;
@@ -121,7 +123,7 @@ describe('Aba Catálogos do admin (US #461)', () => {
     await userEvent.type(within(editor).getByLabelText('Categoria'), 'UAU');
     await userEvent.type(within(editor).getByLabelText('Conteúdo'), '# Testar');
     await userEvent.type(within(editor).getByLabelText('Argumentos (um por linha)'), 'filtro');
-    await userEvent.click(within(editor).getByLabelText('É comando (/nome no chat)'));
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
 
     await waitFor(() => expect(escritas).toHaveLength(1));
@@ -154,13 +156,17 @@ describe('Aba Catálogos do admin (US #461)', () => {
     expect(within(editor).getByLabelText('Nome')).toHaveValue('compilar-uau');
     expect(within(editor).getByLabelText('Conteúdo')).toHaveValue('# Compilar\nRode o build do UAU.');
     expect(within(editor).getByLabelText('Argumentos (um por linha)')).toHaveValue('branch');
-    expect(within(editor).getByLabelText('É comando (/nome no chat)')).toBeChecked();
+    expect(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)')).toBeChecked();
+    expect(within(editor).getByLabelText('Usar para compilação dos repositórios')).not.toBeChecked();
 
     await userEvent.type(within(editor).getByLabelText('Descrição'), ' (release)');
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
 
     await waitFor(() => expect(escritas.map((e) => e.caminho)).toEqual(['/api/catalogos/equipe-uau/itens/21']));
-    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo).description).toBe('Compila o UAU (release)');
+    const salvo = JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo) as Record<string, unknown>;
+    expect(salvo.description).toBe('Compila o UAU (release)');
+    // (US #878) A skill guardada sem a marcação volta sem ela: a edição não declara nada, e a API preserva a do item.
+    expect(salvo).not.toHaveProperty('isCompilation');
   });
 
   it('o editor do fluxo confere o JSON e mostra a prévia dos passos', async () => {
@@ -265,5 +271,125 @@ describe('Aba Catálogos do admin (US #461)', () => {
 
     expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled();
     expect(screen.getByText('Nenhuma pendência: as máquinas têm o que está aqui.')).toBeInTheDocument();
+  });
+});
+
+/**
+ * (US #878, projeto skill-compilacao · item 4) A marcação "Usar para compilação dos repositórios" no editor da skill, como
+ * a proposta skill-editor-board v2: só habilita na skill somente comando, vai no fim do JSON com as opções e os
+ * repositórios, sai declarada ao desmarcar (inclusive ao tirar o somente comando) e não aparece quando não veio. O site só
+ * CONFIGURA o catálogo: nenhum botão de compilar e nenhuma chamada além da gravação do item (o MSW recusa qualquer outra).
+ */
+describe('Marcação de compilação no editor da skill (US #878)', () => {
+  /** A skill compilar-uau guardada MARCADA, com as opções e o repositório (o conteúdo canônico que a API devolve). */
+  function guardarMarcada() {
+    servidor.use(http.get(`${API}/api/catalogos/:slug/itens/:id`, () => HttpResponse.json({
+      ...itensDoCatalogo[0],
+      conteudo: JSON.stringify({
+        name: 'compilar-uau', description: 'Compila o UAU', content: '"{COMPILADOR}" {ARGUMENTO} {PROJETOS}', arguments: ['Debug', 'Release'],
+        repositories: ['aplicacao-exemplo'], isCommand: true, isBackground: false, isPinned: false, isCompilation: true,
+      }, null, 2),
+    })));
+  }
+
+  it('cria a skill de compilação: a caixa só habilita no somente comando e a marcação fecha o JSON', async () => {
+    await abrirUau();
+    await userEvent.click(screen.getByRole('button', { name: 'Nova skill' }));
+    const editor = screen.getByRole('form', { name: 'Nova skill' });
+    const compilacao = within(editor).getByLabelText('Usar para compilação dos repositórios');
+    expect(compilacao).toBeDisabled();
+    expect(compilacao).toHaveAccessibleDescription('O devcli aciona esta skill com os projetos ou soluções solicitados. Disponível somente para skills de comando.');
+
+    fireEvent.change(within(editor).getByLabelText('Nome'), { target: { value: 'compilar-cliente' } });
+    fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Compila os projetos ou soluções solicitados.' } });
+    fireEvent.change(within(editor).getByLabelText('Conteúdo'), { target: { value: '"{COMPILADOR}" {ARGUMENTO} {PROJETOS}' } });
+    fireEvent.change(within(editor).getByLabelText('Argumentos (um por linha)'), { target: { value: 'Debug\nRelease' } });
+    fireEvent.change(within(editor).getByLabelText('Repositórios (um por linha)'), { target: { value: 'aplicacao-exemplo' } });
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    expect(compilacao).toBeEnabled();
+    expect(within(editor).queryByText(/recebe a lista de alvos/)).not.toBeInTheDocument();
+
+    await userEvent.click(compilacao);
+    expect(within(editor).getByText(/recebe a lista de alvos/)).toHaveTextContent('{PROJETOS} recebe a lista de alvos; {ARGUMENTO} mantém a opção escolhida.');
+    expect(within(editor).queryByRole('button', { name: /compil/i })).not.toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(escritas[0]).toMatchObject({ metodo: 'POST', caminho: '/api/catalogos/equipe-uau/itens' });
+    expect((escritas[0].corpo as { conteudo: string }).conteudo).toBe(JSON.stringify({
+      name: 'compilar-cliente', description: 'Compila os projetos ou soluções solicitados.', content: '"{COMPILADOR}" {ARGUMENTO} {PROJETOS}',
+      arguments: ['Debug', 'Release'], repositories: ['aplicacao-exemplo'], isCommand: true, isBackground: false, isPinned: false, isCompilation: true,
+    }, null, 2));
+  });
+
+  it('a skill de instruções não marca: a caixa fica desabilitada e nada da marcação vai à API', async () => {
+    await abrirUau();
+    await userEvent.click(screen.getByRole('button', { name: 'Nova skill' }));
+    const editor = screen.getByRole('form', { name: 'Nova skill' });
+    fireEvent.change(within(editor).getByLabelText('Nome'), { target: { value: 'revisar-uau' } });
+    fireEvent.change(within(editor).getByLabelText('Conteúdo'), { target: { value: '# Revisar' } });
+
+    await userEvent.click(within(editor).getByLabelText('Usar para compilação dos repositórios'));
+    expect(within(editor).getByLabelText('Usar para compilação dos repositórios')).not.toBeChecked();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).not.toHaveProperty('isCompilation');
+  });
+
+  it('reabre a marcada com a caixa marcada, e editar outro campo a conserva no fim do JSON', async () => {
+    guardarMarcada();
+    await abrirUau();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    expect(within(editor).getByLabelText('Usar para compilação dos repositórios')).toBeChecked();
+    expect(within(editor).getByLabelText('Argumentos (um por linha)')).toHaveValue('Debug\nRelease');
+    expect(within(editor).getByLabelText('Repositórios (um por linha)')).toHaveValue('aplicacao-exemplo');
+
+    fireEvent.change(within(editor).getByLabelText('Descrição'), { target: { value: 'Compila o UAU (release)' } });
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas.map((e) => e.caminho)).toEqual(['/api/catalogos/equipe-uau/itens/21']));
+    const salvo = JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo) as Record<string, unknown>;
+    expect(salvo).toMatchObject({ description: 'Compila o UAU (release)', arguments: ['Debug', 'Release'], repositories: ['aplicacao-exemplo'], isCommand: true, isCompilation: true });
+    expect(Object.keys(salvo).at(-1)).toBe('isCompilation');
+  });
+
+  it('desmarcar a caixa declara o false, e as opções e os repositórios vão iguais', async () => {
+    guardarMarcada();
+    await abrirUau();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    await userEvent.click(within(editor).getByLabelText('Usar para compilação dos repositórios'));
+    expect(within(editor).queryByText(/recebe a lista de alvos/)).not.toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({
+      arguments: ['Debug', 'Release'], repositories: ['aplicacao-exemplo'], isCommand: true, isCompilation: false,
+    });
+  });
+
+  it('tirar o somente comando da marcada desabilita e desmarca: a skill comum não leva marca inválida', async () => {
+    guardarMarcada();
+    await abrirUau();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar compilar-uau' }));
+    const editor = await screen.findByRole('form', { name: 'Editar skill compilar-uau' });
+    const compilacao = within(editor).getByLabelText('Usar para compilação dos repositórios');
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    expect(compilacao).toBeDisabled();
+    expect(compilacao).not.toBeChecked();
+
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    expect(compilacao).toBeEnabled();
+    expect(compilacao).not.toBeChecked();   // voltar ao comando não remarca sozinho
+    await userEvent.click(within(editor).getByLabelText('Somente comando (executada pelo dev.kit)'));
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar rascunho' }));
+
+    await waitFor(() => expect(escritas).toHaveLength(1));
+    expect(JSON.parse((escritas[0].corpo as { conteudo: string }).conteudo)).toMatchObject({ isCommand: false, isCompilation: false });
   });
 });
