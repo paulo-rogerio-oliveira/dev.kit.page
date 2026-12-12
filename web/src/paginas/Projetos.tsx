@@ -22,6 +22,8 @@ const estados: Record<string, string> = {
   'concluido-manual': 'Concluído pelo dev', cancelado: 'Cancelado pelo dev',
 };
 const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
+/** A visão da aba Impactos: o desenho por padrão; `vista=grade` (ou mapa, historico) abre direto na outra. */
+const vistaDeImpactos = (vista: string | null) => vista === 'grade' ? 'matriz' : vista === 'mapa' || vista === 'historico' ? vista : 'desenho';
 
 /** (boards-estados, item 5) A situação do projeto como etiqueta: o aprovado separa o aguardando disparo do em execução. */
 const Situacao = ({ situacao }: { situacao: SituacaoExibida }) => <span className={`projeto-chip ${situacao.chave}`}>{situacao.rotulo}</span>;
@@ -202,7 +204,7 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar, topoDasAcoes }: {
     <Suspense fallback={<p role="status">Carregando aba…</p>}>
       {visao === 'ondas' ? <OndasDoProjeto key={p.id} projeto={p} itens={itens} ondaAtual={emAndamento && Number.isFinite(atual) ? atual : null} salvo={salvo} tratar={tratar} />
         : visao === 'propostas' ? <Propostas key={`propostas-${p.id}`} token={sessao!.token} itens={p.itens} tratar={e => setErro(tratar(e))} />
-          : ['impactos', 'entregas', 'historico'].includes(visao) ? <Impactos key={`impactos-${p.id}`} projeto={p} visao={visao === 'impactos' ? 'matriz' : visao} aoRevisar={setEmRevisao} />
+          : ['impactos', 'entregas', 'historico'].includes(visao) ? <Impactos key={`impactos-${p.id}`} projeto={p} visao={visao === 'impactos' ? vistaDeImpactos(consulta.get('vista')) : visao} aoRevisar={setEmRevisao} />
             : <div className="projetos-board">{lista}<div className="projeto-plano">
               <section className="cartao"><h3>Definição do projeto</h3><p className="projeto-definicao">{p.definicao || 'Ainda sem definição'}</p></section>
               <section className="cartao"><h3>Repositórios e execução</h3><p>{p.repositorios.map(curto).join(' · ')}</p>

@@ -65,7 +65,7 @@ public sealed class MatrixApiTests : IDisposable
         Assert.Equal(2, mapa!.Length);
         Assert.Equal(1, Assert.Single(matriz!).Documento.Matriz!.RevisaoDoMapa);
         Assert.NotEmpty(mapa[0].Autor);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Editar(ana, Mapa() with { Contrato = 2 }, 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Editar(ana, Mapa() with { Contrato = 3 }, 2)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync(Rota("matriz", "outro") + "?aplicar=true", new EdicaoMatrix(0, Matriz()))).StatusCode);
     }
 

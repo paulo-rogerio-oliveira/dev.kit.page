@@ -10,6 +10,11 @@
 .mx button:disabled { opacity:1; color:var(--mx-muted); background:var(--mx-field); cursor:default; }
 .mx button[aria-pressed=true] { border-color:var(--mx-accent); background:color-mix(in srgb,var(--mx-accent) 14%,var(--mx-bg)); }
 .mx .mx-primary { background:var(--mx-accent); color:#fff; border-color:var(--mx-accent); font-weight:700; }
+/* Desabilitada, a ação principal recua como na proposta: sem a cor nem o peso da marca, esmaecida sobre a superfície do diálogo. */
+.mx .mx-primary:disabled { opacity:.55; color:var(--mx-muted); background:var(--mx-bg); border-color:var(--mx-border); font-weight:400; }
+/* A ação principal do aceite: a decisão do desenvolvedor, contornada no vermelho da marca como no desktop. */
+.mx .mx-outline-primary { background:var(--mx-bg); color:var(--mx-accent); border-color:var(--mx-accent); font-weight:700; }
+.mx .mx-link { border:0; background:none; padding:2px 4px; min-height:28px; color:var(--mx-blue); }
 .mx :focus-visible { outline:2px solid var(--mx-blue); outline-offset:3px; }
 .mx label { display:block; color:var(--mx-muted); font-size:11px; margin:8px 0; }
 .mx input:not([type=checkbox]),.mx select,.mx textarea { display:block; width:100%; min-height:34px; background:var(--mx-field); color:var(--mx-ink); border:1px solid var(--mx-border); border-radius:5px; padding:7px 9px; margin:4px 0 0; }
@@ -24,6 +29,7 @@
 .mx .mx-tabs button { min-height:30px; border:0; border-bottom:3px solid transparent; border-radius:0; padding:4px 2px; background:transparent; }
 .mx .mx-tabs button[aria-pressed=true] { border-bottom-color:var(--mx-accent); background:transparent; font-weight:650; }
 .mx-badge,.mx-chips span { border:1px solid var(--mx-border); padding:3px 7px; border-radius:4px; font-size:10px; white-space:nowrap; }
+.mx-badge-contagem { margin-left:6px; padding:0 6px; border-radius:9px; background:var(--mx-accent); border-color:var(--mx-accent); color:#fff; }
 .mx-chips { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
 .mx-card { border:1px solid var(--mx-border); background:var(--mx-bg); border-radius:8px; padding:10px; margin:10px 0; min-width:0; overflow-wrap:anywhere; }
 .mx-nota { border-left:3px solid var(--mx-blue); background:color-mix(in srgb,var(--mx-blue) 7%,var(--mx-bg)); padding:8px; font-size:11px; }
@@ -48,9 +54,31 @@
 .mx th { background:color-mix(in srgb,var(--mx-bg) 94%,var(--mx-ink)); padding:6px; font-size:10px; text-transform:none; letter-spacing:0; }
 .mx th small { display:block; font-size:10px; margin-top:4px; font-weight:400; }
 .mx .mx-cell { display:flex; flex-direction:column; width:100%; height:100%; min-height:64px; gap:3px; border:0; background:transparent; border-radius:0; text-align:left; padding:7px; font-size:10px; overflow-wrap:anywhere; }
-.mx-cell span { color:var(--mx-warn); font-size:9px; } .mx .mx-ok span { color:var(--mx-ok); } .mx .mx-na span { color:var(--mx-muted); }
-.mx-cell strong { line-height:1.4; } .mx-cell small { font-size:9px; } .mx .mx-cell:hover { background:color-mix(in srgb,var(--mx-accent) 10%,var(--mx-bg)); }
-.mx-legenda { font-size:10px; color:var(--mx-muted); } .mx-lista { display:none; }
+.mx .mx-cell:hover { background:color-mix(in srgb,var(--mx-accent) 10%,var(--mx-bg)); }
+/* Os tons por ação: verde o conferido e o aceito, âmbar o a implementar, azul o a avaliar, vermelho o a aceitar ou avaliar, cinza o resto. */
+.mx-tom-ok { color:var(--mx-ok); } .mx-tom-warn { color:var(--mx-warn); } .mx-tom-info { color:var(--mx-blue); } .mx-tom-risk { color:var(--mx-accent); } .mx-tom-muted { color:var(--mx-muted); }
+.mx-estado { font-size:9px; font-weight:650; }
+.mx-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:baseline; background:currentColor; flex:none; }
+.mx-tom-info .mx-dot,.mx-tom-warn .mx-dot { background:transparent; box-shadow:inset 0 0 0 1.5px currentColor; }
+.mx-obrigacoes { list-style:none; margin:2px 0 0; padding:0; display:flex; flex-direction:column; gap:2px; }
+/* Na célula e na legenda o texto fica escuro e só o ponto leva o tom, como no desktop. */
+.mx-obrigacoes li,.mx-legenda span { display:flex; align-items:baseline; line-height:1.35; font-weight:600; color:var(--mx-ink); }
+.mx-obrigacoes .mx-obrigacoes-mais { color:var(--mx-muted); font-weight:400; }
+.mx-tom-ok .mx-dot { color:var(--mx-ok); } .mx-tom-warn .mx-dot { color:var(--mx-warn); } .mx-tom-info .mx-dot { color:var(--mx-blue); }
+.mx-tom-risk .mx-dot { color:var(--mx-accent); } .mx-tom-muted .mx-dot { color:var(--mx-muted); }
+.mx-cell strong { line-height:1.4; } .mx-cell small { font-size:9px; }
+/* As células da task levam a barra azul; as de outras tasks ficam esmaecidas e servem só de consulta. */
+.mx .mx-cell.mx-sua { box-shadow:inset 3px 0 0 var(--mx-blue); }
+.mx .mx-cell.mx-esmaecida { background:var(--neutro-tinta); color:var(--mx-muted); }
+.mx-cell.mx-esmaecida strong,.mx-cell.mx-esmaecida .mx-estado,.mx-cell.mx-esmaecida .mx-obrigacoes li,.mx-cell.mx-esmaecida .mx-icone { color:var(--mx-muted); font-weight:500; }
+.mx-cell.mx-esmaecida .mx-dot { color:var(--mx-muted); background:transparent; box-shadow:inset 0 0 0 1.5px currentColor; }
+.mx .mx-cell.mx-empty.mx-esmaecida { background:var(--neutro-tinta); color:var(--mx-muted); }
+.mx .mx-cell.mx-esmaecida:hover { background:var(--superficie-2); }
+.mx td.mx-fora { background:var(--pagina); }
+.mx-legenda { font-size:10px; color:var(--mx-muted); } .mx-legenda span { display:inline-flex; align-items:baseline; margin-right:8px; white-space:nowrap; }
+.mx-destaque { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 12px; border-left:3px solid var(--mx-blue); background:color-mix(in srgb,var(--mx-blue) 7%,var(--mx-bg)); padding:8px 10px; margin:10px 0; font-size:11px; }
+.mx-destaque p { margin:0; } .mx-destaque button { min-height:28px; padding:3px 9px; font-size:11px; }
+.mx-lista { display:none; }
 .mx .mx-cell.mx-selecionada { border:1px solid var(--mx-accent); border-radius:5px; background:color-mix(in srgb,var(--mx-accent) 10%,var(--mx-bg)); }
 .mx-eixo { border-bottom:1px solid var(--mx-border); padding:8px 0; } .mx-eixo button { font-size:10px; }
 .mx-map-grid { display:grid; grid-template-columns:180px minmax(0,1fr); gap:12px; align-items:stretch; }
@@ -87,6 +115,34 @@
 .mx-review-grid>section:first-child { min-width:0; }
 .mx-cell-editor textarea { min-height:49px; height:49px; }
 .mx-cell-editor .mx-alerta { background:var(--alerta-tinta); border-color:var(--mx-warn); }
+/* O cartão de cada obrigação: a barra da cor da ação, o estado e o texto, quem e quando, e a divulgação do resultado, do aceite ou das evidências. */
+.mx .mx-obrigacao { border:1px solid var(--mx-border); border-left:3px solid var(--mx-border); border-radius:6px; padding:8px 10px; margin:8px 0; min-width:0; overflow-wrap:anywhere; color:var(--mx-ink); }
+.mx-obrigacao.mx-tom-ok { border-left-color:var(--mx-ok); } .mx-obrigacao.mx-tom-risk { border-left-color:var(--mx-accent); }
+.mx-obrigacao.mx-tom-info { border-left-color:var(--mx-blue); } .mx-obrigacao.mx-tom-warn { border-left-color:var(--mx-warn); } .mx-obrigacao.mx-tom-muted { border-left-color:var(--mx-muted); }
+.mx-obrigacao-topo { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.mx-obrigacao-topo strong { display:block; font-size:12px; line-height:1.4; }
+.mx-obrigacao.mx-tom-ok .mx-acao,.mx-obrigacao.mx-tom-ok .mx-icone { color:var(--mx-ok); } .mx-obrigacao.mx-tom-risk .mx-acao,.mx-obrigacao.mx-tom-risk .mx-icone { color:var(--mx-accent); }
+.mx-obrigacao.mx-tom-info .mx-acao,.mx-obrigacao.mx-tom-info .mx-icone { color:var(--mx-blue); } .mx-obrigacao.mx-tom-warn .mx-acao,.mx-obrigacao.mx-tom-warn .mx-icone { color:var(--mx-warn); }
+.mx-obrigacao.mx-tom-muted .mx-acao,.mx-obrigacao.mx-tom-muted .mx-icone { color:var(--mx-muted); }
+.mx-obrigacao-texto { margin:2px 0 0; font-size:12px; }
+.mx-obrigacao-topo small { display:block; margin-top:3px; }
+/* A divulgação fica à direita do cartão em tinta do texto, como na proposta; o foco continua visível. */
+.mx-obrigacao-topo>button { flex:none; min-height:28px; padding:2px 4px; font-size:12px; color:var(--mx-ink); border:0; background:none; }
+.mx-obrigacao-detalhe { margin-top:8px; border-top:1px solid var(--mx-border); padding-top:4px; }
+.mx-aceite { margin-top:8px; }
+.mx-aceite form,.mx-desativacao { border:1px solid var(--mx-border); border-radius:6px; padding:10px; background:var(--mx-field); }
+.mx-aceite p { font-size:11px; margin:6px 0; }
+.mx-aceite .mx-actions,.mx-desativacao .mx-actions,.mx-nova-obrigacao .mx-actions { justify-content:flex-end; margin:8px 0 0; }
+.mx-aceite .mx-actions .mx-primary,.mx-aceite .mx-actions .mx-outline-primary,.mx-desativacao .mx-outline-primary,.mx-nova-obrigacao .mx-outline-primary { margin-left:0; }
+.mx-navegacao { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:14px 0 4px; font-size:12px; }
+.mx-navegacao .mx-link { color:var(--mx-accent); }
+.mx-navegacao span { color:var(--mx-muted); }
+.mx-mais-obrigacoes { margin:12px 0 4px; } .mx-mais-obrigacoes h4 { margin-bottom:2px; } .mx-mais-obrigacoes p { font-size:11px; margin:0 0 6px; }
+.mx-obrigacao-editavel { border:1px solid var(--mx-border); border-radius:6px; padding:8px 10px; margin:8px 0; }
+.mx-obrigacao-editavel legend { padding:0 6px; color:var(--mx-ink); font-size:11px; }
+.mx-obrigacao-editavel .mx-actions { justify-content:flex-start; }
+.mx-nova-obrigacao { border:1px dashed var(--mx-accent); border-radius:6px; padding:10px; margin:8px 0; background:color-mix(in srgb,var(--mx-accent) 5%,var(--mx-bg)); }
+.mx-nova-obrigacao>strong { display:block; font-size:12px; margin-bottom:4px; }
 .mx-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .projeto-abas { display:flex; flex-wrap:wrap; gap:4px 16px; border-bottom:1px solid var(--borda); margin:20px 0 14px; }
 .projeto-abas button { border:0; border-bottom:3px solid transparent; background:none; color:inherit; font:inherit; padding:8px 0; cursor:pointer; }
@@ -98,7 +154,9 @@
   .mx-dialog-body p { margin:4px 0 8px; }
   .mx-columns.mx-pair { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
   .mx-grade { display:none; } .mx-lista { display:block; } .mx-heading { flex-wrap:wrap; }
-  .mx-mobile-cell { border-top:1px solid var(--mx-border); padding-top:8px; margin-top:10px; } .mx .mx-cell { min-height:70px; font-size:12px; } .mx-cell span,.mx-cell small { font-size:11px; }
+  .mx-mobile-cell { border-top:1px solid var(--mx-border); padding-top:8px; margin-top:10px; } .mx .mx-cell { min-height:70px; font-size:12px; } .mx-cell small { font-size:11px; }
+  .mx-estado { font-size:11px; } .mx-obrigacoes { font-size:12px; }
+  .mx .mx-cell.mx-sua { box-shadow:inset 0 3px 0 var(--mx-blue); }
   .mx-dialog { width:calc(100% - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); margin:8px; border-radius:9px; }
   .mx-dialog-top { padding:12px 14px; } .mx-dialog-top h2 { font-size:19px; } .mx-dialog-body { padding:10px 14px; flex:1; }
   .mx-dialog-footer { flex-wrap:wrap; padding:10px 14px; } .mx-dialog-footer .mx-actions { margin:0 0 0 auto; }
@@ -125,6 +183,10 @@
   .mx-cell-editor details { font-size:10px; }
   .mx-cell-editor .mx-scope-request { font-size:10px; margin-top:5px; }
   .mx-cell-editor .mx-scope-request button { font-size:10px; min-height:24px; }
+  .mx-obrigacao-topo { flex-wrap:wrap; }
+  .mx-obrigacao-topo strong,.mx-obrigacao-texto { font-size:13px; } .mx-obrigacao-topo small { font-size:11px; }
+  .mx-obrigacao-topo>button,.mx .mx-link,.mx-destaque button { min-height:36px; }
+  .mx-navegacao { font-size:12px; flex-wrap:wrap; } .mx-navegacao .mx-link { max-width:45%; overflow-wrap:anywhere; text-align:left; }
   .mx-map-grid>aside .mx-componente { display:inline-block; width:auto; vertical-align:top; margin:4px 3px 4px 0; max-width:100%; }
   .mx-map-grid>aside .mx-componente small { display:none; }
   .mx-map-context { align-items:flex-start; flex-direction:column; gap:8px; }

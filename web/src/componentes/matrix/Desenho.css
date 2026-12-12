@@ -1,0 +1,183 @@
+/* Desenho da matriz (aba Impactos do projeto): as cores do editor de fluxos — layer em laranja (Rule/Tech Plan), avaliação em ciano
+   (etapa), evidência e artefato em cinza (Entrega) e o impacto entre componentes em violeta. Texto dos chips com contraste AA no tema claro. */
+.mx { --dz-layer:#a3460b; --dz-layer-tinta:#fdf0e5; --dz-layer-borda:#f0b58c; --dz-layer-ponto:#e06d1f;
+  --dz-avaliacao:#0b6b5e; --dz-avaliacao-tinta:#e6f5f2; --dz-avaliacao-borda:#8fcfc3; --dz-avaliacao-ponto:#14a08a;
+  --dz-evidencia:#3d4756; --dz-evidencia-tinta:#f1f3f6; --dz-evidencia-borda:#d2d7de; --dz-evidencia-ponto:#6c7584;
+  --dz-impacto:#6b4fd0; --dz-impacto-texto:#5a3db8; --dz-impacto-borda:#cbbff2; --dz-selecao:#2f6fd6; --dz-linha:#e3e7ec; }
+
+/* Barra: as visões, o resumo, os modos, a paleta e o salvar numa linha, como na proposta. */
+.mx-desenho-barra { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:10px 0 12px; }
+.mx-segmentos { display:inline-flex; flex:none; border:1px solid var(--mx-border); border-radius:6px; overflow:hidden; background:var(--mx-bg); }
+.mx .mx-segmentos button { min-height:34px; border:0; border-left:1px solid var(--mx-border); border-radius:0; background:var(--mx-bg); padding:6px 13px; font-size:13px; white-space:nowrap; }
+.mx .mx-segmentos button:first-child { border-left:0; }
+.mx .mx-segmentos button[aria-pressed=true] { background:var(--primaria-tinta); color:var(--primaria); font-weight:600; }
+.mx-desenho-info { flex:1 1 220px; margin:0!important; color:var(--mx-muted); font-size:12px; min-width:0; }
+.mx .mx-desenho-paleta-botao { min-height:34px; padding:6px 13px; background:var(--mx-bg); font-size:13px; }
+.mx .mx-desenho-paleta-botao[aria-pressed=true] { border-color:var(--mx-border); background:var(--mx-bg); font-weight:400; }
+.mx .mx-desenho-salvar { min-height:36px; padding:6px 15px; font-size:13px; }
+.mx-desenho-aviso { margin:6px 0 10px!important; }
+.mx-desenho-aviso p { margin:2px 0; }
+
+/* O quadro: a área rolável (pontos numa camada própria, para o texto dos cartões ser medido sobre o branco) e a paleta à direita. */
+.mx-desenho-quadro { position:relative; display:grid; grid-template-columns:minmax(0,1fr); height:760px; border:1px solid var(--borda); border-radius:8px; background:var(--pagina); overflow:hidden; }
+.mx-desenho-quadro.mx-com-paleta { grid-template-columns:minmax(0,1fr) 262px; }
+.mx-desenho-area { position:relative; overflow:auto; min-width:0; min-height:0; }
+.mx-desenho-palco { position:relative; min-width:100%; min-height:100%; }
+.mx-desenho-pontos { position:absolute; inset:0; background-image:radial-gradient(circle, #cfd5dd 1.1px, transparent 1.3px); background-size:18px 18px; pointer-events:none; }
+.mx-desenho-escala { position:absolute; left:0; top:0; transform-origin:0 0; }
+.mx-desenho-setas { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.mx-desenho-setas path { fill:none; stroke:var(--dz-impacto); stroke-width:1.6; }
+.mx-desenho-setas marker path { fill:var(--dz-impacto); stroke:none; }
+.mx-seta-rotulo { position:absolute; z-index:2; transform:translate(-50%,-50%); padding:0 7px; border:1px solid var(--dz-impacto-borda); border-radius:10px; background:#fff; color:var(--dz-impacto-texto); font-size:11px; line-height:17px; white-space:nowrap; pointer-events:none; }
+.mx-desenho-vazio { position:absolute; left:24px; top:24px; margin:0!important; color:var(--mx-muted); }
+
+/* O cartão: o componente impactado, com as portas da layer (em cima) e da avaliação (embaixo). */
+.mx-cartao { position:absolute; z-index:1; width:250px; background:#fff; border:1px solid #d3d9e0; border-radius:8px; box-shadow:0 1px 2px rgb(16 24 40 / .06); color:var(--mx-ink); font-size:12px; touch-action:none; }
+.mx-cartao.mx-movel { cursor:grab; } .mx-cartao.mx-movel:active { cursor:grabbing; }
+.mx-cartao.mx-selecionado { border:2px solid var(--dz-selecao); box-shadow:0 0 0 4px rgb(47 111 214 / .16); margin:-1px 0 0 -1px; }
+.mx-cartao:focus-visible { outline:2px solid var(--dz-selecao); outline-offset:3px; }
+.mx-cartao-chips { display:flex; flex-wrap:wrap; gap:4px 5px; padding:10px 11px 9px; }
+.mx-cartao-topo { border-bottom:1px solid var(--dz-linha); padding-top:13px; }
+.mx-cartao-baixo { border-top:1px solid var(--dz-linha); padding-bottom:13px; }
+.mx-cartao-corpo { padding:10px 11px 9px; }
+.mx-cartao-titulo { display:flex; align-items:center; gap:7px; min-width:0; }
+/* O título fica com o espaço que sobra e só quebra entre palavras; a marca do autor é que se corta, nunca o nome do componente. */
+.mx-cartao-titulo strong { flex:1 1 auto; font-size:13px; font-weight:600; line-height:1.3; min-width:0; overflow-wrap:break-word; }
+.mx-cartao-icone { flex:none; position:relative; width:16px; height:16px; border:1px solid #b8c0cb; border-radius:4px; background:#fff; }
+.mx-cartao-icone::after { content:''; position:absolute; left:4px; top:4px; width:6px; height:6px; background:#4a56d8; transform:rotate(45deg); }
+.mx-cartao-autor { flex:none; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid #c7cdd6; border-radius:9px; padding:0 7px; font-size:10px; line-height:16px; color:#4b5563; background:#fff; }
+.mx .mx-cartao-editar { margin-left:auto; flex:none; min-height:22px; border:0; background:transparent; padding:0 2px; color:var(--info); font-size:12px; }
+.mx .mx-cartao-rotulo { margin:7px 0 2px!important; font-weight:600; font-size:12.5px; line-height:1.35; }
+.mx .mx-cartao-sem-rotulo { margin:7px 0 2px!important; color:var(--mx-muted); font-size:11px; font-style:italic; }
+.mx .mx-cartao-linha { margin:0!important; color:var(--mx-muted); font-size:11px; line-height:1.4; }
+.mx-cartao-sem-avaliacao { color:var(--mx-muted); font-size:11px; }
+.mx .mx-porta { position:absolute; left:50%; z-index:2; width:14px; height:14px; min-height:0; margin-left:-7px; padding:0; border:2px solid; border-radius:50%; background:#fff; }
+.mx .mx-porta:disabled { background:#fff; }
+.mx .mx-porta-layer { top:-8px; border-color:var(--dz-layer-ponto); }
+.mx .mx-porta-avaliacao { bottom:-8px; border-color:var(--dz-avaliacao-ponto); }
+.mx .mx-porta.mx-alvo { width:20px; height:20px; margin-left:-10px; box-shadow:0 0 0 5px rgb(47 111 214 / .18); }
+.mx .mx-porta-layer.mx-alvo { top:-11px; background:var(--dz-layer-tinta); } .mx .mx-porta-avaliacao.mx-alvo { bottom:-11px; background:var(--dz-avaliacao-tinta); }
+
+/* Os chips: layer laranja, avaliação ciano, evidência cinza, "sem decisão" tracejado e o impacto em violeta. */
+.mx .mx-chip { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-height:0; border:1px solid; border-radius:11px; padding:1px 8px; font-size:11px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mx-chip > i { flex:none; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.mx .mx-chip-layer { background:var(--dz-layer-tinta); border-color:var(--dz-layer-borda); color:var(--dz-layer); } .mx-chip-layer > i { background:var(--dz-layer-ponto); }
+.mx .mx-chip-sem-decisao { background:transparent; border:1px dashed var(--dz-layer-ponto); color:var(--dz-layer); }
+.mx .mx-chip-avaliacao { background:var(--dz-avaliacao-tinta); border-color:var(--dz-avaliacao-borda); color:var(--dz-avaliacao); } .mx-chip-avaliacao > i { background:var(--dz-avaliacao-ponto); }
+.mx .mx-chip-a-definir { background:transparent; border-style:dashed; }
+.mx .mx-chip-evidencia { background:var(--dz-evidencia-tinta); border-color:var(--dz-evidencia-borda); color:var(--dz-evidencia); } .mx-chip-evidencia > i { background:var(--dz-evidencia-ponto); }
+.mx .mx-chip-impacto { background:#fff; border-color:var(--dz-impacto-borda); color:var(--dz-impacto-texto); }
+/* Em Execução, a avaliação toma a cor da ação: conferida, a avaliar, a implementar ou a aceitar. */
+.mx .mx-chip-estado.mx-tom-ok { background:var(--sucesso-tinta); border-color:color-mix(in srgb,var(--sucesso) 40%,#fff); color:var(--sucesso); }
+.mx .mx-chip-estado.mx-tom-info { background:var(--info-tinta); border-color:color-mix(in srgb,var(--info) 35%,#fff); color:var(--info); }
+.mx .mx-chip-estado.mx-tom-warn { background:var(--alerta-tinta); border-color:color-mix(in srgb,var(--alerta) 35%,#fff); color:var(--alerta); }
+.mx .mx-chip-estado.mx-tom-risk { background:var(--primaria-tinta); border-color:color-mix(in srgb,var(--primaria) 35%,#fff); color:var(--primaria); }
+.mx .mx-chip-estado.mx-tom-muted { background:var(--mx-field); border-color:var(--mx-border); color:var(--mx-muted); }
+.mx-chip-estado > i { background:currentColor; }
+
+/* Zoom, Ajustar e Organizar à esquerda; a legenda no centro — sobre o quadro, sem rolar com ele. */
+.mx-desenho-rodape { position:absolute; left:14px; right:14px; bottom:14px; z-index:3; display:flex; align-items:center; gap:12px; pointer-events:none; }
+.mx-com-paleta .mx-desenho-rodape { right:276px; }
+.mx-desenho-zoom,.mx-desenho-legenda { pointer-events:auto; display:inline-flex; align-items:center; border:1px solid var(--borda); border-radius:8px; background:#fff; box-shadow:0 1px 2px rgb(16 24 40 / .05); }
+.mx-desenho-zoom { gap:2px; padding:3px 6px; }
+.mx .mx-desenho-zoom button { min-height:28px; border:0; background:transparent; padding:2px 7px; font-size:12px; }
+.mx .mx-desenho-zoom button:disabled { background:transparent; }
+.mx-desenho-zoom output { min-width:40px; text-align:center; font-weight:650; font-size:12px; }
+.mx-desenho-legenda { margin:0 auto!important; gap:14px; padding:6px 12px; font-size:12px; }
+.mx-desenho-legenda span { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+.mx-desenho-legenda span::before { content:''; flex:none; width:16px; height:16px; border:1px solid; border-radius:50%; }
+.mx-legenda-impacto::before { width:20px!important; height:0!important; border:0!important; border-top:2px solid var(--dz-impacto)!important; border-radius:0!important; }
+.mx-legenda-layer::before { border-color:var(--dz-layer-borda)!important; background:var(--dz-layer-tinta); }
+.mx-legenda-avaliacao::before { border-color:var(--dz-avaliacao-borda)!important; background:var(--dz-avaliacao-tinta); }
+.mx-legenda-evidencia::before { border-color:var(--dz-evidencia-borda)!important; background:var(--dz-evidencia-tinta); }
+.mx-legenda-sem-decisao::before { border:1px dashed var(--dz-layer-ponto)!important; }
+
+/* A paleta: busca, componentes (+ Novo), layers (+ Nova), avaliações e evidências, arrastáveis e ativáveis pelo teclado. */
+.mx-paleta { min-height:0; overflow:auto; border-left:1px solid var(--borda); background:#fff; padding:14px 14px 18px; }
+.mx-paleta-topo { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.mx-paleta-topo h4 { margin:0!important; font-size:14px!important; }
+.mx .mx-paleta-fechar { min-height:24px; border:0; background:transparent; padding:0 4px; font-size:18px; line-height:1; color:var(--mx-muted); }
+.mx .mx-paleta-busca { height:46px; min-height:46px; resize:none; overflow:hidden; padding:5px 9px; font-size:12px; line-height:1.4; }
+.mx-paleta section { margin-top:14px; }
+.mx-paleta-secao { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.mx-paleta-secao h5 { margin:0; font-size:11px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--mx-ink); }
+.mx .mx-paleta-secao .mx-link { min-height:22px; padding:0; font-size:11px; }
+.mx-paleta-componentes { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.mx .mx-paleta-componentes button { display:flex; width:100%; align-items:center; justify-content:space-between; gap:8px; min-height:28px; padding:3px 9px; border:1px solid var(--dz-linha); border-radius:6px; background:#fff; font-size:12px; text-align:left; cursor:grab; }
+.mx-paleta-componentes button span { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mx-paleta-componentes button small { flex:none; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--mx-muted); font-size:10px; }
+.mx .mx-paleta-componentes button.mx-no-desenho { border-color:color-mix(in srgb,var(--dz-selecao) 35%,var(--dz-linha)); }
+.mx-paleta-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.mx .mx-paleta-chips .mx-chip { cursor:grab; }
+.mx .mx-paleta-ajuda { margin:16px 0 0!important; color:var(--mx-muted); font-size:11px; line-height:1.5; }
+.mx-paleta-cadastro { border:1px dashed var(--mx-border); border-radius:6px; padding:8px; margin:0 0 8px; background:var(--mx-field); }
+.mx-paleta-cadastro label { margin:4px 0; } .mx-paleta-cadastro textarea { min-height:44px; }
+.mx-paleta-cadastro .mx-actions { justify-content:flex-end; margin:6px 0 0; } .mx-paleta-cadastro .mx-actions .mx-outline-primary { margin-left:0; }
+
+/* A lista do celular: os cartões na ordem do Organizar, com os mesmos chips; a seta vira a linha "impacta → destino". */
+.mx-desenho-lista { display:none; list-style:none; margin:0; padding:0; }
+.mx-desenho-lista > li { margin:0 0 12px; }
+.mx-desenho-lista .mx-cartao { position:static; width:100%; }
+.mx .mx-desenho-lista-seta { display:flex; align-items:center; gap:6px; margin:6px 0 0 12px!important; color:var(--dz-impacto-texto); font-size:12px; }
+.mx-desenho-lista-seta .mx-seta-rotulo { position:static; transform:none; }
+.mx-desenho-lista-vazia { display:none; }
+
+/* O diálogo do impacto: duas colunas, títulos em versalete e linhas com o chip à esquerda e a decisão à direita. */
+.mx-dialog.mx-impacto-editor { width:min(1020px,calc(100% - 32px)); }
+.mx-impacto-editor .mx-dialog-context { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+/* O subtítulo é texto corrido, como na proposta: só a aplicação, o mapa e a matriz vão no selo. */
+.mx .mx-impacto-origem { border:0; padding:0; font-size:12px; white-space:normal; color:var(--mx-ink); }
+.mx-impacto-editor input:not([type=checkbox]),.mx-impacto-editor textarea,.mx-impacto-editor .mx-value { background:#fff; }
+.mx-impacto-editor select { padding-right:30px; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='%23596475' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; }
+/* O título do desenho no tamanho da proposta; a grade conserva o dela. */
+.mx-heading.mx-heading-desenho h3 { font-size:18px; } .mx-heading.mx-heading-desenho p { font-size:12px; }
+.mx-impacto-editor .mx-dialog-footer button { min-height:38px; padding:7px 16px; font-size:13px; }
+/* Como na proposta: Cancelar branco com contorno e o × alinhado ao topo do cabeçalho. */
+.mx .mx-impacto-editor .mx-dialog-footer button:not(.mx-primary) { background:#fff; }
+.mx-impacto-editor .mx-dialog-top { align-items:flex-start; }
+.mx-impacto-editor .mx-dialog-top small { text-transform:uppercase; }
+.mx-impacto-editor .mx-dialog-body { padding:0; }
+.mx-impacto-editor .mx-dialog-body > [role=alert] { margin:12px 22px 0; }
+.mx-impacto-colunas { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.mx-impacto-colunas > div { padding:12px 26px 18px; min-width:0; }
+.mx-impacto-colunas > div + div { border-left:1px solid var(--borda); }
+.mx-impacto-secao { margin:10px 0 16px; }
+.mx-impacto-secao h4 { margin:0 0 7px!important; font-size:12px!important; letter-spacing:.04em; text-transform:uppercase; }
+.mx-impacto-titulo { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.mx .mx-impacto-titulo .mx-link { min-height:22px; padding:0; color:var(--primaria); font-size:12px; }
+.mx-impacto-secao label { color:var(--mx-ink); font-size:12px; font-weight:400; }
+.mx-impacto-rotulo-campo { display:block; margin:8px 0 4px; font-size:12px; }
+.mx-impacto-secao .mx-value { margin-top:0; min-height:34px; }
+.mx-impacto-linha { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; min-height:40px; margin:0 0 6px; padding:6px 10px; border:1px solid var(--borda); border-radius:6px; font-size:12px; }
+.mx-impacto-linha > span:last-child:not(.mx-chip) { text-align:right; }
+.mx-impacto-origens { align-items:flex-start; flex-wrap:nowrap; }
+.mx-impacto-entradas { display:flex; flex:1 1 auto; flex-direction:column; gap:6px; min-width:0; }
+.mx-impacto-entrada { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; }
+.mx .mx-impacto-ligar { flex:none; min-height:22px; padding:0; color:var(--primaria); font-size:12px; }
+.mx-impacto-estado { display:inline-flex; align-items:center; gap:8px; color:var(--mx-ink); font-size:12px; }
+.mx-impacto-ligada { color:var(--sucesso); font-weight:600; }
+.mx-impacto-chips { display:inline-flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:5px; }
+.mx .mx-chip-curto { padding:1px 9px; }
+.mx-impacto-chips .mx-link { min-height:22px; padding:0 4px; }
+.mx-impacto-motivo { flex-basis:100%; }
+.mx-impacto-motivo .mx-actions { justify-content:flex-end; margin:4px 0 0; } .mx-impacto-motivo .mx-actions .mx-outline-primary { margin-left:0; }
+.mx-impacto-form { border:1px dashed var(--mx-accent); border-radius:6px; padding:8px 10px; margin:6px 0; background:color-mix(in srgb,var(--mx-accent) 4%,var(--mx-bg)); }
+.mx-impacto-form .mx-actions { justify-content:flex-end; margin:6px 0 0; } .mx-impacto-form .mx-actions .mx-outline-primary { margin-left:0; }
+.mx-impacto-responsavel { margin-top:6px; }
+.mx-impacto-resumo { margin:0!important; font-size:12px; color:var(--mx-muted); }
+.mx-impacto-resumo strong { color:var(--alerta); }
+.mx-impacto-editor .mx-dialog-footer .mx-actions { margin:0; flex-wrap:nowrap; }
+
+@media(max-width:700px) {
+  .mx-desenho-quadro,.mx-desenho-paleta-botao { display:none!important; }
+  .mx-desenho-lista { display:block; } .mx-desenho-lista-vazia { display:block; }
+  .mx-desenho-barra { gap:8px; } .mx-desenho-barra > nav { width:100%; overflow-x:auto; }
+  .mx .mx-segmentos button { padding:6px 10px; font-size:12px; }
+  .mx-desenho-info { flex-basis:100%; }
+  .mx .mx-desenho-salvar { margin-left:auto; }
+  /* Em 390 px o diálogo do impacto ocupa a tela, como os demais diálogos da Matrix. */
+  .mx-dialog.mx-impacto-editor { width:calc(100% - 16px); }
+  .mx-impacto-colunas { grid-template-columns:minmax(0,1fr); }
+  .mx-impacto-colunas > div { padding:6px 14px 10px; } .mx-impacto-colunas > div + div { border-left:0; border-top:1px solid var(--borda); }
+  .mx-impacto-editor .mx-dialog-footer { flex-direction:column; align-items:stretch; } .mx-impacto-editor .mx-dialog-footer .mx-actions { justify-content:flex-end; }
+}
