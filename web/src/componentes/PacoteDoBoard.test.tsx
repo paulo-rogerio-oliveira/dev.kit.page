@@ -53,6 +53,7 @@ it.each([401, 403, 409])('configuração recusada com %i conserva a escolha até
 });
 
 it('a conferência usa o mesmo ID do transporte e descarta respostas sem comando associado', async () => {
+  // As respostas da fila sem ID não provam a origem do pacote.
   const texto = JSON.stringify({ tipo: 'origens-artefato', projeto: 'demo', resultados: [] });
   const criar = vi.fn().mockResolvedValue({ ok: true });
   const conversa = { conversa: { comandos: [], respostas: [
@@ -130,6 +131,27 @@ it('leitor consulta o pacote mas não gera', async () => {
   expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
   expect(screen.getByRole('combobox', { name: 'Configuração do pacote' })).toBeDisabled();
   expect(tela.gerar).not.toHaveBeenCalled(); expect(tela.conferir).not.toHaveBeenCalled();
+});
+
+it('resposta de links em andamento não libera a configuração após 409; só reler o projeto libera com a nova versão', async () => {
+  const tela = montar({ ...projeto, configuracaoDoPacote: 'Debug' });
+  let concluir!: (p: PedidoDoPacote[]) => void;
+  tela.pedido.mockReturnValueOnce(new Promise(pronto => { concluir = pronto; }));
+  const salvar = vi.spyOn(api, 'editarConfiguracaoDoPacote').mockRejectedValue(new ErroDaApi(409, 'O projeto mudou.'));
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  await waitFor(() => expect(tela.detalhe).toHaveBeenCalled());
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Release');
+  expect(screen.getByLabelText('Configuração do pacote')).toBeDisabled();
+  concluir([]);
+  await screen.findByRole('button', { name: 'Atualizar lista e links' });
+  expect(screen.getByLabelText('Configuração do pacote')).toBeDisabled();
+  expect(salvar).toHaveBeenCalledTimes(1);
+  tela.detalhe.mockResolvedValue({ ...projeto, versao: 8, configuracaoDoPacote: 'Debug' });
+  await userEvent.click(screen.getByRole('button', { name: 'Atualizar lista e links' }));
+  await waitFor(() => expect(screen.getByLabelText('Configuração do pacote')).toBeEnabled());
+  salvar.mockResolvedValue({ ...projeto, versao: 9, configuracaoDoPacote: 'Release' });
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Release');
+  expect(salvar).toHaveBeenLastCalledWith('token-demo', 1, 8, 'Release');
 });
 
 it('reabrir após refresh descobre pedidos do desktop sem IDs na conversa e conserva todas as origens', async () => {
