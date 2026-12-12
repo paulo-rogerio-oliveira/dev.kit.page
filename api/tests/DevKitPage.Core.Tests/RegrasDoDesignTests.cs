@@ -25,6 +25,44 @@ public sealed class RegrasDoDesignTests
     public void A_url_do_repositorio_e_normalizada_em_https_ssh_git_e_maiusculas(string? url, string chave)
         => Assert.Equal(chave, DesignV1.ChaveDoRepositorio(url));
 
+    /// <summary>
+    /// (projeto visual · item 5) A identidade do cache é a pasta que o dev.kit criou para o projeto de design — a que as
+    /// propostas fixadas nos planos guardam (os dois casos são as pastas reais do git.kit e do dev.kit.page).
+    /// </summary>
+    [Theory]
+    [InlineData("github.com/paulo-rogerio-oliveira/git.kit", "github-com-paulo-rogerio-oliveira-git-kit-55a8ebea5417f232")]
+    [InlineData("github.com/paulo-rogerio-oliveira/dev.kit.page", "github-com-paulo-rogerio-oliveira-dev-kit-page-1ac8edc17aa0853b")]
+    public void A_identidade_do_cache_e_a_pasta_do_dev_kit(string chave, string identidade)
+        => Assert.Equal(identidade, DesignV1.IdentidadeDoCache(chave));
+
+    [Fact]
+    public void A_identidade_sem_letra_vira_projeto_e_o_nome_para_em_48()
+    {
+        Assert.Matches("^projeto-[0-9a-f]{16}$", DesignV1.IdentidadeDoCache("///"));
+        var longa = DesignV1.IdentidadeDoCache("github.com/" + new string('a', 80));
+        Assert.Equal(48 + 1 + 16, longa.Length);
+        Assert.StartsWith("github-com-aaa", longa);
+    }
+
+    [Fact]
+    public void O_pedido_de_propostas_exige_referencias_na_forma_do_planejamento_e_tem_teto()
+    {
+        var valida = new ReferenciaDePropostaV1("github-com-acme-portal-0123456789abcdef", "checkout", 2, new string('a', 64));
+        Assert.Equal(string.Empty, RegrasDoDesign.ValidarReferencias(new PedidoDePropostasV1([valida])));
+        Assert.Contains("Envie as referências", RegrasDoDesign.ValidarReferencias(null));
+        Assert.Contains("Envie as referências", RegrasDoDesign.ValidarReferencias(new PedidoDePropostasV1([])));
+        Assert.Contains("Envie as referências", RegrasDoDesign.ValidarReferencias(new PedidoDePropostasV1(null)));
+        Assert.Contains($"até {DesignV1.MaximoDeReferencias}",
+            RegrasDoDesign.ValidarReferencias(new PedidoDePropostasV1(Enumerable.Repeat(valida, DesignV1.MaximoDeReferencias + 1).ToArray())));
+        foreach (var torta in new[]
+                 {
+                     valida with { Projeto = "Maiusculas" }, valida with { Projeto = "" }, valida with { Tela = "../fora" },
+                     valida with { Versao = 0 }, valida with { Hash = "curto" }, valida with { Hash = new string('a', 64) + "\n" },
+                 })
+            Assert.Equal("Referência de proposta inválida: informe projeto, tela, versão positiva e hash SHA-256.",
+                RegrasDoDesign.ValidarReferencias(new PedidoDePropostasV1([valida, torta])));
+    }
+
     [Fact]
     public void Sem_empresa_o_nivel_e_sempre_usuario_e_com_empresa_o_padrao_e_empresa()
     {

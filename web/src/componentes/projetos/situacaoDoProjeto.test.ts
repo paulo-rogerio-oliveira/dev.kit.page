@@ -43,13 +43,13 @@ describe('situação exibida do projeto (boards-estados, item 5)', () => {
 
 describe('ação de aprovar ou disparar', () => {
   it('o leitor (ou quem não tem papel) não tem ação', () => {
-    for (const papel of ['leitor', '', undefined])
+    for (const papel of ['leitor', '', undefined] as const)
       for (const situacao of ['aguardando', 'aprovado'])
         expect(acaoDoProjeto(projeto({ papel, situacao }), projeto().itens)).toBeNull();
   });
 
   it('aguardando aprovação é Aprovar plano; aprovado sem disparo é Disparar projeto, para dono e editor', () => {
-    for (const papel of ['dono', 'editor']) {
+    for (const papel of ['dono', 'editor'] as const) {
       expect(acaoDoProjeto(projeto({ papel, situacao: 'aguardando' }), projeto().itens)).toEqual({ acao: 'aprovar', rotulo: 'Aprovar plano' });
       expect(acaoDoProjeto(projeto({ papel }), projeto().itens)).toEqual({ acao: 'disparar', rotulo: 'Disparar projeto' });
     }

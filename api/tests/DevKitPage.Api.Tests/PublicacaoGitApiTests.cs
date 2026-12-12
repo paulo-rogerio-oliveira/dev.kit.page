@@ -158,6 +158,34 @@ public sealed class PublicacaoGitApiTests : IDisposable
         Console.WriteLine($"RECIBO ISOLADO sha={Sha} motor={Motor} versao={primeira.Recibo.Versao} hash={pedido.Sha256} GET=conferido");
     }
 
+    /// <summary>
+    /// (US #878) O pacote do Git com a skill de compilação MARCADA: o <c>ConferirPacote</c> aceita (o hash do manifesto confere
+    /// com o arquivo pela regra do site), a release serve os bytes com o campo, e o manifesto traz o hash da marcada. O mesmo
+    /// arquivo marcado com o hash da DESMARCADA no manifesto é recusado (o hash acompanha a marcação), sem release nem recibo.
+    /// </summary>
+    [Fact]
+    public async Task Pacote_do_git_com_a_skill_marcada_publica_e_o_hash_sem_a_marcacao_e_recusado()
+    {
+        await SemearAsync(Inicial);
+        var marcada = FormatosDoCatalogo.ExportarSkill(new SkillDoCatalogo("exemplo", "Exemplo", "v2", [], [], true, false, false, true));
+        var lidoMarcado = GeradorDoManifesto.Ler("skill", "exemplo", "skills/exemplo.json", marcada);
+        using var cliente = Cliente();
+
+        var adulterado = Pacote(GeradorDoManifesto.Gerar(Inicial, [Lido("v2")], 151).Manifesto, marcada);
+        Assert.Equal(HttpStatusCode.BadRequest, (await cliente.PostAsJsonAsync(Raiz + "/publicar", adulterado)).StatusCode);
+        await SemPublicacaoAsync(cliente, 1);
+
+        var resposta = await cliente.PostAsJsonAsync(Raiz + "/publicar", Pacote(GeradorDoManifesto.Gerar(Inicial, [lidoMarcado], 151).Manifesto, marcada));
+        resposta.EnsureSuccessStatusCode();
+        var recibo = (await resposta.Content.ReadFromJsonAsync<ConferenciaGitV1>())!.Recibo;
+        var publicado = Assert.Single((await cliente.GetFromJsonAsync<ManifestoDoCatalogoV1>(recibo.Manifesto))!.Itens);
+        Assert.Equal(lidoMarcado.Hash, publicado.Hash);
+        Assert.NotEqual(Lido("v2").Hash, publicado.Hash);
+        using var zip = new ZipArchive(new MemoryStream(await cliente.GetByteArrayAsync(recibo.Download)));
+        using var leitor = new StreamReader(zip.GetEntry("skills/exemplo.json")!.Open());
+        Assert.True(FormatosDoCatalogo.LerSkill(await leitor.ReadToEndAsync()).MarcadaParaCompilacao);
+    }
+
     [Theory]
     [InlineData("repository")][InlineData("repository_id")][InlineData("environment")][InlineData("event_name")]
     [InlineData("ref")][InlineData("sha")][InlineData("workflow_ref")][InlineData("audience")][InlineData("issuer")][InlineData("expired")]

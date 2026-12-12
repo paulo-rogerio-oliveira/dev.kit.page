@@ -79,10 +79,16 @@ public static class SituacoesDoItem
 /// <param name="Escopo">Para onde o item vai (<see cref="EscoposDoItem"/>, a classificação base/empresa/projeto do git.kit).</param>
 /// <param name="Stack">A stack da Rule (<c>vb6</c>, <c>dotnet</c>…); vazia em qualquer stack e nos outros tipos.</param>
 /// <param name="RuleDeImpacto">A Rule é de IMPACTO (o tipo <c>impacto</c>): nunca vai para o básico.</param>
+/// <param name="RepositoriosDoPacote">
+/// (projeto visual, item 1) Os repositórios da skill marcada para o pacote ("Usar para pacote dos repositórios"): vazio na
+/// global, nulo na skill sem a marcação e nos outros tipos — o editor do Board mostra com ele a resolução no repositório. Campo
+/// opcional do v1: o cliente anterior o ignora.
+/// </param>
 public sealed record ItemEditavelV1(
     long Id, string Tipo, string Nome, string Descricao, string Categoria, string Hash, int VersaoPublicada, string Situacao,
     DateTimeOffset AlteradoEm, string AlteradoPor, IReadOnlyList<string> Dependencias, string? Conteudo,
-    string? Catalogo = null, string? Escopo = null, string? Stack = null, bool RuleDeImpacto = false);
+    string? Catalogo = null, string? Escopo = null, string? Stack = null, bool RuleDeImpacto = false,
+    IReadOnlyList<string>? RepositoriosDoPacote = null);
 
 /// <summary>
 /// Para onde vai um item (US #687) — a classificação do git.kit (<c>ClassificacaoDoCatalogo</c>) vista do site: o item do

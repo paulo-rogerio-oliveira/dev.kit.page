@@ -55,7 +55,7 @@ public sealed class FormatosDoCatalogoTests
     [Fact]
     public void Edicao_antiga_preserva_e_desmarcacao_remove_explicitamente()
     {
-        var original = new SkillDoCatalogo("x", "d", "cmd", ["Debug", "Release"], ["a", "b"], true, false, false, "compilation");
+        var original = new SkillDoCatalogo("x", "d", "cmd", ["Debug", "Release"], ["a", "b"], true, false, false, Purpose: "compilation");
         var old = original with { Purpose = null, Description = "editada" };
         Assert.Equal("compilation", FormatosDoCatalogo.AtualizarSkill(old, original).Purpose);
         Assert.Null(FormatosDoCatalogo.AtualizarSkill(old with { Purpose = "" }, original).Purpose);

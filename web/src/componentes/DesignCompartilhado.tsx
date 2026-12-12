@@ -323,23 +323,47 @@ function CartaoDaVersao({ token, coluna, destaque, aoApagar, tratar }: {
 }
 
 /** A imagem da versão: baixada com o token (a rota é autenticada) e mostrada por um blob: URL. */
-export function ImagemDaVersao({ token, versao, tratar }: { token: string; versao: VersaoDeDesign; tratar: (falha: unknown) => void }) {
+export function ImagemDaVersao({ token, versao, tratar, sobDemanda = false }: {
+  token: string; versao: VersaoDeDesign; tratar: (falha: unknown) => void; sobDemanda?: boolean;
+}) {
   return <ImagemDoDesign token={token} link={versao.link} tratar={tratar} largura={versao.largura} altura={versao.altura}
-    alt={`${tresDigitos(versao.numero)} ${versao.tipo} (${versao.largura}x${versao.altura})`} />;
+    alt={`${tresDigitos(versao.numero)} ${versao.tipo} (${versao.largura}x${versao.altura})`} sobDemanda={sobDemanda} />;
 }
 
 /**
  * A imagem de uma versão pelo LINK da API de design (`/api/design/...`), baixada com o token e mostrada por um blob: URL —
  * a mesma da comparação, reusada pela miniatura e pelo modal do chat do Board (correções do board remoto). A que não abre vira
- * o aviso "Imagem indisponível", nunca um link quebrado.
+ * o aviso "Imagem indisponível", nunca um link quebrado. Com `sobDemanda` (projeto visual · item 5), ela só é baixada quando
+ * chega perto da tela, como a mídia da landing: a aba Propostas visuais pedia todas de uma vez.
  */
-export function ImagemDoDesign({ token, link, alt, tratar, largura, altura, className = 'design-imagem' }: {
+export function ImagemDoDesign({ token, link, alt, tratar, largura, altura, className = 'design-imagem', sobDemanda = false }: {
   token: string; link: string; alt: string; tratar: (falha: unknown) => void; largura?: number; altura?: number; className?: string;
+  sobDemanda?: boolean;
 }) {
   const [url, setUrl] = useState('');
   const [falhou, setFalhou] = useState(false);
+  const [visivel, setVisivel] = useState(!sobDemanda);
+  const espera = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    const alvo = espera.current;
+    if (visivel || !alvo) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisivel(true);
+      return;
+    }
+    const observador = new IntersectionObserver((entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) {
+        setVisivel(true);
+        observador.disconnect();
+      }
+    }, { rootMargin: '200px' });
+    observador.observe(alvo);
+    return () => observador.disconnect();
+  }, [visivel]);
+
+  useEffect(() => {
+    if (!visivel) return;
     let vivo = true;
     let criada = '';
     setFalhou(false);
@@ -356,12 +380,12 @@ export function ImagemDoDesign({ token, link, alt, tratar, largura, altura, clas
       vivo = false;
       if (criada) URL.revokeObjectURL(criada);
     };
-  }, [token, link, tratar]);
+  }, [token, link, tratar, visivel]);
 
   if (falhou) return <p className={`${className} design-imagem-falhou`} role="img" aria-label={alt}>Imagem indisponível</p>;
   return url
     ? <img className={className} src={url} alt={alt} width={largura} height={altura} />
-    : <span className={`${className} design-imagem-carregando`} role="img" aria-label={`${alt} — carregando`} />;
+    : <span ref={espera} className={`${className} design-imagem-carregando`} role="img" aria-label={`${alt} — carregando`} />;
 }
 
 /** Sobrepor: a de antes embaixo e a proposta (ou a recaptura) por cima, com a opacidade no controle deslizante. */

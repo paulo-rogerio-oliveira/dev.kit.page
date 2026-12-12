@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
-import type { PedidoDoPacote, Projeto, Artefato, PrevisaoRemotaDoPacote } from '../api/projetos';
+import type { PedidoDoPacote, Projeto, Artefato, PrevisaoRemotaDoPacote, ProdutorDoPacote } from '../api/projetos';
 import type { EstadoDoArtefato } from '../api/remoto';
 import { useSessao } from '../sessao';
 import { ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDoProjeto';
@@ -36,7 +36,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     const controlador = new AbortController();
     void api.resumosDosProjetos(token, controlador.signal).then(async resumos => {
       const resumo = resumos.find(p => p.slug === slug);
-      if (!resumo) throw new Error('Sincronize este projeto no host para editar a skill do pacote.');
+      if (!resumo) throw new Error('Sincronize este projeto no host para ver o pacote.');
       const p = await api.projeto(token, resumo.id, controlador.signal);
       if (!controlador.signal.aborted) { setProjeto(p); setSemAcesso(false); setEdicaoConflitante(false); setErro(''); }
     }).catch(e => { if (!controlador.signal.aborted) {
@@ -73,7 +73,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
 
   const podeEditar = !projeto || projeto.papel === 'editor' || projeto.papel === 'dono';
   const bloqueado = desabilitado || criacao.desabilitado || semAcesso || edicaoConflitante || !podeEditar || !capacidade;
-  const motivo = !podeEditar || semAcesso ? 'Gerar pacote e editar a skill exige editor ou dono do projeto.' : criacao.motivo;
+  const motivo = !podeEditar || semAcesso ? 'Gerar pacote e editar a configuração exige editor ou dono do projeto.' : criacao.motivo;
   const assinatura = JSON.stringify([slug, projeto?.versao, projeto?.branch, projeto?.skillDoPacote ?? '', projeto?.configuracaoDoPacote ?? 'Debug', projeto?.repositorios, revisao]);
   const previsao = consultaDaPrevisao?.assinatura === assinatura && consultaDaPrevisao.comandoId
     ? criacao.origensDoPacote.find(p => p.projeto === slug && p.comandoId === consultaDaPrevisao.comandoId) : undefined;
@@ -81,8 +81,11 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     && (projeto.skillDoPacote ?? '') === (skillNoRetrato ?? '')
     && (projeto.configuracaoDoPacote ?? 'Debug') === (configuracaoNoRetrato ?? 'Debug')
     && JSON.stringify(projeto.repositorios.map(normalizarRepo).sort()) === JSON.stringify(repositorios.map(normalizarRepo).sort());
-  const produtores = previsaoRemotaAtual
-    ? previsaoRemota.map(p => ({ ...p, produtor: rotuloDoProdutor(p.produtor) })) : previsao?.resultados;
+  // (projeto visual, item 1) A previsão diz a skill de CADA repositório e a origem dela; sem a origem (o host anterior), a skill
+  // da previsão é a escolha antiga do projeto.
+  const produtores: ProdutorDoPacote[] | undefined = previsaoRemotaAtual
+    ? previsaoRemota.map(p => ({ ...p, produtor: rotuloDoProdutor(p.produtor), skill: p.produtor.tipo === 'skill' ? p.produtor.nome : '',
+      origem: p.produtor.origem ?? '', legadoAceito: p.legadoAceito ?? undefined })) : previsao?.resultados;
   // A previsão usa a consulta do projeto inteiro já oferecida pelo host; não enfileira geração.
   useEffect(() => {
     if (!aberto || bloqueado || !projeto || previsaoRemotaAtual || previsaoPedida.current === assinatura) return;
@@ -93,15 +96,6 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     });
   }, [aberto, bloqueado, projeto, previsaoRemotaAtual, assinatura, criacao, slug]);
 
-  async function salvarSkill(nomeDaSkill: string) {
-    if (!projeto || !token || bloqueado) throw new Error(motivo);
-    try { setProjeto(await api.editarSkillDoPacote(token, projeto.id, projeto.versao, nomeDaSkill)); }
-    catch (e) {
-      if (e instanceof ErroDaApi && [401, 403].includes(e.status)) setSemAcesso(true);
-      if (e instanceof ErroDaApi && e.status === 409) setEdicaoConflitante(true);
-      throw e;
-    }
-  }
   async function salvarConfiguracao(valor: 'Debug' | 'Release') {
     if (!projeto || !token || bloqueado) throw new Error(motivo);
     try { setProjeto(await api.editarConfiguracaoDoPacote(token, projeto.id, projeto.versao, valor)); }
@@ -118,7 +112,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       artefatos={artefatos} pedidos={pedidos} produtores={produtores} gerar={gerar} desabilitado={bloqueado}
       capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
-      skillDoPacote={projeto?.skillDoPacote ?? ''} skillsDoPacote={projeto?.skillsDoPacote ?? []} salvarSkill={projeto ? salvarSkill : undefined}
+      skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
       configuracaoDoPacote={projeto?.configuracaoDoPacote ?? 'Debug'} salvarConfiguracao={projeto ? salvarConfiguracao : undefined} />
       : <button className="br-btn br-gerar" disabled={bloqueado || estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado))}
         title={motivo} onClick={() => void gerar(slug)}>Gerar pacote</button>}

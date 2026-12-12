@@ -34,6 +34,37 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
         return achado is null ? null : (await ParaLeituraAsync(escopo, [achado], ct))[0];
     }
 
+    public async Task<IReadOnlyList<ProjetoDeDesignV1>> PropostasAsync(EscopoDoDesign escopo, IReadOnlyList<ReferenciaDePropostaV1> referencias, CancellationToken ct)
+    {
+        // As chaves dos visíveis vêm SEM as telas, e a identidade de cada projeto é calculada aqui, uma vez.
+        var pedidas = referencias.Select(r => r.Projeto).ToHashSet(StringComparer.Ordinal);
+        var chaves = await SoOsVisiveis(escopo, null).Select(p => new { p.Id, p.Chave }).ToListAsync(ct);
+        var identidades = chaves.Select(p => (p.Id, Identidade: DesignV1.IdentidadeDoCache(p.Chave)))
+            .Where(p => pedidas.Contains(p.Identidade)).ToDictionary(p => p.Id, p => p.Identidade);
+        if (identidades.Count == 0)
+            return [];
+
+        // Só as telas e os números pedidos, e só desses projetos (já conferidos visíveis acima).
+        var ids = identidades.Keys.ToArray();
+        var telas = referencias.Select(r => r.Tela).Distinct(StringComparer.Ordinal).ToArray();
+        var numeros = referencias.Select(r => r.Versao).Distinct().ToArray();
+        var projetos = await db.ProjetosDeDesign.AsNoTracking().Include(p => p.Acessos)
+            .Include(p => p.Telas.Where(t => telas.Contains(t.Identificador)))
+            .ThenInclude(t => t.Versoes.Where(v => numeros.Contains(v.Numero))).ThenInclude(v => v.Autor)
+            .Where(p => ids.Contains(p.Id))
+            .OrderBy(p => p.Chave).ThenBy(p => p.Nivel).ThenBy(p => p.Time).ToListAsync(ct);
+
+        // A tela de uma referência com o número de outra não vem: fica o par exato (identidade, tela, número).
+        var pares = referencias.Select(r => (r.Projeto, r.Tela, r.Versao)).ToHashSet();
+        return (await ParaLeituraAsync(escopo, projetos, ct))
+            .Select(p => p with
+            {
+                Telas = p.Telas.Select(t => t with { Versoes = t.Versoes.Where(v => pares.Contains((identidades[p.Id], t.Id, v.Numero))).ToArray() })
+                    .Where(t => t.Versoes.Count > 0).ToArray(),
+            })
+            .Where(p => p.Telas.Count > 0).ToArray();
+    }
+
     public async Task<ResultadoDoEnvio> EnviarAsync(EscopoDoDesign escopo, EnvioDeVersaoDeDesign envio, byte[] png, CancellationToken ct)
     {
         var nivel = RegrasDoDesign.NivelEfetivo(escopo, envio.Nivel);
@@ -191,13 +222,17 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
     /// escrita para o banco.
     /// </summary>
     private IQueryable<ProjetoDeDesign> Visiveis(EscopoDoDesign escopo, string? time)
+        => SoOsVisiveis(escopo, time)
+            .Include(p => p.Telas).ThenInclude(t => t.Versoes).ThenInclude(v => v.Autor)
+            .Include(p => p.Acessos);
+
+    /// <summary>A regra do acesso de <see cref="Visiveis"/>, sem carregar nada junto (projeto visual · item 5).</summary>
+    private IQueryable<ProjetoDeDesign> SoOsVisiveis(EscopoDoDesign escopo, string? time)
     {
         var doTime = RegrasDoConhecimentoDaEmpresa.NormalizarTime(time);
         var eu = escopo.UsuarioId;
         var empresa = escopo.EmpresaId;
         return db.ProjetosDeDesign.AsNoTracking()
-            .Include(p => p.Telas).ThenInclude(t => t.Versoes).ThenInclude(v => v.Autor)
-            .Include(p => p.Acessos)
             .Where(p => p.DonoId == eu || (empresa != null && p.EmpresaId == empresa && p.Acessos.Any(a => a.UsuarioId == eu)))
             .Where(p => p.Nivel != NiveisDeConvencao.Time || doTime == string.Empty || p.Time == doTime);
     }

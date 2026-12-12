@@ -96,6 +96,13 @@ public interface IDesignDaEmpresa
     Task<ProjetoDeDesignV1?> ProjetoAsync(EscopoDoDesign escopo, long projeto, CancellationToken ct);
 
     /// <summary>
+    /// (projeto visual · item 5) Só o que as propostas fixadas num plano pedem: os projetos visíveis cuja identidade
+    /// (<see cref="DesignV1.IdentidadeDoCache"/>) é a de alguma referência, com a tela e a versão de mesmo número de cada uma.
+    /// A conferência (o tipo proposta e o hash) é de quem pede — a mesma do Board e do dev.kit; nada das outras telas vem.
+    /// </summary>
+    Task<IReadOnlyList<ProjetoDeDesignV1>> PropostasAsync(EscopoDoDesign escopo, IReadOnlyList<ReferenciaDePropostaV1> referencias, CancellationToken ct);
+
+    /// <summary>
     /// Grava a versão JÁ validada (<see cref="RegrasDoDesign.Validar"/>) e o PNG dela, criando o projeto e a tela que
     /// faltarem. Idempotente: a chave é (projeto, tela, número) + o hash.
     /// </summary>
@@ -137,6 +144,29 @@ public static partial class RegrasDoDesign
 
     /// <summary>O identificador de tela do dev.kit: letras, números, hífen e sublinhado (o mesmo do <c>DesignStore</c>).</summary>
     public static bool IdDeTelaValido(string? tela) => tela is not null && IdValido().IsMatch(tela);
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9_-]{0,199}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex IdentidadeValida();
+
+    [GeneratedRegex(@"\A[0-9a-fA-F]{64}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex HashValido();
+
+    /// <summary>
+    /// (projeto visual · item 5) O erro do pedido de propostas, ou vazio quando ele vale: ao menos uma referência e no máximo
+    /// <see cref="DesignV1.MaximoDeReferencias"/>, cada uma com a identidade do cache, a tela, a versão positiva e o SHA-256 —
+    /// a mesma forma que o planejamento do dev.kit aceita.
+    /// </summary>
+    public static string ValidarReferencias(PedidoDePropostasV1? pedido)
+    {
+        if (pedido?.Referencias is not { Count: > 0 } referencias)
+            return "Envie as referências das propostas fixadas: projeto, tela, versão e hash.";
+        if (referencias.Count > DesignV1.MaximoDeReferencias)
+            return $"Consulte até {DesignV1.MaximoDeReferencias} referências de proposta por vez.";
+        return referencias.All(r => r is not null && IdentidadeValida().IsMatch(r.Projeto ?? string.Empty) && IdDeTelaValido(r.Tela)
+                && r.Versao > 0 && HashValido().IsMatch(r.Hash ?? string.Empty))
+            ? string.Empty
+            : "Referência de proposta inválida: informe projeto, tela, versão positiva e hash SHA-256.";
+    }
 
     /// <summary>
     /// O nível em que a versão fica: sem empresa, SEMPRE <c>usuario</c> (o pedido); com empresa, o pedido — e, sem

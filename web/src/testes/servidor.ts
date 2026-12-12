@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import type { ReferenciaDeProposta } from '../api/projetos';
 import type {
   CatalogoNomeado, ColaboradorResumo, Conta, ConvencaoDaEmpresa, DemonstracaoResumo, EmpresaDoGestor, EmpresaResumo, GrupoDeErroDetalhe, GrupoDeErroResumo,
   ItemDaEmpresa, ItemEditavel, LoginResponse, MaquinaResumo, Pagina, EventoDoLog, PedidoDeDemonstracao, QualidadeResposta, QuantidadeResposta,
@@ -11,6 +13,23 @@ import type {
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
 export const API = 'http://api.test';
+
+/** A identidade do projeto no cache do dev.kit, a mesma regra da API (DesignV1.IdentidadeDoCache). */
+export const identidadeDoCache = (chave: string) =>
+  `${(chave.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/^-+|-+$/g, '') || 'projeto').slice(0, 48)}-${createHash('sha256').update(chave).digest('hex').slice(0, 16)}`;
+
+/**
+ * (projeto visual · item 5) O que <c>POST /api/design/propostas</c> devolve: dos projetos, só os de identidade pedida, com a
+ * tela e a versão de mesmo número de cada referência — a conferência (tipo e hash) fica com quem pediu.
+ */
+export function propostasDoDesign(projetos: ProjetoDeDesign[], referencias: ReferenciaDeProposta[]): ProjetoDeDesign[] {
+  const pares = new Set(referencias.map((r) => `${r.projeto}|${r.tela}|${r.versao}`));
+  return projetos
+    .map((p) => ({ ...p, telas: p.telas
+      .map((t) => ({ ...t, versoes: t.versoes.filter((v) => pares.has(`${identidadeDoCache(p.chave)}|${t.id}|${v.numero}`)) }))
+      .filter((t) => t.versoes.length > 0) }))
+    .filter((p) => p.telas.length > 0);
+}
 
 export const tokenValido = (deveTrocarSenha = false): LoginResponse => ({
   token: deveTrocarSenha ? 'token-troca' : 'token-ok',
@@ -828,6 +847,9 @@ export const handlersPadrao = [
   }),
   // US #669: o design compartilhado — os projetos, o uso do teto, a imagem pelo link estável e o apagar.
   http.get(`${API}/api/design/projetos`, () => HttpResponse.json(projetosDeDesign)),
+  // (projeto visual · item 5) A rota leve das propostas: só a tela e a versão de cada referência, como a API devolve.
+  http.post(`${API}/api/design/propostas`, async ({ request }) =>
+    HttpResponse.json(propostasDoDesign(projetosDeDesign, ((await request.json()) as { referencias: ReferenciaDeProposta[] }).referencias))),
   http.get(`${API}/api/design/projetos/:id`, ({ params }) => {
     const projeto = projetosDeDesign.find((p) => String(p.id) === params.id);
     return projeto ? HttpResponse.json(projeto) : HttpResponse.json({ detail: 'Projeto de design não encontrado.' }, { status: 404 });

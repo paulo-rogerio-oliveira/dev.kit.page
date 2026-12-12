@@ -754,6 +754,11 @@ export interface ItemEditavel {
   stack?: string | null;
   /** A Rule é de impacto: nunca vai para o básico. */
   ruleDeImpacto?: boolean;
+  /**
+   * (projeto visual, item 1) Os repositórios da skill marcada para o pacote ("Usar para pacote dos repositórios"): vazio na
+   * global, nulo/ausente na skill sem a marcação, nos outros tipos e na API anterior.
+   */
+  repositoriosDoPacote?: string[] | null;
 }
 
 // ----- US #687: a edição de artefato do catálogo -----
