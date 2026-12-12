@@ -52,7 +52,8 @@ public sealed class ArtefatosLocaisApiTests : IDisposable
         var ana = await DevAsync(admin, "ana");
         var bia = await DevAsync(admin, "bia");
         await HeartbeatAsync(ana);
-        var pronto = Retrato(DateTimeOffset.UtcNow);
+        // Os dois snapshots já foram gerados antes do envio. Relógio futuro é coberto separadamente em RemotoTests.
+        var pronto = Retrato(DateTimeOffset.UtcNow.AddMinutes(-1));
         (await ana.PutAsJsonAsync("/api/remoto/retrato", pronto)).EnsureSuccessStatusCode();
         Assert.Equal(JsonSerializer.Serialize(pronto, Json), JsonSerializer.Serialize(await LerAsync(ana), Json));
         Assert.Equal(HttpStatusCode.NotFound, (await bia.GetAsync($"/api/remoto/maquinas/{Maquina}/retrato")).StatusCode);
