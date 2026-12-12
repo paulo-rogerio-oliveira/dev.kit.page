@@ -252,7 +252,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       {ordenados.slice(1).map(p => <details key={p.id}><summary><span className={`br-chip ${corDoSelo(p.estado)}`}>{seloCurto(rotuloDoPedido(p))}</span>{rotuloDoPedido(p).includes('agente resolvendo') && <span> · agente resolvendo os parâmetros da skill</span>}<span className="pacote-anterior-origem">{new Date(p.criadoEm).toLocaleString('pt-BR')} · {p.resultados.map(r => repositorioCurto(r.repositorio)).join(' · ')}</span></summary>
         {p.resultados.map(r => linha(r, artefatos.find(a => a.id === r.idRemoto)))}</details>)}
       {(ultimo ? semPedido : semPedido.filter(e => estados.find(a => normalizarRepo(a.repositorio) === normalizarRepo(e.repositorio))?.id !== e.id)).map(e => <details key={`local-${e.id}`}><summary>{rotuloDoEstado(e.estado)} · {repositorioCurto(e.repositorio)}</summary>{linha(e)}</details>)}
-      {semEstado.filter(a => ultimo || artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
+      {semEstado.filter(a => ultimo || repositorios.length > 0 && artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
     </div>
   </section>;
 }
