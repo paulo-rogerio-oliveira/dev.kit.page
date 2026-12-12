@@ -13,9 +13,13 @@ export interface ContextoDoChat {
 }
 export const contextoVazio: ContextoDoChat = { fluxo: '', item: '', repositorio: '', branch: '', fluxoId: null, agente: '', parametros: {} };
 
-/** O fluxo do catálogo que o contexto escolheu (pelo id); nulo no texto livre e no catálogo antigo. */
+/** O fluxo escolhido pelo id atual ou, no catálogo antigo sem id, pelo nome. */
 export function fluxoEscolhido(contexto: ContextoDoChat, catalogo: CatalogoRemoto | null): FluxoDoCatalogo | null {
-  return contexto.fluxoId === null ? null : catalogo?.fluxos?.find(f => f.id === contexto.fluxoId) ?? null;
+  return catalogo?.fluxos?.find(f => contexto.fluxoId === null ? !f.id && f.nome === contexto.fluxo : f.id === contexto.fluxoId) ?? null;
+}
+
+function rotuloDoModelo(catalogo: CatalogoRemoto | null, valor: string) {
+  return catalogo?.modelos?.find(m => m.valor === valor)?.rotulo ?? valor;
 }
 
 export function rotuloDoParametro(p: ParametroDoFluxo) { return p.rotulo?.trim() || p.nome; }
@@ -36,7 +40,7 @@ export function fluxoDaMensagem(contexto: ContextoDoChat): FluxoDaMensagem | und
 /** O texto ao Orquestrador com o contexto escrito — também o modelo e os parâmetros, que o dev.kit antigo só lê aqui. */
 export function textoComContexto(texto: string, contexto: ContextoDoChat) {
   const parametros = contexto.fluxoId === null ? [] : Object.entries(contexto.parametros).filter(([, v]) => v.trim()).map(([k, v]) => `Parâmetro ${k}: ${v.trim()}`);
-  const linhas = [contexto.fluxo && `/ ${contexto.fluxo}`, contexto.fluxoId !== null && contexto.agente && `Modelo: ${contexto.agente}`, ...parametros,
+  const linhas = [contexto.fluxo && `/ ${contexto.fluxo}`, contexto.fluxo && contexto.agente && `${contexto.fluxoId === null ? 'Modelo do fluxo' : 'Modelo'}: ${contexto.agente}`, ...parametros,
     contexto.item && `# ${contexto.item}`, contexto.repositorio && `@ ${contexto.repositorio}`, contexto.branch && `Branch existente: ${contexto.branch}`].filter(Boolean);
   return [...linhas, texto.trim()].join('\n');
 }
@@ -96,9 +100,9 @@ function focarSemTeclado(campo: HTMLInputElement | null | undefined) {
 
 /** O fluxo e os valores padrão dos parâmetros dele: o ponto de partida dos chips. */
 function comFluxo(contexto: ContextoDoChat, fluxo: FluxoDoCatalogo | undefined, nome: string): ContextoDoChat {
-  if (!fluxo?.id) return { ...contexto, fluxo: nome, fluxoId: null, agente: '', parametros: {} };
+  if (!fluxo) return { ...contexto, fluxo: nome, fluxoId: null, agente: '', parametros: {} };
   const parametros = Object.fromEntries((fluxo.parametros ?? []).filter(p => p.padrao).map(p => [p.nome, p.padrao!]));
-  return { ...contexto, fluxo: fluxo.nome, fluxoId: fluxo.id, agente: fluxo.agentePadrao ?? '', parametros };
+  return { ...contexto, fluxo: fluxo.nome, fluxoId: fluxo.id ?? null, agente: fluxo.agentePadrao ?? '', parametros };
 }
 
 export function ContextoDoChatRemoto({ contexto, alterar, atalho, abrir, desabilitado, catalogo = null }: {
@@ -161,7 +165,7 @@ export function ContextoDoChatRemoto({ contexto, alterar, atalho, abrir, desabil
         / {contexto.fluxo || 'Fluxo simples · padrão'} ▾
       </button>
       {fluxo && <button type="button" disabled={desabilitado} aria-label="Modelo do fluxo" aria-expanded={chip === 'modelo'} onClick={() => abrirChip('modelo')}>
-        ⚙ {contexto.agente || 'modelo padrão'} ▾
+        ⚙ {contexto.agente ? rotuloDoModelo(catalogo, contexto.agente) : 'modelo padrão'} ▾
       </button>}
     </span>
     {fluxo && <>
@@ -253,11 +257,11 @@ function PainelDoFluxo({ chip, fluxo, contexto, catalogo, alterar, fechar }: {
   const rotulo = parametro ? rotuloDoParametro(parametro) : 'Modelo';
   const fechada = parametro?.tipo === 'lista' || parametro?.tipo === 'sim-nao';
   const todas = !parametro
-    ? [...new Set([fluxo.agentePadrao, ...(catalogo?.agentes ?? [])].filter((a): a is string => !!a))]
+    ? [...new Set([fluxo.agentePadrao ?? fluxo.agente, ...(catalogo?.agentes ?? []), ...(catalogo?.modelos ?? []).map(m => m.valor)].filter((a): a is string => !!a))]
     : parametro.tipo === 'sim-nao' ? ['sim', 'não']
       : parametro.usuario ? catalogo?.membros ?? [] : parametro.opcoes ?? [];
   const filtro = fechada || !buscou ? '' : valor.trim().toLowerCase();
-  const opcoes = todas.filter(o => !filtro || o.toLowerCase().includes(filtro));
+  const opcoes = todas.filter(o => !filtro || o.toLowerCase().includes(filtro) || !parametro && rotuloDoModelo(catalogo, o).toLowerCase().includes(filtro));
   function aplicar(novo: string) {
     alterar(parametro ? { ...contexto, parametros: { ...contexto.parametros, [parametro.nome]: novo.trim() } } : { ...contexto, agente: novo.trim() });
   }
@@ -271,7 +275,7 @@ function PainelDoFluxo({ chip, fluxo, contexto, catalogo, alterar, fechar }: {
     {fechada && <p><b>{rotulo}</b>{parametro?.obrigatorio === false ? ' · opcional' : ' · obrigatório'}</p>}
     {!!opcoes.length && <div className="br-opcoes" role="group" aria-label={parametro?.usuario ? 'Membros do time' : parametro ? `Opções de ${rotulo}` : 'Agentes da máquina'}>
       {opcoes.slice(0, 50).map(o => <button key={o} type="button" className={atual === o ? 'br-opcao br-opcao-escolhida' : 'br-opcao'} onClick={() => aplicar(o)}>
-        <span>{o}</span>{!parametro && o === fluxo.agentePadrao && <>{' '}<small>padrão do fluxo</small></>}
+        <span>{parametro ? o : rotuloDoModelo(catalogo, o)}</span>{!parametro && o === (fluxo.agentePadrao ?? fluxo.agente) && <>{' '}<small>padrão do fluxo</small></>}
       </button>)}
     </div>}
     {!todas.length && <p>{parametro?.usuario ? 'O catálogo não trouxe os membros do time: digite o nome.' : !parametro ? 'O catálogo não trouxe os agentes da máquina: digite cli ou cli:modelo.' : 'Digite o valor.'}</p>}

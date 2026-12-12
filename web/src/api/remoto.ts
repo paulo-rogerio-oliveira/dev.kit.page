@@ -165,9 +165,10 @@ export interface CatalogoRemoto {
   /** Campos novos: os agentes `cli` ou `cli:modelo` da máquina e os membros do time (o parâmetro de usuário). */
   agentes?: string[] | null;
   membros?: string[] | null;
+  modelos?: Array<{ valor: string; rotulo: string }> | null;
 }
 export interface FluxoDoCatalogo {
-  nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null;
+  nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null; agente?: string | null;
 }
 /** Um parâmetro do fluxo: o `{NOME}`, o tipo do campo, as opções, a marca de usuário do board, se é obrigatório e o padrão. */
 export interface ParametroDoFluxo {
