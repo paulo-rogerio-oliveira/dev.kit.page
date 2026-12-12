@@ -405,7 +405,7 @@ export function Board() {
       <b>dev.kit</b><span className="br-spacer" />
       <div className="br-machine">
         <div className={`br-host${conectada ? '' : ' br-offline'}`}><i aria-hidden="true" />
-          {maquinas.length > 1 ? <select aria-label="Máquina" value={selecionada} onChange={e => { ++geracao.current; setFoto(null); setDecisoes([]); setRevisao(null); setErro(''); setCarregando(true); setSelecionada(e.target.value); }}>
+          {maquinas.length > 1 ? <select aria-label="Máquina" value={selecionada} onChange={e => { ++geracao.current; setFoto(null); setDecisoes([]); setRevisao(null); setErro(''); setCarregando(true); setSelecionada(e.target.value); voltarAoOrquestrador(); }}>
             {maquinas.map(m => <option key={m.maquinaId} value={m.maquinaId}>{m.nome || 'Máquina'}</option>)}
           </select> : <span className="br-name" title={maquina?.nome || 'Máquina'}>{maquina?.nome || 'Máquina'}</span>}
           <span className="br-desktop-state"> · {estado.toLowerCase()}</span>

@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { transferableAbortController } from 'node:util';
 import { renderizar } from '../testes/renderizar';
 import { API, servidor, tokenDoDev } from '../testes/servidor';
-import type { MaquinaRemota, RetratoDaMaquina } from '../api/remoto';
+import type { EventoDaConversa, MaquinaRemota, RetratoDaMaquina } from '../api/remoto';
 import { destinoDa } from '../sessao';
 
 // O fetch do Node exige o AbortSignal do próprio Node, em vez do construtor do jsdom.
@@ -46,6 +46,61 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
       { id: 'exec-antiga', nome: 'Execução do dev.kit antigo', etapa: 'Avaliação', situacao: 'rodando' },
     ] } };
   };
+
+  it('isola SSE e rascunho ao trocar de task e volta ao Orquestrador ao trocar de máquina com o mesmo id', async () => {
+    responder([maquina(), maquina('outra')]);
+    const pedidos: Record<string, unknown>[] = [];
+    const leituras: string[] = [];
+    const agora = new Date().toISOString();
+    const eventos: EventoDaConversa[] = ['exec-7a1', 'exec-7b2'].map((sessao, i) => ({
+      id: 11 + i, tipo: 'fala', maquinaId: 'notebook', comando: null, resposta: null, em: agora,
+      fala: { id: `f-${sessao}`, maquinaId: 'notebook', autor: 'agente', origem: 'desktop', texto: `Evento ${sessao}`,
+        comandoId: null, ditaEm: agora, recebidaEm: agora, sessao },
+    }));
+    servidor.use(
+      http.get(`${API}/api/remoto/maquinas/:id/retrato`, ({ params }) => {
+        const foto = comTask(maquina(String(params.id)));
+        foto.retrato.fluxos = [
+          { ...foto.retrato.fluxos![0], nome: params.id === 'outra' ? 'Task da outra máquina' : 'Item 4 · chat da task' },
+          { id: 'exec-7b2', nome: 'Outra task atual', etapa: 'Teste', situacao: 'rodando', conversavel: true },
+        ];
+        return HttpResponse.json(foto);
+      }),
+      http.get(`${API}/api/remoto/maquinas/:id/sessoes/:sessao/conversa`, ({ params }) => {
+        leituras.push(String(params.id));
+        return HttpResponse.json({ comandos: [], respostas: [], falas: [], ultimoEvento: 10 });
+      }),
+      http.get(`${API}/api/remoto/conversa/eventos`, () => new HttpResponse(eventos.map(e =>
+        `id: ${e.id}\nevent: fala\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })),
+      http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
+        const pedido = await request.json() as Record<string, unknown>;
+        pedidos.push(pedido);
+        return HttpResponse.json({ ...pedido, estado: 'na-fila', criadoEm: agora, expiraEm: new Date(Date.now() + 600_000).toISOString(),
+          entregueEm: null, concluidoEm: null, erro: '' }, { status: 202 });
+      }),
+    );
+    renderizar('/board?aba=chat', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    await userEvent.click(await board.findByRole('button', { name: 'Conversar com a task Item 4 · chat da task' }));
+    expect(await screen.findByText('Evento exec-7a1')).toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7b2')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Mensagem à task'), 'Não enviar este rascunho');
+    await userEvent.click(board.getByRole('button', { name: 'Conversar com a task Outra task atual' }));
+    expect(await screen.findByText('Evento exec-7b2')).toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7a1')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Mensagem à task')).toHaveValue('');
+    expect(pedidos.filter(p => p.tipo !== 'catalogo')).toEqual([]);
+    await userEvent.type(screen.getByLabelText('Mensagem à task'), 'Pergunta só para esta task{Enter}');
+    await waitFor(() => expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(1));
+    expect(pedidos.find(p => p.tipo === 'mensagem')).toMatchObject({ maquinaId: 'notebook', sessao: 'exec-7b2', texto: 'Pergunta só para esta task' });
+    await userEvent.selectOptions(screen.getByLabelText('Máquina'), 'outra');
+    await board.findByRole('button', { name: 'Conversar com a task Task da outra máquina' });
+    await waitFor(() => expect(screen.getByLabelText('Mensagem ao Orquestrador')).toBeEnabled());
+    expect(screen.queryByLabelText('Mensagem à task')).not.toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7b2')).not.toBeInTheDocument();
+    expect(leituras).not.toContain('outra');
+    expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(1);
+  });
 
   it('preserva timeout, duração, limite e saída parcial no contrato textual existente da task', async () => {
     responder();
