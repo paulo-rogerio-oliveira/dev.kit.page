@@ -22,7 +22,7 @@ public sealed partial class ArtefatosLocaisNoRetratoTests
         return new(1, false, [artefato]);
     }
     private static RetratoV1 Retrato(ArtefatosLocaisNoRetratoV1? conjunto) => new(1, "host-demo", Agora,
-        [new("demo", "Demonstração", "aprovado", 1, [], conjunto)], [], []);
+        [new("demo", "Demonstração", "aprovado", 1, [], ArtefatosLocais: conjunto)], [], []);
 
     [Fact]
     public void Pacote_persiste_com_identidade_propria_em_falha_ou_sucesso_sem_alterar_conjunto_ou_prontidao()

@@ -78,7 +78,11 @@ public sealed class AcoesDoPreviewLocalTests
         var texto = JsonSerializer.Serialize(antigo, Json);
         Assert.Equal("", Validar(antigo));
         using var documento = JsonDocument.Parse(texto);
-        Assert.Equal(new[] { "acao", "projeto", "repositorio", "sha" }, documento.RootElement.EnumerateObject().Select(p => p.Name));
+        // O develop já publicava formato/retomar/conferir. Só os campos novos de operação local devem ficar ausentes.
+        Assert.Equal(new[] { "acao", "projeto", "repositorio", "sha", "formato", "retomar", "conferir" },
+            documento.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.False(documento.RootElement.GetProperty("conferir").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, documento.RootElement.GetProperty("retomar").ValueKind);
         Assert.Contains("Não combine geração", Validar(Pedido() with { Acao = ArtefatosV1.AcaoArtefato }));
         Assert.NotEmpty(RegrasDosArtefatos.ValidarPreview(new("https://github.com/demo/site", "abcdef0",
             "http://127.0.0.1:4317/", "demo")));

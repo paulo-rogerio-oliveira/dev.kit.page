@@ -101,10 +101,10 @@ public sealed class RegrasDaConversaTests
     }
 
     [Fact]
-    public void A_criacao_de_projeto_e_de_design_entra_no_fim_dos_tipos_e_o_formulario_e_conferido()
+    public void Criacao_e_design_preservam_a_ordem_anterior_ao_cancelamento_e_o_formulario_e_conferido()
     {
-        // O tipo novo entra no fim: o site e o dev.kit antigos leem a lista como antes (item 4 do remote-control-v3).
-        Assert.Equal(["mensagem", "ligar", "reiniciar", "catalogo", "projeto", "design"], ConversaV1.TiposDeComando);
+        // Criação/design preservam o prefixo anterior; o cancelamento posterior entra ao fim, sem virar criação.
+        Assert.Equal(["mensagem", "ligar", "reiniciar", "catalogo", "projeto", "design", "cancelar-turno"], ConversaV1.TiposDeComando);
         Assert.Equal([ConversaV1.ComandoProjeto, ConversaV1.ComandoDesign], ConversaV1.TiposDeCriacao);
 
         Assert.Empty(RegrasDaConversa.Validar(Comando(ConversaV1.ComandoProjeto,
