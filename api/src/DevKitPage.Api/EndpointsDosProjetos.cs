@@ -51,11 +51,17 @@ public static class EndpointsDosProjetos
             => ComEscopo(quem, async e => await projetos.ObterAsync(e, id, ct) is { } p
                 ? !Compativel(request) && p.Itens.Any(CicloDosItensV1.Retirado) ? ClienteAntigo() : Results.Ok(p)
                 : Results.Problem("Projeto não encontrado.", statusCode: 404)));
-        grupo.MapGet("/{id:long}/prontidao-disparo", (long id, ClaimsPrincipal quem, IProjetosCompartilhados projetos,
+        grupo.MapGet("/{id:long}/prontidao-disparo", (long id, string? acao, ClaimsPrincipal quem, IProjetosCompartilhados projetos,
             IConsultaDeProjetos consulta, CancellationToken ct)
-            => ComEscopo(quem, async e => await projetos.ObterAsync(e, id, ct) is { } p
-                ? Results.Ok(new { pendencia = await consulta.PendenciaDoDisparoAsync(e, p.Slug, ct) })
-                : Results.Problem("Projeto não encontrado.", statusCode: 404)));
+            => ComEscopo(quem, async e =>
+            {
+                var pedida = string.IsNullOrEmpty(acao) ? DisparoDeProjetoRemoto.Disparar : acao;
+                if (!DisparoDeProjetoRemoto.Acoes.Contains(pedida))
+                    return Results.Problem($"A ação é uma de: {string.Join(", ", DisparoDeProjetoRemoto.Acoes)}.", statusCode: 400);
+                return await projetos.ObterAsync(e, id, ct) is { } p
+                    ? Results.Ok(new { acao = pedida, pendencia = await consulta.PendenciaDoDisparoAsync(e, p.Slug, pedida, ct) })
+                    : Results.Problem("Projeto não encontrado.", statusCode: 404);
+            }));
         grupo.MapPut("", (EnvioDeProjetoV1 envio, HttpRequest request, ClaimsPrincipal quem, IProjetosCompartilhados projetos, CancellationToken ct)
             => Gravar(quem, request, projetos, null, envio, ct));
         grupo.MapPut("/{id:long}", (long id, EnvioDeProjetoV1 envio, HttpRequest request, ClaimsPrincipal quem, IProjetosCompartilhados projetos, CancellationToken ct)
@@ -76,7 +82,8 @@ public static class EndpointsDosProjetos
                     atual.SemanaConvertida, atual.Definicao, atual.Anexos, atual.Autonomia, atual.Paralelismo, atual.DestinoDaPr,
                     atual.Situacao, edicao.VersaoEsperada, atual.Itens, atual.FeatureId, atual.EpicId, atual.Iteracao, atual.Board,
                     atual.BranchesDasTasks, DateTimeOffset.UtcNow, atual.BaseDoBranch, atual.FluxoPadrao, atual.Agente, atual.Modelo,
-                    atual.Modelos, atual.PoliticaDeFinalizacao, atual.SkillDoPacote, atual.SkillsDoPacote, edicao.ConfiguracaoDoPacote)
+                    atual.Modelos, atual.PoliticaDeFinalizacao, atual.SkillDoPacote, atual.SkillsDoPacote, edicao.ConfiguracaoDoPacote,
+                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm)
                     { EdicaoPeloBoard = true };
                 return await Gravar(quem, request, projetos, id, envio, ct);
             }));
@@ -98,7 +105,8 @@ public static class EndpointsDosProjetos
                     atual.SemanaConvertida, atual.Definicao, atual.Anexos, atual.Autonomia, atual.Paralelismo, atual.DestinoDaPr,
                     atual.Situacao, edicao.VersaoEsperada, atual.Itens, atual.FeatureId, atual.EpicId, atual.Iteracao, atual.Board,
                     atual.BranchesDasTasks, DateTimeOffset.UtcNow, atual.BaseDoBranch, atual.FluxoPadrao, atual.Agente, atual.Modelo,
-                    atual.Modelos, atual.PoliticaDeFinalizacao, nome, atual.SkillsDoPacote, atual.ConfiguracaoDoPacote) { EdicaoPeloBoard = true };
+                    atual.Modelos, atual.PoliticaDeFinalizacao, nome, atual.SkillsDoPacote, atual.ConfiguracaoDoPacote,
+                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm) { EdicaoPeloBoard = true };
                 return await Gravar(quem, request, projetos, id, envio, ct);
             }));
         grupo.MapPut("/{id:long}/itens/{numero:int}", (long id, int numero, EdicaoRemotaDoItemV1 edicao,

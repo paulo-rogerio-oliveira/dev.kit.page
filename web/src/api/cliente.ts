@@ -192,8 +192,8 @@ export const api = {
     chamar<import('./projetos').ResumoDoProjeto[]>('/api/projetos/resumos', { token, signal }),
   editarItemDoProjeto: (token: string, id: number, numero: number, edicao: import('./projetos').EdicaoDoItem, signal?: AbortSignal) =>
     chamar<Projeto>(`/api/projetos/${id}/itens/${numero}`, { token, signal, metodo: 'PUT', corpo: edicao }),
-  prontidaoDoProjeto: (token: string, id: number, signal?: AbortSignal) =>
-    chamar<{ pendencia: string | null }>(`/api/projetos/${id}/prontidao-disparo`, { token, signal }),
+  prontidaoDoProjeto: (token: string, id: number, acao: 'aprovar' | 'disparar', signal?: AbortSignal) =>
+    chamar<{ pendencia: string | null }>(`/api/projetos/${id}/prontidao-disparo?acao=${acao}`, { token, signal }),
   recursosDosProjetos: (token: string, signal?: AbortSignal) =>
     chamar<RecursosDosProjetos>('/api/projetos/recursos', { token, signal }),
   /** Leitura compatível para o consumidor humano; não muda a versão nem presume estado aplicado. */
