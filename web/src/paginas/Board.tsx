@@ -13,7 +13,8 @@ import { AvisosDoBoard, HistoricoDeAvisos, NotificacoesDoBoard, pendenciasNovas,
 import { Abas } from '../componentes/Abas';
 import { Chips } from '../componentes/Chips';
 import { filtrarPorDia, periodoDaUrl, periodosDoDia, type PeriodoDoDia } from '../componentes/filtroDeDia';
-import { ChatRemoto } from '../componentes/ChatRemoto';
+import { ChatRemoto, type RascunhoDoChat } from '../componentes/ChatRemoto';
+import { contextoVazio } from '../componentes/ContextoDoChatRemoto';
 import { BotaoDoDevKit, FaixaDoAcionamento, useControleDoDevKit } from '../componentes/ControleDoDevKit';
 import { useConversaRemota } from '../componentes/useConversaRemota';
 import { ChatDaTask } from '../componentes/ChatDaTask';
@@ -387,6 +388,8 @@ export function Board() {
   const mudou = !!revisao && !decisoes.some(d => d.pendencia.id === revisao.pendencia.id && d.snapshotId === revisao.snapshotId);
   // UMA conversa por máquina para o chat e o controle do dev.kit: o mesmo histórico e o mesmo SSE.
   const conversa = useConversaRemota(selecionada);
+  // O rascunho do Orquestrador sobrevive à abertura de uma task, sem atravessar máquinas.
+  const [rascunhos, setRascunhos] = useState<Record<string, RascunhoDoChat>>({});
   const controle = useControleDoDevKit({ maquina, conectada, conversa: conversa.conversa, acionar: conversa.acionar, agora });
   // (item 4) O catálogo da máquina (o handshake) é UM para o chat e o painel: os atalhos, os designs e os formulários.
   const catalogo = useCatalogoRemoto({ maquina, conectada, conversa });
@@ -419,6 +422,8 @@ export function Board() {
         ? <ChatDaTask key={`${selecionada}-${execucaoDaTask.id}`} maquina={maquina} execucao={execucaoDaTask} conectada={conectada} voltar={voltarAoOrquestrador}
           turno={foto?.retrato.turnos?.find(t => t.sessao === execucaoDaTask.id)} />
         : <ChatRemoto key={selecionada} maquina={maquina} conectada={conectada} agora={agora} conversaRemota={conversa} catalogo={catalogo}
+          rascunho={{ valor: rascunhos[selecionada] ?? { texto: '', contexto: contextoVazio },
+            alterar: valor => setRascunhos(atuais => ({ ...atuais, [selecionada]: valor })) }}
           turno={foto?.retrato.turnos?.find(t => !t.sessao)} acoes={<BotaoDoDevKit controle={controle} />} />}
       <aside className="br-side" aria-label="Board">
         <div className="br-readonly"><strong>Decisões remotas</strong><span>Fase 3</span></div>

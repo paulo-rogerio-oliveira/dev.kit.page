@@ -101,6 +101,10 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
     expect(pedidos.filter(p => p.tipo !== 'catalogo')).toEqual([]);
     await userEvent.click(impactos.getByRole('button', { name: 'Fechar painel' }));
 
+    await userEvent.type(screen.getByLabelText('Mensagem ao Orquestrador'), 'Rascunho do Orquestrador');
+    await userEvent.click(screen.getByRole('button', { name: '# Work item' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Work item' }), '812');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar contexto' }));
     await userEvent.click(board.getByRole('button', { name: 'Conversar com a task Item 4 · chat da task' }));
     const chat = within(await screen.findByRole('region', { name: 'Conversa da task Item 4 · chat da task' }));
     expect(chat.getByText('Agente da task · Implementação · claude')).toBeInTheDocument();
@@ -122,6 +126,9 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
 
     await userEvent.click(chat.getByRole('button', { name: '‹ Orquestrador' }));
     expect(await screen.findByRole('region', { name: 'Orquestrador' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mensagem ao Orquestrador')).toHaveValue('Rascunho do Orquestrador');
+    expect(screen.getByRole('button', { name: '# Work item' })).toHaveTextContent('# 812');
+    expect(screen.queryByText('Rode só os testes do Board.')).not.toBeInTheDocument();
   });
 });
 

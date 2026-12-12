@@ -4,6 +4,7 @@ import { TurnoAtivoDoChat } from './TurnoAtivoDoChat';
 import type { ConversaDaMaquina } from './useConversaRemota';
 import { AvisosDoCatalogo, ContextoDoChatRemoto, EstadoDoCatalogo, contextoVazio, fluxoDaMensagem, parametrosFaltando, textoComContexto } from './ContextoDoChatRemoto';
 import type { CatalogoDoChat } from './useCatalogoRemoto';
+import type { ContextoDoChat } from './ContextoDoChatRemoto';
 import { comandosDoServico, rotuloDoComando } from './ControleDoDevKit';
 import { rotuloDoDia } from './filtroDeDia';
 import { AnexosDaFala, semMarcadores } from './AnexosDoChat';
@@ -93,17 +94,24 @@ function semRepeticao(linhas: LinhaDoChat[]) {
  * Só a CONVERSA (remote-control-v3, item 3): as decisões e aprovações ficam no painel de decisões, com o segundo fator e o
  * SHA conferido, e os turnos automáticos e os avisos repetidos não entram.
  */
-export function ChatRemoto({ maquina, conectada, agora, conversaRemota, catalogo, acoes, turno }: {
+export interface RascunhoDoChat { texto: string; contexto: ContextoDoChat }
+
+export function ChatRemoto({ maquina, conectada, agora, conversaRemota, catalogo, acoes, turno, rascunho }: {
   maquina: MaquinaRemota | undefined; conectada: boolean; agora: number; conversaRemota: ConversaDaMaquina;
   /** O catálogo da máquina, o MESMO do painel do Board (um handshake só por máquina). */
   catalogo: CatalogoDoChat;
   /** As ações do cabeçalho do Orquestrador (o Ligar/Reiniciar do dev.kit, proposta chat-remoto v016). */
   acoes?: ReactNode;
   turno?: TurnoDoChat;
+  rascunho?: { valor: RascunhoDoChat; alterar: (valor: RascunhoDoChat) => void };
 }) {
   const { conversa, erro, falhaNoEnvio, carregando, enviando, enviar, recarregar } = conversaRemota;
-  const [texto, setTexto] = useState('');
-  const [contexto, setContexto] = useState(contextoVazio);
+  const [local, setLocal] = useState<RascunhoDoChat>({ texto: '', contexto: contextoVazio });
+  const atual = rascunho?.valor ?? local;
+  const alterarRascunho = rascunho?.alterar ?? setLocal;
+  const { texto, contexto } = atual;
+  const setTexto = (valor: string) => alterarRascunho({ ...atual, texto: valor });
+  const setContexto = (valor: ContextoDoChat) => alterarRascunho({ ...atual, contexto: valor });
   const [atalho, setAtalho] = useState<'/' | '#' | '@' | null>(null);
   const [faltando, setFaltando] = useState<string[]>([]);
   const doCatalogo = catalogo.catalogo?.catalogo ?? null;
