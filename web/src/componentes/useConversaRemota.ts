@@ -72,7 +72,9 @@ export function useConversaRemota(maquina: string, sessaoDaTask?: string) {
           const fala = evento.fala && daConversa(evento.fala.sessao) ? evento.fala : null;
           const doComando = evento.resposta?.comandoId;
           // Na task, só a resposta a uma mensagem dela; no Orquestrador, tudo menos a resposta à mensagem de uma task.
-          const respostaDaConversa = evento.resposta && (sessaoDaTask ? !!doComando && destaConversa.has(doComando) : !(doComando && deOutra.has(doComando)))
+          const respostaDaConversa = evento.resposta && (evento.resposta.sessao !== undefined
+            ? daConversa(evento.resposta.sessao)
+            : sessaoDaTask ? !!doComando && destaConversa.has(doComando) : !(doComando && deOutra.has(doComando)))
             ? evento.resposta : null;
           if (!comando && !fala && !respostaDaConversa) { setConversa(atual => ({ ...atual, ultimoEvento: cursor })); return; }
           if (comando) revisoes.current.set(comando.id, evento.id);

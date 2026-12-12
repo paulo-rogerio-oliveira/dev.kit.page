@@ -290,8 +290,11 @@ O dev conversa pelo site e pelo celular com o agente de UMA task, e não só com
 - **Leitura:** `GET /api/remoto/maquinas/{maquina}/sessoes/{sessao}/conversa` devolve o mesmo `ConversaDaMaquinaV1`, só com a
   task: as últimas 50 falas, as mensagens com esse destino e as respostas a elas. A `sessao` segue a regra do id (letras,
   dígitos e hífen, até 64); fora dela, 404. O `GET /maquinas/{maquina}/conversa` deixa de trazer a conversa das tasks, então
-  o chat do Orquestrador não mistura. O SSE é o mesmo da máquina, e cada evento traz `fala.sessao` e `comando.sessao`, pelos
-  quais o site separa as conversas.
+  o chat do Orquestrador não mistura, inclusive as respostas aos comandos. O SSE é o mesmo da máquina, e cada evento traz
+  `fala.sessao`, `comando.sessao` e `resposta.sessao`, pelos quais o site separa as conversas. A sessão da resposta é derivada
+  pela API do contexto do comando, sem coluna nova; eventos antigos são enriquecidos na leitura, preservando o journal.
+  O site usa o campo novo quando presente, mesmo que a resposta chegue antes do evento do comando, e mantém a correlação
+  por comando para servidores anteriores. Uma fala vinculada a comando de outra sessão é recusada com 409.
 - **No Azure SQL:** a coluna `FalasRemotas.Sessao` e o índice dela vêm de `api/scripts/sqlserver/ConversaDaTask.sql`, que
   deve rodar antes de publicar a API.
 

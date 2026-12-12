@@ -29,7 +29,7 @@ public sealed class ArtefatosLocaisApiTests : IDisposable
             new("conteudo-identico", [new(fontes[0].Id, "catalogo", fontes[2].Id, Hex('e', 40), fontes[2].Sha,
                 Hex('f', 40), Hex('f', 40), "catalogo/catalogo", "conteudo-identico")],
                 [new(fontes[0].Id, "tools/Aux.csproj", "exclusão explícita")], new(fontes[0].Id, "pacote", new("", "", "", ""))));
-        return new(1, Maquina, agora, [new("demo", "Demonstração", "aprovado", 1, [], new(1, true, [artefato]))], [], []);
+        return new(1, Maquina, agora, [new("demo", "Demonstração", "aprovado", 1, [], ArtefatosLocais: new(1, true, [artefato]))], [], []);
     }
 
     private async Task<HttpClient> DevAsync(HttpClient admin, string login)

@@ -230,6 +230,25 @@ it('recebe SSE fragmentado, não duplica eventos e retoma do cursor na reconexã
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+it('não mostra resposta de outra task que chega pelo SSE antes do evento do comando', async () => {
+  preparar();
+  const agora = new Date().toISOString();
+  const eventos: EventoDaConversa[] = [
+    { id: 11, tipo: 'resposta', maquinaId: 'notebook', comando: null, em: agora,
+      resposta: { id: 'r-task', maquinaId: 'notebook', comandoId: 'comando-fora-do-historico', tipo: 'mensagem',
+        texto: 'Resposta exclusiva da task', geradaEm: agora, recebidaEm: agora, sessao: 'exec-outra' } },
+    { id: 12, tipo: 'resposta', maquinaId: 'notebook', comando: null, em: agora,
+      resposta: { id: 'r-orq', maquinaId: 'notebook', comandoId: null, tipo: 'mensagem',
+        texto: 'Resposta do Orquestrador depois da task', geradaEm: agora, recebidaEm: agora, sessao: null } },
+  ];
+  servidor.use(http.get(`${API}/api/remoto/conversa/eventos`, () => new HttpResponse(eventos.map(e =>
+    `id: ${e.id}\nevent: resposta\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })));
+  await abrir();
+  const log = within(screen.getByRole('log'));
+  expect(await log.findByText('Resposta do Orquestrador depois da task')).toBeInTheDocument();
+  expect(log.queryByText('Resposta exclusiva da task')).not.toBeInTheDocument();
+});
+
 it('mantém a entrega confirmada pelo SSE quando o POST responde depois com estado anterior', async () => {
   preparar();
   let canal: ReadableStreamDefaultController<Uint8Array>;

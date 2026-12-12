@@ -13,7 +13,7 @@ public sealed partial class CatalogoApiTests
         var admin = await _api.AdminAsync();
         var empresa = await ApiDeTeste.EmpresaAsync(admin, "Empresa de teste");
         var (dev, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "build@test.com");
-        var skill = new SkillDoCatalogo("custom-build", "d", "cmd {ARGUMENTO}", ["Debug", "Release"], ["repo-a", "repo-b"], true, false, false, "compilation");
+        var skill = new SkillDoCatalogo("custom-build", "d", "cmd {ARGUMENTO}", ["Debug", "Release"], ["repo-a", "repo-b"], true, false, false, Purpose: "compilation");
         async Task<PublicacaoFeitaV1> Publish(SkillDoCatalogo value)
         {
             var response = await dev.PostAsJsonAsync("/api/catalogo/empresa", Skill("custom-build", FormatosDoCatalogo.ExportarSkill(value)));

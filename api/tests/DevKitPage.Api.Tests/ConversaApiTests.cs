@@ -788,6 +788,7 @@ public sealed partial class ConversaApiTests : IDisposable
         // A mensagem ao Orquestrador continua sem o campo: o dev.kit antigo a lê igual.
         Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Mensagem("c-orq"))).StatusCode);
         Assert.DoesNotContain("\"sessao\"", _api.Fila.Enviadas.Last().Mensagem, StringComparison.Ordinal);
+        (await ana.PostAsJsonAsync("/api/remoto/respostas", Resposta("r-task", "c-task"))).EnsureSuccessStatusCode();
 
         // O dev.kit publica as falas da task (o agente e o dev, com a sessão) e uma do Orquestrador.
         foreach (var fala in new[]
@@ -803,12 +804,14 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.All(daTask.Falas, f => Assert.Equal(sessao, f.Sessao));
         Assert.Equal(ConversaV1.AutorAgente, daTask.Falas[0].Autor);
         Assert.Equal(("c-task", sessao), (Assert.Single(daTask.Comandos).Id, daTask.Comandos[0].Sessao));
+        Assert.Equal(("r-task", sessao), (Assert.Single(daTask.Respostas).Id, daTask.Respostas[0].Sessao));
 
         // O chat do Orquestrador não mistura: nem a fala da task, nem a mensagem com destino.
         var doOrquestrador = (await ana.GetFromJsonAsync<ConversaDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/conversa"))!;
         Assert.Equal(["fo-1"], doOrquestrador.Falas.Select(f => f.Id));
         Assert.Equal(["c-orq"], doOrquestrador.Comandos.Select(c => c.Id));
         Assert.Null(doOrquestrador.Comandos[0].Sessao);
+        Assert.Empty(doOrquestrador.Respostas);
 
         // Outra task da mesma máquina tem a conversa dela, vazia.
         Assert.Empty((await ana.GetFromJsonAsync<ConversaDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/sessoes/exec-outra/conversa"))!.Falas);
@@ -837,6 +840,10 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.Contains("de qual task", await semTask.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var orquestradorNaTask = await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("fo-1", ConversaV1.AutorOrquestrador) with { Sessao = "exec-1" });
         Assert.Equal(HttpStatusCode.BadRequest, orquestradorNaTask.StatusCode);
+        (await ana.PostAsJsonAsync("/api/remoto/comandos", Mensagem("c-destino") with { Sessao = "exec-1" })).EnsureSuccessStatusCode();
+        var falaDeOutroDestino = Fala("ft-vinculada", ConversaV1.AutorAgente, comando: "c-destino") with { Sessao = "exec-2" };
+        Assert.Equal(HttpStatusCode.Conflict, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", falaDeOutroDestino)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", falaDeOutroDestino with { Sessao = "exec-1" })).StatusCode);
         // A mesma fala reenviada com outra task não é a mesma fala: 409, como o outro conteúdo.
         Assert.Equal(HttpStatusCode.Created, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("ft-2", ConversaV1.AutorAgente) with { Sessao = "exec-1" })).StatusCode);
         var outraTask = await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("ft-2", ConversaV1.AutorAgente) with { Sessao = "exec-2" });

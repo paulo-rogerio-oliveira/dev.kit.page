@@ -97,9 +97,10 @@ public sealed record RecebimentoAceitoV1(string Id, string Estado, bool Executar
 public sealed record RespostaDoDevKitV1(
     int Contrato, string MaquinaId, string Id, string? ComandoId, string Tipo, string? Texto, DateTimeOffset GeradaEm);
 
-/// <summary>Uma resposta guardada, como o site a lê.</summary>
+/// <summary>Uma resposta guardada, com a sessão derivada do comando para isolar também o SSE das tasks.</summary>
 public sealed record RespostaRemotaV1(
-    string Id, string MaquinaId, string? ComandoId, string Tipo, string Texto, DateTimeOffset GeradaEm, DateTimeOffset RecebidaEm);
+    string Id, string MaquinaId, string? ComandoId, string Tipo, string Texto, DateTimeOffset GeradaEm, DateTimeOffset RecebidaEm,
+    string? Sessao = null);
 
 /// <summary>A resposta do envio do dev.kit: <see cref="Repetida"/> é o reenvio de uma já gravada.</summary>
 public sealed record RespostaRecebidaV1(string Id, bool Repetida, DateTimeOffset RecebidaEm);

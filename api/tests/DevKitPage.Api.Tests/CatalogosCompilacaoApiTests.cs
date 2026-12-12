@@ -14,7 +14,7 @@ public sealed partial class CatalogosApiTests
         var admin = await _api.AdminAsync();
         (await admin.PostAsJsonAsync("/api/catalogos", new CatalogoNovoV1("build-tools", "Build", null))).EnsureSuccessStatusCode();
         var original = new SkillDoCatalogo("custom-build", "Escolhida", "\"{BUILD_EXE}\" build {ARGUMENTO}",
-            ["Debug", "Release"], ["repo-a", "repo-b"], true, true, true, "compilation");
+            ["Debug", "Release"], ["repo-a", "repo-b"], true, true, true, Purpose: "compilation");
         var created = await admin.PostAsJsonAsync("/api/catalogos/build-tools/itens",
             new ItemEditadoV1(TiposDeItem.Skill, FormatosDoCatalogo.ExportarSkill(original), "Custom"));
         created.EnsureSuccessStatusCode();

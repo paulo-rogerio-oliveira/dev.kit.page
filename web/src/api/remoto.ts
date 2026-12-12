@@ -138,6 +138,8 @@ export interface ComandoNovo {
 export interface AnexoDaFala { titulo: string; url?: string | null; aviso?: string | null }
 export interface RespostaRemota {
   id: string; maquinaId: string; comandoId: string | null; tipo: string; texto: string; geradaEm: string; recebidaEm: string;
+  /** Destino derivado do comando. Ausente em servidores anteriores; nulo no Orquestrador. */
+  sessao?: string | null;
 }
 /** A fala do chat do dev.kit (o recurso `falas-do-desktop`): quem falou e onde a fala nasceu. */
 export interface FalaRemota {

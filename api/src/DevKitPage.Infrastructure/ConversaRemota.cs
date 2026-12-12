@@ -127,7 +127,7 @@ public sealed class ConversaRemota(
     private async Task<ResultadoDaConversa<ComandoAceito>> ReenviarAsync(
         ComandoRemoto existente, string maquinaId, string tipo, string texto, bool confirmarReinicio, string? sessao, CancellationToken ct)
     {
-        var destino = existente.Contexto.Length > 0 ? JsonSerializer.Deserialize<ContextoDoComando>(existente.Contexto, Json)?.Sessao : null;
+        var destino = SessaoDoContexto(existente.Contexto);
         if (existente.MaquinaId != maquinaId || existente.Tipo != tipo || existente.Texto != texto || destino != sessao)
             return ResultadoDaConversa<ComandoAceito>.Falhou(FalhaNaConversa.IdEmUso, "Este id já é de outro comando seu. Mande o comando novo com outro id.");
         if (existente.Estado != ConversaV1.EstadoFalhou)
@@ -204,7 +204,10 @@ public sealed class ConversaRemota(
         var comandos = await db.ComandosRemotos.AsNoTracking()
             .Where(c => c.UsuarioId == usuarioId && c.MaquinaId == maquinaId && !c.Contexto.Contains(TrechoDoDestino))
             .OrderByDescending(c => c.CriadoEmUtc).ThenByDescending(c => c.Id).Take(ConversaV1.MaximoDoHistorico).ToListAsync(ct);
-        var respostas = await db.RespostasRemotas.AsNoTracking().Where(r => r.UsuarioId == usuarioId && r.MaquinaId == maquinaId)
+        var comandosDeTasks = db.ComandosRemotos.Where(c => c.UsuarioId == usuarioId && c.MaquinaId == maquinaId
+            && c.Contexto.Contains(TrechoDoDestino)).Select(c => c.ComandoId);
+        var respostas = await db.RespostasRemotas.AsNoTracking().Where(r => r.UsuarioId == usuarioId && r.MaquinaId == maquinaId
+            && !comandosDeTasks.Contains(r.ComandoId))
             .OrderByDescending(r => r.RecebidaEmUtc).ThenByDescending(r => r.Id).Take(ConversaV1.MaximoDoHistorico).ToListAsync(ct);
         // As falas na ordem em que foram ditas: a que chega atrasada (o reenvio do dev.kit) entra no lugar dela.
         var falas = await db.FalasRemotas.AsNoTracking().Where(f => f.UsuarioId == usuarioId && f.MaquinaId == maquinaId && f.Sessao == "")
@@ -218,6 +221,10 @@ public sealed class ConversaRemota(
 
     /// <summary>O trecho do <see cref="ComandoRemoto.Contexto"/> da mensagem com destino a uma task.</summary>
     private const string TrechoDoDestino = "\"sessao\":\"";
+
+    private static string? SessaoDoContexto(string contexto)
+        => contexto.Contains(TrechoDoDestino, StringComparison.Ordinal)
+            ? JsonSerializer.Deserialize<ContextoDoComando>(contexto, Json)?.Sessao : null;
 
     public async Task<ConversaDaMaquinaV1?> ConversaDaTaskAsync(int usuarioId, string maquinaId, string sessao, CancellationToken ct)
     {
@@ -238,7 +245,7 @@ public sealed class ConversaRemota(
             .OrderByDescending(f => f.DitaEmUtc).ThenByDescending(f => f.Id).Take(ConversaV1.MaximoDaConversaDaTask).ToListAsync(ct);
         return new ConversaDaMaquinaV1(
             comandos.AsEnumerable().Reverse().Select(Leitura).ToArray(),
-            respostas.AsEnumerable().Reverse().Select(Leitura).ToArray(),
+            respostas.AsEnumerable().Reverse().Select(r => Leitura(r) with { Sessao = sessao }).ToArray(),
             ultimo,
             falas.AsEnumerable().Reverse().Select(Leitura).ToArray());
     }
@@ -249,7 +256,15 @@ public sealed class ConversaRemota(
         if (maquinaId is not null)
             consulta = consulta.Where(e => e.MaquinaId == maquinaId);
         var linhas = await consulta.OrderBy(e => e.Id).Take(Math.Clamp(maximo, 1, 500)).ToListAsync(ct);
-        return linhas.Select(l => JsonSerializer.Deserialize<EventoDaConversaV1>(l.Conteudo, Json)! with { Id = l.Id }).ToArray();
+        var eventos = linhas.Select(l => JsonSerializer.Deserialize<EventoDaConversaV1>(l.Conteudo, Json)! with { Id = l.Id }).ToArray();
+        // Eventos anteriores ao campo Sessao também são isolados, sem regravar o journal ou alterar o banco.
+        var ids = eventos.Where(e => e.Resposta is { ComandoId: not null, Sessao: null }).Select(e => e.Resposta!.ComandoId!).Distinct().ToArray();
+        if (ids.Length == 0) return eventos;
+        var destinos = await db.ComandosRemotos.AsNoTracking().Where(c => c.UsuarioId == usuarioId && ids.Contains(c.ComandoId))
+            .ToDictionaryAsync(c => c.ComandoId, c => new { c.MaquinaId, c.Contexto }, ct);
+        return eventos.Select(e => e.Resposta is { ComandoId: { } id, Sessao: null } resposta
+                && destinos.TryGetValue(id, out var destino) && destino.MaquinaId == e.MaquinaId
+            ? e with { Resposta = resposta with { Sessao = SessaoDoContexto(destino.Contexto) } } : e).ToArray();
     }
 
     public async Task<ResultadoDaConversa<SasDaFilaV1>> SasAsync(int usuarioId, string maquinaId, CancellationToken ct)
@@ -341,7 +356,8 @@ public sealed class ConversaRemota(
             db.ChangeTracker.Clear();
             return new((await JaRecebidaAsync(usuarioId, maquinaId, resposta.Id, ct))!);
         }
-        await RegistrarAsync(usuarioId, maquinaId, ConversaV1.EventoResposta, null, Leitura(linha), agora, ct);
+        await RegistrarAsync(usuarioId, maquinaId, ConversaV1.EventoResposta, null,
+            Leitura(linha) with { Sessao = comando is null ? null : SessaoDoContexto(comando.Contexto) }, agora, ct);
 
         if (comando is not null)
         {
@@ -387,6 +403,8 @@ public sealed class ConversaRemota(
                 return ResultadoDaConversa<FalaRecebidaV1>.Falhou(FalhaNaConversa.NaoEncontrado, "Comando não encontrado.");
             if (comando.MaquinaId != maquinaId)
                 return ResultadoDaConversa<FalaRecebidaV1>.Falhou(FalhaNaConversa.OutraMaquina, "Este comando é de outra máquina sua.");
+            if ((SessaoDoContexto(comando.Contexto) ?? string.Empty) != linha.Sessao)
+                return ResultadoDaConversa<FalaRecebidaV1>.Falhou(FalhaNaConversa.IdEmUso, "A fala e o comando são de conversas diferentes.");
         }
 
         var agora = relogio.GetUtcNow().UtcDateTime;
@@ -488,7 +506,7 @@ public sealed class ConversaRemota(
         => new(c.ComandoId, c.MaquinaId, c.Tipo, c.Texto, c.Dispositivo, c.Estado, DevKitPageDb.Utc(c.CriadoEmUtc), DevKitPageDb.Utc(c.ExpiraEmUtc),
             c.EntregueEmUtc is { } entregue ? DevKitPageDb.Utc(entregue) : null,
             c.ConcluidoEmUtc is { } concluido ? DevKitPageDb.Utc(concluido) : null,
-            c.Erro, c.Contexto.Contains(TrechoDoDestino, StringComparison.Ordinal) ? JsonSerializer.Deserialize<ContextoDoComando>(c.Contexto, Json)?.Sessao : null);
+            c.Erro, SessaoDoContexto(c.Contexto));
 
     internal static RespostaRemotaV1 Leitura(RespostaRemota r)
         => new(r.RespostaId, r.MaquinaId, r.ComandoId.Length == 0 ? null : r.ComandoId, r.Tipo, r.Texto, DevKitPageDb.Utc(r.GeradaEmUtc), DevKitPageDb.Utc(r.RecebidaEmUtc));
