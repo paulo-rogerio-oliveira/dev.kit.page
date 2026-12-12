@@ -1,5 +1,8 @@
 # dev.kit.page
 
+Documentação compartilhada em [dev.kit.docs](https://github.com/paulo-rogerio-oliveira/dev.kit.docs).
+Os documentos locais abaixo conservam também as atualizações posteriores incorporadas nesta consolidação.
+
 A página do **dev.kit**: uma landing page de **venda** do produto (com vídeos de cada recurso e o
 pedido de demonstração), o **login** e um **dashboard**
 com a quantidade e a qualidade de uso do dev.kit **por máquina**, alimentado pela telemetria que o
