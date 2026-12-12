@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import type { Projeto } from '../api/projetos';
 import type { ComandoRemoto, MaquinaRemota } from '../api/remoto';
@@ -75,6 +75,9 @@ export function AcoesDoProjeto({ projeto: p, tratar }: { projeto: Projeto; trata
   }
   return <>
     <div className="projeto-acoes">
+      {/* (visual · item 4) A primeira ação: o Board com o projeto escolhido no Executando, à vista (/board?projeto=<slug>). */}
+      <Link className="botao botao-fantasma projeto-acompanhar" to={`/board?projeto=${encodeURIComponent(p.slug)}`}
+        title="Abre o Board com este projeto escolhido em Projetos em execução e o Executando à vista.">↗ Acompanhar</Link>
       <button className="botao" disabled={!editar || ocupado || pacoteEmAndamento} title={pacoteEmAndamento ? 'Um pedido deste projeto está em andamento.' : !editar ? 'Exige editor ou dono do projeto.' : 'Gera o projeto inteiro no host, sem confirmação.'} onClick={() => void gerarPacote()}>Gerar pacote</button>
       <button className="botao botao-fantasma" disabled={!editar || !!bloqueio || p.situacao !== 'aprovado'} title={bloqueio ?? ''} onClick={() => setAcao('disparar')}>{p.situacao === 'aprovado' ? 'Disparar projeto' : 'Aprovar e disparar'}</button>
       <button className="botao botao-fantasma" disabled={!editar} title="Consultar e editar os itens na aba Ondas" onClick={() => { const q = new URLSearchParams(consulta); q.set('visao', 'ondas'); setConsulta(q); }}>Editar projeto</button>

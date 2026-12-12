@@ -64,7 +64,13 @@ function dispensadasDe(pendencias: PendenciaRemota[], decisoes: DecisaoPendente[
   return new Set(pendencias.filter(p => locais.get(p.id) ?? decisoes.find(d => d.pendencia.id === p.id)?.dispensada).map(p => p.id));
 }
 
-function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void }) {
+/**
+ * (visual · item 4) O ACOMPANHAR do projeto no Board: o slug do endereço (/board?projeto=<slug> — o botão do cartão e o de /projetos),
+ * quem o escolhe e quem o desfaz (o Todos os projetos da faixa e a troca manual no select).
+ */
+interface AcompanhamentoDoBoard { acompanhado: string; acompanhar: (slug: string) => void; deixarDeAcompanhar: () => void }
+
+function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos, acompanhamento: { acompanhado, acompanhar, deixarDeAcompanhar } }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void; acompanhamento: AcompanhamentoDoBoard }) {
   const local = useLocation();
   const origem = local.pathname + local.search + local.hash;
   const retrato = foto?.retrato;
@@ -82,9 +88,26 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
   const recebidas = retrato?.fluxos ?? [];
   // O filtro de dia vale para as execuções; as pendências nunca são escondidas por data — só a que o dev fechou no site.
   const noPeriodo = filtrarPorDia(recebidas, periodo, agora);
-  const projetosEmExecucao = [...new Set(recebidas.map(f => f.projeto).filter((p): p is string => !!p))].sort();
-  const projetoAtivo = projetoDasExecucoes === '-' || projetosEmExecucao.includes(projetoDasExecucoes) ? projetoDasExecucoes : '';
+  // (visual · item 4, proposta visual-board-acompanhar v1) O projeto ACOMPANHADO escolhe o projeto em Projetos em execução — também o
+  // que não tem execução (o select o mostra com 0) — e traz o Executando à vista, com a faixa. O projeto do endereço que não está no
+  // retrato desta máquina não filtra nada. O filtro é o do retrato (o projeto de cada execução pela régua do dev.kit, a mesma da tela
+  // Fluxos e do devcli processos --projeto).
+  const acompanhadoNoRetrato = acompanhado && todosOsRecebidos.some(p => p.slug === acompanhado) ? acompanhado : '';
+  const nomeDoAcompanhado = todosOsRecebidos.find(p => p.slug === acompanhadoNoRetrato)?.nome ?? acompanhadoNoRetrato;
+  const projetosEmExecucao = [...new Set([...recebidas.map(f => f.projeto).filter((p): p is string => !!p),
+    ...(acompanhadoNoRetrato ? [acompanhadoNoRetrato] : [])])].sort();
+  const projetoAtivo = acompanhadoNoRetrato
+    || (projetoDasExecucoes === '-' || projetosEmExecucao.includes(projetoDasExecucoes) ? projetoDasExecucoes : '');
   const execucoes = noPeriodo.filter(f => !projetoAtivo || (f.projeto || '-') === projetoAtivo);
+  const executando = useRef<HTMLHeadingElement>(null);
+  const [pedidoDeFoco, setPedidoDeFoco] = useState(0);
+  // O foco vai ao Executando filtrado: à vista no painel, com o título focado (o leitor de tela anuncia), a cada Acompanhar.
+  useEffect(() => {
+    if (!acompanhadoNoRetrato) return;
+    executando.current?.scrollIntoView?.({ block: 'start' });
+    executando.current?.focus({ preventScroll: true });
+  }, [acompanhadoNoRetrato, pedidoDeFoco]);
+  function acompanharProjeto(slug: string) { setProjetoDasExecucoes(''); setTodasAsExecucoes(false); acompanhar(slug); setPedidoDeFoco(n => n + 1); }
   const todas = retrato?.pendencias ?? [];
   const abertas = todas.filter(p => !dispensadas.has(p.id));
   const fechadas = todas.filter(p => dispensadas.has(p.id));
@@ -110,13 +133,20 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
       const integrados = itens.filter(i => i.situacao === 'integrado').length;
       const rodando = itens.filter(i => i.situacao === 'rodando').length;
       const ondas = Math.max(p.ondaAtual, ...itens.map(i => i.onda));
-      // (controle-v4, item 2) O card abre o projeto e, embaixo, gera artefato e mostra os últimos links.
-      return <div className="br-card br-proj-card" key={p.slug}>
+      // (controle-v4, item 2) O card abre o projeto e, embaixo, gera artefato e mostra os últimos links. (visual · item 4) O
+      // Acompanhar é a primeira ação; o cartão acompanhado fica com o contorno azul.
+      return <div className={`br-card br-proj-card${p.slug === acompanhadoNoRetrato ? ' br-foco' : ''}`} key={p.slug}>
         <Link className="br-proj br-abrir" to={comRetorno(`/projetos?slug=${encodeURIComponent(p.slug)}`, origem)} aria-label={`Abrir ${p.nome}`}>
           <b>{p.nome}<span>{integrados} de {itens.length}</span></b>
           <div className="br-bar" role="progressbar" aria-label={`Progresso de ${p.nome}`} aria-valuenow={integrados} aria-valuemin={0} aria-valuemax={itens.length || 1}><i style={{ width: `${itens.length ? integrados / itens.length * 100 : 0}%` }} /></div>
           <small>{p.situacao === 'concluido' ? 'incorporado ao projeto' : p.situacao === 'fechando' ? 'em fechamento · todos os itens integrados' : `onda ${p.ondaAtual} de ${ondas} · ${rodando} rodando`}</small>
         </Link>
+        <div className="br-proj-acoes">
+          <button type="button" className="br-btn br-acompanhar" aria-label={`Acompanhar ${p.nome}`} aria-pressed={p.slug === acompanhadoNoRetrato}
+            title="Escolhe este projeto em Projetos em execução e traz o Executando à vista, com a faixa Acompanhando."
+            onClick={() => acompanharProjeto(p.slug)}>↗ Acompanhar</button>
+          <Link className="br-btn br-abrir-projeto" to={comRetorno(`/projetos?slug=${encodeURIComponent(p.slug)}`, origem)} aria-label={`Abrir o projeto ${p.nome}`}>Abrir projeto</Link>
+        </div>
         <PacoteDoBoard nome={p.nome} slug={p.slug} criacao={criacao}
           previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote}
           repositorios={p.repositorios ?? []} branch={p.branch ?? ''} estados={p.artefatos ?? []} capacidade={p.podeGerarArtefato === true}
@@ -150,9 +180,13 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
     <VerMais total={designs.length} todos={todosOsDesigns} alternar={() => setTodosOsDesigns(t => !t)} />
     {!designs.length && <p className="br-note">Nenhum projeto de design no catálogo da máquina.</p>}
     <p className="br-note">Criar pelo site vira um pedido na fila: o dev.kit executa como o devcli e devolve o resultado aqui. Aprovar e disparar continuam no dev.kit.</p>
-    <h2>Executando · {execucoes.length}<span className="br-periodo"> {periodosDoDia.find(p => p.valor === periodo)!.rotulo.toLowerCase()}</span></h2>
-    {projetosEmExecucao.length > 0 && <label className="br-projeto-execucoes">Projetos em execução
-      <select value={projetoAtivo} onChange={e => { setProjetoDasExecucoes(e.target.value); setTodasAsExecucoes(false); }}>
+    <h2 id="board-executando" ref={executando} tabIndex={-1}>Executando · {execucoes.length}<span className="br-periodo"> {periodosDoDia.find(p => p.valor === periodo)!.rotulo.toLowerCase()}</span></h2>
+    {projetosEmExecucao.length > 0 && <label className={`br-projeto-execucoes${acompanhadoNoRetrato ? ' br-foco' : ''}`}>Projetos em execução
+      <select value={projetoAtivo} onChange={e => {
+        // A escolha à mão encerra o acompanhamento (a faixa é do Acompanhar) e filtra como sempre.
+        if (acompanhado) deixarDeAcompanhar();
+        setProjetoDasExecucoes(e.target.value); setTodasAsExecucoes(false);
+      }}>
         <option value="">Todos os projetos · {noPeriodo.length}</option>
         {projetosEmExecucao.map(slug => <option key={slug} value={slug}>
           {todosOsRecebidos.find(p => p.slug === slug)?.nome ?? slug} · {noPeriodo.filter(f => f.projeto === slug).length}
@@ -160,6 +194,11 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
         {recebidas.some(f => !f.projeto) && <option value="-">Sem projeto · {noPeriodo.filter(f => !f.projeto).length}</option>}
       </select>
     </label>}
+    {acompanhadoNoRetrato && <p className="br-acompanhando" role="status">
+      Acompanhando <b>{nomeDoAcompanhado}</b>: o Acompanhar escolheu o projeto aqui e trouxe a lista à vista.{' '}
+      <button type="button" onClick={deixarDeAcompanhar}>Todos os projetos</button>
+    </p>}
+    {acompanhado && !acompanhadoNoRetrato && !!retrato && <p className="br-note">O projeto {acompanhado} não está no retrato desta máquina: o Executando mostra todos os projetos.</p>}
     {!!execucoes.length && <section className="br-card">{(todasAsExecucoes ? execucoes : execucoes.slice(0, primeirasEntradas)).map(f => {
       const conteudo = <>
         <div><span>{f.nome}</span>{f.etapa && <small>{f.etapa}{f.agente ? ` · ${f.agente}` : ''}</small>}</div>
@@ -175,7 +214,8 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
       </div>;
     })}</section>}
     <VerMais total={execucoes.length} todos={todasAsExecucoes} alternar={() => setTodasAsExecucoes(t => !t)} />
-    {!execucoes.length && <p className="br-note">{projetoAtivo ? 'Nenhuma execução deste projeto no período.' : recebidas.length ? 'Nenhuma execução neste período.' : 'Nenhuma execução recebida.'}</p>}
+    {!execucoes.length && <p className="br-note">{acompanhadoNoRetrato ? `Nenhuma execução de ${nomeDoAcompanhado} no período.`
+      : projetoAtivo ? 'Nenhuma execução deste projeto no período.' : recebidas.length ? 'Nenhuma execução neste período.' : 'Nenhuma execução recebida.'}</p>}
     <p className="br-note">Última atualização {idade(retrato?.geradoEm, agora)}.</p>
   </>;
 }
@@ -195,6 +235,13 @@ export function Board() {
   const taskAberta = parametros.get('task') ?? '';
   function abrirTask(id: string) { const p = new URLSearchParams(parametros); p.set('aba', 'chat'); p.set('task', id); setParametros(p); }
   function voltarAoOrquestrador() { const p = new URLSearchParams(parametros); p.delete('task'); setParametros(p); }
+  // (visual · item 4) O projeto acompanhado mora no endereço (/board?projeto=<slug>): o Acompanhar do cartão e o de /projetos abrem igual,
+  // e no celular a aba Board vem à frente. O Todos os projetos (e a troca à mão no select) o tiram do endereço.
+  const acompanhamento: AcompanhamentoDoBoard = {
+    acompanhado: parametros.get('projeto') ?? '',
+    acompanhar: slug => { const p = new URLSearchParams(parametros); p.set('projeto', slug); p.set('aba', 'board'); setParametros(p); },
+    deixarDeAcompanhar: () => { const p = new URLSearchParams(parametros); p.delete('projeto'); setParametros(p, { replace: true }); },
+  };
   const [maquinas, setMaquinas] = useState<MaquinaRemota[]>([]);
   const [selecionada, setSelecionada] = useState('');
   const [foto, setFoto] = useState<RetratoDaMaquina | null>(null);
@@ -397,7 +444,7 @@ export function Board() {
         {maquina && !conectada && <p role="status" className="br-note">Máquina desconectada. O último retrato pode estar desatualizado.</p>}
         {!carregando && maquina && !foto && !erro && <p className="br-note">Aguardando o primeiro retrato desta máquina.</p>}
         {(!carregando || foto) && <ConteudoDoBoard key={selecionada} foto={foto} agora={agora} periodo={periodo} decisoes={decisoes} destacada={destacada} desabilitado={desabilitado} decidir={decidir} revisar={setRevisao}
-          designs={doCatalogo?.designs ?? []} criacao={criacao} dispensadas={dispensadas} dispensar={dispensar} abrirTask={abrirTask}
+          designs={doCatalogo?.designs ?? []} criacao={criacao} dispensadas={dispensadas} dispensar={dispensar} abrirTask={abrirTask} acompanhamento={acompanhamento}
           solicitarImpactos={(id, motivo) => {
             void conversa.enviar(`${motivo ?? 'Revisar explicitamente a matriz de impactos'} da task ${id}: novo impacto a apurar. Preserve as atribuições das demais tasks e os portões existentes.`)
               .then(enviado => avisar(enviado ? 'Pedido de revisão da matriz enviado ao Orquestrador.' : 'Pedido não enviado. Confira a conexão e tente novamente.'));

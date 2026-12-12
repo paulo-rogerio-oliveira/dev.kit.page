@@ -247,4 +247,15 @@ describe('Projetos sincronizados', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Só o dono concede acesso.');
     expect(screen.getByRole('article', { name: 'Detalhe do projeto' })).toBeInTheDocument();
   });
+
+  // (visual · item 4) O Acompanhar de /projetos leva ao Board com o projeto escolhido no Executando: /board?projeto=<slug>.
+  it('o Acompanhar do cartão da lista e do projeto aberto leva a /board?projeto=<slug>', async () => {
+    servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, { ...projeto, id: 8, slug: 'outro', nome: 'Outro' }])));
+    renderizar('/projetos?nivel=usuario', tokenDoDev());
+
+    expect(await screen.findByRole('link', { name: 'Acompanhar Portal' })).toHaveAttribute('href', '/board?projeto=portal');
+    expect(screen.getByRole('link', { name: 'Acompanhar Outro' })).toHaveAttribute('href', '/board?projeto=outro');
+    const detalhe = within(await screen.findByRole('article', { name: 'Detalhe do projeto' }));
+    expect(detalhe.getByRole('link', { name: '↗ Acompanhar' })).toHaveAttribute('href', '/board?projeto=portal');
+  });
 });

@@ -85,6 +85,8 @@ export function Projetos() {
         <strong>{r.nome}</strong><span>{estados[r.situacao] ?? r.situacao}</span>
         <span>{r.itensConcluidos} de {r.totalDeItens} itens integrados</span>
       </button><Link to={`/projetos?${q}`} aria-label={`Abrir projeto ${r.nome}`}>Abrir projeto →</Link>
+      {/* (visual · item 4) O Acompanhar leva ao Board com o projeto escolhido no Executando: /board?projeto=<slug>. */}
+      <Link className="projeto-acompanhar" to={`/board?projeto=${encodeURIComponent(r.slug)}`} aria-label={`Acompanhar ${r.nome}`}>↗ Acompanhar</Link>
     </div>;
   })}</aside>;
   return <div className={`pagina projetos-pagina${consulta.has('projeto') || slug ? ' com-projeto-aberto' : ''}`}>
