@@ -384,6 +384,12 @@ e só apaga se as tags disserem que é do usuário do pedido (o que já não exi
    chamada nenhuma —, com a identidade do passo 2 e uma réplica (mais de uma também funciona: a reserva do pedido é
    concorrente-segura). Ver "O limite da identidade no WebJob", abaixo.
 
+   Para essa alternativa em contêiner, [`api/Dockerfile.provisao`](../api/Dockerfile.provisao) compila somente o worker
+   e suas dependências, com o contexto de build na pasta `api/`. A imagem não expõe porta e inicia
+   `DevKitPage.Provisao.dll`. As configurações são as atuais `Provisao__AssinaturaId`, `Provisao__Grupo` e
+   `Provisao__IdentidadeClientId`, além do banco; não usar a seção histórica `Provisao__Azure`. Construir imagem não
+   publica nem provisiona: distribuição e execução mantêm seus portões próprios.
+
 **O WebJob e a identidade.** O WebJob herda as app settings do site: a mesma `ConnectionStrings__DevKitPage` e o
 `Banco__Provider` da API (e, com isso, o acesso ao banco da identidade do site — o passo 3 é só para o Container App). O
 `Provisao__IdentidadeClientId` diz ao worker qual identidade usar no Azure Resource Manager (`ManagedIdentityCredential`
