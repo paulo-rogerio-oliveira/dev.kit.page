@@ -1,3 +1,5 @@
+import type { ArtefatosLocais } from './artefatosLocais';
+
 /** Contrato de leitura da fase 1, espelhado de Contracts/V1/RemotoV1.cs. */
 export interface MaquinaRemota {
   maquinaId: string;
@@ -33,6 +35,7 @@ export interface RetratoDaMaquina {
        * anterior, ou o aprovado ainda não disparado), o card deriva pelos itens e pelas execuções.
        */
       disparadoEm?: string | null;
+      artefatosLocais?: ArtefatosLocais | null;
     }> | null;
     fluxos: Array<{
       id: string; nome: string; etapa: string; situacao: string;

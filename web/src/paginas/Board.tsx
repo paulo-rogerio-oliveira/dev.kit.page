@@ -90,7 +90,7 @@ function dispensadasDe(pendencias: PendenciaRemota[], decisoes: DecisaoPendente[
   return new Set(pendencias.filter(p => locais.get(p.id) ?? decisoes.find(d => d.pendencia.id === p.id)?.dispensada).map(p => p.id));
 }
 
-function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void }) {
+function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos, consultarArtefatos }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void; consultarArtefatos: () => void }) {
   const local = useLocation();
   const origem = local.pathname + local.search + local.hash;
   const retrato = foto?.retrato;
@@ -144,6 +144,10 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
         </Link>
         <PacoteDoBoard nome={p.nome} slug={p.slug} criacao={criacao}
           previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote} configuracaoNoRetrato={p.configuracaoDoPacote}
+          locais={p.artefatosLocais} maquina={foto?.maquina}
+          atualizado={!!foto && agora - Date.parse(foto.recebidoEm) < 90_000 && agora - Date.parse(foto.recebidoEm) >= -5000}
+          operarPreview={async pedido => { await criacao.operarPreview(pedido); }} consultar={consultarArtefatos}
+          previewDesabilitado={criacao.desabilitado || desabilitado}
           repositorios={p.repositorios ?? []} branch={p.branch ?? ''} estados={p.artefatos ?? []} capacidade={p.podeGerarArtefato === true}
           desabilitado={criacao.desabilitado || desabilitado || p.podeGerarArtefato === false}
           agora={agora} />
@@ -423,6 +427,7 @@ export function Board() {
         {!carregando && maquina && !foto && !erro && <p className="br-note">Aguardando o primeiro retrato desta máquina.</p>}
         {(!carregando || foto) && <ConteudoDoBoard key={selecionada} foto={foto} agora={agora} periodo={periodo} decisoes={decisoes} destacada={destacada} desabilitado={desabilitado} decidir={decidir} revisar={setRevisao}
           designs={doCatalogo?.designs ?? []} criacao={criacao} dispensadas={dispensadas} dispensar={dispensar} abrirTask={abrirTask}
+          consultarArtefatos={() => setTentativa(t => t + 1)}
           solicitarImpactos={(id, motivo) => {
             void conversa.enviar(`${motivo ?? 'Revisar explicitamente a matriz de impactos'} da task ${id}: novo impacto a apurar. Preserve as atribuições das demais tasks e os portões existentes.`)
               .then(enviado => avisar(enviado ? 'Pedido de revisão da matriz enviado ao Orquestrador.' : 'Pedido não enviado. Confira a conexão e tente novamente.'));

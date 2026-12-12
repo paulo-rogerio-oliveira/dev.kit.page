@@ -121,6 +121,8 @@ public static partial class RegrasDoRemoto
                     || a.ConfiguracaoDoPacote is not (null or "Debug" or "Release")
                     || (a.Branch?.Length ?? 0) > 200 || CaminhoLocal(a.Branch ?? "") || !ProdutorValido(a.Produtor))
                     return $"projetos[{i}]: estado de artefato inválido ou com caminho local.";
+            if (RegrasDosArtefatosLocais.Validar(projeto.ArtefatosLocais) is { Length: > 0 } erroArtefatos)
+                return $"projetos[{i}]: {erroArtefatos}";
             var itens = projeto.Itens ?? [];
             if (itens.Count > RemotoV1.MaximoDeItens)
                 return $"projetos[{i}]: até {RemotoV1.MaximoDeItens} itens.";
@@ -205,6 +207,9 @@ public static partial class RegrasDoRemoto
             yield return ($"projetos[{i}].slug", p.Slug);
             yield return ($"projetos[{i}].nome", p.Nome);
             yield return ($"projetos[{i}].situacao", p.Situacao);
+            if (p.ArtefatosLocais is { } locais)
+                foreach (var campo in RegrasDosArtefatosLocais.Textos(locais, $"projetos[{i}].artefatosLocais"))
+                    yield return campo;
             yield return ($"projetos[{i}].branch", p.Branch);
             yield return ($"projetos[{i}].skillDoPacote", p.SkillDoPacote);
             foreach (var previsao in p.PrevisaoDoPacote ?? [])

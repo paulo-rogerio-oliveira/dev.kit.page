@@ -36,7 +36,9 @@ public sealed record RetratoV1(
 public sealed record ProjetoNoRetratoV1(string Slug, string Nome, string Situacao, int OndaAtual, IReadOnlyList<ItemNoRetratoV1>? Itens,
     IReadOnlyList<string>? Repositorios = null, string? Branch = null, IReadOnlyList<ArtefatoNoRetratoV1>? Artefatos = null,
     bool? PodeGerarArtefato = null, string? SkillDoPacote = null, IReadOnlyList<PrevisaoDoPacoteV1>? PrevisaoDoPacote = null,
-    string? ConfiguracaoDoPacote = null, DateTimeOffset? DisparadoEm = null);
+    string? ConfiguracaoDoPacote = null, DateTimeOffset? DisparadoEm = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ArtefatosLocaisNoRetratoV1? ArtefatosLocais = null);
 
 /// <summary>Progresso do executor. Sem caminho local ou link; download é consultado pela API com a ACL do projeto.</summary>
 public sealed record ArtefatoNoRetratoV1(long Id, string Tipo, string Repositorio, string Sha, string Estado,
@@ -203,7 +205,12 @@ public static class RemotoV1
     /// </summary>
     public static IReadOnlyList<string> RecursosDaApi { get; } =
         [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask,
-            RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho];
+            RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,
+            RecursoArtefatosLocais, RecursoOperacoesDePreview];
+
+    /// <summary>Retrato de artefatos locais; não concede acesso ao loopback do host.</summary>
+    public const string RecursoArtefatosLocais = "retrato-artefatos-locais-v1";
+    public const string RecursoOperacoesDePreview = "preview-local-v1";
 
     /// <summary>Política versionada e recibo da finalização confirmada pelo host.</summary>
     public const string RecursoFluxosTipados = "fluxos-tipados-v1";

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { AcaoNoProjetoRemoto, Artefato, PedidoDoPacote, ProdutorDoPacote, ResultadoDoPacote, MetadadosDoProdutor } from '../api/projetos';
 import type { EstadoDoArtefato } from '../api/remoto';
+import type { ArtefatosLocais } from '../api/artefatosLocais';
+import { ArtefatosLocaisDoCard, type AcoesDePreviewNoCard } from './ArtefatosLocaisDoCard';
 import './ArtefatosDoProjeto.css';
 
 const releituraMs = 15_000;
@@ -98,7 +100,7 @@ function linkValido(link: string) {
 }
 
 type Opcoes = Omit<AcaoNoProjetoRemoto, 'acao' | 'projeto'>;
-export interface PropsDoPacote {
+export interface PropsDoPacote extends AcoesDePreviewNoCard {
   nome: string; slug: string; artefatos: Artefato[]; gerar: (slug: string, opcoes?: Opcoes) => void | Promise<boolean>;
   desabilitado: boolean; motivo: string; agora: number; repositorios?: string[]; branch?: string;
   estados?: EstadoDoArtefato[]; capacidade?: boolean; erro?: string; erroDoPedido?: string;
@@ -110,12 +112,14 @@ export interface PropsDoPacote {
    */
   skillDoPacote?: string;
   configuracaoDoPacote?: 'Debug' | 'Release'; salvarConfiguracao?: (valor: 'Debug' | 'Release') => Promise<void>;
+  locais?: ArtefatosLocais | null; previewDesabilitado?: boolean;
 }
 
 /** Painel do projeto inteiro. As ações individuais existentes se limitam a retomar a etapa do mesmo resultado. */
 export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, motivo, agora, repositorios = [], branch = '',
   estados = [], capacidade = false, erro = '', erroDoPedido = '', atualizar, atualizando = false, linksAutorizados = true,
-  pedidos = [], produtores = [], skillDoPacote = '', configuracaoDoPacote = 'Debug', salvarConfiguracao }: PropsDoPacote) {
+  pedidos = [], produtores = [], skillDoPacote = '', configuracaoDoPacote = 'Debug', salvarConfiguracao,
+  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado }: PropsDoPacote) {
   const [enviando, setEnviando] = useState(false);
   const [destinosAbertos, setDestinosAbertos] = useState<number[]>([]);
   const [aguardando, setAguardando] = useState(false);
@@ -162,12 +166,14 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     const branchDaOrigem = completo?.ciclo?.branch ?? ('branch' in r ? r.branch : '') ?? branch;
     const destinoAusente = tipo === 'preview' && ['falhou', 'nao-aplicavel', 'local-pronto'].includes(r.estado)
       && /destino|--swa-app/i.test(r.detalhe);
+    const geracao = link ? geracaoDoPublicado(link, locais) : null;
     return <div className="pacote-resultado" key={`${r.id}-${r.repositorio}`}>
       <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : r.estado)}`}>{vencido ? 'Link vencido' : seloCurto(rotuloDoEstado(r.estado))}</span>
         {destinoAusente && <button className="br-btn" onClick={() => setDestinosAbertos(ids => ids.includes(r.id) ? ids : [...ids, r.id])}>Configurar</button>}
-        {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
+        {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}${geracao !== null ? `, geração ${geracao}` : ''}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
       </div>
       <strong>{repositorioCurto(r.repositorio)}</strong>
+      {geracao !== null && <span>Geração nº {geracao}</span>}
       <small><code>{r.sha.slice(0, 7)}</code>{branchDaOrigem && ` · ${branchDaOrigem}`} · {produtor || tipo || 'produtor a detectar'}
         {tipo === 'pacote' && configuracao && ` · ${configuracao}`}
         {tipo !== 'preview' && ` · ${tamanhoDoArtefato(link?.tamanho ?? completo?.tamanho ?? 0)}`}{expira && ` · ${prazo(expira, agora)}`}</small>
@@ -196,6 +202,8 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     <div className="br-artefatos-titulo"><span>Pacote do projeto · {nome}</span>
       <button className="br-btn br-gerar" disabled={bloqueado} title={razao} onClick={() => void pedir()}>Gerar pacote</button></div>
     {bloqueado && razao && <p>{razao}</p>}
+    {locais && <ArtefatosLocaisDoCard locais={locais} slug={slug} maquina={maquina} atualizado={atualizado}
+      operarPreview={operarPreview} consultar={consultar} desabilitado={previewDesabilitado} />}
     <div className="pacote-card"><h3>Pacote do projeto</h3>
       <p>Um clique gera o projeto integrado: o estado atual de {branch || 'cada branch do projeto'} em todos os repositórios. Sem perguntas.</p>
       <label>Configuração<select aria-label="Configuração do pacote" value={configuracaoDoPacote}
@@ -247,6 +255,20 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       {semEstado.filter(a => ultimo || artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
     </div>
   </section>;
+}
+
+/** O retrato identifica; somente a lista autorizada da API fornece o link e o prazo atuais. Ambiguidade não cria vínculo. */
+function geracaoDoPublicado(a: Artefato, locais?: ArtefatosLocais | null): number | null {
+  if (locais?.contrato !== 1) return null;
+  function corresponde(p: { idRemoto: number; tipo: string; sha: string; hash: string; tamanho: number }) {
+    return Number.isSafeInteger(p.idRemoto) && p.idRemoto > 0 && p.idRemoto === a.id && p.tipo === a.tipo
+      && /^[a-f0-9]{40}([a-f0-9]{24})?$/i.test(p.sha) && p.sha.toLowerCase() === a.sha.toLowerCase()
+      && p.hash.toLowerCase() === a.hash.toLowerCase() && p.tamanho === a.tamanho;
+  }
+  const geracoes = locais.artefatos.filter(g =>
+    (g.publicacao && corresponde(g.publicacao))
+    || (g.pacote && corresponde({ ...g.pacote, tipo: 'pacote' })));
+  return geracoes.length === 1 ? geracoes[0].id : null;
 }
 
 /**
