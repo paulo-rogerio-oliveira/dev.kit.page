@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
 using Microsoft.EntityFrameworkCore;
@@ -88,6 +89,65 @@ public sealed class RemotoTests
         Assert.Equal(1, apagadas);
         var restantes = await baseDeTeste.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().MaquinasRemotas.Select(m => m.MaquinaId).ToListAsync());
         Assert.Equal(["recente"], restantes);
+    }
+
+    [Fact]
+    public async Task Relogio_adiantado_nao_congela_o_retrato_e_heartbeat_nao_toca_na_foto()
+    {
+        var (baseDeTeste, ana, bia) = await BaseAsync();
+        await using var _ = baseDeTeste;
+        var agora = baseDeTeste.Relogio.Agora;
+        var futuro = new RetratoV1(RemotoV1.Contrato, "m-1", agora.AddDays(1), [], [], []);
+        Assert.True((await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, futuro, default))).Aplicado);
+        var inicial = (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!;
+        Assert.Equal(agora, inicial.Retrato.GeradoEm);
+        Assert.Equal(agora, inicial.Maquina.RetratoGeradoEm);
+        Assert.False(inicial.Maquina.Conectada); // o contrato atual aceita retrato antes do heartbeat
+        Assert.Null(await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(bia, "m-1", default)));
+
+        baseDeTeste.Relogio.Agora = agora.AddSeconds(1);
+        var seguinte = futuro with { GeradoEm = baseDeTeste.Relogio.Agora };
+        Assert.True((await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, seguinte, default))).Aplicado);
+        var gravado = (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!;
+        Assert.Equal(seguinte.GeradoEm, gravado.Retrato.GeradoEm);
+        Assert.False((await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, seguinte with { GeradoEm = agora }, default))).Aplicado);
+        var depoisDoAtrasado = (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!;
+        Assert.Equal(JsonSerializer.Serialize(gravado), JsonSerializer.Serialize(depoisDoAtrasado));
+
+        baseDeTeste.Relogio.Agora = agora.AddSeconds(2);
+        await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RegistrarHeartbeatAsync(ana, Heartbeat(), default));
+        var depoisDoHeartbeat = (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!;
+        Assert.True(depoisDoHeartbeat.Maquina.Conectada);
+        Assert.Equal(gravado.Retrato.GeradoEm, depoisDoHeartbeat.Retrato.GeradoEm);
+        Assert.Equal(gravado.RecebidoEm, depoisDoHeartbeat.RecebidoEm);
+        Assert.Empty(depoisDoHeartbeat.Retrato.Projetos!);
+
+        // Uma foto futura já persistida pela versão anterior também não deve prender o próximo envio válido.
+        await baseDeTeste.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().MaquinasRemotas
+            .Where(m => m.UsuarioId == ana && m.MaquinaId == "m-1")
+            .ExecuteUpdateAsync(m => m.SetProperty(x => x.RetratoGeradoEmUtc, agora.AddDays(1).UtcDateTime)));
+        Assert.True((await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana,
+            seguinte with { GeradoEm = baseDeTeste.Relogio.Agora }, default))).Aplicado);
+        Assert.Equal(baseDeTeste.Relogio.Agora,
+            (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!.Retrato.GeradoEm);
+    }
+
+    [Fact]
+    public async Task Dois_retratos_simultaneos_conservam_o_mais_novo_e_o_mesmo_carimbo_ainda_pode_ser_atualizado()
+    {
+        var (baseDeTeste, ana, _) = await BaseAsync();
+        await using var fim = baseDeTeste;
+        var agora = baseDeTeste.Relogio.Agora;
+        var velho = new RetratoV1(RemotoV1.Contrato, "m-1", agora.AddSeconds(-2), [], [], []);
+        var novo = velho with { GeradoEm = agora.AddSeconds(-1) };
+        // Exercita corrida de primeiro insert e atualização; cada ComAsync usa um escopo/DbContext próprio.
+        await Task.WhenAll(
+            baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, velho, default)),
+            baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, novo, default)));
+        var lido = (await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().RetratoAsync(ana, "m-1", default)))!;
+        Assert.Equal(novo.GeradoEm, lido.Retrato.GeradoEm);
+        Assert.Equal(1, await baseDeTeste.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().MaquinasRemotas.CountAsync()));
+        Assert.True((await baseDeTeste.ComAsync(sp => sp.GetRequiredService<IRemoto>().GravarRetratoAsync(ana, novo, default))).Aplicado);
     }
 
     private static CatalogoRemotoV1 Catalogo(string maquina, DateTimeOffset gerado)

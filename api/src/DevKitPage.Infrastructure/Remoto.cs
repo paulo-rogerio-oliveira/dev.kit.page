@@ -37,18 +37,49 @@ public sealed class Remoto(DevKitPageDb db, TimeProvider relogio, IClientesDaMaq
     public async Task<RetratoRecebidoV1> GravarRetratoAsync(int usuarioId, RetratoV1 retrato, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
-        var gerado = retrato.GeradoEm.UtcDateTime;
-        var aplicado = await GravarAsync(usuarioId, retrato.MaquinaId, agora, maquina =>
-        {
-            // O envio fora de ordem (o serviço reenviou um retrato velho) não volta a foto para trás.
-            if (maquina.RetratoGeradoEmUtc is { } gravado && gerado < gravado)
-                return false;
-            maquina.Retrato = JsonSerializer.Serialize(retrato, Json);
-            maquina.RetratoGeradoEmUtc = gerado;
-            maquina.RetratoRecebidoEmUtc = agora;
-            return true;
-        }, ct);
+        // Relógio adiantado não pode congelar o Board até chegar a data enviada pelo desktop.
+        var gerado = retrato.GeradoEm.UtcDateTime < agora ? retrato.GeradoEm.UtcDateTime : agora;
+        var documento = JsonSerializer.Serialize(retrato with { GeradoEm = DevKitPageDb.Utc(gerado) }, Json);
+        var aplicado = await GravarRetratoOrdenadoAsync(usuarioId, retrato.MaquinaId, agora, gerado, documento, ct);
         return new RetratoRecebidoV1(retrato.MaquinaId, DevKitPageDb.Utc(agora), aplicado);
+    }
+
+    private async Task<bool> GravarRetratoOrdenadoAsync(int usuarioId, string maquinaId, DateTime agora, DateTime gerado,
+        string documento, CancellationToken ct)
+    {
+        // A condição participa do UPDATE: um envio atrasado não vence outro mais novo entre a leitura e o SaveChanges.
+        // O contrato atual permite substituir o mesmo carimbo; só o estritamente mais velho é ignorado.
+        Task<int> AtualizarAsync() => db.MaquinasRemotas
+            .Where(m => m.UsuarioId == usuarioId && m.MaquinaId == maquinaId
+                && (m.RetratoGeradoEmUtc == null || m.RetratoGeradoEmUtc <= gerado || m.RetratoGeradoEmUtc > agora))
+            .ExecuteUpdateAsync(m => m
+                .SetProperty(x => x.Retrato, documento)
+                .SetProperty(x => x.RetratoGeradoEmUtc, gerado)
+                .SetProperty(x => x.RetratoRecebidoEmUtc, agora)
+                .SetProperty(x => x.AtualizadaEmUtc, agora), ct);
+
+        if (await AtualizarAsync() > 0) return true;
+        if (await db.MaquinasRemotas.AnyAsync(m => m.UsuarioId == usuarioId && m.MaquinaId == maquinaId, ct))
+            return await AtualizarAsync() > 0; // também cobre o primeiro insert de outra chamada nesse intervalo
+
+        db.MaquinasRemotas.Add(new MaquinaRemota
+        {
+            UsuarioId = usuarioId, MaquinaId = maquinaId, CriadaEmUtc = agora, AtualizadaEmUtc = agora,
+            EstadoDoAgente = RemotoV1.AgenteParado, Retrato = documento, RetratoGeradoEmUtc = gerado,
+            RetratoRecebidoEmUtc = agora,
+        });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (await AtualizarAsync() > 0) return true;
+            if (await db.MaquinasRemotas.AnyAsync(m => m.UsuarioId == usuarioId && m.MaquinaId == maquinaId, ct)) return false;
+            throw; // outra falha de banco não vira um retrato ignorado
+        }
     }
 
     public async Task<IReadOnlyList<MaquinaRemotaV1>> MaquinasAsync(int usuarioId, CancellationToken ct)

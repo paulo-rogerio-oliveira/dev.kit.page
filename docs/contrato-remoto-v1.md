@@ -67,6 +67,11 @@ O serviço do Windows (`GitKit.Scheduler`) envia a cada `IntervaloDoHeartbeatSeg
 Uma FOTO inteira do estado, enviada quando ele muda. Substitui a anterior; a mais velha que chegar depois (pelo
 `geradoEm`) é aceita com `aplicado: false` e descartada.
 
+A comparação participa da atualização no banco, inclusive com envios simultâneos. O mesmo carimbo ainda pode
+substituir o conteúdo, como no contrato atual. Se o relógio do desktop estiver adiantado, `geradoEm` é limitado à hora
+do recebimento na API, tanto no documento lido quanto no metadado da máquina: a foto seguinte não fica presa no futuro.
+O retrato pode cadastrar a máquina antes do heartbeat; isso não a marca conectada. Um heartbeat não altera a foto.
+
 ```json
 {
   "contrato": 1, "maquinaId": "3f2b9c0e5d7a4b1f8e6d2c4a9b0f1e3d", "geradoEm": "2026-11-03T12:00:00Z",
