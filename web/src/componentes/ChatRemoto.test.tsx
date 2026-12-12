@@ -430,11 +430,11 @@ it('o modelo se escolhe dentro do fluxo do /, como o branch no @, e vai no texto
     }),
   );
   await abrir();
-  await screen.findByText(/dev.kit fechado: último catálogo recebido/);
+  await screen.findByTitle(/dev.kit fechado: último catálogo recebido/);
 
   // Não há atalho de modelo: ele aparece só depois de escolher um FLUXO do catálogo (o projeto não pede modelo).
   await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
-  expect(screen.queryByRole('combobox', { name: 'Modelo do fluxo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Modelo do fluxo' })).not.toBeInTheDocument();
   await userEvent.click(within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: fluxo, projeto ou design' })).getByRole('button', { name: /^Tarefa avulsa/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Modelo do fluxo' }));
   const modelo = screen.getByRole('dialog', { name: 'Modelo' });
@@ -450,8 +450,14 @@ it('o modelo se escolhe dentro do fluxo do /, como o branch no @, e vai no texto
   await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
   await userEvent.clear(screen.getByRole('textbox', { name: 'Fluxo, projeto ou design' }));
   await userEvent.click(within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: fluxo, projeto ou design' })).getByRole('button', { name: /^remote-control-v3/ }));
-  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent(/^\/ projeto remote-control-v3$/);
+  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent(/^\/ projeto remote-control-v3 ▾$/);
   expect(screen.queryByRole('button', { name: 'Modelo do fluxo' })).not.toBeInTheDocument();
+  await userEvent.type(caixa, 'Confira o projeto{Enter}');
+  await waitFor(() => expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(2));
+  const semModelo = pedidos.filter(p => p.tipo === 'mensagem')[1];
+  expect(semModelo.texto).toBe('/ projeto remote-control-v3\nConfira o projeto');
+  expect(semModelo.fluxo).toBeUndefined();
+  expect(semModelo.agente).toBeUndefined();
 });
 
 it('com o dev.kit aberto pede o catálogo ao conectar, relê quando o pedido conclui e não mostra o handshake no chat', async () => {
