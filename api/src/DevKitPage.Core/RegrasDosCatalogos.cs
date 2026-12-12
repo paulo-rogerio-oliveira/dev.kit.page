@@ -6,8 +6,15 @@ namespace DevKitPage.Core;
 
 /// <summary>Um item editável já conferido: a identidade, o conteúdo canônico (o JSON que vai no zip) e o que ele usa.</summary>
 /// <param name="Embutidos">Os Tech Plans que o fluxo traz dentro de si (<c>planos[]</c>): a importação os cria na máquina.</param>
+/// <param name="CompilacaoOmitida">
+/// (US #878) A skill recebida NÃO declarou a marcação de compilação — o editor anterior a ela. No conteúdo canônico o não
+/// declarado e o <c>false</c> são o mesmo arquivo, então é esta marca que diz à gravação para preservar a marcação do item
+/// (<see cref="FormatosDoCatalogo.PreservarCompilacao"/>). Falsa nos outros tipos.
+/// </param>
+/// <param name="PacoteOmitido">(projeto visual, item 1) A mesma marca para a marcação de pacote (<see cref="FormatosDoCatalogo.PreservarMarcacoes"/>).</param>
 public sealed record ItemConferido(
-    string Tipo, string Nome, string Descricao, string Conteudo, string Hash, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos);
+    string Tipo, string Nome, string Descricao, string Conteudo, string Hash, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos,
+    bool CompilacaoOmitida = false, bool PacoteOmitido = false);
 
 /// <summary>Um item ativo de um catálogo, para a conferência das dependências na publicação.</summary>
 public sealed record ItemParaPublicar(string Tipo, string Nome, IReadOnlyList<string> Dependencias, IReadOnlyList<string> Embutidos);
@@ -177,6 +184,14 @@ public static partial class RegrasDosCatalogos
     public static string Stack(string tipo, string conteudo) => tipo == TiposDeItem.Plan ? Plano(conteudo)?.Stack ?? string.Empty : string.Empty;
 
     /// <summary>
+    /// (projeto visual, item 1) Os repositórios da skill MARCADA para o pacote (vazio = global, vale onde não há específica);
+    /// nulo na skill sem a marcação e nos outros tipos. É o que o editor do Board precisa para mostrar a resolução no
+    /// repositório sem baixar o conteúdo de cada item.
+    /// </summary>
+    public static IReadOnlyList<string>? RepositoriosDoPacote(string tipo, string conteudo)
+        => tipo == TiposDeItem.Skill && Habilidade(conteudo) is { MarcadaParaPacote: true } skill ? skill.Repositories : null;
+
+    /// <summary>
     /// Para onde o item vai (<see cref="EscoposDoItem"/>): o do básico é base; nos outros, o preso a um repositório (a Rule
     /// com repositório, a skill com repositórios) é projeto, e o resto, empresa — a regra do <c>ClassificacaoDoCatalogo</c>
     /// do git.kit vista do site.
@@ -283,7 +298,38 @@ public static partial class RegrasDosCatalogos
     private static ItemConferido Skill(string conteudo)
     {
         var skill = FormatosDoCatalogo.LerSkill(conteudo);
-        return new ItemConferido(TiposDeItem.Skill, skill.Name, skill.Description, FormatosDoCatalogo.ExportarSkill(skill), FormatosDoCatalogo.HashDaSkill(skill), [], []);
+        return new ItemConferido(TiposDeItem.Skill, skill.Name, skill.Description, FormatosDoCatalogo.ExportarSkill(skill), FormatosDoCatalogo.HashDaSkill(skill), [], [],
+            CompilacaoOmitida: skill.IsCompilation is null, PacoteOmitido: skill.IsPackage is null);
+    }
+
+    /// <summary>
+    /// (US #878) O item a GRAVAR por cima do <paramref name="gravado"/> (o conteúdo do item como está): ele mesmo, salvo a
+    /// skill que não declarou a marcação de compilação por cima da marcada — essa sai de novo conferida, com a marcação
+    /// preservada (<see cref="FormatosDoCatalogo.PreservarCompilacao"/>). Sem item gravado (o novo), nada a preservar.
+    /// (projeto visual, item 1) A marcação de PACOTE segue a mesma regra (<see cref="PreservarMarcacoes"/>).
+    /// </summary>
+    /// <returns>O item a gravar, ou o erro (o item nulo) quando a marcação preservada ficaria inválida.</returns>
+    public static (ItemConferido? Item, string Erro) PreservarCompilacao(ItemConferido conferido, string? gravado)
+        => PreservarMarcacoes(conferido, gravado);
+
+    /// <summary>
+    /// (projeto visual, item 1) As DUAS marcações da skill — a de compilação e a de pacote — que a edição não declarou ficam
+    /// como o item gravado as tem (o editor anterior a elas recompõe o JSON sem os campos novos). A preservada que ficaria numa
+    /// skill sem somente comando, ou que deixaria as duas marcadas, é recusada com a mensagem do app.
+    /// </summary>
+    public static (ItemConferido? Item, string Erro) PreservarMarcacoes(ItemConferido conferido, string? gravado)
+    {
+        if (conferido.Tipo != TiposDeItem.Skill || !(conferido.CompilacaoOmitida || conferido.PacoteOmitido) || string.IsNullOrWhiteSpace(gravado))
+            return (conferido, string.Empty);
+        try
+        {
+            var preservado = FormatosDoCatalogo.PreservarMarcacoes(conferido.Conteudo, gravado, conferido.CompilacaoOmitida, conferido.PacoteOmitido);
+            return ReferenceEquals(preservado, conferido.Conteudo) ? (conferido, string.Empty) : (Skill(preservado), string.Empty);
+        }
+        catch (FormatException ex)
+        {
+            return (null, ex.Message);
+        }
     }
 
     private static ItemConferido Plan(string conteudo)

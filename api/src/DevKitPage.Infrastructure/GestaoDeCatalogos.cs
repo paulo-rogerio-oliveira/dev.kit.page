@@ -154,6 +154,12 @@ public sealed partial class GestaoDeCatalogos(DevKitPageDb db, PublicacaoDeCatal
             if (item.Tipo != conferido.Tipo || item.Nome != conferido.Nome)
                 return ResultadoDaGestao<ItemEditavelV1>.Falhou(FalhaNaGestao.Recusada,
                     $"O nome do item não muda na edição ('{item.Nome}' é a identidade dele nas máquinas): crie um item novo e retire este.");
+            // (US #878; projeto visual, item 1) A EDIÇÃO pelo editor anterior às marcações de compilação e de pacote não as
+            // declara: as do item gravado ficam.
+            var (aGravar, recusa) = RegrasDosCatalogos.PreservarMarcacoes(conferido, item.Conteudo);
+            if (aGravar is null)
+                return ResultadoDaGestao<ItemEditavelV1>.Falhou(FalhaNaGestao.Recusada, recusa);
+            conferido = aGravar;
         }
         else
         {
@@ -393,7 +399,7 @@ public sealed partial class GestaoDeCatalogos(DevKitPageDb db, PublicacaoDeCatal
             i.Id, i.Tipo, i.Nome, i.Descricao, RegrasDosCatalogos.Tecnologia(i.Tipo, i.Nome, i.Categoria), i.Hash, versao, situacao,
             DevKitPageDb.Utc(i.AlteradoEmUtc), i.AlteradoPor, i.Dependencias.Split('\n', StringSplitOptions.RemoveEmptyEntries), comConteudo ? i.Conteudo : null,
             catalogo.Slug, RegrasDosCatalogos.Escopo(catalogo.Basico, i.Tipo, i.Conteudo), RegrasDosCatalogos.Stack(i.Tipo, i.Conteudo),
-            RegrasDosCatalogos.RuleDeImpacto(i.Tipo, i.Conteudo));
+            RegrasDosCatalogos.RuleDeImpacto(i.Tipo, i.Conteudo), RegrasDosCatalogos.RepositoriosDoPacote(i.Tipo, i.Conteudo));
     }
 
     private static ResultadoDaGestao<T> NaoEncontrado<T>() where T : class

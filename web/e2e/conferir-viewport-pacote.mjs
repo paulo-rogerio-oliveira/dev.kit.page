@@ -9,7 +9,7 @@ import { once } from 'node:events';
 const estado = process.argv[2] ?? 'gerado';
 const largura = Number(process.argv[3] ?? 390);
 const altura = Number(process.argv[4] ?? 1800);
-if (!['gerado', 'gerando', 'falhou', 'local', 'vencido', 'leitor', 'anteriores'].includes(estado) || ![390, 1440].includes(largura)) throw new Error('Estado ou viewport inválido.');
+if (!['gerado', 'gerando', 'falhou', 'local', 'vencido', 'leitor', 'anteriores', 'skill-legado'].includes(estado) || ![390, 1440].includes(largura)) throw new Error('Estado ou viewport inválido.');
 process.env.DEVKIT_DEMO_PACOTE_PORTA = '4186';
 const { servidor } = await import('./servidor-pacote.mjs');
 if (!servidor.listening) await once(servidor, 'listening');

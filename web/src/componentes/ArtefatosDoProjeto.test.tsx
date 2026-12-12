@@ -119,44 +119,113 @@ describe('pacote do projeto sem confirmação', () => {
   it('renova links vencidos pela consulta sem gerar novamente nem abrir URL antiga', async () => {
     const gerar = vi.fn(); const atualizar = vi.fn();
     render(<ArtefatosDoCard {...base} artefatos={[{ ...pacote, expiraEm: new Date(agora - 1).toISOString() }]} gerar={gerar} atualizar={atualizar} />);
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // (projeto visual, item 1) O único link que fica é o do Catálogo, que não abre artefato.
+    expect(screen.queryByRole('link', { name: /Baixar|Abrir a prévia/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/catalogo']);
     await userEvent.click(screen.getByRole('button', { name: 'Atualizar lista e links' }));
     expect(atualizar).toHaveBeenCalledOnce(); expect(gerar).not.toHaveBeenCalled();
   });
 
-  it('ACL bloqueia geração, retomada e edição da skill; host incompatível não envia', async () => {
-    const gerar = vi.fn(); const salvarSkill = vi.fn();
-    const tela = render(<ArtefatosDoCard {...base} gerar={gerar} salvarSkill={salvarSkill} desabilitado capacidade={false} motivo="Exige editor" estados={[{ ...resultado, estado: 'local-pronto', etapa: 'upload' }]} />);
+  it('ACL bloqueia geração e retomada; host incompatível não envia', async () => {
+    const gerar = vi.fn();
+    const tela = render(<ArtefatosDoCard {...base} gerar={gerar} desabilitado capacidade={false} motivo="Exige editor" estados={[{ ...resultado, estado: 'local-pronto', etapa: 'upload' }]} />);
     expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tentar envio novamente' })).toBeDisabled();
-    expect(screen.getByLabelText('Skill do pacote (opcional)')).toBeDisabled();
     expect(screen.getByText('Exige editor')).toBeInTheDocument();
     expect(screen.queryByText(/Atualize o host/)).not.toBeInTheDocument();
     tela.rerender(<ArtefatosDoCard {...base} gerar={gerar} capacidade={false} />);
     await userEvent.click(screen.getByRole('button', { name: 'Gerar pacote' }));
-    expect(gerar).not.toHaveBeenCalled(); expect(salvarSkill).not.toHaveBeenCalled();
+    expect(gerar).not.toHaveBeenCalled();
   });
 
-  it('grava e limpa a skill só pelo nome e preserva a escolha após recusa de concorrência', async () => {
-    const salvarSkill = vi.fn().mockResolvedValue(undefined);
-    const skillsDoPacote = [{ nome: 'pacote-dev', tipo: 'somente-comando' as const }];
-    const tela = render(<ArtefatosDoCard {...base} skillsDoPacote={skillsDoPacote} salvarSkill={salvarSkill} />);
-    await userEvent.selectOptions(screen.getByLabelText('Skill do pacote (opcional)'), 'pacote-dev');
-    expect(salvarSkill).toHaveBeenCalledExactlyOnceWith('pacote-dev');
-    tela.rerender(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" skillsDoPacote={skillsDoPacote} salvarSkill={salvarSkill} />);
-    await userEvent.selectOptions(screen.getByLabelText('Skill do pacote (opcional)'), '');
-    expect(salvarSkill).toHaveBeenLastCalledWith('');
-    salvarSkill.mockRejectedValue(new ErroDaApi(409, 'O projeto mudou. Releia antes de salvar.'));
-    await userEvent.selectOptions(screen.getByLabelText('Skill do pacote (opcional)'), '');
-    expect(screen.getByRole('status')).toHaveTextContent('O projeto mudou');
-    expect(screen.getByLabelText('Skill do pacote (opcional)')).toHaveValue('pacote-dev');
+  // (projeto visual, item 1, proposta artefato-geracao-board v70) A skill do pacote é de cada repositório: o painel mostra a
+  // skill e a origem dela, sem o seletor da skill do projeto, e leva ao Catálogo para editar as skills.
+  it('mostra a skill de cada repositório com a origem, sem seletor da skill do projeto', () => {
+    const servico = 'https://github.com/acme/servico';
+    render(<ArtefatosDoCard {...base} repositorios={[repo, web, servico]} produtores={[
+      { repositorio: repo, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-desktop (específica): comando direto', produtor: 'skill empacotar-desktop (específica)', skill: 'empacotar-desktop', origem: 'especifica' },
+      { repositorio: web, formato: 'preview', aplicavel: true, motivo: 'Front detectado', produtor: 'prévia', skill: '', origem: 'nativo' },
+      { repositorio: servico, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-padrao (global): comando direto', produtor: 'skill empacotar-padrao (global)', skill: 'empacotar-padrao', origem: 'global' },
+    ]} />);
+    const lista = within(screen.getByLabelText('Skill do pacote por repositório'));
+    expect(lista.getByText('empacotar-desktop · comando direto')).toBeInTheDocument();
+    expect(lista.getByText('específica')).toHaveClass('pacote-origem-especifica');
+    expect(lista.getByText('empacotar-padrao · comando direto')).toBeInTheDocument();
+    expect(lista.getByText('global')).toHaveClass('pacote-origem-global');
+    expect(lista.getByText(/prévia · Front detectado/)).toBeInTheDocument();
+    expect(lista.getByText('nativo')).toHaveClass('pacote-origem-nativo');
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Skill do pacote (opcional)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Editar as skills no Catálogo' })).toHaveAttribute('href', '/catalogo');
+  });
+
+  it('a escolha antiga do projeto aparece como legado onde ainda vale, até ser retirada no dev.kit', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" produtores={[
+      { repositorio: repo, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-desktop (específica): comando direto', skill: 'empacotar-desktop', origem: 'especifica' },
+      { repositorio: web, formato: 'pacote', aplicavel: true, motivo: 'skill pacote-dev (legado): comando direto', skill: 'pacote-dev', origem: 'legado' },
+    ]} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-dev (legado), válida em web até ser retirada no dev.kit.');
+    expect(within(screen.getByLabelText('Skill do pacote por repositório')).getByText('legado')).toHaveClass('pacote-origem-legado');
+  });
+
+  it('o legado sem repositório onde valha diz que a marcação por repositório prevalece', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" produtores={[repo, web].map(r => (
+      { repositorio: r, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar (específica): comando direto', skill: 'empacotar', origem: 'especifica' as const }))} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-dev (legado), não vale em nenhum repositório agora: a marcação por repositório prevalece. Retire-a no dev.kit.');
+  });
+
+  // (proposta artefato-geracao-board v70) "válida em git.kit até ser retirada": com o escopo dito pelo host (legadoAceito), o
+  // legado é válido onde o filtro dele aceita — inclusive onde a específica prevalece, que a lista mostra.
+  it('com o escopo do host, o legado é válido onde o filtro dele aceita, mesmo onde a específica prevalece', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-demo" produtores={[
+      { repositorio: repo, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-desktop (específica): comando direto', skill: 'empacotar-desktop', origem: 'especifica', legadoAceito: true },
+      { repositorio: web, formato: 'preview', aplicavel: true, motivo: 'Front Vite', skill: '', origem: 'nativo', legadoAceito: false },
+    ]} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-demo (legado), válida em desktop até ser retirada no dev.kit.');
+    expect(within(screen.getByLabelText('Skill do pacote por repositório')).getByText('específica')).toHaveClass('pacote-origem-especifica');
+  });
+
+  it('com o escopo do host vazio, o legado não vale em nenhum repositório do projeto', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-demo" produtores={[repo, web].map(r => (
+      { repositorio: r, formato: 'pacote', aplicavel: true, motivo: 'm', skill: '', origem: 'nativo' as const, legadoAceito: false }))} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-demo (legado), não vale em nenhum repositório do projeto: '
+      + 'o filtro dela não aceita nenhum. Retire-a no dev.kit.');
+  });
+
+  it('a conferência do host leva o escopo do legado (LegadoAceito) e o host anterior, sem ele, não', () => {
+    const previsao = origensDoPacote(JSON.stringify({ tipo: 'origens-artefato', projeto: 'projeto', resultados: [
+      { Repositorio: repo, Formato: 'pacote', Aplicavel: true, Motivo: 'm', Produtor: 'empacotar-desktop', Origem: 'especifica', LegadoAceito: true },
+      { Repositorio: web, Formato: 'preview', Aplicavel: true, Motivo: 'm', Produtor: 'preview', Origem: 'nativo', LegadoAceito: null },
+    ] }))!;
+    expect(previsao.resultados.map(r => r.legadoAceito)).toEqual([true, undefined]);
+  });
+
+  it('sem a previsão do host, o aviso do legado enuncia a regra sem afirmar onde ele vale', () => {
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" />);
+    expect(screen.getByRole('note')).toHaveTextContent('Escolha antiga do projeto: pacote-dev (legado), vale onde nenhuma skill marcada vale, até ser retirada no dev.kit.');
+    expect(screen.getAllByText('Aguardando a previsão do produtor no host.')).toHaveLength(2);
+  });
+
+  it('host anterior, sem a origem: a skill da previsão é a escolha antiga do projeto', () => {
+    // No host anterior o Produtor é o nome da skill do projeto ou, sem skill, o próprio formato.
+    const previsao = origensDoPacote(JSON.stringify({ tipo: 'origens-artefato', projeto: 'projeto', resultados: [
+      { Repositorio: repo, Formato: 'pacote', Aplicavel: true, Motivo: 'Comando direto', Produtor: 'pacote-dev' },
+      { Repositorio: web, Formato: 'preview', Aplicavel: true, Motivo: 'Front detectado', Produtor: 'preview' },
+      { Repositorio: 'https://github.com/acme/servico', Formato: 'pacote', Aplicavel: false, Motivo: 'Nada a gerar', Produtor: 'pacote' },
+    ] }))!;
+    expect(previsao.resultados.map(r => [r.skill, r.origem])).toEqual([['pacote-dev', 'legado'], ['', ''], ['', '']]);
+    render(<ArtefatosDoCard {...base} skillDoPacote="pacote-dev" produtores={previsao.resultados} />);
+    expect(screen.getByRole('note')).toHaveTextContent('válida em desktop até ser retirada no dev.kit.');
+    expect(within(screen.getByLabelText('Skill do pacote por repositório')).getByText('nativo')).toHaveClass('pacote-origem-nativo');
   });
 
   it('a lista de produtores e a edição não transportam conteúdo, comando nem argumentos da skill', async () => {
     const previsao = origensDoPacote(JSON.stringify({ tipo: 'origens-artefato', projeto: 'projeto', resultados: [{
-      Repositorio: repo, Formato: 'pacote', Aplicavel: true, Motivo: 'Comando direto', Produtor: 'pacote-dev',
+      Repositorio: repo, Formato: 'pacote', Aplicavel: true, Motivo: 'Comando direto', Produtor: 'pacote-dev', Origem: 'especifica',
       SkillDoPacote: { Conteudo: 'SEGREDO', Argumento: 'SEGREDO' },
     }] }));
+    expect(previsao?.resultados[0]).toMatchObject({ skill: 'pacote-dev', origem: 'especifica' });
     expect(JSON.stringify(previsao)).not.toMatch(/SEGREDO|Conteudo|Argumento|comando|conteudo|argumentos/);
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ skillDoPacote: 'pacote-dev' }));
     try {
@@ -169,7 +238,8 @@ describe('pacote do projeto sem confirmação', () => {
     render(<ArtefatosDoCard {...base} artefatos={[pacote]} linksAutorizados={false} />);
     expect(screen.getByText(/sessão autorizada/)).toBeInTheDocument();
     expect(screen.getByText('abcdef0')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Baixar|Abrir a prévia/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/catalogo']);
   });
 
   it.each([401, 403, 404, 503])('consulta %i preserva os artefatos anteriores e permite retentar', async status => {
