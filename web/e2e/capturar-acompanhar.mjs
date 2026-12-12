@@ -1,5 +1,7 @@
 // (visual · item 4) Prepara somente o ambiente local de UMA captura devcli do Acompanhar; não agrega builds, testes ou capturas.
 // Uso: node e2e/capturar-acompanhar.mjs <acompanhar|vazio|todos> [largura] [altura] [--aplicar] [--branch b]. Exige o dist (npm run build).
+// Só em 1456 px: em 390 o Edge headless do capturador impõe largura mínima à janela e recorta a imagem — no celular, a evidência é a do
+// e2e/conferir-viewport-acompanhar.mjs (o viewport real, com a medida do estouro).
 import { spawn, execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +12,8 @@ const largura = Number(process.argv[3] ?? 1456);
 const altura = Number(process.argv[4] ?? 1100);
 const aplicar = process.argv.includes('--aplicar');
 const opcao = nome => { const i = process.argv.indexOf(nome); return i > 0 ? process.argv[i + 1] : undefined; };
-if (!['acompanhar', 'vazio', 'todos'].includes(estado) || ![390, 1456].includes(largura))
-  throw new Error('Informe o estado acompanhar, vazio ou todos e a largura 1456 ou 390.');
+if (!['acompanhar', 'vazio', 'todos'].includes(estado) || largura !== 1456)
+  throw new Error('Informe o estado acompanhar, vazio ou todos e a largura 1456 (no celular, use e2e/conferir-viewport-acompanhar.mjs).');
 process.env.DEVKIT_DEMO_ACOMPANHAR_PORTA = '4187';
 const { servidor } = await import('./servidor-acompanhar.mjs');
 if (!servidor.listening) await once(servidor, 'listening');
