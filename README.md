@@ -158,3 +158,19 @@ publica os resultados.
    `ConhecimentoApiTests` e `Us491Tests`.
 4. **A tabela no SQLite e no Azure SQL** — as migrations `Us491ConhecimentoDaEmpresa` e `Us491ConvencaoDoUsuario` e
    `api/scripts/sqlserver/Us491.sql` ([publicação](docs/publicacao-azure.md#catálogo-de-repositórios-e-convenções-da-empresa-us-491)).
+
+## Contexto unificado (US #556 reconciliada com #550/#663)
+
+As rotas `/api/contexto` e `/api/admin/empresas/{empresa}/contexto` oferecem composição, visão por perfil, escrita,
+exclusão e promoção sobre os mesmos dados das convenções atuais. Instrução e sugestão coexistem, equipe declarada
+continua legível sem aprovação de participação e só gestor/admin edita instrução de contexto de equipe.
+
+`ContextoDaUs556ApiTests` e `ContextoApiTests` verificam permissões, isolamento, versões obsoletas, segredos sem eco,
+reenvio de sugestão e convivência com as rotas instaladas. Na web, o contexto permanece em Conta, Conhecimento da
+empresa e Empresas, com `EditorDeContexto` e `ContextoPorNivel`. Os testes dessas telas cobrem os contratos #550/#663.
+As rotas unificadas aceitam versão esperada na gravação/exclusão e devolvem 409 com o item atual; as telas atuais
+continuam usando a edição do contrato anterior e a versão na promoção.
+
+Não há renomeação de tabela nem migration adicional: conservar a cadeia Us491/Us550/Us663. A
+[arquitetura](docs/arquitetura.md) detalha os contratos; a [publicação](docs/publicacao-azure.md) distingue essa
+fachada do script histórico incompatível de renomeação. Não são adotadas as telas antigas de participação aprovada.
