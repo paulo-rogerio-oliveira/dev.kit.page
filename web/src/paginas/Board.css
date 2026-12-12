@@ -121,8 +121,9 @@
 .br-acompanhando {margin:-12px 0 0; padding:8px 10px; border:1px solid var(--info-borda); border-radius:6px; background:var(--bluetint); color:var(--ink); font-size:12px; line-height:1.45}
 .br-acompanhando b {font-weight:650}
 .board-remoto .br-acompanhando button {display:inline; padding:0; border:0; background:none; color:var(--blue); font:inherit; text-decoration:underline; cursor:pointer}
-.board-remoto #board-executando:focus {outline:none}
-.board-remoto #board-executando:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+/* O título recebe o foco do Acompanhar (o leitor de tela anuncia o Executando) e não está na ordem do Tab: sem contorno, como na
+   proposta — a faixa e o select realçados já mostram onde está a lista. */
+.board-remoto #board-executando:focus, .board-remoto #board-executando:focus-visible {outline:none}
 .br-artefato {display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:6px; row-gap:1px; align-items:center; padding:4px 6px; margin:0 -6px;
   border-radius:6px; color:var(--ink); font-size:12px; text-decoration:none}
 .br-artefato:hover, .br-artefato:focus-visible {background:var(--tint)}
