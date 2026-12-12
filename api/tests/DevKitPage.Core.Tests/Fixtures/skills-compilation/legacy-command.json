@@ -1,0 +1,16 @@
+{
+  "name": "custom-build",
+  "description": "Build escolhido",
+  "content": "\"{BUILD_EXE}\" build {ARGUMENTO}",
+  "arguments": [
+    "Debug",
+    "Release"
+  ],
+  "repositories": [
+    "repo-a",
+    "repo-b"
+  ],
+  "isCommand": true,
+  "isBackground": true,
+  "isPinned": true
+}

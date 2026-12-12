@@ -9,6 +9,61 @@ namespace DevKitPage.Core.Tests;
 /// </summary>
 public sealed class FormatosDoCatalogoTests
 {
+    [Fact]
+    public void Transporte_da_empresa_preserva_bytes_legados_e_campos_adicionais()
+    {
+        const string antigo = " {\"name\":\"x\",\"extra\":42} ";
+        Assert.Equal(antigo, FormatosDoCatalogo.AtualizarFinalidadeSkill(antigo));
+        Assert.Equal("texto antigo", FormatosDoCatalogo.AtualizarFinalidadeSkill("texto antigo"));
+        const string marcado = """{"name":"x","content":"cmd","isCommand":true,"purpose":"compilation"}""";
+        const string edicao = """{"name":"x","content":"cmd","isCommand":true,"extra":42}""";
+        var preservado = FormatosDoCatalogo.AtualizarFinalidadeSkill(edicao, marcado);
+        Assert.Equal("compilation", FormatosDoCatalogo.LerSkill(preservado).Purpose);
+        Assert.Contains("\"extra\": 42", preservado);
+        Assert.Throws<FormatException>(() => FormatosDoCatalogo.AtualizarFinalidadeSkill(antigo, marcado));
+        Assert.Throws<FormatException>(() => FormatosDoCatalogo.AtualizarFinalidadeSkill(marcado.Replace("true", "false")));
+    }
+
+    [Theory]
+    [InlineData("compilation.json", "compilation")]
+    [InlineData("legacy-command.json", null)]
+    public void Finalidade_viaja_sem_alterar_json_ou_hash_legado(string file, string? purpose)
+    {
+        var json = File.ReadAllText(Path.Combine(Fixtures.Pasta("skills-compilation"), file)).Replace("\r\n", "\n").TrimEnd();
+        var skill = FormatosDoCatalogo.LerSkill(json);
+        Assert.Equal(purpose, skill.Purpose);
+        Assert.Equal(json, FormatosDoCatalogo.ExportarSkill(skill).Replace("\r\n", "\n"));
+        var (item, error) = RegrasDosCatalogos.Conferir(new ItemEditadoV1(TiposDeItem.Skill, json, "Custom"));
+        Assert.NotNull(item);
+        Assert.Empty(error);
+        Assert.Equal(FormatosDoCatalogo.Sha256(json), item.Hash);
+        Assert.Equal(purpose, FormatosDoCatalogo.LerSkill(item.Conteudo).Purpose);
+    }
+
+    [Theory]
+    [InlineData("\"compilation\"", false)]
+    [InlineData("\"unknown\"", true)]
+    [InlineData("false", true)]
+    [InlineData("null", true)]
+    public void Finalidade_invalida_nao_chega_ao_catalogo(string purpose, bool command)
+    {
+        var json = $$"""{"name":"x","content":"cmd","isCommand":{{command.ToString().ToLowerInvariant()}},"purpose":{{purpose}}} """;
+        Assert.Throws<FormatException>(() => FormatosDoCatalogo.LerSkill(json));
+        Assert.Null(RegrasDosCatalogos.Conferir(new ItemEditadoV1(TiposDeItem.Skill, json)).Item);
+    }
+
+    [Fact]
+    public void Edicao_antiga_preserva_e_desmarcacao_remove_explicitamente()
+    {
+        var original = new SkillDoCatalogo("x", "d", "cmd", ["Debug", "Release"], ["a", "b"], true, false, false, "compilation");
+        var old = original with { Purpose = null, Description = "editada" };
+        Assert.Equal("compilation", FormatosDoCatalogo.AtualizarSkill(old, original).Purpose);
+        Assert.Null(FormatosDoCatalogo.AtualizarSkill(old with { Purpose = "" }, original).Purpose);
+        Assert.Throws<FormatException>(() => FormatosDoCatalogo.AtualizarSkill(old with { IsCommand = false }, original));
+        Assert.Throws<FormatException>(() => FormatosDoCatalogo.ExportarSkill(original with { IsCommand = false }));
+        Assert.NotEqual(FormatosDoCatalogo.HashDaSkill(original), FormatosDoCatalogo.HashDaSkill(old));
+    }
+
     public static TheoryData<string, string> ArquivosDoCatalogo()
     {
         var dados = new TheoryData<string, string>();

@@ -9,7 +9,7 @@ namespace DevKitPage.Api.Tests;
 /// streaming sem o token, a vitrine, as tags <c>catalogo-v*</c> fora das versões do app; o da EMPRESA — publicar,
 /// listar, retirar, assinar e desistir, com o 403 entre empresas e o gestor retirando o item de outro autor.
 /// </summary>
-public sealed class CatalogoApiTests : IDisposable
+public sealed partial class CatalogoApiTests : IDisposable
 {
     private readonly ApiDeTeste _api = new();
 
