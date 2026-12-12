@@ -10,7 +10,7 @@ import type {
   UtilidadeResposta, AssinanteDoItem,
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
 } from './tipos';
-import type { ArtefatosDoProjeto, Projeto } from './projetos';
+import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
@@ -446,6 +446,10 @@ export const api = {
   // O design compartilhado (US #669): os projetos visíveis (com ou sem empresa), o uso do teto, e a imagem de cada versão
   // pelo link estável — por fetch e blob, porque a rota é autenticada e um <img src> não levaria o token.
   projetosDeDesign: (token: string) => chamar<ProjetoDeDesign[]>('/api/design/projetos', { token }),
+
+  /** (projeto visual · item 5) Só os projetos, as telas e as versões que as propostas fixadas num plano pedem. */
+  propostasDeDesign: (token: string, referencias: ReferenciaDeProposta[]) =>
+    chamar<ProjetoDeDesign[]>('/api/design/propostas', { token, metodo: 'POST', corpo: { referencias } }),
 
   projetoDeDesign: (token: string, id: number) => chamar<ProjetoDeDesign>(`/api/design/projetos/${id}`, { token }),
 
