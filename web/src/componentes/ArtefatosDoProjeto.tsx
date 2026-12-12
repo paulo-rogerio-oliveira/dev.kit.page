@@ -112,14 +112,14 @@ export interface PropsDoPacote extends AcoesDePreviewNoCard {
    */
   skillDoPacote?: string;
   configuracaoDoPacote?: 'Debug' | 'Release'; salvarConfiguracao?: (valor: 'Debug' | 'Release') => Promise<void>;
-  locais?: ArtefatosLocais | null; previewDesabilitado?: boolean;
+  locais?: ArtefatosLocais | null; previewDesabilitado?: boolean; mostrarLocais?: boolean;
 }
 
 /** Painel do projeto inteiro. As ações individuais existentes se limitam a retomar a etapa do mesmo resultado. */
 export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, motivo, agora, repositorios = [], branch = '',
   estados = [], capacidade = false, erro = '', erroDoPedido = '', atualizar, atualizando = false, linksAutorizados = true,
   pedidos = [], produtores = [], skillDoPacote = '', configuracaoDoPacote = 'Debug', salvarConfiguracao,
-  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado }: PropsDoPacote) {
+  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado, mostrarLocais = true }: PropsDoPacote) {
   const [enviando, setEnviando] = useState(false);
   const [destinosAbertos, setDestinosAbertos] = useState<number[]>([]);
   const [aguardando, setAguardando] = useState(false);
@@ -202,7 +202,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     <div className="br-artefatos-titulo"><span>Pacote do projeto · {nome}</span>
       <button className="br-btn br-gerar" disabled={bloqueado} title={razao} onClick={() => void pedir()}>Gerar pacote</button></div>
     {bloqueado && razao && <p>{razao}</p>}
-    {locais && <ArtefatosLocaisDoCard locais={locais} slug={slug} maquina={maquina} atualizado={atualizado}
+    {locais && mostrarLocais && <ArtefatosLocaisDoCard locais={locais} slug={slug} maquina={maquina} atualizado={atualizado}
       operarPreview={operarPreview} consultar={consultar} desabilitado={previewDesabilitado} />}
     <div className="pacote-card"><h3>Pacote do projeto</h3>
       <p>Um clique gera o projeto integrado: o estado atual de {branch || 'cada branch do projeto'} em todos os repositórios. Sem perguntas.</p>

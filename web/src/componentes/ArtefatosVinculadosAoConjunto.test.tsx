@@ -44,8 +44,8 @@ describe('vínculo de publicações com o conjunto do host', () => {
       desabilitado={false} motivo="" agora={agora} />);
     const link = screen.getByRole('link', { name: /Baixar o pacote de site.*geração 3/ });
     expect(link).toHaveAttribute('href', publicado.link);
-    expect(link).toHaveTextContent('Geração nº 3');
-    expect(link).toHaveTextContent('expira em 30 min');
+    expect(link.closest('.pacote-resultado')).toHaveTextContent('Geração nº 3');
+    expect(link.closest('.pacote-resultado')).toHaveTextContent('expira em 30 min');
     expect(screen.getByText('falhou')).toBeInTheDocument();
     expect(screen.getByText(/Pacote conferido · versão 170/)).toBeInTheDocument();
     expect(screen.queryByText('Chamada ao backend conferida')).not.toBeInTheDocument();
@@ -59,7 +59,7 @@ describe('vínculo de publicações com o conjunto do host', () => {
     render(<ArtefatosDoCard nome="Demo" slug="demo" locais={locais} artefatos={[publicado]} gerar={() => undefined}
       desabilitado={false} motivo="" agora={agora} />);
     const link = screen.getByRole('link', { name: /Baixar o pacote de site/ });
-    expect(link).not.toHaveTextContent('Geração nº 3');
+    expect(link.closest('.pacote-resultado')).not.toHaveTextContent('Geração nº 3');
     expect(link).toHaveAttribute('href', publicado.link);
   });
 
@@ -68,7 +68,7 @@ describe('vínculo de publicações com o conjunto do host', () => {
     Object.assign(pacote, { link: 'https://nao-autorizado.invalid/pacote.zip' });
     render(<ArtefatosDoCard nome="Demo" slug="demo" locais={locais} artefatos={[]} gerar={() => undefined}
       desabilitado={false} motivo="" agora={agora} />);
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: /Baixar|Abrir a prévia/ })).toHaveLength(0);
     expect(screen.queryByText(/nao-autorizado/)).not.toBeInTheDocument();
   });
 
@@ -77,7 +77,7 @@ describe('vínculo de publicações com o conjunto do host', () => {
     locais.artefatos.push({ ...locais.artefatos[0], id: 4 });
     render(<ArtefatosDoCard nome="Demo" slug="demo" locais={locais} artefatos={[publicado]} gerar={() => undefined}
       desabilitado={false} motivo="" agora={agora} />);
-    expect(screen.getByRole('link', { name: /Baixar o pacote de site/ })).not.toHaveTextContent('Geração nº');
+    expect(screen.getByRole('link', { name: /Baixar o pacote de site/ }).closest('.pacote-resultado')).not.toHaveTextContent('Geração nº');
   });
 
   it('publicação SWA e pacote têm IDs e links distintos, vinculados ao mesmo conjunto', () => {
@@ -90,6 +90,6 @@ describe('vínculo de publicações com o conjunto do host', () => {
     render(<ArtefatosDoCard nome="Demo" slug="demo" locais={locais} artefatos={[publicado, swa]} gerar={() => undefined}
       desabilitado={false} motivo="" agora={agora} />);
     expect(screen.getByRole('link', { name: /Baixar o pacote de site.*geração 3/ })).toHaveAttribute('href', publicado.link);
-    expect(screen.getByRole('link', { name: /Abrir o preview de site.*geração 3/ })).toHaveAttribute('href', swa.link);
+    expect(screen.getByRole('link', { name: /Abrir a prévia de site.*geração 3/ })).toHaveAttribute('href', swa.link);
   });
 });

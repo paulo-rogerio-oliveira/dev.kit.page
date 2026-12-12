@@ -154,7 +154,7 @@ describe('pacote do projeto sem confirmação', () => {
     expect(lista.getByText('global')).toHaveClass('pacote-origem-global');
     expect(lista.getByText(/prévia · Front detectado/)).toBeInTheDocument();
     expect(lista.getByText('nativo')).toHaveClass('pacote-origem-nativo');
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Configuração do pacote' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Skill do pacote (opcional)')).not.toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Editar as skills no Catálogo' })).toHaveAttribute('href', '/catalogo');

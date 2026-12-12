@@ -6,17 +6,16 @@ import { useSessao } from '../sessao';
 import { ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDoProjeto';
 import type { CriacaoDoBoard } from './CriacaoRemota';
 import type { ArtefatosLocais } from '../api/artefatosLocais';
-import type { AcoesDePreviewNoCard } from './ArtefatosLocaisDoCard';
 
 /** Só o painel aberto lê o detalhe, os pedidos e seus links. Chat e Board continuam montados. */
 export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previsaoRemota, skillNoRetrato, configuracaoNoRetrato, capacidade, desabilitado, criacao, agora,
-  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado }: AcoesDePreviewNoCard & {
+  locais }: {
   nome: string; slug: string; branch: string; repositorios: string[]; estados: EstadoDoArtefato[];
   capacidade: boolean; desabilitado: boolean; criacao: CriacaoDoBoard; agora: number;
   previsaoRemota?: PrevisaoRemotaDoPacote[] | null;
   skillNoRetrato?: string | null;
   configuracaoNoRetrato?: 'Debug' | 'Release' | null;
-  locais?: ArtefatosLocais | null; previewDesabilitado?: boolean;
+  locais?: ArtefatosLocais | null;
 }) {
   const { sessao } = useSessao();
   const [aberto, setAberto] = useState(false);
@@ -117,7 +116,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
       skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
-      locais={locais} maquina={maquina} atualizado={atualizado} operarPreview={operarPreview} consultar={consultar} previewDesabilitado={previewDesabilitado}
+      locais={locais} mostrarLocais={false}
       configuracaoDoPacote={projeto?.configuracaoDoPacote ?? 'Debug'} salvarConfiguracao={projeto ? salvarConfiguracao : undefined} />
       : <button className="br-btn br-gerar" disabled={bloqueado || estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado))}
         title={motivo} onClick={() => void gerar(slug)}>Gerar pacote</button>}

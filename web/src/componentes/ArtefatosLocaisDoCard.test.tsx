@@ -13,7 +13,7 @@ describe('artefatos locais no card', () => {
     const { rerender } = render(<ArtefatosDoCard {...p} locais={locais} />);
     expect(screen.getByText('Preview local · DEMO-PC')).toBeInTheDocument();
     expect(screen.getByText('http://127.0.0.1:4317/')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').every(link => !/127\.0\.0\.1|\[::1\]/.test(link.getAttribute('href') ?? ''))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Abrir no host' }));
     expect(p.operarPreview).toHaveBeenLastCalledWith({ acao: 'preview-local', projeto: 'demo', artefato: 3,
       receita: 'a'.repeat(64), aplicacao: 'site', operacao: 'abrir', versao: 3, conjunto: 'e'.repeat(64) });

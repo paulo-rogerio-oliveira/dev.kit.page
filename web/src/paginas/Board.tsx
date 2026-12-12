@@ -20,6 +20,7 @@ import { ChatDaTask } from '../componentes/ChatDaTask';
 import { useCatalogoRemoto } from '../componentes/useCatalogoRemoto';
 import { DesfechoDaCriacao, NovoDesignNoBoard, NovoProjetoNoBoard, useCriacaoRemota, type CriacaoDoBoard } from '../componentes/CriacaoRemota';
 import { PacoteDoBoard } from '../componentes/PacoteDoBoard';
+import { ArtefatosLocaisDoCard } from '../componentes/ArtefatosLocaisDoCard';
 import { VinculoDoServico } from '../componentes/VinculoDoServico';
 import { ImpactosDaTask } from '../componentes/matrix/Impactos';
 import { foiDisparado } from '../componentes/projetos/situacaoDoProjeto';
@@ -142,12 +143,13 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
           <div className="br-bar" role="progressbar" aria-label={`Progresso de ${p.nome}`} aria-valuenow={integrados} aria-valuemin={0} aria-valuemax={itens.length || 1}><i style={{ width: `${itens.length ? integrados / itens.length * 100 : 0}%` }} /></div>
           <small>{situacaoNoCard(p, itens, ondas, recebidas.some(f => f.projeto === p.slug))}</small>
         </Link>
-        <PacoteDoBoard nome={p.nome} slug={p.slug} criacao={criacao}
-          previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote} configuracaoNoRetrato={p.configuracaoDoPacote}
-          locais={p.artefatosLocais} maquina={foto?.maquina}
+        {p.artefatosLocais && <ArtefatosLocaisDoCard locais={p.artefatosLocais} slug={p.slug} maquina={foto?.maquina}
           atualizado={!!foto && agora - Date.parse(foto.recebidoEm) < 90_000 && agora - Date.parse(foto.recebidoEm) >= -5000}
           operarPreview={async pedido => { await criacao.operarPreview(pedido); }} consultar={consultarArtefatos}
-          previewDesabilitado={criacao.desabilitado || desabilitado}
+          desabilitado={criacao.desabilitado || desabilitado} />}
+        <PacoteDoBoard nome={p.nome} slug={p.slug} criacao={criacao}
+          previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote} configuracaoNoRetrato={p.configuracaoDoPacote}
+          locais={p.artefatosLocais}
           repositorios={p.repositorios ?? []} branch={p.branch ?? ''} estados={p.artefatos ?? []} capacidade={p.podeGerarArtefato === true}
           desabilitado={criacao.desabilitado || desabilitado || p.podeGerarArtefato === false}
           agora={agora} />
