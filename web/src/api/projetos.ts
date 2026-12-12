@@ -1,3 +1,5 @@
+import type { DecisaoHumanaDoItem, ImportacaoDaDecisao, ReservasDoCicloDoItem } from './cicloDosItens';
+
 export interface ReferenciaDeProposta { projeto: string; tela: string; versao: number; hash: string }
 export interface DesignDoItem { alteraTela: boolean; revisao: number; propostas: ReferenciaDeProposta[] }
 export interface ModeloDoProjeto { agente: string; modelo: string }
@@ -17,6 +19,9 @@ export interface ItemDoProjeto {
   repositorios: string[]; componentes: string[]; dependencias: number[];
   onda: number; workItemId: number; situacao: string; tipo: string;
   prioridade: number; horas: number; branch: string; atualizadoEm?: string;
+  decisaoHumana?: DecisaoHumanaDoItem | null;
+  importacaoDaDecisao?: ImportacaoDaDecisao | null;
+  reservasDeEscrita?: ReservasDoCicloDoItem | null;
   design?: DesignDoItem | null;
   agente?: string | null; modelo?: string | null;
 }
@@ -37,7 +42,8 @@ export interface Projeto {
   branchesDasTasks?: string[];
   baseDoBranch?: string | null; fluxoPadrao?: string | null;
   agente?: string | null; modelo?: string | null; modelos?: ModeloDoProjeto[] | null; politicaDeFinalizacao?: PoliticaDoProjeto | null;
-  alteradoEm?: string | null; papel?: string;
+  alteradoEm?: string | null;
+  papel?: 'dono' | 'editor' | 'leitor' | '';
   /** Projecao operacional; itens conserva o cadastro historico. */
   itensDoGrafo?: number[] | null; pendenciaDoGrafo?: string | null;
   skillDoPacote?: string | null; skillsDoPacote?: OpcaoDeSkillDoPacote[] | null;

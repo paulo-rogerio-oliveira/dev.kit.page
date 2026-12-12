@@ -17,6 +17,7 @@ const estados: Record<string, string> = {
   planejado: 'Planejado', rodando: 'Rodando', pergunta: 'Pergunta', integrado: 'Integrado', falhou: 'Falhou',
   rascunho: 'Rascunho', aguardando: 'Aguardando aprovação', aprovado: 'Em andamento', pausado: 'Pausado',
   fechando: 'Fechando', concluido: 'Concluído',
+  'concluido-manual': 'Concluído pelo dev', cancelado: 'Cancelado pelo dev',
 };
 const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
 
@@ -132,7 +133,8 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar }: {
   const visao = consulta.get('visao') ?? 'plano';
   const itens = p.itensDoGrafo == null ? p.itens : p.itens.filter(i => p.itensDoGrafo!.includes(i.numero));
   const ondas = [...new Set(itens.map(i => i.onda))];
-  const atual = Math.min(...itens.filter(i => i.situacao !== 'integrado').map(i => i.onda));
+  const atual = Math.min(...itens.filter(i => !i.decisaoHumana && !['integrado', 'concluido-manual', 'cancelado'].includes(i.situacao)).map(i => i.onda));
+  const semTrabalhoRestante = itens.every(i => i.situacao === 'integrado') ? 'Todas as ondas integradas' : 'Sem trabalho restante nas ondas';
   return <article className="projeto-detalhe" aria-label="Detalhe do projeto">
     <h2 className="somente-leitor" tabIndex={-1} data-foco-navegacao={consulta.has('projeto') || consulta.has('slug') ? 'projeto' : undefined}>{p.nome}</h2>
     <AcoesDoProjeto projeto={p} tratar={tratar} />
@@ -153,7 +155,7 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar }: {
               <section className="cartao"><h3>Definição do projeto</h3><p className="projeto-definicao">{p.definicao || 'Ainda sem definição'}</p></section>
               <section className="cartao"><h3>Repositórios e execução</h3><p>{p.repositorios.map(curto).join(' · ')}</p>
                 <p>Base: <code>{p.baseDoBranch || 'Não informada'}</code> · Destino da PR: <code>{p.destinoDaPr || 'Não informado'}</code></p>
-                <p>{Number.isFinite(atual) ? `Onda ${atual} de ${ondas.length}` : itens.length ? 'Todas as ondas integradas' : 'Ainda sem plano'}</p>
+                <p>{Number.isFinite(atual) ? `Onda ${atual} de ${ondas.length}` : itens.length ? semTrabalhoRestante : 'Ainda sem plano'}</p>
                 <p className="projetos-nota">Abra Ondas para consultar ou editar os itens deste projeto.</p></section>
               <section className="cartao"><h3>Resumo disponível</h3><p>Os painéis de Ondas, Impactos e Entregas são montados ao abrir cada aba.</p></section>
             </div></div>}

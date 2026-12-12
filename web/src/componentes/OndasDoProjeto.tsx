@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import type { ItemDoProjeto, Projeto } from '../api/projetos';
 import { EditorDoItem } from './projetos/EditorDoItem';
+import { DecisaoDoItem } from './DecisaoDoItem';
+import { useSessao } from '../sessao';
 
-const estados: Record<string, string> = { planejado: 'Planejado', rodando: 'Rodando', integrado: 'Integrado', falhou: 'Falhou', pergunta: 'Pergunta' };
+const estados: Record<string, string> = { planejado: 'Planejado', rodando: 'Rodando', integrado: 'Integrado', falhou: 'Falhou', pergunta: 'Pergunta',
+  'concluido-manual': 'Concluído pelo dev', cancelado: 'Cancelado pelo dev' };
 const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
 export function fluxoDoItem(projeto: Projeto, item: ItemDoProjeto) {
   const valor = item.fluxo || projeto.fluxoPadrao || '';
@@ -13,6 +16,8 @@ export function fluxoDoItem(projeto: Projeto, item: ItemDoProjeto) {
 export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
   projeto: Projeto; itens: ItemDoProjeto[]; ondaAtual: number; salvo: (p: Projeto) => void; tratar: (e: unknown) => string;
 }) {
+  const { sessao } = useSessao();
+  const [selecionado, setSelecionado] = useState<number | null>(null);
   const [filtro, setFiltro] = useState('');
   const [busca, setBusca] = useState('');
   const [editor, setEditor] = useState<ItemDoProjeto | 'novo' | null>(null);
@@ -34,7 +39,8 @@ export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
       {visiveis.filter(i => i.onda === onda).map(i => <div className="projeto-item" key={i.numero}>
         <div className="projeto-item-topo"><span className={`projeto-situacao ${i.situacao}`}>{estados[i.situacao] ?? i.situacao}</span>
           {editar && <button className="botao botao-fantasma" disabled={i.situacao !== 'planejado'} onClick={() => setEditor(i)} aria-label={`Editar item ${i.numero}`}>Editar ↗</button>}</div>
-        <h4>{i.numero} · {i.titulo}</h4>
+        <h4><button className="projeto-item-seletor" aria-pressed={selecionado === i.numero}
+          onClick={() => setSelecionado(i.numero)}>{i.numero} · {i.titulo}</button></h4>
         <p>{i.dependencias.length ? `Depende de: ${i.dependencias.join(', ')}` : 'Sem dependências'}</p>
         <p title={i.fluxo || projeto.fluxoPadrao || ''}>{fluxoDoItem(projeto, i)}</p>
         <span className="projeto-situacao">{i.agente && i.modelo ? `${i.agente} · ${i.modelo}` : 'Sem modelo selecionado'}</span>
@@ -43,6 +49,8 @@ export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
         {i.workItemId > 0 && <small>Work item #{i.workItemId}</small>}
       </div>)}
     </section>)}</div>
+    {selecionado !== null && sessao && <DecisaoDoItem key={`${projeto.id}-${selecionado}`} projeto={projeto} numero={selecionado}
+      token={sessao.token} atualizar={salvo} />}
     {editor && <EditorDoItem projeto={projeto} item={editor === 'novo' ? null : editor} fechar={() => setEditor(null)} tratar={tratar}
       salvo={p => { salvo(p); setEditor(null); setMensagem('Item salvo. O plano aguarda aprovação; nenhuma execução foi disparada.'); }} />}
   </div>;

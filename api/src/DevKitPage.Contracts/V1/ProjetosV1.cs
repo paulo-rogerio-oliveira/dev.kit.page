@@ -10,6 +10,9 @@ public sealed record ItemDoProjetoV1(
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int VersaoDaEdicaoDoPlano { get; init; }
+    public DecisaoHumanaDoItemV1? DecisaoHumana { get; init; }
+    public ImportacaoDaDecisaoV1? ImportacaoDaDecisao { get; init; }
+    public ReservasDoCicloDoItemV1? ReservasDeEscrita { get; init; }
 }
 
 public sealed record ReferenciaDePropostaV1(string Projeto, string Tela, int Versao, string Hash);
@@ -81,14 +84,19 @@ public static class ProjetosV1
     public const string Concluido = "concluido";
 
     public const string ItemPlanejado = "planejado";
+    public const string ItemSolicitado = "solicitado";
+    public const string ItemAguardandoConfirmacao = "aguardando-confirmacao";
     public const string ItemRodando = "rodando";
     public const string ItemPergunta = "pergunta";
     public const string ItemIntegrado = "integrado";
     public const string ItemFalhou = "falhou";
+    public const string ItemConcluidoManualmente = "concluido-manual";
+    public const string ItemCancelado = "cancelado";
 
     /// <summary>As situações do projeto, na ordem da vida dele.</summary>
     public static IReadOnlyList<string> Situacoes { get; } = [Rascunho, AguardandoAprovacao, Aprovado, Pausado, Fechando, Concluido];
 
     /// <summary>As situações de um item.</summary>
-    public static IReadOnlyList<string> SituacoesDoItem { get; } = [ItemPlanejado, ItemRodando, ItemPergunta, ItemIntegrado, ItemFalhou];
+    public static IReadOnlyList<string> SituacoesDoItem { get; } = [ItemPlanejado, ItemSolicitado, ItemAguardandoConfirmacao, ItemRodando, ItemPergunta, ItemIntegrado, ItemFalhou,
+        ItemConcluidoManualmente, ItemCancelado];
 }
