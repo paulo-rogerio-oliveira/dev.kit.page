@@ -658,9 +658,11 @@ export const RECURSOS: Recurso[] = [
 ];
 
 export const INTEGRACOES: Integracao[] = [
-  { nome: 'Azure DevOps', texto: 'Boards (work items, iterações, horas) e Repos.' },
-  { nome: 'GitHub', texto: 'Clone, push e Pull Request pelo gh.' },
+  { nome: 'Azure DevOps', texto: 'Boards (work items, iterações, horas), Repos e Pipelines.' },
+  { nome: 'GitHub', texto: 'Clone, push e Pull Request pelo gh, e o GitHub Actions de cada commit.' },
   { nome: 'Provedores cognitivos', texto: 'Claude Code, Codex (OpenAI), Kiro, Kimi e GLM: o melhor para cada agente, com as regras do ambiente de cada um.' },
+  { nome: 'Azure', texto: 'Fluxos prontos criam e publicam no App Service e no Static Web Apps, em teste; produção só com a sua aprovação.' },
+  { nome: 'MCP', texto: 'O devcli como servidor MCP no Claude Code, no VS Code (Copilot) e no Cursor.' },
   { nome: 'TortoiseGit', texto: 'Diffs e o merge de conflitos arquivo por arquivo.' },
   { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Board web, também com o app fechado.' },
 ];
