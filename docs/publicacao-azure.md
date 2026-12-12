@@ -238,6 +238,14 @@ acrescenta: o que já existe vira regra na versão 1. Sem ele, `/api/empresa/con
 `?origem=todas` respondem 500. A rota antiga (`GET /api/empresa/convencoes` sem `origem`) continua devolvendo só as
 regras — o dev.kit instalado não vê as sugestões como regra. Nenhuma configuração nova.
 
+### Rotas unificadas do contexto (US #556 reconciliada)
+
+As rotas `/api/contexto` e `/api/admin/empresas/{empresa}/contexto` usam a tabela `ConvencoesDaEmpresa` e as
+colunas já existentes após `Us550.sql` e `Us663.sql`. Não há script ou migration adicional para essa fachada.
+Não executar o script histórico `ContextoNoLugarDasConvencoes.sql` de branches anteriores sobre esse esquema:
+ele pertence ao modelo substituído que renomeava a tabela e acrescentava novamente Origem/Versao. A leitura e as
+permissões vigentes não exigem cadastro de participação em equipe. As rotas e os clientes #550/#663 permanecem.
+
 ### Design compartilhado (US #669)
 
 Rode também `api/scripts/sqlserver/Us669.sql` (idempotente): cria `ProjetosDeDesign`, `TelasDeDesign` e
