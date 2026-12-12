@@ -36,7 +36,9 @@ public interface IExpurgoDoRemoto
 public static partial class RegrasDoRemoto
 {
     public static bool ProdutorValido(ProdutorDoArtefatoV1? p) => p is null || p.Nome is not null && p.Nome.Length <= 200
-        && !CaminhoLocal(p.Nome) && p.Tipo is "skill" or "principal" or "todos-os-executaveis" or "previa" or "nao-aplicavel";
+        && !CaminhoLocal(p.Nome) && p.Tipo is "skill" or "principal" or "todos-os-executaveis" or "previa" or "nao-aplicavel"
+        // (projeto visual, item 1) A origem da skill do pacote, também em lista branca; ausente no host anterior.
+        && p.Origem is null or "especifica" or "global" or "legado" or "nativo";
     private static bool CaminhoLocal(string? texto) => texto is not null && Regex.IsMatch(texto,
         @"(?:[A-Za-z]:[\\/]|\\\\|file://|/(?:home|Users|tmp)/)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 

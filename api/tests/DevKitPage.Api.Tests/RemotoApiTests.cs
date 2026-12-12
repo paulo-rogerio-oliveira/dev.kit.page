@@ -78,6 +78,46 @@ public sealed class RemotoApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/retrato", origem with { Projetos = [local] })).StatusCode);
     }
 
+    /// <summary>
+    /// (projeto visual, item 1) A previsão do pacote leva a ORIGEM da skill de cada repositório (especifica, global, legado ou
+    /// nativo) — o painel do Board mostra o selo com ela —, ida e volta pela API; a origem fora da lista branca é recusada, e o
+    /// host anterior, sem o campo, continua aceito.
+    /// </summary>
+    [Fact]
+    public async Task Retrato_aceita_a_origem_da_skill_do_pacote_em_lista_branca_e_o_host_anterior_sem_ela()
+    {
+        var (ana, _) = await DevAsync("pacote-origem");
+        await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat());
+        var origem = Retrato();
+        var projeto = origem.Projetos![0] with
+        {
+            SkillDoPacote = "pacote-demo",
+            PrevisaoDoPacote =
+            [
+                new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "especifica"), "skill empacotar-gitkit (específica): comando direto", true, "pacote",
+                    LegadoAceito: true),
+                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote",
+                    LegadoAceito: false),
+                new("github.com/acme/portal-web", new("", "previa", "nativo"), "Front Vite", true, "preview"),
+                new("github.com/acme/legado", new("pacote-demo", "skill"), "Comando direto", true, "pacote"),
+            ],
+        };
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/retrato", origem with { Projetos = [projeto] })).StatusCode);
+        var lido = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!.Retrato.Projetos![0];
+        Assert.Equal(projeto.PrevisaoDoPacote, lido.PrevisaoDoPacote);
+        Assert.Equal(new string?[] { "especifica", "global", "nativo", null }, lido.PrevisaoDoPacote!.Select(p => p.Produtor.Origem));
+        Assert.Equal("pacote-demo", lido.SkillDoPacote);
+        // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel): ida e volta; sem o campo, nulo e omitido.
+        Assert.Equal(new bool?[] { true, false, null, null }, lido.PrevisaoDoPacote!.Select(p => p.LegadoAceito));
+        Assert.DoesNotContain("legadoAceito", JsonSerializer.Serialize(projeto.PrevisaoDoPacote![2], new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            StringComparison.OrdinalIgnoreCase);
+
+        var invalida = projeto with { PrevisaoDoPacote = [new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "qualquer"), "x", true, "pacote")] };
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/retrato",
+            origem with { GeradoEm = Gerado.AddHours(1), Projetos = [invalida] })).StatusCode);
+    }
+
     [Fact]
     public async Task Estados_do_artefato_chegam_ao_polling_do_board_depois_do_aceite_sem_expor_arquivo_local()
     {

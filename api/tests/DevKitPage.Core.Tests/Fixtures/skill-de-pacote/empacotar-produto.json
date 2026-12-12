@@ -1,0 +1,13 @@
+{
+  "name": "empacotar-produto",
+  "description": "Gera o pacote do produto pela ferramenta da empresa.",
+  "content": "dotnet publish \"{REPO_PACOTE}\\src\\App\\App.csproj\" -c {CONFIGURACAO} -o \"{SAIDA_DO_PACOTE}\"",
+  "arguments": [],
+  "repositories": [
+    "produto"
+  ],
+  "isCommand": true,
+  "isBackground": false,
+  "isPinned": false,
+  "isPackage": true
+}

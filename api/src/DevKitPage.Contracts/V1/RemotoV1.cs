@@ -37,8 +37,22 @@ public sealed record ArtefatoNoRetratoV1(long Id, string Tipo, string Repositori
     string Etapa, string Detalhe, long IdRemoto, DateTimeOffset CriadoEm,
     string? PedidoId = null, string? Branch = null, ProdutorDoArtefatoV1? Produtor = null);
 
-public sealed record ProdutorDoArtefatoV1(string Nome, string Tipo);
-public sealed record PrevisaoDoPacoteV1(string Repositorio, ProdutorDoArtefatoV1 Produtor, string Motivo, bool Aplicavel, string Formato);
+/// <summary>
+/// O produtor do pacote de um repositório (lista branca: nunca a skill executável). <paramref name="Origem"/> (projeto visual,
+/// item 1) diz de onde vem a skill do pacote — <c>especifica</c>, <c>global</c>, <c>legado</c> (a escolha antiga do projeto) ou
+/// <c>nativo</c> —; opcional: o host anterior não o manda, e o Board sem ele mostra só o produtor.
+/// </summary>
+public sealed record ProdutorDoArtefatoV1(string Nome, string Tipo,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Origem = null);
+/// <summary>
+/// A previsão do pacote de um repositório. <paramref name="LegadoAceito"/> (projeto visual, item 1) diz se o filtro da escolha
+/// ANTIGA do projeto aceita o repositório — onde ela continua valendo como legado até ser retirada (o "válida em …" do painel);
+/// opcional: nulo sem escolha antiga e no host anterior.
+/// </summary>
+public sealed record PrevisaoDoPacoteV1(string Repositorio, ProdutorDoArtefatoV1 Produtor, string Motivo, bool Aplicavel, string Formato,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? LegadoAceito = null);
 
 /// <summary>Um item do plano no retrato: a situação é uma de <see cref="ProjetosV1.SituacoesDoItem"/>.</summary>
 public sealed record ItemNoRetratoV1(int Numero, string Titulo, string Situacao, int Onda);
