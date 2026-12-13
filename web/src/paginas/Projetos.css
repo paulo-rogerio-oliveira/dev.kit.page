@@ -136,7 +136,7 @@
 .projeto-item-informacoes dt { font-weight: 600; margin-bottom: 6px; }
 .projeto-item-informacoes dd { margin: 0; opacity: .75; }
 .projeto-item-recibo { border-top: 1px solid rgb(128 128 128 / .3); padding-top: 14px; font-size: .8rem; }
-.item-decisao-modal { color: var(--texto, #f4f4f5); background: var(--cartao, #18181b); border: 1px solid #3a3a42; border-radius: 16px; padding: 24px; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
+.item-decisao-modal { color: var(--texto); background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 24px; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; }
 .item-decisao-modal::backdrop { background: rgb(5 5 7 / .72); backdrop-filter: blur(1.5px); }
 .item-decisao-modal h2 { font-size: 1.15rem; margin: 0 0 6px; }
 .item-decisao-alvo { opacity: .7; font-size: .8rem; overflow-wrap: anywhere; }
@@ -150,7 +150,7 @@
 .item-decisao-consequencia { font-size: .75rem; opacity: .75; }
 .item-decisao-modal label { display: block; font-size: .8rem; margin: 14px 0 6px; }
 .item-decisao-modal textarea { width: 100%; min-height: 66px; box-sizing: border-box; resize: vertical; }
-.item-decisao-ajuda { color: #f0bf50; font-size: .75rem; }
+.item-decisao-ajuda { color: var(--texto-2); font-size: .75rem; }
 .item-decisao-botoes { display: flex; gap: 10px; margin-top: 16px; }
 .item-decisao-botoes button { flex: 1; min-width: 0; }
 .item-decisao-punho { display: none; }
