@@ -454,6 +454,29 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.Null(lida.Formato);
     }
 
+    /// <summary>
+    /// (projeto visual, item 7) O "Abrir no app do dev" do painel do pacote: a ação abrir-previa vai pela MESMA fila, no comando
+    /// projeto, com o artefato — sem gerar nada no site; a que manda outra coisa junto é recusada antes da fila.
+    /// </summary>
+    [Fact]
+    public async Task A_acao_abrir_previa_vai_pela_fila_so_com_o_projeto_e_o_artefato()
+    {
+        var (_, ana) = await DevComFilaAsync();
+        var acao = new AcaoNoProjetoRemotoV1(ArtefatosV1.AcaoAbrirPrevia, "controle-v4", Artefato: 42);
+
+        var envio = await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("previa-1", ConversaV1.ComandoProjeto, acao));
+        var misturada = await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("previa-2", ConversaV1.ComandoProjeto,
+            acao with { Formato = "preview" }));
+
+        Assert.Equal(HttpStatusCode.Accepted, envio.StatusCode);
+        var fila = JsonSerializer.Deserialize<MensagemDaFilaV1>(Assert.Single(_api.Fila.Enviadas).Mensagem, Json)!;
+        Assert.Equal(ConversaV1.ComandoProjeto, fila.Tipo);
+        Assert.Equal(acao, JsonSerializer.Deserialize<AcaoNoProjetoRemotoV1>(fila.Texto, Json));
+        Assert.Equal(HttpStatusCode.BadRequest, misturada.StatusCode);
+        if (Directory.Exists(_api.PastaDosArtefatos))
+            Assert.Empty(Directory.EnumerateFiles(_api.PastaDosArtefatos, "*", SearchOption.AllDirectories));
+    }
+
     [Theory]
     [InlineData("pacote")]
     [InlineData("preview")]

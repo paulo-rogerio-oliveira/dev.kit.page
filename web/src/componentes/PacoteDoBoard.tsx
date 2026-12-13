@@ -80,9 +80,11 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     && JSON.stringify(projeto.repositorios.map(normalizarRepo).sort()) === JSON.stringify(repositorios.map(normalizarRepo).sort());
   // (projeto visual, item 1) A previsão diz a skill de CADA repositório e a origem dela; sem a origem (o host anterior), a skill
   // da previsão é a escolha antiga do projeto.
+  // (projeto visual, item 7) A prévia do front: a tecnologia no nome do produtor "previa" e o local (sem Static Web Apps).
   const produtores: ProdutorDoPacote[] | undefined = previsaoRemotaAtual
     ? previsaoRemota.map(p => ({ ...p, produtor: rotuloDoProdutor(p.produtor), skill: p.produtor.tipo === 'skill' ? p.produtor.nome : '',
-      origem: p.produtor.origem ?? '', legadoAceito: p.legadoAceito ?? undefined })) : previsao?.resultados;
+      origem: p.produtor.origem ?? '', legadoAceito: p.legadoAceito ?? undefined,
+      tecnologia: p.produtor.tipo === 'previa' ? p.produtor.nome : undefined, local: p.local ?? undefined })) : previsao?.resultados;
   // A previsão usa a consulta do projeto inteiro já oferecida pelo host; não enfileira geração.
   useEffect(() => {
     if (!aberto || bloqueado || !projeto || previsaoRemotaAtual || previsaoPedida.current === assinatura) return;
@@ -100,7 +102,8 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       artefatos={artefatos} pedidos={pedidos} produtores={produtores} gerar={gerar} desabilitado={bloqueado}
       capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
-      skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''} />
+      skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
+      abrirPrevia={criacao.desabilitado ? undefined : criacao.abrirPrevia} />
       : <button className="br-btn br-gerar" disabled={bloqueado || estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado))}
         title={motivo} onClick={() => void gerar(slug)}>Gerar pacote</button>}
   </div>;

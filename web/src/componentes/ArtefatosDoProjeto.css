@@ -33,3 +33,10 @@
 .pacote-projeto .br-chip.pacote-selo-erro {background:var(--perigo-tinta, #fdecec); color:var(--perigo, #bd251b)}
 .pacote-projeto .br-chip.pacote-selo-pendente {background:var(--alerta-tinta, #fff4d4); color:var(--alerta, #875800)}
 .pacote-anterior-origem {display:block; margin-top:3px; color:var(--muted)}
+/* (projeto visual, item 7, proposta artefato-geracao-board v79) A prévia do front: na lista, a linha "+ prévia local · Front Vite"
+   logo abaixo do pacote do mesmo repositório; no Último pacote, o bloco tracejado dentro do resultado do pacote, com o selo
+   "Prévia local", o "Abrir no app do dev" e a dica de que o app do dev abre a prévia no navegador dele. */
+.pacote-produtores .pacote-previa-junto {display:block}
+.pacote-projeto .pacote-previa {margin-top:10px; padding-top:10px; border-top:1px dashed var(--line, var(--borda-controle))}
+.pacote-projeto .pacote-previa small {display:block; margin-top:5px; color:var(--muted)}
+.pacote-projeto .pacote-previa p {margin:6px 0 0}

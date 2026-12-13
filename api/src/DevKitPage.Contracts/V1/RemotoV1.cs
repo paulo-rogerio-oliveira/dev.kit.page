@@ -48,11 +48,15 @@ public sealed record ProdutorDoArtefatoV1(string Nome, string Tipo,
 /// <summary>
 /// A previsão do pacote de um repositório. <paramref name="LegadoAceito"/> (projeto visual, item 1) diz se o filtro da escolha
 /// ANTIGA do projeto aceita o repositório — onde ela continua valendo como legado até ser retirada (o "válida em …" do painel);
-/// opcional: nulo sem escolha antiga e no host anterior.
+/// opcional: nulo sem escolha antiga e no host anterior. <paramref name="Local"/> (projeto visual, item 7) diz que a prévia do
+/// front fica LOCAL, sem Static Web Apps — o "+ prévia local" do painel —, com a tecnologia do front no nome do produtor
+/// "previa"; opcional: nulo no pacote e no host anterior.
 /// </summary>
 public sealed record PrevisaoDoPacoteV1(string Repositorio, ProdutorDoArtefatoV1 Produtor, string Motivo, bool Aplicavel, string Formato,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? LegadoAceito = null);
+    bool? LegadoAceito = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Local = null);
 
 /// <summary>Um item do plano no retrato: a situação é uma de <see cref="ProjetosV1.SituacoesDoItem"/>.</summary>
 public sealed record ItemNoRetratoV1(int Numero, string Titulo, string Situacao, int Onda);
