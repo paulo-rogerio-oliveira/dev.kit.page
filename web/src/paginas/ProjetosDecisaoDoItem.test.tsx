@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderizar } from '../testes/renderizar';
 import { API, servidor, tokenDoDev } from '../testes/servidor';
-import type { Projeto } from '../api/projetos';
+import type { Projeto, ResumoDoProjeto } from '../api/projetos';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem } from '../api/cicloDosItens';
 
 const inicial: Projeto = {
@@ -22,6 +22,13 @@ const inicial: Projeto = {
 };
 let projeto: Projeto;
 let pedidos: PedidoDeDecisaoDoItem[];
+const resumo = (p: Projeto): ResumoDoProjeto => ({
+  id: p.id, slug: p.slug, nome: p.nome, nivel: p.nivel, time: p.time, situacao: p.situacao,
+  versao: p.versao, atualizadoEm: p.atualizadoEm, papel: p.papel!, totalDeItens: p.itens.length,
+  itensConcluidos: p.itens.filter(i => i.situacao === 'integrado').length,
+  itensEmExecucao: p.itens.filter(i => i.situacao === 'rodando').length,
+  itensComPergunta: 0, itensFalhos: 0, progresso: 0, temPendencias: false,
+});
 
 function resultado(pedido: PedidoDeDecisaoDoItem): ImpactoDaDecisaoDoItem {
   const proposta: Projeto = { ...projeto, versao: projeto.versao + (pedido.aplicar ? 1 : 0), itens: projeto.itens.map(i => i.numero !== 2 ? i : {
@@ -39,7 +46,7 @@ function resultado(pedido: PedidoDeDecisaoDoItem): ImpactoDaDecisaoDoItem {
 beforeEach(() => {
   projeto = structuredClone(inicial); pedidos = [];
   servidor.use(
-    http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto])),
+    http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([resumo(projeto)])),
     http.get(`${API}/api/projetos/7`, () => HttpResponse.json(projeto)),
     http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ recursos: ['ciclo-humano-item-v1'] })),
     http.get(`${API}/api/projetos/7/acessos`, () => HttpResponse.json({ recurso: 'projeto', projeto: 7, nome: projeto.nome,
@@ -53,7 +60,7 @@ beforeEach(() => {
 });
 
 async function selecionar() {
-  renderizar('/projetos', tokenDoDev());
+  renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
   await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Concluir manualmente' })).toBeEnabled());
 }
@@ -85,7 +92,7 @@ describe('decisão humana do item pelo Board', () => {
     const detalhe = within(screen.getByRole('region', { name: 'Detalhe do item 2' }));
     expect(detalhe.getByText(/Autor: Identidade autenticada/)).toBeInTheDocument();
     expect(detalhe.getByText(/parada física depende/)).toBeInTheDocument();
-    expect(screen.getByText('1 Integrado')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Integrado · 1' })).toBeInTheDocument();
   });
 
   it('Voltar descarta o diálogo sem gravar, mantém seleção e restaura foco', async () => {
@@ -116,7 +123,7 @@ describe('decisão humana do item pelo Board', () => {
 
   it.each(['leitor', undefined] as const)('papel %s não envia simulação nem decisão', async papel => {
     projeto.papel = papel;
-    renderizar('/projetos', tokenDoDev());
+    renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
     await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
     expect(await screen.findByText('Somente dono ou editor pode decidir em um projeto aberto.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancelar item' })).toBeDisabled();
@@ -125,7 +132,7 @@ describe('decisão humana do item pelo Board', () => {
 
   it('API antiga conserva o plano e não oferece execução', async () => {
     servidor.use(http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ recursos: [] })));
-    renderizar('/projetos', tokenDoDev());
+    renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
     await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
     expect(await screen.findByText(/Esta API ainda não oferece/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancelar item' })).toBeDisabled();
@@ -181,16 +188,20 @@ describe('decisão humana do item pelo Board', () => {
 
   it('trocar projeto preserva o painel e os filtros, mas descarta seleção e confirmação antigas', async () => {
     const outro = { ...inicial, id: 8, slug: 'outro', nome: 'Outro projeto' };
-    servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, outro])),
+    servidor.use(http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([resumo(projeto), resumo(outro)])),
+      http.get(`${API}/api/projetos/8`, () => HttpResponse.json(outro)),
       http.get(`${API}/api/projetos/8/acessos`, () => HttpResponse.json({ recurso: 'projeto', projeto: 8, nome: outro.nome,
         papel: 'leitor', dono: { id: 1, login: 'dev', nome: 'Dev' }, acessos: [], candidatos: [] })));
     const modal = await abrir();
     await userEvent.click(modal.getByRole('button', { name: 'Voltar' }));
-    const painel = screen.getByRole('article', { name: 'Detalhe do projeto' });
-    await userEvent.click(screen.getByRole('button', { name: /Outro projeto/ }));
-    expect(within(painel).getByRole('heading', { name: 'Outro projeto' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Projeto ativo' }), '8');
+    await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' }))
+      .getByRole('heading', { name: 'Outro projeto' })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /^Ondas$/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Portal isolado/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Projeto ativo' }), '7');
+    await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' }))
+      .getByRole('heading', { name: 'Portal isolado' })).toBeInTheDocument());
     expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
     expect(pedidos.every(p => !p.aplicar)).toBe(true);
   });
@@ -200,15 +211,24 @@ describe('decisão humana do item pelo Board', () => {
     let liberar!: () => void;
     const liberada = new Promise<void>(resolve => { liberar = resolve; });
     let iniciou = false;
-    servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, outro])),
-      http.get(`${API}/api/projetos/7`, async () => { iniciou = true; await liberada; return HttpResponse.json(projeto); }),
+    let respondeu = false;
+    let consultas = 0;
+    servidor.use(http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([resumo(projeto), resumo(outro)])),
+      http.get(`${API}/api/projetos/8`, () => HttpResponse.json(outro)),
+      http.get(`${API}/api/projetos/7`, async () => {
+        // O detalhe inicial carrega normalmente; só a releitura do consumidor humano fica em andamento.
+        if (++consultas > 1) { iniciou = true; await liberada; respondeu = true; }
+        return HttpResponse.json(projeto);
+      }),
       http.get(`${API}/api/projetos/8/acessos`, () => HttpResponse.json({ recurso: 'projeto', projeto: 8, nome: outro.nome,
         papel: 'leitor', dono: { id: 1, login: 'dev', nome: 'Dev' }, acessos: [], candidatos: [] })));
-    renderizar('/projetos', tokenDoDev());
-    await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
-    await waitFor(() => expect(iniciou).toBe(true));
-    await userEvent.click(screen.getByRole('button', { name: /Outro projeto/ }));
-    liberar();
+    renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
+    try {
+      await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
+      await waitFor(() => expect(iniciou).toBe(true));
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Projeto ativo' }), '8');
+    } finally { liberar(); }
+    await waitFor(() => expect(respondeu).toBe(true));
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' })).getByRole('heading', { name: 'Outro projeto' })).toBeInTheDocument());
     expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
     expect(pedidos).toHaveLength(0);

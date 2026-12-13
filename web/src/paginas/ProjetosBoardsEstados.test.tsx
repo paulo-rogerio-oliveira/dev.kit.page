@@ -66,7 +66,7 @@ it('aguardando aprovação: Aprovar plano manda o pedido tipado aprovar, sem dis
   const aprovar = await screen.findByRole('button', { name: 'Aprovar plano' });
   await waitFor(() => expect(aprovar).toBeEnabled());
   expect(prontidao).toEqual(['aprovar']);
-  expect(screen.queryByRole('button', { name: /Disparar/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Disparar\b/ })).not.toBeInTheDocument();
   expect(screen.getByText('Aguardando aprovação', { selector: '.projeto-chip' })).toBeInTheDocument();
   await userEvent.click(aprovar);
   expect(aprovar).toHaveAttribute('aria-expanded', 'true');
@@ -129,7 +129,7 @@ it('em execução (marca do host) com autonomia: nenhuma ação de aprovar nem d
   expect(await screen.findByText('Em execução', { selector: '.projeto-chip' })).toBeInTheDocument();
   expect(await screen.findByRole('button', { name: 'Gerar pacote' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Editar projeto' })).toBeEnabled();
-  expect(screen.queryByRole('button', { name: /Disparar|Aprovar plano/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Disparar|Aprovar plano)\b/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/Plano aprovado/)).not.toBeInTheDocument();
   expect(screen.queryByText(/bloquead/)).not.toBeInTheDocument();
   expect((await detalhe()).getByText('User Story #813 · Active')).toBeInTheDocument();
@@ -155,7 +155,7 @@ it.each([aguardando, aprovado])('o leitor não vê ação de aprovar ou disparar
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   expect(await screen.findByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Editar projeto' })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: /Aprovar plano|Disparar/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Aprovar plano|Disparar)\b/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/bloquead/)).not.toBeInTheDocument();
   expect(prontidao).toEqual([]);
 });
@@ -183,7 +183,7 @@ it('o cliente antigo sem os campos novos: Feature pelo padrão, estados no padr�
   expect(estados).toHaveTextContent('Itens New → Active → Closed (padrão)');
   expect(estados).toHaveTextContent('Pai New → Active → Resolved (padrão)');
   expect(d.getByText('Work item #813 · Active')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Disparar|Aprovar plano/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Disparar|Aprovar plano)\b/ })).not.toBeInTheDocument();
 });
 
 it('sem espelho: o resumo diz sem Azure Boards, sem estados, e o aviso não fala de work items', async () => {
@@ -234,6 +234,8 @@ it('card compacto da proposta: situação, Editar, título e a linha do work ite
   const conteudo = ['14 · item', 'codex · gpt-6.1-sol', 'acme/dev.kit.page'].map(t => within(detalhes).getByText(t));
   for (const c of conteudo) expect(c).not.toBeVisible();
   within(card).getByRole('button', { name: 'Editar item 1' }).focus();
+  await userEvent.tab();
+  expect(within(card).getByRole('button', { name: '1 · Espelho configurável' })).toHaveFocus();
   await userEvent.tab();
   expect(linha).toHaveFocus();
   await userEvent.click(linha);
