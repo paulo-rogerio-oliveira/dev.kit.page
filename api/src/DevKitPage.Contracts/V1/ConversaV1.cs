@@ -97,9 +97,10 @@ public sealed record RecebimentoAceitoV1(string Id, string Estado, bool Executar
 public sealed record RespostaDoDevKitV1(
     int Contrato, string MaquinaId, string Id, string? ComandoId, string Tipo, string? Texto, DateTimeOffset GeradaEm);
 
-/// <summary>Uma resposta guardada, como o site a lê.</summary>
+/// <summary>Uma resposta guardada, com a sessão derivada do comando para isolar também o SSE das tasks.</summary>
 public sealed record RespostaRemotaV1(
-    string Id, string MaquinaId, string? ComandoId, string Tipo, string Texto, DateTimeOffset GeradaEm, DateTimeOffset RecebidaEm);
+    string Id, string MaquinaId, string? ComandoId, string Tipo, string Texto, DateTimeOffset GeradaEm, DateTimeOffset RecebidaEm,
+    string? Sessao = null);
 
 /// <summary>A resposta do envio do dev.kit: <see cref="Repetida"/> é o reenvio de uma já gravada.</summary>
 public sealed record RespostaRecebidaV1(string Id, bool Repetida, DateTimeOffset RecebidaEm);
@@ -174,6 +175,8 @@ public sealed record EventoDaConversaV1(
 public static class ConversaV1
 {
     public const string ComandoMensagem = "mensagem";
+    /// <summary>Cancelar o turno exato publicado no retrato: Texto é seu id e Sessao é o destino opcional.</summary>
+    public const string ComandoCancelarTurno = "cancelar-turno";
     public const string ComandoLigar = "ligar";
     public const string ComandoReiniciar = "reiniciar";
 
@@ -202,7 +205,7 @@ public static class ConversaV1
     /// de projeto e de projeto de design (o novo entra no fim).
     /// </summary>
     public static IReadOnlyList<string> TiposDeComando { get; } =
-        [ComandoMensagem, ComandoLigar, ComandoReiniciar, ComandoCatalogo, ComandoProjeto, ComandoDesign];
+        [ComandoMensagem, ComandoLigar, ComandoReiniciar, ComandoCatalogo, ComandoProjeto, ComandoDesign, ComandoCancelarTurno];
 
     /// <summary>Os comandos de CRIAÇÃO: o <c>texto</c> é o formulário em JSON, conferido pela API antes da fila.</summary>
     public static IReadOnlyList<string> TiposDeCriacao { get; } = [ComandoProjeto, ComandoDesign];

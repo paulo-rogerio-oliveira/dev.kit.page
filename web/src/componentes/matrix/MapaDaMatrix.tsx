@@ -1,9 +1,14 @@
 import { useState } from 'react';
-import type { DocumentoMatrix, MatrizMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
+import type { DocumentoMatrix, MatrizMatrix, RegistroMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
 import { EixosDaMatrix } from './EixosDaMatrix';
 import { ConflitoDaMatrix, FalhaDaMatrix, PreviaDaMatrix, ResumoDoDocumento } from './RevisaoDaMatrix';
 import { useEdicaoMatrix } from './useEdicaoMatrix';
-import { celulasAlteradas, ultimo } from './modelo';
+import { celulasAlteradas, obrigacaoEfetiva, plural, ultimo } from './modelo';
+
+const rotuloDoRegistro = (r: RegistroMatrix) => r.tipo === 'aceite' ? 'Aceite do desenvolvedor' : r.tipo === 'avaliacao' ? 'Avaliação preservada' : 'Evidência registrada';
+const detalheDoRegistro = (r: RegistroMatrix) => r.tipo === 'aceite' ? `${r.motivo} · ${r.autor}` : r.resultado;
+/** A célula do registro e, no matrix-v2, a obrigação a que se liga (os registros da ".1" ficam só com a célula). */
+const alvoDoRegistro = (r: RegistroMatrix) => r.obrigacao ? `${r.celula} (${obrigacaoEfetiva(r)})` : r.celula;
 
 export function MapaDaMatrix({ documento, versao, token, conta, editar, aoSalvar, preparar, matriz, aplicacoes, selecionarAplicacao, voltar, historico }: {
   documento: DocumentoMatrix; versao: number; token: string; conta: string; editar: boolean;
@@ -115,12 +120,12 @@ export function HistoricoDaMatrix({ historico, autores = {}, registros = [], cel
       const resultados = registros.filter(v => v.documento.registro?.revisaoDaDefinicao === r.versao && (!celulas || celulas.includes(v.documento.registro.celula)));
       return <article key={`${r.documento.tipo}-${r.versao}`}>
       <strong>r{r.versao} · {autores[r.autor] ?? (/^\d+$/.test(r.autor) ? `Usuário ${r.autor}` : r.autor)}</strong><p>{new Date(r.em).toLocaleString('pt-BR')}</p>
-      <p>{r.documento.matriz ? `${ids.length} obrigação(ões) alterada(s) · ${tasks.join(', ') || 'nenhuma task afetada'}` : 'Mapa reutilizável da aplicação'}</p>
+      <p>{r.documento.matriz ? `${plural(ids.length, 'célula alterada', 'células alteradas')} · ${tasks.join(', ') || 'nenhuma task afetada'}` : 'Mapa reutilizável da aplicação'}</p>
       {alteradas.length > 0 && <details><summary>Origem das alterações</summary>{[...new Set(alteradas.map(c => c.origem))].map(origem => <p key={origem}>{origem}</p>)}</details>}
       {resultados.slice(0, 2).map(v => <p key={v.versao}>
-        {v.documento.registro!.tipo === 'avaliacao' ? 'Avaliação preservada' : 'Evidência registrada'}: {v.documento.registro!.resultado} · recorte r{r.versao} · {v.documento.registro!.celula}<br />
+        {rotuloDoRegistro(v.documento.registro!)}: {detalheDoRegistro(v.documento.registro!)} · recorte r{r.versao} · {alvoDoRegistro(v.documento.registro!)}<br />
         {Object.entries(v.documento.registro!.shas).map(([repo, sha]) => <span key={repo} title={sha}>{repo} · SHA <code>{sha.slice(0, 12)}</code> </span>)}</p>)}
-      {resultados.length > 2 && <details><summary>Ver {resultados.length} comprovações desta revisão</summary>{resultados.map(v => <p key={v.versao}>{v.documento.registro!.celula} · {v.documento.registro!.resultado}<br />
+      {resultados.length > 2 && <details><summary>Ver {resultados.length} comprovações desta revisão</summary>{resultados.map(v => <p key={v.versao}>{alvoDoRegistro(v.documento.registro!)} · {detalheDoRegistro(v.documento.registro!)}<br />
         {Object.entries(v.documento.registro!.shas).map(([repo, sha]) => <code key={repo}>{repo}: {sha} </code>)}</p>)}</details>}
       <button onClick={() => setComparar(comparar === r.versao ? null : r.versao)}>Comparar r{r.versao} com a atual</button>
       {comparar === r.versao && <div className="mx-columns"><div><h4>r{r.versao}</h4><ResumoDoDocumento documento={r.documento} /></div>

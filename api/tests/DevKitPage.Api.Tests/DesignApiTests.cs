@@ -86,6 +86,48 @@ public sealed class DesignApiTests : IDisposable
         return (await resposta.Content.ReadFromJsonAsync<VersaoEnviadaV1>())!.Projeto;
     }
 
+    /// <summary>
+    /// (projeto visual · item 5) A rota leve das propostas fixadas num plano: só a tela e a versão de cada referência (a
+    /// conferência do tipo e do hash é do Board), o mesmo repositório em dois níveis volta duas vezes (o Board aponta a
+    /// ambiguidade), quem não tem acesso não vê nada, e o pedido fora da forma é 400 com o motivo.
+    /// </summary>
+    [Fact]
+    public async Task As_propostas_do_plano_trazem_so_a_tela_e_a_versao_pedidas_e_respeitam_o_acesso()
+    {
+        var (ana, bia, _, caio) = await EmpresasAsync();
+        var proposta = Png(semente: 7);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 6), numero: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", proposta, numero: 2, tipo: "proposta", basis: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("home", Png(semente: 8), numero: 1))).StatusCode);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(proposta)).ToLowerInvariant();
+        var pedido = new PedidoDePropostasV1([
+            new ReferenciaDePropostaV1(DesignV1.IdentidadeDoCache("github.com/acme/portal"), "checkout", 2, hash),
+            new ReferenciaDePropostaV1("github-com-outro-repo-0123456789abcdef", "checkout", 2, hash)]);
+
+        var resposta = await ana.PostAsJsonAsync("/api/design/propostas", pedido);
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var projeto = Assert.Single((await resposta.Content.ReadFromJsonAsync<ProjetoDeDesignV1[]>())!);
+        var versao = Assert.Single(Assert.Single(projeto.Telas).Versoes);
+        Assert.Equal(("checkout", 2, "proposta", hash, $"/api/design/{projeto.Id}/checkout/v2"),
+            (projeto.Telas[0].Id, versao.Numero, versao.Tipo, versao.Sha256, versao.Link));
+
+        // O mesmo repositório no nível usuário da Ana: os dois escopos voltam, e o Board diz que a referência está ambígua.
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 6), numero: 1, nivel: "usuario"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes",
+            Envio("checkout", proposta, numero: 2, tipo: "proposta", basis: 1, nivel: "usuario"))).StatusCode);
+        var dois = (await (await ana.PostAsJsonAsync("/api/design/propostas", pedido)).Content.ReadFromJsonAsync<ProjetoDeDesignV1[]>())!;
+        Assert.Equal(new[] { "empresa", "usuario" }, dois.Select(p => p.Nivel).Order());
+
+        // Quem não tem acesso ao projeto não vê nada dele (nem que existe); o pedido torto é recusado com o motivo.
+        foreach (var semAcesso in new[] { bia, caio })
+            Assert.Empty((await (await semAcesso.PostAsJsonAsync("/api/design/propostas", pedido)).Content.ReadFromJsonAsync<ProjetoDeDesignV1[]>())!);
+        var torto = await ana.PostAsJsonAsync("/api/design/propostas", new PedidoDePropostasV1([pedido.Referencias![0] with { Versao = 0 }]));
+        Assert.Equal(HttpStatusCode.BadRequest, torto.StatusCode);
+        Assert.Equal("Referência de proposta inválida: informe projeto, tela, versão positiva e hash SHA-256.",
+            (await torto.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())!.Detail);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PostAsJsonAsync("/api/design/propostas", new PedidoDePropostasV1([]))).StatusCode);
+    }
+
     [Fact]
     public async Task A_versao_enviada_fica_no_projeto_do_repositorio_com_o_branch_como_atributo_e_o_link_estavel()
     {

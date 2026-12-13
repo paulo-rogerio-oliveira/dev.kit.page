@@ -1,9 +1,10 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api } from '../../api/cliente';
 import type { ItemEditavel, TipoDeItem } from '../../api/tipos';
 import {
-  lerFluxo, lerPlano, lerSkill, montarPlano, montarSkill, PLANO_VAZIO, SKILL_VAZIA, textoDoFluxo, validarPlano, validarSkill,
-  type CamposDaSkill, type CamposDoPlano,
+  concorrentesDoPacote, disputaRecusada, jaEDeCompilacao, jaEDePacote, lerFluxo, lerPlano, lerSkill,
+  montarPlano, montarSkill, PLANO_VAZIO, SKILL_VAZIA, textoDoFluxo, trechosDaResolucao, validarPlano, validarSkill,
+  type CamposDaSkill, type CamposDoPlano, type SkillDePacoteDoCatalogo,
 } from './conteudo';
 import { NOME_DO_TIPO } from './tipos';
 
@@ -21,12 +22,74 @@ function Marcacao({ rotulo, valor, aoMudar }: { rotulo: string; valor: boolean; 
 }
 
 /**
+ * O painel USO PELO DEV.KIT da proposta (skill-editor-board v9, em paridade com o editor do desktop): as marcações que mudam o
+ * papel da skill — "Usar para compilação dos repositórios" (US #878) e "Usar para pacote dos repositórios" (projeto visual,
+ * item 1). As duas só valem na skill somente comando (fora dela as caixas ficam desabilitadas) e são EXCLUSIVAS: marcar uma
+ * com a outra marcada é recusado, com o porquê. Embaixo da de pacote, a resolução no repositório contra as outras skills de
+ * pacote do catálogo. Aqui só se CONFIGURA o catálogo: quem executa a skill é o host da máquina (o devcli compilar, o Gerar
+ * pacote), e o site não aciona nada.
+ */
+function UsoPeloDevkit({ skill, outras, aoMudar }: {
+  skill: CamposDaSkill;
+  outras: SkillDePacoteDoCatalogo[];
+  aoMudar: (mudanca: Pick<CamposDaSkill, 'isCompilation' | 'isPackage'>) => void;
+}) {
+  const compilacao = skill.isCompilation === true;
+  const pacote = skill.isPackage === true;
+  const [recusa, setRecusa] = useState('');
+  const dicaDaCompilacao = useId();
+  const dicaDoPacote = useId();
+  const resolucao = trechosDaResolucao(skill, outras);
+  function marcar(qual: 'compilacao' | 'pacote', valor: boolean) {
+    const nome = skill.name.trim();
+    if (valor && qual === 'compilacao' && pacote) { setRecusa(jaEDePacote(nome)); return; }
+    if (valor && qual === 'pacote' && compilacao) { setRecusa(jaEDeCompilacao(nome)); return; }
+    setRecusa('');
+    aoMudar(qual === 'compilacao' ? { isCompilation: valor } : { isPackage: valor });
+  }
+  return (
+    <div className="marcacao-de-compilacao uso-pelo-devkit" role="group" aria-label="Uso pelo dev.kit">
+      <p className="uso-pelo-devkit-titulo"><strong>USO PELO DEV.KIT</strong> · disponível somente para skills de comando, uma marcação por skill</p>
+      <label className="marcacao">
+        <input type="checkbox" checked={compilacao} disabled={!skill.isCommand} aria-describedby={dicaDaCompilacao}
+          onChange={(e) => marcar('compilacao', e.target.checked)} />
+        <strong>Usar para compilação dos repositórios</strong>
+      </label>
+      <p id={dicaDaCompilacao} className="dica-da-compilacao">O devcli aciona esta skill com os projetos ou soluções solicitados.</p>
+      {compilacao && (
+        <p className="dica-da-compilacao">
+          <code>{'{PROJETOS}'}</code> recebe a lista de alvos; <code>{'{ARGUMENTO}'}</code> mantém a opção escolhida.
+        </p>
+      )}
+      <hr className="uso-pelo-devkit-divisor" />
+      <div className="uso-pelo-devkit-linha">
+        <label className="marcacao">
+          <input type="checkbox" checked={pacote} disabled={!skill.isCommand} aria-describedby={dicaDoPacote}
+            onChange={(e) => marcar('pacote', e.target.checked)} />
+          <strong>Usar para pacote dos repositórios</strong>
+        </label>
+        <span className="selo-novo" aria-hidden="true">novo</span>
+      </div>
+      <p id={dicaDoPacote} className="dica-da-compilacao">
+        O Gerar pacote do projeto aciona esta skill em cada repositório da lista acima, no lugar da skill escolhida no projeto.
+      </p>
+      {pacote && (
+        <p className="resolucao-do-pacote" role="note" aria-label="Resolução no repositório">
+          {resolucao.map((t, i) => (t.nome ? <code key={i}>{t.texto}</code> : <Fragment key={i}>{t.texto}</Fragment>))}
+        </p>
+      )}
+      {recusa && <p className="erro" role="status">{recusa}</p>}
+    </div>
+  );
+}
+
+/**
  * O editor de um item do catálogo (US #461). Skill e Rule (o tipo `plan`) são formulários com os campos do editor do dev.kit
  * desktop, e o que vai para a API é o JSON que o app grava (`montarSkill`/`montarPlano`, na mesma ordem de campos).
  * O fluxo é o envelope `devkit-fluxo` como texto — o desenho gráfico continua no dev.kit —, com a conferência local
  * e a prévia dos passos. Salvar grava RASCUNHO; quem leva às máquinas é o Publicar.
  */
-export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tratar }: {
+export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tratar, itens = [] }: {
   token: string;
   slug: string;
   tipo: TipoDeItem;
@@ -34,7 +97,12 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
   aoSalvar: (item: ItemEditavel) => void;
   aoCancelar: () => void;
   tratar: (falha: unknown) => string;
+  /** (projeto visual, item 1) Os itens do catálogo: as skills de pacote deles dão a resolução no repositório. */
+  itens?: ItemEditavel[];
 }) {
+  const skillsDePacote: SkillDePacoteDoCatalogo[] = itens
+    .filter((i) => i.tipo === 'skill' && i.id !== item?.id && Array.isArray(i.repositoriosDoPacote))
+    .map((i) => ({ nome: i.nome, repositorios: i.repositoriosDoPacote ?? [] }));
   const [carregando, setCarregando] = useState(item !== null);
   const [skill, setSkill] = useState<CamposDaSkill>(SKILL_VAZIA);
   const [plano, setPlano] = useState<CamposDoPlano>(PLANO_VAZIO);
@@ -77,6 +145,15 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
     const problemas = tipo === 'skill' ? validarSkill(skill) : tipo === 'plan' ? validarPlano(plano) : lido!.erros;
     setErros(problemas);
     if (problemas.length > 0) return;
+    // (projeto visual, item 1, proposta skill-editor-board v9) "Duas específicas no mesmo repositório são recusadas ao salvar":
+    // a skill de pacote que ficaria no mesmo nível de outra marcada do catálogo não vai à API — como o salvar do desktop.
+    if (tipo === 'skill' && skill.isCommand && skill.isPackage === true) {
+      const concorrentes = concorrentesDoPacote(skill, skillsDePacote);
+      if (concorrentes.length > 0) {
+        setErros([disputaRecusada(skill, concorrentes)]);
+        return;
+      }
+    }
 
     const conteudo = tipo === 'skill' ? montarSkill(skill) : tipo === 'plan' ? montarPlano(plano) : fluxo.trim();
     const corpo = { tipo, conteudo, ...(categoria.trim() ? { categoria: categoria.trim() } : {}) };
@@ -94,12 +171,12 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
   const titulo = item ? `Editar ${tipo === 'plan' ? NOME_DO_TIPO[tipo] : NOME_DO_TIPO[tipo].toLowerCase()} ${item.nome}` : NOVO[tipo];
 
   return (
-    <section className="cartao editor-de-item" aria-labelledby="titulo-do-editor">
+    <section className={tipo === 'skill' ? 'cartao editor-de-item editor-da-skill' : 'cartao editor-de-item'} aria-labelledby="titulo-do-editor">
       <h2 id="titulo-do-editor" className="titulo-do-cartao">{titulo}</h2>
       {carregando ? (
         <p className="carregando" role="status">Carregando…</p>
       ) : (
-        <form className="formulario-do-editor" onSubmit={salvar} aria-label={titulo} noValidate>
+        <form className={tipo === 'skill' ? 'formulario-do-editor formulario-da-skill' : 'formulario-do-editor'} onSubmit={salvar} aria-label={titulo} noValidate>
           {tipo === 'skill' && (
             <>
               <div className="campos-lado-a-lado">
@@ -118,23 +195,32 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
               </label>
               <label>
                 Conteúdo
-                <textarea className="fonte-mono" rows={14} value={skill.content} onChange={(e) => setSkill({ ...skill, content: e.target.value })} />
+                <textarea className="fonte-mono conteudo-da-skill" rows={14} value={skill.content} onChange={(e) => setSkill({ ...skill, content: e.target.value })} />
               </label>
               <div className="campos-lado-a-lado">
                 <label>
                   Argumentos (um por linha)
-                  <textarea className="fonte-mono" rows={3} value={skill.arguments} onChange={(e) => setSkill({ ...skill, arguments: e.target.value })} />
+                  <textarea className="fonte-mono lista-da-skill" rows={3} value={skill.arguments} onChange={(e) => setSkill({ ...skill, arguments: e.target.value })} />
                 </label>
                 <label>
                   Repositórios (um por linha)
-                  <textarea className="fonte-mono" rows={3} value={skill.repositories} onChange={(e) => setSkill({ ...skill, repositories: e.target.value })} />
+                  <textarea className="fonte-mono lista-da-skill" rows={3} value={skill.repositories} onChange={(e) => setSkill({ ...skill, repositories: e.target.value })} />
                 </label>
               </div>
               <div className="marcacoes">
-                <Marcacao rotulo="É comando (/nome no chat)" valor={skill.isCommand} aoMudar={(v) => setSkill({ ...skill, isCommand: v })} />
+                {/* O nome do desktop (paridade, US #878): a skill não vai ao agente — o dev.kit a executa no host. Tirar o
+                    "somente comando" da marcada a DESMARCA (o false declarado): a skill comum não salva marca inválida — a
+                    de compilação e a de pacote (projeto visual, item 1). */}
+                <Marcacao rotulo="Somente comando (executada pelo dev.kit)" valor={skill.isCommand}
+                  aoMudar={(v) => setSkill({
+                    ...skill, isCommand: v,
+                    ...(!v && skill.isCompilation === true ? { isCompilation: false } : {}),
+                    ...(!v && skill.isPackage === true ? { isPackage: false } : {}),
+                  })} />
                 <Marcacao rotulo="Roda em segundo plano" valor={skill.isBackground} aoMudar={(v) => setSkill({ ...skill, isBackground: v })} />
                 <Marcacao rotulo="Fixada no combo da conversa" valor={skill.isPinned} aoMudar={(v) => setSkill({ ...skill, isPinned: v })} />
               </div>
+              <UsoPeloDevkit skill={skill} outras={skillsDePacote} aoMudar={(mudanca) => setSkill({ ...skill, ...mudanca })} />
               <details className="json-montado">
                 <summary>Ver o JSON que vai para o dev.kit</summary>
                 <pre className="trace" aria-label="JSON da skill">{montarSkill(skill)}</pre>

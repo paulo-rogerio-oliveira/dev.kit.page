@@ -6,13 +6,21 @@
 .pacote-projeto p {white-space:pre-wrap; line-height:1.5; margin:7px 0; overflow:visible}
 .pacote-projeto label {display:block; margin:12px 0 5px}
 .pacote-projeto select {display:block; width:100%; margin-top:5px; min-height:38px}
-.pacote-skill-selecao {display:flex; align-items:center; flex-wrap:wrap; gap:5px; border:1px solid var(--line, var(--borda-controle)); border-radius:7px; padding:4px 7px; margin-top:5px}
-.pacote-projeto .pacote-skill-selecao select {flex:1 1 100px; width:0; min-width:0; border:0; padding:2px; margin:0; min-height:28px; background:transparent}
-.pacote-skill-tipo {font-size:10px; background:var(--bluetint, #eef1f7); border-radius:9px; padding:2px 6px; white-space:normal}
+/* (projeto visual, item 1, proposta artefato-geracao-board v70) A skill do pacote POR REPOSITÓRIO: o nome em cima, a skill com o
+   selo da origem (específica em verde, global em azul, nativo em cinza, legado em âmbar) e o que gera; o aviso do legado numa
+   faixa âmbar e o link para o Catálogo. */
 .pacote-produtores {border:1px solid var(--line, var(--borda-controle)); border-radius:7px; margin-top:12px}
-.pacote-produtores>div {padding:9px 11px; display:grid; grid-template-columns:minmax(65px, .8fr) minmax(0, 1.3fr); gap:5px 12px}
+.pacote-produtores>div {padding:9px 11px; display:flex; flex-direction:column; gap:3px}
 .pacote-produtores>div+div {border-top:1px solid var(--line, var(--borda-controle))}
 .pacote-produtores strong {min-width:0}
+.pacote-origem {display:inline-block; margin:0 4px 0 6px; padding:0 7px; border:1px solid var(--line, var(--borda-controle)); border-radius:9px;
+  font-size:10px; line-height:16px; color:var(--muted); background:var(--surface)}
+.pacote-origem-especifica {border-color:var(--sucesso-borda, #b9dcc4); background:var(--sucesso-tinta, #e7f3eb); color:var(--sucesso, #226638)}
+.pacote-origem-global {border-color:var(--info-borda, #bcd0ec); background:var(--info-tinta, #e7effa); color:var(--info, #205da5)}
+.pacote-origem-legado {border-color:var(--alerta-borda, #ecd3a6); background:var(--alerta-tinta, #fff4d4); color:var(--alerta, #875800)}
+.pacote-projeto .pacote-legado {margin:10px 0 6px; padding:8px 10px; border:1px solid var(--alerta-borda, #ecd3a6); border-radius:7px;
+  background:var(--alerta-tinta, #fff4d4); color:var(--ink)}
+.pacote-editar-skills {display:inline-block; margin-top:4px; color:var(--accent)}
 .pacote-resultado {border-top:1px solid var(--line, var(--borda-controle)); padding:12px 0}
 .pacote-resultado>strong,.pacote-resultado>small {display:block; margin-top:5px}
 .pacote-resultado small {color:var(--muted)}

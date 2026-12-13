@@ -503,6 +503,26 @@ até alguém com o papel da camada promovê-la.
   agente)** — só leitura, com autor e data, os botões **Promover a regra** (de quem edita o nível) e **Descartar** (a
   API aceita de quem edita ou do autor) e o aviso quando o tema já tem regra (a regra prevalece).
 
+**Rotas unificadas do contexto (US #556 reconciliada com #550/#663).** `EndpointsDoContexto` e `ContextoDaEmpresa`
+projetam o mesmo armazenamento, IDs, origens, autores e versões; não há tabela nova nem troca das rotas anteriores.
+`GET /api/contexto?equipe=` compõe empresa, equipe declarada e usuário, incluindo sugestões; `GET /visao` oferece a
+auditoria do papel, e `GET /equipes/{equipe}` lê a equipe. Os caminhos `/visao` e `/equipes` são relativos a `/api/contexto`.
+A leitura não exige nem cria participação. Instrução de contexto de equipe continua restrita a gestor/admin; a
+sugestão mantém os acessos e o teto de 4000 da #663. Campos históricos de participação retornam vazios.
+
+`PUT /api/contexto` recebe `GravacaoDeContextoV1`; origem vazia é `usuario`, `agente` sugere apenas contexto.*. A
+gravação e `DELETE /api/contexto/{id}?versaoEsperada=` conferem a versão na mesma transação serializável da escrita;
+divergência ou edição de item já excluído devolve 409 com `ConflitoDeContextoV1.Atual` (nulo se não existe). Sem versão,
+a gravação conserva a substituição permitida pelo contrato anterior. `POST /{id}/promover` reutiliza a promoção #663
+e sua versão esperada. O admin usa `/api/admin/empresas/{empresa}/contexto`, com visão, escrita, exclusão e promoção;
+`UsuarioId` só escolhe usuário dessa empresa na escrita administrativa. A sugestão pessoal continua sendo do autor.
+
+A rota unificada barra os segredos já reconhecidos pelos relatos e acrescenta a sequência aleatória da #556
+(maiúscula, minúscula e dígito, pelo menos 32 caracteres e entropia mínima 4.0); a recusa 422 não ecoa o valor.
+As telas atuais de Conta, Conhecimento da empresa e Empresas continuam nos contratos #550/#663. Não são reinstaladas
+as telas antigas de aprovação de participação. `ContextoDaUs556ApiTests` verifica a coexistência, permissões,
+isolamento, segredos e conflitos junto de `ContextoApiTests`.
+
 **Relatos dos usuários (US #602).** O defeito, a sugestão ou a dúvida que o usuário manda pelo dev.kit (a ação Relatar
 e o `devcli relatar`) chega em `POST /api/relatos` (qualquer usuário logado; o usuário e a empresa vêm das claims do
 JWT, nunca do corpo) e devolve 201 com `{id, estado, recebidoEm}`. O envio tem limite POR USUÁRIO
@@ -606,6 +626,18 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
   (`RetencaoDias`, `MaximoPorProjeto`) roda a cada registro e apaga o zip que sai. A visibilidade é a mesma consulta do
   projeto (`ConsultaDosProjetos.Visiveis`). Tabela pela migration `ArtefatosDosProjetos` e pelo script
   `api/scripts/sqlserver/ArtefatosDosProjetos.sql` (o passo 9 do job `sql`).
+- **Espelho no Azure Boards e marca de disparo (boards-estados, item 5):** o `EnvioDeProjetoV1` e o `ProjetoV1` ganham três
+  campos opcionais vindos do host — `nivelNoBoard` (`epic`, `feature` ou `requisito`; vazio é feature), `estadosNoBoard`
+  (`pai` e `itens`, cada um com `inicial`, `execucao` e `finalizacao`; vazio é o padrão pela categoria do tipo) e
+  `disparadoEm` (a marca de disparo, data ISO ou nula). O cliente antigo que não os envia não apaga o gravado
+  (`ProjetosDaEmpresa.GravarAsync`); o `featureId` segue como o id do work item pai em qualquer nível. O nível e os
+  estados ficam no documento; a marca também é a coluna `DisparadoEmUtc` (migration `DisparoDoProjeto` e
+  `api/scripts/sqlserver/DisparoDoProjeto.sql`, o passo 13 do job `sql`), que o `ResumoDoProjetoV1` devolve sem ler o
+  documento. O pedido remoto do projeto (`DisparoDeProjetoRemoto`) aceita `aprovar` (sem item, só no aguardando
+  aprovação), `disparar` (só no aprovado; a onda que espera) e `retomar` (só no pausado), com o papel de editor ou dono e
+  a conferência da matriz (`ProntidaoDoDisparoRemoto`); `GET /api/projetos/{id}/prontidao-disparo?acao=` devolve a
+  pendência da ação que o site vai pedir (sem `acao`, a de disparar, como antes). O site não edita o espelho: o resumo do
+  projeto o mostra só para leitura.
 
 ### O admin útil: painel de utilidade, licença, empresa e editor de artefato (US #687)
 

@@ -3,13 +3,27 @@ using System.Net.Http.Json;
 using DevKit.Matrix;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit.Abstractions;
 
 namespace DevKitPage.Api.Tests;
 
 public sealed class MatrixApiTests : IDisposable
 {
-    private readonly ApiDeTeste _api = new();
-    public void Dispose() => _api.Dispose();
+    private readonly ApiDeTeste _api;
+    private readonly ErrosDoTestServer _erros = new();
+    private readonly ITestOutputHelper _saida;
+    public MatrixApiTests(ITestOutputHelper saida)
+    {
+        _saida = saida;
+        _api = new(configurarServicos: servicos => servicos.AddSingleton<ILoggerProvider>(_erros));
+    }
+    public void Dispose()
+    {
+        try { _api.Dispose(); }
+        finally { foreach (var erro in _erros.Erros) _saida.WriteLine(erro); }
+    }
     private static string Rota(string tipo = "mapa", string id = "app", string app = "app") => $"/api/matrix/{app}/{tipo}/{id}";
     private static DocumentoMatrix Mapa(string projeto = "", string app = "app") => new()
     {
@@ -65,7 +79,7 @@ public sealed class MatrixApiTests : IDisposable
         Assert.Equal(2, mapa!.Length);
         Assert.Equal(1, Assert.Single(matriz!).Documento.Matriz!.RevisaoDoMapa);
         Assert.NotEmpty(mapa[0].Autor);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Editar(ana, Mapa() with { Contrato = 2 }, 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Editar(ana, Mapa() with { Contrato = 3 }, 2)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync(Rota("matriz", "outro") + "?aplicar=true", new EdicaoMatrix(0, Matriz()))).StatusCode);
     }
 

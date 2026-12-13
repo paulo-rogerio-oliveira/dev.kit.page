@@ -1,3 +1,5 @@
+import type { ArtefatosLocais } from './artefatosLocais';
+
 /** Contrato de leitura da fase 1, espelhado de Contracts/V1/RemotoV1.cs. */
 export interface MaquinaRemota {
   maquinaId: string;
@@ -27,6 +29,13 @@ export interface RetratoDaMaquina {
       repositorios?: string[] | null; branch?: string | null; artefatos?: EstadoDoArtefato[] | null; podeGerarArtefato?: boolean | null;
       previsaoDoPacote?: import('./projetos').PrevisaoRemotaDoPacote[] | null;
       skillDoPacote?: string | null;
+      configuracaoDoPacote?: 'Debug' | 'Release' | null;
+      /**
+       * (boards-estados r3, campo novo) A marca de disparo do projeto, produzida pelo host. Ausente ou nula (o dev.kit
+       * anterior, ou o aprovado ainda não disparado), o card deriva pelos itens e pelas execuções.
+       */
+      disparadoEm?: string | null;
+      artefatosLocais?: ArtefatosLocais | null;
     }> | null;
     fluxos: Array<{
       id: string; nome: string; etapa: string; situacao: string;
@@ -36,6 +45,8 @@ export interface RetratoDaMaquina {
       finalizacao?: ReciboDaFinalizacao | null;
     }> | null;
     pendencias: PendenciaRemota[] | null;
+    /** Recurso cancelar-turno-do-chat: somente turnos canceláveis publicados pelo host. */
+    turnos?: TurnoDoChat[] | null;
   };
 }
 
@@ -44,6 +55,7 @@ export interface EstadoDoArtefato {
   id: number; tipo: string; repositorio: string; sha: string; estado: string; etapa: string;
   detalhe: string; idRemoto: number; criadoEm: string;
   pedidoId?: string; branch?: string; produtor?: import('./projetos').MetadadosDoProdutor | string | null;
+  configuracaoDoPacote?: 'Debug' | 'Release' | null;
 }
 
 export interface ReciboDaFinalizacao {
@@ -51,6 +63,7 @@ export interface ReciboDaFinalizacao {
   revisaoDaPolitica: number; fluxo: string; revisaoDoFluxo: string; agente: string; modelo: string;
   shas: Record<string, string>;
 }
+export interface TurnoDoChat { id: string; desdeEm: string; sessao?: string | null }
 
 export interface PendenciaRemota {
   id: string; tipo: string; titulo: string; pergunta?: string | null; opcoes?: string[] | null;
@@ -113,7 +126,7 @@ export interface NovoDesignRemoto { repositorio: string }
  * atalhos do chat (o handshake, remote-control-v3) ou a criação de projeto e de projeto de design (item 4).
  */
 export interface ComandoNovo {
-  id: string; maquinaId: string; tipo: 'mensagem' | 'ligar' | 'reiniciar' | 'catalogo' | TipoDeCriacao; texto: string; dispositivo: Dispositivo;
+  id: string; maquinaId: string; tipo: 'mensagem' | 'ligar' | 'reiniciar' | 'catalogo' | 'cancelar-turno' | TipoDeCriacao; texto: string; dispositivo: Dispositivo;
   /** O usuário confirmou reiniciar com o turno em andamento (sem isto, a API responde 409 `turno-em-andamento`). */
   confirmarReinicio?: boolean;
   /** (correções do board remoto) O fluxo do catálogo escolhido no `/`, o agente `cli:modelo` e os parâmetros dele. */
@@ -125,6 +138,8 @@ export interface ComandoNovo {
 export interface AnexoDaFala { titulo: string; url?: string | null; aviso?: string | null }
 export interface RespostaRemota {
   id: string; maquinaId: string; comandoId: string | null; tipo: string; texto: string; geradaEm: string; recebidaEm: string;
+  /** Destino derivado do comando. Ausente em servidores anteriores; nulo no Orquestrador. */
+  sessao?: string | null;
 }
 /** A fala do chat do dev.kit (o recurso `falas-do-desktop`): quem falou e onde a fala nasceu. */
 export interface FalaRemota {
@@ -152,9 +167,10 @@ export interface CatalogoRemoto {
   /** Campos novos: os agentes `cli` ou `cli:modelo` da máquina e os membros do time (o parâmetro de usuário). */
   agentes?: string[] | null;
   membros?: string[] | null;
+  modelos?: Array<{ valor: string; rotulo: string }> | null;
 }
 export interface FluxoDoCatalogo {
-  nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null;
+  nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null; agente?: string | null;
 }
 /** Um parâmetro do fluxo: o `{NOME}`, o tipo do campo, as opções, a marca de usuário do board, se é obrigatório e o padrão. */
 export interface ParametroDoFluxo {

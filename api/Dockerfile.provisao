@@ -1,0 +1,17 @@
+# Worker separado da API. Contexto do build: api/.
+# docker build -f Dockerfile.provisao -t devkitpage-provisao .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY src/ src/
+# Infrastructure incorpora os scripts de verificação do esquema.
+COPY scripts/ scripts/
+RUN dotnet publish src/DevKitPage.Provisao/DevKitPage.Provisao.csproj -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+# Banco__Provider/ConnectionStrings__DevKitPage e Provisao__AssinaturaId/Grupo/IdentidadeClientId
+# vêm do ambiente ou Key Vault; o worker usa o grupo fixo atual. Nenhum segredo na imagem.
+# Sem ingress: este processo só consulta o banco e o Azure Resource Manager.
+ENTRYPOINT ["dotnet", "DevKitPage.Provisao.dll"]

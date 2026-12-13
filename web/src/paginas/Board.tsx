@@ -13,15 +13,18 @@ import { AvisosDoBoard, HistoricoDeAvisos, NotificacoesDoBoard, pendenciasNovas,
 import { Abas } from '../componentes/Abas';
 import { Chips } from '../componentes/Chips';
 import { filtrarPorDia, periodoDaUrl, periodosDoDia, type PeriodoDoDia } from '../componentes/filtroDeDia';
-import { ChatRemoto } from '../componentes/ChatRemoto';
+import { ChatRemoto, type RascunhoDoChat } from '../componentes/ChatRemoto';
+import { contextoVazio } from '../componentes/ContextoDoChatRemoto';
 import { BotaoDoDevKit, FaixaDoAcionamento, useControleDoDevKit } from '../componentes/ControleDoDevKit';
 import { useConversaRemota } from '../componentes/useConversaRemota';
 import { ChatDaTask } from '../componentes/ChatDaTask';
 import { useCatalogoRemoto } from '../componentes/useCatalogoRemoto';
 import { DesfechoDaCriacao, NovoDesignNoBoard, NovoProjetoNoBoard, useCriacaoRemota, type CriacaoDoBoard } from '../componentes/CriacaoRemota';
 import { PacoteDoBoard } from '../componentes/PacoteDoBoard';
+import { ArtefatosLocaisDoCard } from '../componentes/ArtefatosLocaisDoCard';
 import { VinculoDoServico } from '../componentes/VinculoDoServico';
 import { ImpactosDaTask } from '../componentes/matrix/Impactos';
+import { foiDisparado } from '../componentes/projetos/situacaoDoProjeto';
 import './Board.css';
 import '../componentes/ChatRemoto.css';
 
@@ -56,15 +59,40 @@ function PendenciaSemDados({ pendencia: p, dispensada, dispensar }: { pendencia:
   </section>;
 }
 
-/** O projeto que já saiu do andamento: concluído ou em fechamento (todos os itens integrados, ajuste 8). */
+/** O projeto que já saiu do andamento: concluído ou em fechamento (ondas encerradas: itens integrados ou retirados, ajuste 8). */
 function projetoTerminando(situacao: string) { return situacao === 'concluido' || situacao === 'fechando'; }
+
+/**
+ * (runners · item 6, F10) Em fechamento, as ondas ENCERRARAM; só com todos os itens integrados elas integraram. O item retirado
+ * por decisão humana não vira integrado — no retrato ele ainda chega como planejado (limite F5), então a frase conta os integrados.
+ */
+function emFechamento(integrados: number, total: number) {
+  return integrados === total ? 'em fechamento · todos os itens integrados' : `em fechamento · ondas encerradas · ${integrados} de ${total} integrados`;
+}
+
+/**
+ * (boards-estados, item 5) A situação no card do projeto. O aprovado se divide em aguardando disparo e em execução pela
+ * marca de disparo do retrato (`disparadoEm`, r3), com a regra da página do projeto (`foiDisparado`). Sem a marca (o
+ * dev.kit anterior), vale como antes um item que saiu do planejado ou uma execução do projeto no retrato.
+ */
+function situacaoNoCard(p: { situacao: string; ondaAtual: number; disparadoEm?: string | null }, itens: { situacao: string }[], ondas: number, emExecucao: boolean) {
+  const rodando = itens.filter(i => i.situacao === 'rodando').length;
+  if (p.situacao === 'concluido') return 'incorporado ao projeto';
+  if (p.situacao === 'fechando') return emFechamento(itens.filter(i => i.situacao === 'integrado').length, itens.length);
+  if (p.situacao === 'rascunho') return 'rascunho';
+  if (p.situacao === 'aguardando') return 'aguardando aprovação';
+  if (p.situacao === 'pausado') return `pausado · onda ${p.ondaAtual} de ${ondas}`;
+  if (p.situacao === 'aprovado' && !emExecucao && !foiDisparado(p.disparadoEm, itens.some(i => i.situacao !== 'planejado')))
+    return 'aprovado · aguardando disparo';
+  return `${p.situacao === 'aprovado' ? 'em execução · ' : ''}onda ${p.ondaAtual} de ${ondas} · ${rodando} rodando`;
+}
 
 /** As pendências do retrato que o dev fechou no site (correções do board remoto): a decisão marcada ou a dispensa local. */
 function dispensadasDe(pendencias: PendenciaRemota[], decisoes: DecisaoPendente[], locais: Map<string, boolean>) {
   return new Set(pendencias.filter(p => locais.get(p.id) ?? decisoes.find(d => d.pendencia.id === p.id)?.dispensada).map(p => p.id));
 }
 
-function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void }) {
+function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilitado, decidir, revisar, designs, criacao, dispensadas, dispensar, abrirTask, solicitarImpactos, consultarArtefatos }: { foto: RetratoDaMaquina | null; agora: number; periodo: PeriodoDoDia; decisoes: DecisaoPendente[]; destacada: string; desabilitado: boolean; decidir: AoDecidir; revisar: (d: DecisaoPendente) => void; designs: NonNullable<CatalogoRemoto['designs']>; criacao: CriacaoDoBoard; dispensadas: Set<string>; dispensar: AoDispensar; abrirTask: (id: string) => void; solicitarImpactos: (id: string, motivo?: string) => void; consultarArtefatos: () => void }) {
   const local = useLocation();
   const origem = local.pathname + local.search + local.hash;
   const retrato = foto?.retrato;
@@ -108,17 +136,21 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
     {(todosOsProjetos ? projetos : projetos.slice(0, primeirasEntradas)).map(p => {
       const itens = p.itens ?? [];
       const integrados = itens.filter(i => i.situacao === 'integrado').length;
-      const rodando = itens.filter(i => i.situacao === 'rodando').length;
       const ondas = Math.max(p.ondaAtual, ...itens.map(i => i.onda));
       // (controle-v4, item 2) O card abre o projeto e, embaixo, gera artefato e mostra os últimos links.
       return <div className="br-card br-proj-card" key={p.slug}>
         <Link className="br-proj br-abrir" to={comRetorno(`/projetos?slug=${encodeURIComponent(p.slug)}`, origem)} aria-label={`Abrir ${p.nome}`}>
           <b>{p.nome}<span>{integrados} de {itens.length}</span></b>
           <div className="br-bar" role="progressbar" aria-label={`Progresso de ${p.nome}`} aria-valuenow={integrados} aria-valuemin={0} aria-valuemax={itens.length || 1}><i style={{ width: `${itens.length ? integrados / itens.length * 100 : 0}%` }} /></div>
-          <small>{p.situacao === 'concluido' ? 'incorporado ao projeto' : p.situacao === 'fechando' ? 'em fechamento · todos os itens integrados' : `onda ${p.ondaAtual} de ${ondas} · ${rodando} rodando`}</small>
+          <small>{situacaoNoCard(p, itens, ondas, recebidas.some(f => f.projeto === p.slug))}</small>
         </Link>
+        {p.artefatosLocais && <ArtefatosLocaisDoCard locais={p.artefatosLocais} slug={p.slug} maquina={foto?.maquina}
+          atualizado={!!foto && agora - Date.parse(foto.recebidoEm) < 90_000 && agora - Date.parse(foto.recebidoEm) >= -5000}
+          operarPreview={async pedido => { await criacao.operarPreview(pedido); }} consultar={consultarArtefatos}
+          desabilitado={criacao.desabilitado || desabilitado} />}
         <PacoteDoBoard nome={p.nome} slug={p.slug} criacao={criacao}
-          previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote}
+          previsaoRemota={p.previsaoDoPacote} skillNoRetrato={p.skillDoPacote} configuracaoNoRetrato={p.configuracaoDoPacote}
+          locais={p.artefatosLocais}
           repositorios={p.repositorios ?? []} branch={p.branch ?? ''} estados={p.artefatos ?? []} capacidade={p.podeGerarArtefato === true}
           desabilitado={criacao.desabilitado || desabilitado || p.podeGerarArtefato === false}
           agora={agora} />
@@ -149,7 +181,7 @@ function ConteudoDoBoard({ foto, agora, periodo, decisoes, destacada, desabilita
     {ampliada && <ImagemAmpliada {...ampliada} fechar={() => setAmpliada(null)} />}
     <VerMais total={designs.length} todos={todosOsDesigns} alternar={() => setTodosOsDesigns(t => !t)} />
     {!designs.length && <p className="br-note">Nenhum projeto de design no catálogo da máquina.</p>}
-    <p className="br-note">Criar pelo site vira um pedido na fila: o dev.kit executa como o devcli e devolve o resultado aqui. Aprovar e disparar continuam no dev.kit.</p>
+    <p className="br-note">Criar pelo site vira um pedido na fila: o dev.kit executa como o devcli e devolve o resultado aqui. Aprovar o plano e disparar o projeto também viram pedido, na página do projeto: o dev.kit repete os portões antes de executar.</p>
     <h2>Executando · {execucoes.length}<span className="br-periodo"> {periodosDoDia.find(p => p.valor === periodo)!.rotulo.toLowerCase()}</span></h2>
     {projetosEmExecucao.length > 0 && <label className="br-projeto-execucoes">Projetos em execução
       <select value={projetoAtivo} onChange={e => { setProjetoDasExecucoes(e.target.value); setTodasAsExecucoes(false); }}>
@@ -356,6 +388,8 @@ export function Board() {
   const mudou = !!revisao && !decisoes.some(d => d.pendencia.id === revisao.pendencia.id && d.snapshotId === revisao.snapshotId);
   // UMA conversa por máquina para o chat e o controle do dev.kit: o mesmo histórico e o mesmo SSE.
   const conversa = useConversaRemota(selecionada);
+  // O rascunho do Orquestrador sobrevive à abertura de uma task, sem atravessar máquinas.
+  const [rascunhos, setRascunhos] = useState<Record<string, RascunhoDoChat>>({});
   const controle = useControleDoDevKit({ maquina, conectada, conversa: conversa.conversa, acionar: conversa.acionar, agora });
   // (item 4) O catálogo da máquina (o handshake) é UM para o chat e o painel: os atalhos, os designs e os formulários.
   const catalogo = useCatalogoRemoto({ maquina, conectada, conversa });
@@ -371,7 +405,7 @@ export function Board() {
       <b>dev.kit</b><span className="br-spacer" />
       <div className="br-machine">
         <div className={`br-host${conectada ? '' : ' br-offline'}`}><i aria-hidden="true" />
-          {maquinas.length > 1 ? <select aria-label="Máquina" value={selecionada} onChange={e => { ++geracao.current; setFoto(null); setDecisoes([]); setRevisao(null); setErro(''); setCarregando(true); setSelecionada(e.target.value); }}>
+          {maquinas.length > 1 ? <select aria-label="Máquina" value={selecionada} onChange={e => { ++geracao.current; setFoto(null); setDecisoes([]); setRevisao(null); setErro(''); setCarregando(true); setSelecionada(e.target.value); voltarAoOrquestrador(); }}>
             {maquinas.map(m => <option key={m.maquinaId} value={m.maquinaId}>{m.nome || 'Máquina'}</option>)}
           </select> : <span className="br-name" title={maquina?.nome || 'Máquina'}>{maquina?.nome || 'Máquina'}</span>}
           <span className="br-desktop-state"> · {estado.toLowerCase()}</span>
@@ -385,9 +419,12 @@ export function Board() {
     {/* Como no Board do dev.kit: o chat na coluna principal e o painel de auxílio à direita, na mesma ordem de leitura. */}
     <main className="br-main">
       {execucaoDaTask && maquina
-        ? <ChatDaTask key={`${selecionada}-${execucaoDaTask.id}`} maquina={maquina} execucao={execucaoDaTask} conectada={conectada} voltar={voltarAoOrquestrador} />
+        ? <ChatDaTask key={`${selecionada}-${execucaoDaTask.id}`} maquina={maquina} execucao={execucaoDaTask} conectada={conectada} voltar={voltarAoOrquestrador}
+          turno={foto?.retrato.turnos?.find(t => t.sessao === execucaoDaTask.id)} />
         : <ChatRemoto key={selecionada} maquina={maquina} conectada={conectada} agora={agora} conversaRemota={conversa} catalogo={catalogo}
-          acoes={<BotaoDoDevKit controle={controle} />} />}
+          rascunho={{ valor: rascunhos[selecionada] ?? { texto: '', contexto: contextoVazio },
+            alterar: valor => setRascunhos(atuais => ({ ...atuais, [selecionada]: valor })) }}
+          turno={foto?.retrato.turnos?.find(t => !t.sessao)} acoes={<BotaoDoDevKit controle={controle} />} />}
       <aside className="br-side" aria-label="Board">
         <div className="br-readonly"><strong>Decisões remotas</strong><span>Fase 3</span></div>
         <Chips rotulo="Filtro de dia" opcoes={periodosDoDia} valor={periodo} aoMudar={valor => mudarParametro('dia', valor)} />
@@ -398,6 +435,7 @@ export function Board() {
         {!carregando && maquina && !foto && !erro && <p className="br-note">Aguardando o primeiro retrato desta máquina.</p>}
         {(!carregando || foto) && <ConteudoDoBoard key={selecionada} foto={foto} agora={agora} periodo={periodo} decisoes={decisoes} destacada={destacada} desabilitado={desabilitado} decidir={decidir} revisar={setRevisao}
           designs={doCatalogo?.designs ?? []} criacao={criacao} dispensadas={dispensadas} dispensar={dispensar} abrirTask={abrirTask}
+          consultarArtefatos={() => setTentativa(t => t + 1)}
           solicitarImpactos={(id, motivo) => {
             void conversa.enviar(`${motivo ?? 'Revisar explicitamente a matriz de impactos'} da task ${id}: novo impacto a apurar. Preserve as atribuições das demais tasks e os portões existentes.`)
               .then(enviado => avisar(enviado ? 'Pedido de revisão da matriz enviado ao Orquestrador.' : 'Pedido não enviado. Confira a conexão e tente novamente.'));

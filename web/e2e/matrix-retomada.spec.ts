@@ -26,7 +26,7 @@ test('Matrix: falha de rede, credencial recusada e retomada preservam o rascunho
   }
   for (const largura of [1440, 390]) {
     await page.setViewportSize({ width: largura, height: largura === 390 ? 980 : 1100 });
-    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
     const editor = await abrirEditor(page, largura);
     const criterio = `Retomada com rascunho preservado em ${largura} px`;
     await editor.getByRole('textbox', { name: 'Como validar', exact: true }).fill(criterio);

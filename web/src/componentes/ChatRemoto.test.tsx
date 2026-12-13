@@ -230,6 +230,25 @@ it('recebe SSE fragmentado, não duplica eventos e retoma do cursor na reconexã
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+it('não mostra resposta de outra task que chega pelo SSE antes do evento do comando', async () => {
+  preparar();
+  const agora = new Date().toISOString();
+  const eventos: EventoDaConversa[] = [
+    { id: 11, tipo: 'resposta', maquinaId: 'notebook', comando: null, em: agora,
+      resposta: { id: 'r-task', maquinaId: 'notebook', comandoId: 'comando-fora-do-historico', tipo: 'mensagem',
+        texto: 'Resposta exclusiva da task', geradaEm: agora, recebidaEm: agora, sessao: 'exec-outra' } },
+    { id: 12, tipo: 'resposta', maquinaId: 'notebook', comando: null, em: agora,
+      resposta: { id: 'r-orq', maquinaId: 'notebook', comandoId: null, tipo: 'mensagem',
+        texto: 'Resposta do Orquestrador depois da task', geradaEm: agora, recebidaEm: agora, sessao: null } },
+  ];
+  servidor.use(http.get(`${API}/api/remoto/conversa/eventos`, () => new HttpResponse(eventos.map(e =>
+    `id: ${e.id}\nevent: resposta\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })));
+  await abrir();
+  const log = within(screen.getByRole('log'));
+  expect(await log.findByText('Resposta do Orquestrador depois da task')).toBeInTheDocument();
+  expect(log.queryByText('Resposta exclusiva da task')).not.toBeInTheDocument();
+});
+
 it('mantém a entrega confirmada pelo SSE quando o POST responde depois com estado anterior', async () => {
   preparar();
   let canal: ReadableStreamDefaultController<Uint8Array>;
@@ -395,8 +414,9 @@ it('com o dev.kit fechado carrega os atalhos do último catálogo, mostra a data
   await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
   const repositorios = within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: repositório' }));
   expect(repositorios.getAllByRole('button').map(b => b.querySelector('span')?.textContent)).toEqual(['dev.kit.page', 'git.kit']);
-  await userEvent.click(repositorios.getByRole('button', { name: 'git.kit' }));
-  expect(screen.getByRole('textbox', { name: 'Repositório' })).toHaveValue('git.kit');
+  await userEvent.click(repositorios.getByRole('button', { name: /^git.kit/ }));
+  expect(screen.getByRole('textbox', { name: 'Repositório' })).toHaveValue('');
+  expect(screen.getByText('Selecionado: github.com/empresa/git.kit')).toBeInTheDocument();
   await userEvent.type(screen.getByRole('textbox', { name: 'Branch existente' }), 'feature/item-1');
   await userEvent.click(screen.getByRole('button', { name: 'Aplicar contexto' }));
   expect(screen.getByRole('button', { name: '@ Repositório' })).toHaveTextContent('@ git.kit ▾');
@@ -413,6 +433,50 @@ it('com o dev.kit fechado carrega os atalhos do último catálogo, mostra a data
   expect(pedidos.find(p => p.tipo === 'catalogo')).toMatchObject({ maquinaId: 'notebook', texto: '' });
   expect(await screen.findByText(/o dev.kit responde quando abrir/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Atualizar catálogo do dev.kit' })).toBeDisabled();
+});
+
+it('o modelo se escolhe dentro do fluxo do /, como o branch no @, e vai no texto ao Orquestrador (US #867)', async () => {
+  preparar();
+  const pedidos: ComandoNovo[] = [];
+  const comModelos = catalogo();
+  comModelos.catalogo.fluxos = [{ nome: 'Tarefa avulsa', descricao: 'Implementação avaliada', agente: 'claude:opus' }];
+  comModelos.catalogo.modelos = [{ valor: 'claude:opus', rotulo: 'Claude · Opus' }, { valor: 'codex:gpt-5', rotulo: 'Codex · GPT-5' }];
+  servidor.use(
+    http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => HttpResponse.json(comModelos)),
+    http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
+      const pedido = await request.json() as ComandoNovo; pedidos.push(pedido);
+      return HttpResponse.json(pedido.tipo === 'catalogo' ? pedidoDoCatalogo('na-fila', pedido.id) : { ...comando(), ...pedido }, { status: 202 });
+    }),
+  );
+  await abrir();
+  await screen.findByTitle(/dev.kit fechado: último catálogo recebido/);
+
+  // Não há atalho de modelo: ele aparece só depois de escolher um FLUXO do catálogo (o projeto não pede modelo).
+  await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
+  expect(screen.queryByRole('button', { name: 'Modelo do fluxo' })).not.toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: fluxo, projeto ou design' })).getByRole('button', { name: /^Tarefa avulsa/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Modelo do fluxo' }));
+  const modelo = screen.getByRole('dialog', { name: 'Modelo' });
+  expect(within(modelo).getByRole('button', { name: 'Claude · Opus padrão do fluxo' })).toBeInTheDocument();
+  await userEvent.click(within(modelo).getByRole('button', { name: 'Codex · GPT-5' }));
+  expect(screen.getByRole('button', { name: 'Modelo do fluxo' })).toHaveTextContent('Codex · GPT-5');
+
+  const caixa = screen.getByLabelText('Mensagem ao Orquestrador');
+  await userEvent.click(caixa); await userEvent.type(caixa, 'Faça{Enter}');
+  await waitFor(() => expect(pedidos.find(p => p.tipo === 'mensagem')?.texto).toBe('/ Tarefa avulsa\nModelo do fluxo: codex:gpt-5\nFaça'));
+
+  // Trocar para um projeto tira o modelo: ele era do fluxo. (O campo reabre com o fluxo atual, que filtra a lista.)
+  await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
+  await userEvent.clear(screen.getByRole('textbox', { name: 'Fluxo, projeto ou design' }));
+  await userEvent.click(within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: fluxo, projeto ou design' })).getByRole('button', { name: /^remote-control-v3/ }));
+  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent(/^\/ projeto remote-control-v3 ▾$/);
+  expect(screen.queryByRole('button', { name: 'Modelo do fluxo' })).not.toBeInTheDocument();
+  await userEvent.type(caixa, 'Confira o projeto{Enter}');
+  await waitFor(() => expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(2));
+  const semModelo = pedidos.filter(p => p.tipo === 'mensagem')[1];
+  expect(semModelo.texto).toBe('/ projeto remote-control-v3\nConfira o projeto');
+  expect(semModelo.fluxo).toBeUndefined();
+  expect(semModelo.agente).toBeUndefined();
 });
 
 it('com o dev.kit aberto pede o catálogo ao conectar, relê quando o pedido conclui e não mostra o handshake no chat', async () => {
@@ -503,8 +567,12 @@ it('o fluxo do catálogo traz os chips de modelo e de parâmetros, valida o obri
   await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
   await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
   await userEvent.click(screen.getByRole('button', { name: /^Implementar com revisor/ }));
-  // O primeiro chip é o MODELO, com o agente padrão do fluxo; depois um por parâmetro, com o padrão já aplicado.
-  expect(screen.getByRole('button', { name: 'Modelo do fluxo' })).toHaveTextContent('claude:opus');
+  // Fluxo e modelo dividem um componente; cada segmento mantém sua ação e os parâmetros ficam fora dele.
+  const composto = screen.getByRole('group', { name: 'Fluxo e modelo' });
+  expect(within(composto).getAllByRole('button')).toHaveLength(2);
+  expect(within(composto).getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent('Implementar com revisor');
+  expect(within(composto).getByRole('button', { name: 'Modelo do fluxo' })).toHaveTextContent('claude:opus');
+  expect(within(composto).queryByRole('button', { name: 'Parâmetro Revisor' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Parâmetro AMBIENTE' })).toHaveTextContent('AMBIENTE: homologação');
   expect(screen.getByRole('button', { name: 'Parâmetro Revisor' })).toHaveTextContent('Revisor: obrigatório');
   expect(screen.getByRole('button', { name: 'Parâmetro NOTIFICAR' })).toHaveTextContent('NOTIFICAR: opcional');
@@ -543,13 +611,169 @@ it('o seletor de repositório mostra só o nome, o dono no repetido, filtra pelo
   await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
   await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
   const grupo = () => within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: repositório' }));
-  expect(grupo().getAllByRole('button').map(b => b.textContent)).toEqual(['app empresa', 'app outra', 'git.kit']);
-  // O filtro casa pelo nome: o host do repositório não traz todos de volta.
+  expect(grupo().getAllByRole('button').map(b => b.querySelector('span')?.textContent)).toEqual(['app', 'app', 'git.kit']);
+  expect(grupo().getByRole('button', { name: /app empresa github.com\/empresa\/app/ })).toBeInTheDocument();
+  expect(grupo().getByRole('button', { name: /app outra dev.azure.com\/outra\/app/ })).toBeInTheDocument();
+  // A origem completa também filtra, inclusive quando o nome não é repetido.
   await userEvent.type(screen.getByRole('textbox', { name: 'Repositório' }), 'github');
-  expect(screen.getByText(/Nada no catálogo com “github”/)).toBeInTheDocument();
+  expect(grupo().getAllByRole('button')).toHaveLength(2);
   await userEvent.clear(screen.getByRole('textbox', { name: 'Repositório' }));
   await userEvent.type(screen.getByRole('textbox', { name: 'Repositório' }), 'git.k');
-  expect(grupo().getAllByRole('button').map(b => b.textContent)).toEqual(['git.kit']);
+  expect(grupo().getAllByRole('button').map(b => b.querySelector('span')?.textContent)).toEqual(['git.kit']);
+});
+
+function catalogoDosFiltros(): CatalogoDaMaquina {
+  const base = catalogoComFluxo();
+  return { ...base, catalogo: { ...base.catalogo, workItems: [
+    { id: 812, titulo: 'Corrigir login do portal', tipo: 'Bug', estado: 'Active' },
+    { id: 836, titulo: 'Login do portal com nova sessão', tipo: 'User Story', estado: 'Active' },
+    { id: 900, titulo: 'Rever documentação', tipo: 'Task', estado: 'Active' },
+  ] } };
+}
+
+it('filtra título com espaços a cada tecla, escolhe por teclado o ID exato e envia sem o termo de pesquisa', async () => {
+  preparar();
+  let enviado: ComandoNovo | undefined;
+  servidor.use(
+    http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => HttpResponse.json(catalogoDosFiltros())),
+    http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
+      enviado = await request.json() as ComandoNovo; return HttpResponse.json({ ...comando(), ...enviado });
+    }),
+  );
+  await abrir();
+  await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
+  const chip = screen.getByRole('button', { name: '# Work item' });
+  await userEvent.click(chip);
+  const input = screen.getByRole('textbox', { name: 'Work item' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('inputMode', 'text');
+  const opcoes = () => within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: work item em andamento' }));
+  expect(opcoes().getAllByRole('button')).toHaveLength(3);
+  await userEvent.type(input, 'l');
+  expect(opcoes().getAllByRole('button')).toHaveLength(2);
+  await userEvent.type(input, 'OgIn portal');
+  expect(input).toHaveValue('lOgIn portal');
+  expect(opcoes().getAllByRole('button')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Aplicar contexto' })).toBeDisabled();
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('dialog', { name: 'Work item' })).toBeInTheDocument();
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(chip).toHaveTextContent('# 836');
+  expect(chip).toHaveFocus();
+  await userEvent.type(screen.getByLabelText('Mensagem ao Orquestrador'), 'Verifique{Enter}');
+  await waitFor(() => expect(enviado?.texto).toBe('# 836\nVerifique'));
+  expect(enviado?.texto).not.toContain('portal');
+});
+
+it('reabre todas as opções com o ID marcado e Esc/Cancelar descartam pesquisas e seleção de repositório', async () => {
+  preparar();
+  servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => HttpResponse.json(catalogoDosFiltros())));
+  await abrir();
+  await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
+  const chip = screen.getByRole('button', { name: '# Work item' });
+  await userEvent.click(chip);
+  await userEvent.click(screen.getByRole('button', { name: /#812 ·/ }));
+  await userEvent.click(chip);
+  expect(screen.getByRole('textbox', { name: 'Work item' })).toHaveValue('');
+  expect(screen.getByRole('button', { name: /#812 ·/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: /#900 ·/ })).toBeInTheDocument();
+  await userEvent.type(screen.getByRole('textbox', { name: 'Work item' }), '900 inexistente');
+  expect(screen.getByText(/Nada no catálogo/)).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  expect(chip).toHaveTextContent('# 812');
+  expect(chip).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
+  await userEvent.click(screen.getByRole('button', { name: /app outra/ }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Branch existente' }), 'descartar');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.getByRole('button', { name: '@ Repositório' })).toHaveTextContent('@ Repositório');
+  expect(chip).toHaveTextContent('# 812');
+});
+
+it.each(['ausente', 'vazio'])('catálogo %s permite ID explícito, impede título como ID e permite limpar o contexto', async estado => {
+  preparar();
+  servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => estado === 'ausente'
+    ? new HttpResponse(null, { status: 404 }) : HttpResponse.json({ ...catalogo(), catalogo: { ...catalogo().catalogo, workItems: [] } })));
+  await abrir();
+  await userEvent.click(screen.getByRole('button', { name: '# Work item' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Work item' }), 'título 123');
+  expect(screen.getByRole('button', { name: 'Aplicar contexto' })).toBeDisabled();
+  expect(await screen.findByText(estado === 'ausente' ? /Sem catálogo do dev.kit desta máquina/ : /O catálogo não tem work item/)).toBeInTheDocument();
+  await userEvent.clear(screen.getByRole('textbox', { name: 'Work item' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Work item' }), '987654{Enter}');
+  expect(screen.getByRole('button', { name: '# Work item' })).toHaveTextContent('# 987654');
+  await userEvent.click(screen.getByRole('button', { name: '# Work item' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Limpar seleção' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar contexto' }));
+  expect(screen.getByRole('button', { name: '# Work item' })).toHaveTextContent('# Work item');
+});
+
+it('pesquisa origem, preserva URL exata, fluxo e parâmetros e envia com branch omitido sem confirmação', async () => {
+  preparar();
+  let enviado: ComandoNovo | undefined;
+  const base = catalogoDosFiltros();
+  const url = 'https://dev.azure.com/outra/Projeto/_git/app';
+  servidor.use(
+    http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => HttpResponse.json({ ...base,
+      catalogo: { ...base.catalogo, repositorios: [{ nome: url }, { nome: 'https://github.com/outra/app' }] } })),
+    http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
+      enviado = await request.json() as ComandoNovo; return HttpResponse.json({ ...comando(), ...enviado });
+    }),
+  );
+  await abrir();
+  await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
+  await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Implementar com revisor/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Parâmetro Revisor' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Pessoa Revisora' }));
+  await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Repositório' }), 'DEV.AZURE.COM outra');
+  const lista = within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: repositório' }));
+  expect(lista.getAllByRole('button')).toHaveLength(1);
+  await userEvent.click(lista.getByRole('button'));
+  expect(screen.getByText(`Selecionado: ${url}`)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Branch existente' })).toHaveValue('');
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar contexto' }));
+  await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
+  expect(screen.getByRole('button', { name: new RegExp('dev.azure.com') })).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  await userEvent.type(screen.getByLabelText('Mensagem ao Orquestrador'), 'Implemente{Enter}');
+  await waitFor(() => expect(enviado).toBeDefined());
+  expect(enviado).toMatchObject({ fluxo: 7, agente: 'claude:opus', parametros: { REVISOR: 'Pessoa Revisora', AMBIENTE: 'homologação' } });
+  expect(enviado?.texto).toContain(`@ ${url}\nImplemente`);
+  expect(enviado?.texto).not.toContain('Branch');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('no toque listar não foca o filtro nem o branch e tocar no filtro permite título', async () => {
+  preparar();
+  servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => HttpResponse.json(catalogoDosFiltros())));
+  const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')!;
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: (consulta: string) => ({
+    ...original.value(consulta), matches: consulta === '(pointer: coarse)' || original.value(consulta).matches,
+  }) });
+  try {
+    await abrir();
+    await waitFor(() => expect(screen.getByTitle(/Catálogo do dev.kit · atualizado/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: '# Work item' }));
+    const input = screen.getByRole('textbox', { name: 'Work item' });
+    expect(input).not.toHaveFocus();
+    await userEvent.click(input);
+    await userEvent.type(input, 'login portal');
+    expect(input).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: /#836 ·/ }));
+    await userEvent.click(screen.getByRole('button', { name: '@ Repositório' }));
+    await userEvent.click(screen.getByRole('button', { name: /^app outra/ }));
+    expect(screen.getByRole('textbox', { name: 'Branch existente' })).not.toHaveFocus();
+  } finally { Object.defineProperty(window, 'matchMedia', original); }
+});
+
+it('catálogo com sessão expirada volta ao login sem expor as opções', async () => {
+  preparar();
+  servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => new HttpResponse(null, { status: 401 })));
+  renderizar('/board?aba=chat', tokenDoDev());
+  expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '# Work item' })).not.toBeInTheDocument();
 });
 
 it('a fala com a versão de design mostra a miniatura, abre o modal e a imagem que não chegou vira aviso', async () => {

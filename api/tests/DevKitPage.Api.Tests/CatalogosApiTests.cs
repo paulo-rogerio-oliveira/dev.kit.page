@@ -14,7 +14,7 @@ namespace DevKitPage.Api.Tests;
 /// 404, como o anônimo); a delta responde 304; o zip confere com o SHA-256; e as rotas antigas
 /// <c>/api/catalogo/base</c> passam a servir o básico publicado no site depois da importação da release do GitHub.
 /// </summary>
-public sealed class CatalogosApiTests : IDisposable
+public sealed partial class CatalogosApiTests : IDisposable
 {
     private readonly ApiDeTeste _api = new();
 

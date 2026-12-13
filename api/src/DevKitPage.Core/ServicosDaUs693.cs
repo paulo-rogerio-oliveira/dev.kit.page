@@ -14,6 +14,12 @@ public sealed record ProjetoGravado(ProjetoV1 Projeto, bool Novo);
 /// </summary>
 public interface IProjetosDaEmpresa
 {
+    Task<ResultadoDaGestao<ProjetoGravado>> ImportarDecisoesLocaisAsync(EscopoDoDesign escopo,
+        EnvioDeProjetoV1 envio, CancellationToken ct);
+    Task<ResultadoDaDecisaoDoItem> DecidirItemAsync(EscopoDoDesign escopo, long id, int numero,
+        PedidoDeDecisaoDoItemV1 pedido, CancellationToken ct);
+    Task<ResultadoDaGestao<ProjetoV1>> ConfirmarParadaAsync(EscopoDoDesign escopo, long id, int numero,
+        string maquinaAutenticada, ParadaDeEscritaDoItemV1 parada, CancellationToken ct);
     /// <summary>Os projetos visíveis; com <paramref name="time"/>, o nível time só desse time; com <paramref name="desde"/>, só os alterados depois.</summary>
     Task<IReadOnlyList<ProjetoV1>> ListarAsync(EscopoDoDesign escopo, string? time, DateTimeOffset? desde, CancellationToken ct);
 
@@ -29,6 +35,8 @@ public interface IProjetosDaEmpresa
     /// <summary>Apaga o projeto e o plano: só o autor ou o gestor da empresa.</summary>
     Task<ResultadoDaGestao<ProjetoV1>> ApagarAsync(EscopoDoDesign escopo, long id, CancellationToken ct);
 }
+
+public sealed record ResultadoDaDecisaoDoItem(int Status, ImpactoDaDecisaoDoItemV1? Impacto = null, string Mensagem = "");
 
 /// <summary>As regras puras dos projetos (US #693): o slug, a validação do envio e as dependências sem ciclo — sem banco.</summary>
 public static partial class RegrasDosProjetos
@@ -112,6 +120,8 @@ public static partial class RegrasDosProjetos
             return "Informe o branch do projeto (um nome de branch válido).";
         if ((envio.DestinoDaPr?.Trim().Length ?? 0) > ProjetosV1.TamanhoMaximoDoBranch)
             return "O destino da PR passa do tamanho de um branch.";
+        if (envio.ConfiguracaoDoPacote is not (null or "Debug" or "Release"))
+            return "A configuração do pacote deve ser Debug ou Release.";
         if ((envio.BaseDoBranch?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoBranch
             || (envio.FluxoPadrao?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome
             || (envio.SkillDoPacote?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome
@@ -125,6 +135,8 @@ public static partial class RegrasDosProjetos
                 || m.Agente.Length > ProjetosV1.TamanhoMaximoDoNome || m.Modelo is null
                 || m.Modelo.Length > ProjetosV1.TamanhoMaximoDoNome) ?? false))
             return "Base, fluxo ou modelos do projeto fora do contrato.";
+        if (ValidarEspelho(envio) is { Length: > 0 } espelho)
+            return espelho;
         if (envio.Paralelismo < 1 || envio.Paralelismo > ProjetosV1.ParalelismoMaximo)
             return $"O paralelismo vai de 1 a {ProjetosV1.ParalelismoMaximo}.";
         if (!ProjetosV1.Situacoes.Contains(envio.Situacao ?? ProjetosV1.Rascunho))
@@ -137,6 +149,27 @@ public static partial class RegrasDosProjetos
         if (envio.Situacao == ProjetosV1.Aprovado && (envio.Itens ?? []).Any(i => i.Design is { AlteraTela: true, Propostas.Count: 0 }))
             return "Proposta visual ausente: fixe projeto/tela/versão/hash antes de aprovar o plano.";
         return ValidarItens(envio.Itens ?? []);
+    }
+
+    /// <summary>
+    /// O erro do espelho no Azure Boards (boards-estados, item 5), ou vazio: o nível do pai é um dos
+    /// <see cref="ProjetosV1.NiveisNoBoard"/> (vazio é feature) e cada estado configurado é um nome curto, de uma linha.
+    /// Os nomes valem contra o board no host, que os confere ao gravar; aqui só o formato do contrato.
+    /// </summary>
+    public static string ValidarEspelho(EnvioDeProjetoV1 envio)
+    {
+        var nivel = envio.NivelNoBoard?.Trim() ?? string.Empty;
+        if (nivel.Length > 0 && !ProjetosV1.NiveisNoBoard.Contains(nivel, StringComparer.OrdinalIgnoreCase))
+            return $"O nível do projeto no Azure Boards é um de: {string.Join(", ", ProjetosV1.NiveisNoBoard)} (vazio é feature).";
+        foreach (var (conjunto, estados) in new[] { ("pai", envio.EstadosNoBoard?.Pai), ("itens", envio.EstadosNoBoard?.Itens) })
+        {
+            foreach (var estado in new[] { estados?.Inicial, estados?.Execucao, estados?.Finalizacao })
+            {
+                if (estado is not null && (estado.Length > ProjetosV1.TamanhoMaximoDoEstado || estado.Any(char.IsControl)))
+                    return $"Os estados do espelho ({conjunto}) são nomes de até {ProjetosV1.TamanhoMaximoDoEstado} caracteres, numa linha.";
+            }
+        }
+        return string.Empty;
     }
 
     /// <summary>O erro do plano, ou vazio: números únicos, dependências que existem, sem ciclo, situações conhecidas.</summary>
@@ -165,6 +198,11 @@ public static partial class RegrasDosProjetos
                 return $"A onda do item {item.Numero} não é negativa.";
             if (!ProjetosV1.SituacoesDoItem.Contains(item.Situacao ?? ProjetosV1.ItemPlanejado))
                 return $"A situação do item {item.Numero} é uma de: {string.Join(", ", ProjetosV1.SituacoesDoItem)}.";
+            if (item.ReservasDeEscrita is { } reservas && (reservas.Reservas is null || reservas.Paradas is null
+                || reservas.Reservas.Length > 100 || reservas.Paradas.Length > 100
+                || reservas.Reservas.Any(r => r is null || new[] { r.Maquina, r.Instancia, r.Sessao, r.Tentativa }
+                    .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 200))))
+                return $"Reservas de escrita inválidas no item {item.Numero}.";
         }
 
         foreach (var item in itens)

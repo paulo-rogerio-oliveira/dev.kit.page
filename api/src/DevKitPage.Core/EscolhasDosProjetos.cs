@@ -22,11 +22,15 @@ public static class EscolhasDosProjetos
         BaseDoBranch = envio.BaseDoBranch ?? anterior?.BaseDoBranch,
         FluxoPadrao = envio.FluxoPadrao ?? anterior?.FluxoPadrao,
         SkillDoPacote = envio.SkillDoPacote ?? anterior?.SkillDoPacote,
+        ConfiguracaoDoPacote = envio.ConfiguracaoDoPacote ?? anterior?.ConfiguracaoDoPacote,
         SkillsDoPacote = envio.SkillsDoPacote ?? anterior?.SkillsDoPacote,
         Agente = envio.Agente ?? anterior?.Agente,
         Modelo = envio.Modelo ?? anterior?.Modelo,
         Modelos = envio.Modelos ?? anterior?.Modelos,
         PoliticaDeFinalizacao = envio.PoliticaDeFinalizacao ?? anterior?.PoliticaDeFinalizacao,
+        NivelNoBoard = envio.NivelNoBoard ?? anterior?.NivelNoBoard,
+        EstadosNoBoard = envio.EstadosNoBoard ?? anterior?.EstadosNoBoard,
+        DisparadoEm = envio.DisparadoEm ?? anterior?.DisparadoEm,
         Itens = envio.Itens.Select(i => Preservar(i, anterior?.Itens.FirstOrDefault(a => a.Numero == i.Numero))).ToArray(),
     };
 

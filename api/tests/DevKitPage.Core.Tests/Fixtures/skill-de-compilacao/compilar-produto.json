@@ -1,0 +1,13 @@
+{
+  "name": "compilar-produto",
+  "description": "Compila o produto pela ferramenta da empresa.",
+  "content": "\"{COMPILADOR}\" -branch \"{REPO_COMPILACAO}\" -build {BUILD}",
+  "arguments": [],
+  "repositories": [
+    "produto"
+  ],
+  "isCommand": true,
+  "isBackground": false,
+  "isPinned": false,
+  "isCompilation": true
+}

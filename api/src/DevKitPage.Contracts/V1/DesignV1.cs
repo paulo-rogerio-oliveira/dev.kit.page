@@ -61,6 +61,14 @@ public sealed record VersaoEnviadaV1(long Projeto, string Repositorio, string Te
 /// <summary>O uso do teto do plano por quem consulta: a empresa dele, ou ele mesmo sem empresa.</summary>
 public sealed record UsoDoDesignV1(int Versoes, int TetoDeVersoes, long Bytes, long TetoDeBytes, string Plano);
 
+/// <summary>
+/// (projeto visual · item 5) O pedido de <c>POST /api/design/propostas</c>: as referências fixadas num plano (a mesma
+/// <see cref="ReferenciaDePropostaV1"/> do item do projeto — a identidade do projeto de design no cache do dev.kit,
+/// <see cref="DesignV1.IdentidadeDoCache"/>, a tela, o número e o SHA-256), até <see cref="DesignV1.MaximoDeReferencias"/>.
+/// A resposta são só os projetos, as telas e as versões que elas pedem.
+/// </summary>
+public sealed record PedidoDePropostasV1(IReadOnlyList<ReferenciaDePropostaV1>? Referencias);
+
 /// <summary>Os nomes e os tetos do contrato v1 do design (o dev.kit os confere antes de enfileirar).</summary>
 public static class DesignV1
 {
@@ -76,6 +84,9 @@ public static class DesignV1
     public const int TamanhoMaximoDaDescricao = 2000;
     public const int TamanhoMaximoDoRunner = 60;
     public const int TamanhoMaximoDoRepositorio = 400;
+
+    /// <summary>As referências de uma consulta de propostas: o plano aceita 50 por item, e o projeto tem poucos itens.</summary>
+    public const int MaximoDeReferencias = 500;
 
     public const string Captura = "captura";
     public const string Proposta = "proposta";
@@ -136,5 +147,20 @@ public static class DesignV1
         if (chave.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
             chave = chave[..^4];
         return chave.TrimEnd('/').ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// (projeto visual · item 5) A identidade do projeto de design no CACHE do dev.kit — o nome da pasta dele, que as
+    /// propostas fixadas nos planos guardam: a <paramref name="chave"/> (<see cref="ChaveDoRepositorio"/>) com o que não é
+    /// letra, número, hífen ou sublinhado trocado por hífen (sem os das pontas, até 48), um hífen e os 16 primeiros
+    /// hexadecimais do SHA-256 dela. A mesma regra do <c>DesignStore</c> do dev.kit e do Board.
+    /// </summary>
+    public static string IdentidadeDoCache(string chave)
+    {
+        var nome = new string(chave.Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '-').ToArray()).Trim('-');
+        if (nome.Length == 0)
+            nome = "projeto";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(chave));
+        return $"{nome[..Math.Min(nome.Length, 48)]}-{Convert.ToHexString(hash)[..16].ToLowerInvariant()}";
     }
 }

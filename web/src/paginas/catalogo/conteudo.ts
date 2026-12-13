@@ -14,6 +14,17 @@ export interface CamposDaSkill {
   isCommand: boolean;
   isBackground: boolean;
   isPinned: boolean;
+  /**
+   * (US #878) "Usar para compilação dos repositórios" — o `CompilacaoDaSkill` do app e o `SkillDoCatalogo` da API, em três
+   * estados: `true` marca, `false` DESMARCA (declarado) e ausente é NÃO DECLARADA — a skill guardada sem o campo, que volta
+   * sem ele, e a API preserva a marcação do item gravado. Só vale na skill somente comando (`isCommand`).
+   */
+  isCompilation?: boolean;
+  /**
+   * (projeto visual, item 1) "Usar para pacote dos repositórios" — o `PacoteDaSkill` do app e a API, com a mesma regra da
+   * compilação (três estados; só na somente comando) e EXCLUSIVA com ela: uma marcação por skill.
+   */
+  isPackage?: boolean;
 }
 
 /** Os campos do formulário da Rule. */
@@ -56,7 +67,12 @@ function linhas(texto: string): string[] {
 /** O conteúdo como o app guarda: fim de linha do Unix e sem espaço no fim. */
 const texto = (valor: string) => valor.replace(/\r\n/g, '\n').trimEnd();
 
-/** O JSON da skill — o `SkillJson.Export` do git.kit: indentado com dois espaços, os campos na ordem do arquivo. */
+/**
+ * O JSON da skill — o `SkillJson.Export` do git.kit: indentado com dois espaços, os campos na ordem do arquivo. A marcação
+ * de compilação (US #878) fecha o arquivo e só vai quando DECLARADA: a skill marcada sai byte a byte como a do app; a não
+ * declarada sai como antes da marcação (e a API preserva a do item); o `false` vai na edição que desmarca — no conteúdo
+ * canônico da API ele some, e o hash da skill desmarcada não muda.
+ */
 export function montarSkill(c: CamposDaSkill): string {
   return JSON.stringify({
     name: c.name.trim(),
@@ -67,7 +83,37 @@ export function montarSkill(c: CamposDaSkill): string {
     isCommand: c.isCommand,
     isBackground: c.isBackground,
     isPinned: c.isPinned,
+    ...(c.isCompilation === undefined ? {} : { isCompilation: c.isCompilation }),
+    ...(c.isPackage === undefined ? {} : { isPackage: c.isPackage }),
   }, null, 2);
+}
+
+/** A recusa da skill marcada que não é somente comando — o texto do `CompilacaoDaSkill.SoSomenteComando` do app e da API. */
+export function soSomenteComando(nome: string): string {
+  return `A skill "${nome}" está marcada como de compilação (campo "isCompilation"), mas não é somente comando: `
+    + 'a compilação roda no host, sem agente. Marque "somente comando" ou desmarque a compilação.';
+}
+
+/** (projeto visual, item 1) A recusa da skill de pacote que não é somente comando — o `PacoteDaSkill.SoSomenteComando` do app e da API. */
+export function soSomenteComandoNoPacote(nome: string): string {
+  return `A skill "${nome}" está marcada como a do pacote (campo "isPackage"), mas não é somente comando: `
+    + 'o Gerar pacote roda o comando no executor, sem agente. Marque "somente comando" ou desmarque o pacote.';
+}
+
+/** (projeto visual, item 1) A recusa das duas marcações na mesma skill — o `PacoteDaSkill.ExclusivaComACompilacao` do app e da API. */
+export function exclusivaComACompilacao(nome: string): string {
+  return `A skill "${nome}" está marcada para a compilação e para o pacote (campos "isCompilation" e "isPackage"): `
+    + 'uma marcação por skill. Desmarque uma das duas.';
+}
+
+/** (projeto visual, item 1) A recusa de marcar o pacote na skill que já é a de compilação — o `PacoteDaSkill.JaEDeCompilacao` do app. */
+export function jaEDeCompilacao(nome: string): string {
+  return `A skill "${nome}" já está marcada para a compilação: uma marcação por skill — desmarque a compilação antes de marcá-la para o pacote.`;
+}
+
+/** (projeto visual, item 1) O outro sentido da exclusividade — o `PacoteDaSkill.JaEDePacote` do app. */
+export function jaEDePacote(nome: string): string {
+  return `A skill "${nome}" já está marcada para o pacote: uma marcação por skill — desmarque o pacote antes de marcá-la para a compilação.`;
 }
 
 /** Os erros da skill antes de mandar à API — os textos do `SkillJson.Read`, e o do nome que vira pasta. */
@@ -77,7 +123,93 @@ export function validarSkill(c: CamposDaSkill): string[] {
   if (!nome) erros.push('A skill está sem nome (campo "name").');
   else if (!NOME_DE_SKILL.test(nome)) erros.push(`O nome "${nome}" tem de usar só minúsculas, números e hífen (é a pasta da skill na máquina).`);
   if (!c.content.trim()) erros.push(`A skill "${nome}" veio sem conteúdo (campo "content").`);
+  if (c.isCompilation === true && !c.isCommand) erros.push(soSomenteComando(nome));
+  if (c.isPackage === true && !c.isCommand) erros.push(soSomenteComandoNoPacote(nome));
+  if (c.isPackage === true && c.isCompilation === true) erros.push(exclusivaComACompilacao(nome));
   return erros;
+}
+
+/** Uma skill do catálogo marcada para o pacote: o nome e os repositórios dela (vazio = global) — o que a lista da API diz. */
+export interface SkillDePacoteDoCatalogo { nome: string; repositorios: string[] }
+
+/** O nome do repositório, como o app compara (`AgentWorkspace.ExtractRepositoryName`): o último segmento, sem `.git`. */
+export function nomeDoRepositorio(repositorio: string): string {
+  return repositorio.trim().replace(/[/\\]+$/, '').replace(/\.git$/i, '').split(/[/\\:]/).filter(Boolean).at(-1) ?? '';
+}
+
+/**
+ * (projeto visual, item 1) A RESOLUÇÃO no repositório que o editor mostra embaixo da marcação de pacote — a regra do
+ * `ResolucaoDoPacote` do app (a específica do repositório antes da global; duas no mesmo nível disputam) contra as outras skills
+ * de pacote do MESMO catálogo. Vazia com a marcação desligada.
+ */
+export function resolucaoNoRepositorio(c: CamposDaSkill, outras: SkillDePacoteDoCatalogo[]): string {
+  return trechosDaResolucao(c, outras).map((t) => t.texto).join('');
+}
+
+/** Um trecho da resolução: o texto e, nos nomes (repositório ou skill), a marca para a tela os mostrar em fonte de código. */
+export interface TrechoDaResolucao { texto: string; nome?: boolean }
+
+/** A resolução no repositório em trechos — o mesmo texto de `resolucaoNoRepositorio`, com os nomes separados. */
+export function trechosDaResolucao(c: CamposDaSkill, outras: SkillDePacoteDoCatalogo[]): TrechoDaResolucao[] {
+  if (c.isPackage !== true) return [];
+  const nome = c.name.trim().toLowerCase();
+  const repositorios = linhas(c.repositories).map(nomeDoRepositorio);
+  const globais = outras.filter((s) => s.nome.toLowerCase() !== nome && s.repositorios.length === 0).map((s) => s.nome).sort();
+  const concorrentes = concorrentesDoPacote(c, outras);
+  const lista = (nomes: string[]): TrechoDaResolucao[] =>
+    nomes.flatMap((n, i) => (i === 0 ? [{ texto: n, nome: true }] : [{ texto: ', ' }, { texto: n, nome: true }]));
+  const trechos: TrechoDaResolucao[] = repositorios.length === 0
+    ? [{ texto: 'Resolução: esta skill (global) vale em todo repositório sem skill específica marcada — a prévia de um front segue nativa' }]
+    : [{ texto: 'Resolução em ' }, ...lista(repositorios), { texto: ': esta skill (específica do repositório)' },
+      ...(globais.length > 0 ? [{ texto: ' · substitui ' }, ...lista(globais), { texto: ' (global)' }] : [])];
+  if (concorrentes.length > 0) trechos.push({ texto: ' · disputa com ' }, ...lista(concorrentes));
+  trechos.push({ texto: `. ${regraDaDisputa(repositorios.length === 0)}` });
+  return trechos;
+}
+
+/**
+ * (projeto visual, item 1, propostas skill-editor-board v9 e visual-skill-editor v3) A regra da disputa no salvar — o
+ * `PacoteDaSkill.RegraDaDisputa` do app: duas específicas no mesmo repositório (ou duas globais) são recusadas ao salvar.
+ */
+export function regraDaDisputa(global: boolean): string {
+  return global ? 'Duas globais são recusadas ao salvar.' : 'Duas específicas no mesmo repositório são recusadas ao salvar.';
+}
+
+/**
+ * (projeto visual, item 1) As OUTRAS skills de pacote do catálogo que disputariam o mesmo nível desta se ela ficar marcada
+ * — a regra do `PacoteDaSkill.Concorrentes` do app: a global com as globais; a específica com as que citam um repositório dela.
+ */
+export function concorrentesDoPacote(c: CamposDaSkill, outras: SkillDePacoteDoCatalogo[]): string[] {
+  if (c.isPackage !== true) return [];
+  const nome = c.name.trim().toLowerCase();
+  const demais = outras.filter((s) => s.nome.toLowerCase() !== nome);
+  const repositorios = linhas(c.repositories);
+  if (repositorios.length === 0) return demais.filter((s) => s.repositorios.length === 0).map((s) => s.nome).sort();
+  const meus = new Set(repositorios.map((r) => nomeDoRepositorio(r).toLowerCase()));
+  return demais.filter((s) => s.repositorios.some((r) => meus.has(nomeDoRepositorio(r).toLowerCase()))).map((s) => s.nome).sort();
+}
+
+/** (projeto visual, item 1) O aviso da disputa ao marcar — o `SkillEditorViewModel.AvisoDeConcorrentesDoPacote` do app. */
+export function avisoDeConcorrentesDoPacote(c: CamposDaSkill, concorrentes: string[]): string {
+  const quem = concorrentes.map((n) => `"${n}"`).join(', ');
+  const marcadas = concorrentes.length === 1 ? 'também está marcada' : 'também estão marcadas';
+  return linhas(c.repositories).length === 0
+    ? `Atenção: ${quem} ${marcadas} para o pacote sem repositório (global). ${regraDaDisputa(true)} Desmarque uma das duas.`
+    : `Atenção: ${quem} ${marcadas} para o pacote de um repositório desta skill. ${regraDaDisputa(false)} Desmarque uma das duas.`;
+}
+
+/**
+ * (projeto visual, item 1) A recusa de salvar a skill de pacote que ficaria no mesmo nível de outra marcada — o
+ * `PacoteDaSkill.DisputaRecusada` do app (o mesmo texto no editor do desktop e no devcli).
+ */
+export function disputaRecusada(c: CamposDaSkill, concorrentes: string[]): string {
+  const nome = c.name.trim();
+  const quem = concorrentes.map((n) => `"${n}"`).join(', ');
+  const marcadas = concorrentes.length === 1 ? 'também está marcada' : 'também estão marcadas';
+  return linhas(c.repositories).length === 0
+    ? `A skill "${nome}" não pode ficar marcada para o pacote: ${quem} ${marcadas} como global. ${regraDaDisputa(true)} Desmarque uma das duas.`
+    : `A skill "${nome}" não pode ficar marcada para o pacote: ${quem} ${marcadas} para o pacote de um repositório dela. `
+      + `${regraDaDisputa(false)} Desmarque uma das duas.`;
 }
 
 /**
@@ -171,13 +303,31 @@ const marca = (o: Record<string, unknown>, nome: string) => o[nome] === true || 
 const lista = (o: Record<string, unknown>, nome: string) =>
   (Array.isArray(o[nome]) ? (o[nome] as unknown[]).map(String).join('\n') : campo(o, nome));
 
+/**
+ * A marcação de compilação DECLARADA (o `CompilacaoDaSkill.Ler` do app): o booleano, também como texto e como 0/1. O campo
+ * ausente, nulo ou com outro valor (que a API nunca grava) fica NÃO DECLARADO: o editor não o manda, e a API preserva a
+ * marcação do item.
+ */
+function compilacao(o: Record<string, unknown>, nome = 'isCompilation'): boolean | undefined {
+  const bruto = o[nome];
+  const valor = typeof bruto === 'string' ? bruto.trim().toLowerCase() : bruto;
+  if (valor === true || valor === 'true' || valor === 1) return true;
+  if (valor === false || valor === 'false' || valor === 0) return false;
+  return undefined;
+}
+
 /** Os campos do formulário a partir da skill guardada (tolerante como o app: o que falta fica vazio). */
 export function lerSkill(conteudo: unknown): CamposDaSkill {
   const o = objeto(conteudo);
+  const marcacao = compilacao(o);
+  // (projeto visual, item 1) A de pacote, pela mesma leitura: a não declarada não volta, e a API preserva a do item.
+  const pacote = compilacao(o, 'isPackage');
   return {
     name: campo(o, 'name'), description: campo(o, 'description'), content: campo(o, 'content'),
     arguments: lista(o, 'arguments'), repositories: lista(o, 'repositories'),
     isCommand: marca(o, 'isCommand'), isBackground: marca(o, 'isBackground'), isPinned: marca(o, 'isPinned'),
+    ...(marcacao === undefined ? {} : { isCompilation: marcacao }),
+    ...(pacote === undefined ? {} : { isPackage: pacote }),
   };
 }
 

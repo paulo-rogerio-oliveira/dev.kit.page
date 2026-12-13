@@ -50,10 +50,20 @@ public sealed class CatalogoDaEmpresa(DevKitPageDb db, TimeProvider relogio) : I
     public async Task<ResultadoDaGestao<PublicacaoFeitaV1>> PublicarAsync(EscopoDaEmpresa escopo, PublicacaoV1 publicacao, CancellationToken ct)
     {
         var nome = publicacao.Nome.Trim();
-        var hash = RegrasDoCatalogoDaEmpresa.Hash(publicacao.Conteudo);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var dependencias = string.Join('\n', (publicacao.Dependencias ?? []).Select(d => d.Trim()).Distinct(StringComparer.Ordinal));
         var item = await db.ItensDeCatalogo.FirstOrDefaultAsync(i => i.EmpresaId == escopo.EmpresaId && i.Tipo == publicacao.Tipo && i.Nome == nome, ct);
+
+        if (item is not null && item.AutorId != escopo.UsuarioId && !escopo.EhGestor)
+            return ResultadoDaGestao<PublicacaoFeitaV1>.Falhou(FalhaNaGestao.Proibida, $"'{nome}' é de outro autor: só ele ou o gestor publicam uma versão nova.");
+        if (publicacao.Tipo == TiposDeItem.Skill)
+        {
+            var anterior = item is null ? null : await db.VersoesDeItem.AsNoTracking()
+                .Where(v => v.ItemId == item.Id && v.Versao == item.VersaoAtual).Select(v => v.Conteudo).FirstOrDefaultAsync(ct);
+            try { publicacao = publicacao with { Conteudo = FormatosDoCatalogo.AtualizarFinalidadeSkill(publicacao.Conteudo, anterior) }; }
+            catch (FormatException ex) { return ResultadoDaGestao<PublicacaoFeitaV1>.Falhou(FalhaNaGestao.Recusada, ex.Message); }
+        }
+        var hash = RegrasDoCatalogoDaEmpresa.Hash(publicacao.Conteudo);
 
         if (item is null)
         {
@@ -65,9 +75,6 @@ public sealed class CatalogoDaEmpresa(DevKitPageDb db, TimeProvider relogio) : I
         }
         else
         {
-            if (item.AutorId != escopo.UsuarioId && !escopo.EhGestor)
-                return ResultadoDaGestao<PublicacaoFeitaV1>.Falhou(FalhaNaGestao.Proibida, $"'{nome}' é de outro autor: só ele ou o gestor publicam uma versão nova.");
-
             // O mesmo conteúdo NÃO é versão nova: quem publica de novo sem mudar nada não acorda a sincronia de ninguém.
             if (item.HashAtual == hash && item.RetiradoEmUtc is null)
                 return new(new PublicacaoFeitaV1(item.Id, item.Tipo, item.Nome, item.VersaoAtual, item.HashAtual, Nova: false));
