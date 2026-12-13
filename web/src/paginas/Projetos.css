@@ -22,6 +22,10 @@
 .somente-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .projetos-pagina .painel { max-width: 1440px; }
 .projeto-acoes { position: absolute; top: 24px; right: 36px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; font-size: .8rem; }
+/* (visual · item 4) O Acompanhar (no azul da informação): leva ao Board com o projeto escolhido no Executando. */
+.projeto-acoes .projeto-acompanhar { border-color: var(--info-borda); background: var(--info-tinta); color: var(--info); }
+.projeto-resumo .projeto-acompanhar { color: var(--info); font-weight: 600; text-decoration: none; }
+.projeto-resumo .projeto-acompanhar:hover { text-decoration: underline; }
 .projeto-abas { display: flex; gap: 20px; border-bottom: 1px solid var(--borda); margin-bottom: 22px; overflow-x: auto; }
 .projeto-abas button { border: 0; border-bottom: 3px solid transparent; padding: 14px 4px; background: transparent; color: inherit; white-space: nowrap; cursor: pointer; }
 .projeto-abas button[aria-pressed=true] { border-bottom-color: var(--primaria); font-weight: 700; }

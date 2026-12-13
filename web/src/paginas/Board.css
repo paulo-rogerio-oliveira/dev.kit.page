@@ -109,6 +109,21 @@
 .br-artefatos-titulo {display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:2px}
 .br-artefatos-titulo span {font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px}
 .board-remoto .br-gerar {min-height:26px; padding:2px 10px; border-color:var(--accent); color:var(--accent); font-size:12px}
+/* (visual · item 4, proposta visual-board-acompanhar v1) O Acompanhar, a primeira ação do cartão do projeto (no azul da informação), o
+   cartão acompanhado com o contorno azul, o select no projeto e a faixa Acompanhando do Executando, com o Todos os projetos. */
+.br-proj-acoes {display:flex; flex-wrap:wrap; gap:6px}
+.board-remoto .br-proj-acoes .br-btn {min-height:28px; padding:3px 10px}
+.board-remoto .br-acompanhar {border-color:var(--blue); color:var(--blue); background:var(--bluetint)}
+.board-remoto .br-proj-acoes .br-abrir-projeto {color:var(--ink); text-decoration:none}
+.board-remoto .br-proj-acoes .br-abrir-projeto:hover {border-color:var(--accent)}
+.board-remoto .br-proj-card.br-foco {border:2px solid var(--blue); padding:9px}
+.br-projeto-execucoes.br-foco select {border:1.5px solid var(--blue); font-weight:600}
+.br-acompanhando {margin:-12px 0 0; padding:8px 10px; border:1px solid var(--info-borda); border-radius:6px; background:var(--bluetint); color:var(--ink); font-size:12px; line-height:1.45}
+.br-acompanhando b {font-weight:650}
+.board-remoto .br-acompanhando button {display:inline; padding:0; border:0; background:none; color:var(--blue); font:inherit; text-decoration:underline; cursor:pointer}
+/* O título recebe o foco do Acompanhar (o leitor de tela anuncia o Executando) e não está na ordem do Tab: sem contorno, como na
+   proposta — a faixa e o select realçados já mostram onde está a lista. */
+.board-remoto #board-executando:focus, .board-remoto #board-executando:focus-visible {outline:none}
 .br-artefato {display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:6px; row-gap:1px; align-items:center; padding:4px 6px; margin:0 -6px;
   border-radius:6px; color:var(--ink); font-size:12px; text-decoration:none}
 .br-artefato:hover, .br-artefato:focus-visible {background:var(--tint)}
