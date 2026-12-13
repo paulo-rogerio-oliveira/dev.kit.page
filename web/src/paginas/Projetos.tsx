@@ -7,6 +7,7 @@ import { Topo } from '../componentes/Topo';
 import { AcessoAoProjeto } from '../componentes/AcessoAoProjeto';
 import { OndasDoProjeto } from '../componentes/OndasDoProjeto';
 import { AcoesDoProjeto } from '../componentes/AcoesDoProjeto';
+import { useProntidaoDoDisparo } from '../componentes/projetos/PedidoAoHost';
 import { useSessao } from '../sessao';
 import { formatar } from '../formatar';
 import './Projetos.css';
@@ -135,9 +136,11 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar }: {
   const itens = p.itensDoGrafo == null ? p.itens : p.itens.filter(i => p.itensDoGrafo!.includes(i.numero));
   const ondas = [...new Set(itens.map(i => i.onda))];
   const atual = Math.min(...itens.filter(i => i.situacao !== 'integrado').map(i => i.onda));
+  // (visual · item 8) Uma conferência da prontidão por versão, para o Disparar projeto e o Disparar onda N.
+  const pendencia = useProntidaoDoDisparo(sessao!.token, p, tratar);
   return <article className="projeto-detalhe" aria-label="Detalhe do projeto">
     <h2 className="somente-leitor" tabIndex={-1} data-foco-navegacao={consulta.has('projeto') || consulta.has('slug') ? 'projeto' : undefined}>{p.nome}</h2>
-    <AcoesDoProjeto projeto={p} tratar={tratar} />
+    <AcoesDoProjeto projeto={p} pendencia={pendencia} tratar={tratar} />
     <nav className="projeto-abas" aria-label="Visões do projeto">{(['plano', 'ondas', 'impactos', 'propostas', 'entregas', 'historico'] as const).map(v => <button key={v} aria-pressed={(emRevisao ? 'historico' : visao) === v}
       onClick={() => { const q = new URLSearchParams(consulta); q.set('visao', v); setConsulta(q); }}>{({ plano: 'Plano', ondas: 'Ondas', impactos: 'Impactos', propostas: 'Propostas visuais', entregas: 'Entregas', historico: 'Histórico' })[v]}</button>)}</nav>
     <div className="projeto-metricas cartao">
@@ -148,7 +151,7 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar }: {
     </div>
     {p.pendenciaDoGrafo && <p role="alert" className="erro">{p.pendenciaDoGrafo}</p>}
     <Suspense fallback={<p role="status">Carregando aba…</p>}>
-      {visao === 'ondas' ? <OndasDoProjeto key={p.id} projeto={p} itens={itens} ondaAtual={atual} salvo={salvo} tratar={tratar} />
+      {visao === 'ondas' ? <OndasDoProjeto key={p.id} projeto={p} itens={itens} ondaAtual={atual} pendencia={pendencia} salvo={salvo} tratar={tratar} />
         : visao === 'propostas' ? <Propostas key={`propostas-${p.id}`} token={sessao!.token} itens={p.itens} tratar={e => setErro(tratar(e))} />
           : ['impactos', 'entregas', 'historico'].includes(visao) ? <Impactos key={`impactos-${p.id}`} projeto={p} visao={visao === 'impactos' ? 'matriz' : visao} aoRevisar={setEmRevisao} />
             : <div className="projetos-board">{lista}<div className="projeto-plano">
