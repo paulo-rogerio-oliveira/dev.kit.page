@@ -17,10 +17,17 @@ const pedidoAtual = 'a'.repeat(32), pedidoAnterior = 'b'.repeat(32);
 // dev.kit.page — no estado skill-legado, sem a global, vale ali a escolha antiga do projeto — e a prévia nativa do front.
 const ehWeb = i => i === 2;
 // (projeto visual, item 7) A prévia LOCAL do front: o dev.kit.page gera o pacote da API e a prévia do front Vite, sem Static Web
-// Apps; no "-aberta", o painel já pediu ao app do dev para abri-la (o "Abrir no app do dev").
-const comPrevia = estado => estado === 'previa-local' || estado === 'previa-local-aberta';
-const detalheDaPrevia = 'O app serve web/dist numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”';
+// Apps; no "-aberta", o painel já pediu ao app do dev para abri-la (o "Abrir no app do dev"). No previa-destino, a prévia do
+// dev.kit.page ficou local pelo destino incompleto (o Configurar aberto); no previa-registro, o destino está configurado e a
+// prévia do dev.kit.page ficou com o registro pendente (a retentativa) — as ações da prévia agrupada, como as da prévia sozinha.
+const comPrevia = estado => estado.startsWith('previa-');
+const previaNoSwa = estado => estado === 'previa-registro';
+const detalheDaPrevia = pasta => `O app serve ${pasta} numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”`;
 const previaDoFront = { produtor: { nome: 'Vite', tipo: 'previa', origem: 'nativo' }, motivo: 'web', formato: 'preview', aplicavel: true, local: true };
+const previaDoDevKitPage = estado => estado === 'previa-registro'
+  ? { estado: 'registro-pendente', etapa: 'registro', detalhe: 'Publicada no Static Web Apps (ambiente fixes-dev-kit-page); o registro no dev.kit.page ficou pendente.' }
+  : { estado: 'local-pronto', etapa: 'local-pronto', detalhe: (estado === 'previa-destino'
+    ? 'Destino do Static Web Apps incompleto (app, grupo e assinatura): a prévia ficou local. ' : '') + detalheDaPrevia('web/dist') };
 const skillDe = (estado, i) => ehWeb(i) ? null : i === 0 ? { nome: 'empacotar-gitkit', origem: 'especifica' }
   : estado === 'skill-legado' ? { nome: 'pacote-demo', origem: 'legado' } : { nome: 'empacotar-padrao', origem: 'global' };
 const rotuloCurto = { especifica: 'específica', global: 'global', legado: 'legado' };
@@ -32,12 +39,13 @@ const legadoAceitoEm = (estado, i) => estado === 'skill-legado' ? !ehWeb(i) : i 
 const previsaoDe = (estado, i) => {
   const skill = skillDe(estado, i);
   const base = skill ? { produtor: { nome: skill.nome, tipo: 'skill', origem: skill.origem }, motivo: `skill ${skill.nome} (${rotuloCurto[skill.origem]}): comando direto`, formato: 'pacote' }
-    : comPrevia(estado) ? { ...previaDoFront, motivo: '.' }
+    : comPrevia(estado) ? { ...previaDoFront, motivo: '.', local: !previaNoSwa(estado) }
     : { produtor: { nome: '', tipo: 'previa', origem: 'nativo' }, motivo: 'Front Vite', formato: 'preview' };
   return { ...base, legadoAceito: legadoAceitoEm(estado, i) };
 };
 // A previsão de cada repositório como o host a manda: com a API e o front (o dev.kit.page), o pacote e a prévia do front.
-const previsoesDe = (estado, i) => [previsaoDe(estado, i), ...(comPrevia(estado) && i === 1 ? [{ ...previaDoFront, legadoAceito: false }] : [])];
+const previsoesDe = (estado, i) => [previsaoDe(estado, i),
+  ...(comPrevia(estado) && i === 1 ? [{ ...previaDoFront, local: !previaNoSwa(estado), legadoAceito: false }] : [])];
 function cenario(estado) {
   if (cenarios.has(estado)) return cenarios.get(estado);
   const projeto = { id: 11, slug: 'fixes', nome: 'fixes', nivel: 'usuario', time: '', repositorios, branch: 'feature/dev/projeto-fixes',
@@ -49,7 +57,8 @@ function cenario(estado) {
     const web = ehWeb(i);
     const skill = skillDe(estado, i);
     const ciclo = antigo ? 'publicado' : estado === 'gerando' ? 'agente-pendente' : estado === 'falhou' ? 'falhou'
-      : estado === 'local' || comPrevia(estado) && web ? 'local-pronto' : web ? 'nao-aplicavel' : 'publicado';
+      : comPrevia(estado) && web ? (previaNoSwa(estado) ? 'publicado' : 'local-pronto')
+      : estado === 'local' ? 'local-pronto' : web ? 'nao-aplicavel' : 'publicado';
     return { id: (antigo ? 1 : 7) + i, projetoId: 11, tipo: web ? 'preview' : 'pacote', repositorio: repositorios[i],
       sha: (web ? '7' : i ? '9' : '8').repeat(40), situacao: ciclo === 'falhou' ? 'falhou' : ciclo === 'agente-pendente' ? 'gerando' : 'pronto',
       link: ciclo === 'publicado' ? `http://127.0.0.1:${porta}/resultado-demo/${web ? 'previa' : 'pacote.zip'}` : '',
@@ -57,8 +66,9 @@ function cenario(estado) {
       hash: web ? '' : 'a'.repeat(64), tamanho: web ? 0 : i ? 12_800_000 : 43_200_000, ambiente: web ? 'fixes' : '',
       detalhe: antigo ? 'Resultado anterior da demonstração.' : ciclo === 'agente-pendente' ? 'Agente resolvendo os parâmetros da skill.'
         : ciclo === 'falhou' ? 'SDK necessário ausente no host. Instale a capacidade indicada pelo serviço antes de gerar novamente.'
-          : ciclo === 'local-pronto' && comPrevia(estado) ? detalheDaPrevia
+          : ciclo === 'local-pronto' && comPrevia(estado) ? detalheDaPrevia('dist')
           : ciclo === 'local-pronto' ? 'Resultado local preservado. O registro remoto ainda não foi concluído.'
+          : ciclo === 'publicado' && web && comPrevia(estado) ? 'Prévia publicada no Static Web Apps (ambiente fixes).'
             : web ? 'Destino da prévia não configurado. Informe o Static Web App da prévia do projeto. Nada foi compilado nem publicado neste repositório.'
               : `Gerado pela skill ${skill.nome}: aplicativo, agendador, CLI e sandbox.`,
       criadoEm: new Date(Date.now() - (antigo ? 86400_000 : 12 * 60000)).toISOString(),
@@ -74,9 +84,11 @@ function cenario(estado) {
   // local do front (sem link: o endereço local não sai da máquina do dev).
   if (comPrevia(estado)) {
     const pacote = pedidos[0].resultados[1];
-    pedidos[0].resultados.splice(2, 0, { ...pacote, id: 10, tipo: 'preview', link: '', validoAte: null, hash: '', tamanho: 0, ambiente: '',
-      detalhe: detalheDaPrevia, idRemoto: 0, estado: 'local-pronto', situacao: 'pronto', produtor: previaDoFront.produtor,
-      ciclo: { ...pacote.ciclo, estado: 'local-pronto', etapa: 'local-pronto' } });
+    const previa = previaDoDevKitPage(estado);
+    pedidos[0].resultados.splice(2, 0, { ...pacote, id: 10, tipo: 'preview', link: '', validoAte: null, hash: '', tamanho: 0,
+      ambiente: previaNoSwa(estado) ? 'fixes-dev-kit-page' : '', detalhe: previa.detalhe, idRemoto: 0, estado: previa.estado, situacao: 'pronto',
+      produtor: previaDoFront.produtor, ciclo: { ...pacote.ciclo, estado: previa.estado, etapa: previa.etapa } });
+    if (previaNoSwa(estado)) pedidos[0].estado = 'publicacao-pendente';
   }
   if (estado === 'anteriores') {
     pedidos[1].estado = 'em-andamento';
@@ -189,12 +201,17 @@ export const servidor = createServer(async (req, res) => {
     let bytes = await readFile(arquivo);
     // (projeto visual, item 7) No previa-local-aberta, o painel aciona o "Abrir no app do dev" da prévia do dev.kit.page assim
     // que ele fica habilitado: a captura mostra o pedido aceito pela fila.
-    const abrirAPrevia = (url.searchParams.get('demoPacote') ?? estado) === 'previa-local-aberta';
+    const demo = url.searchParams.get('demoPacote') ?? estado;
+    const abrirAPrevia = demo === 'previa-local-aberta';
+    // No previa-destino, o Configurar da prévia agrupada é acionado: a captura mostra a orientação do destino, como na prévia sozinha.
+    const abrirODestino = demo === 'previa-destino';
     if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const abrirPacote=new MutationObserver(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Ver pacote do projeto');
       if(b){abrirPacote.disconnect();b.click();}});abrirPacote.observe(document.body,{childList:true,subtree:true});
       if(${abrirAPrevia}){const abrirPrevia=new MutationObserver(()=>{const b=document.querySelector('[aria-label="Prévia do front de dev.kit.page"] button');
       if(b&&!b.disabled){abrirPrevia.disconnect();b.click();}});abrirPrevia.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});}
+      if(${abrirODestino}){const abrirDestino=new MutationObserver(()=>{const b=[...document.querySelectorAll('[aria-label="Prévia do front de dev.kit.page"] button')].find(b=>b.textContent==='Configurar');
+      if(b){abrirDestino.disconnect();b.click();}});abrirDestino.observe(document.body,{childList:true,subtree:true});}
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
   } catch (e) { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }

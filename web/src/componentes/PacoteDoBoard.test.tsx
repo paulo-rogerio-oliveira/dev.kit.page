@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { api } from '../api/cliente';
-import type { Projeto, ResumoDoProjeto, PedidoDoPacote, OrigensDoPacote } from '../api/projetos';
+import type { Projeto, ResumoDoProjeto, PedidoDoPacote, OrigensDoPacote, ResultadoDoPacote } from '../api/projetos';
 import { PacoteDoBoard } from './PacoteDoBoard';
 import { useCriacaoRemota, type CriacaoDoBoard } from './CriacaoRemota';
 import type { ConversaDaMaquina } from './useConversaRemota';
@@ -83,6 +83,61 @@ it('o retrato com a API e o front mostra a prévia local junto do pacote e o abr
 
   expect(abrirPrevia).toHaveBeenCalledExactlyOnceWith('demo', 32);
   expect(tela.gerar).not.toHaveBeenCalled(); expect(tela.conferir).not.toHaveBeenCalled();
+});
+
+// (projeto visual, item 7) Alinhamento do Board pedido pelo dev a partir da nota 95 do avaliador de código: a prévia AGRUPADA
+// no bloco do pacote tem as ações da prévia sozinha — o Configurar do destino com a orientação, a retentativa pela fila (um
+// pedido remoto por vez) e o link vencido, que o Atualizar lista e links renova.
+function montarApiEFront(previa: Partial<ResultadoDoPacote> & { estado: string }) {
+  const tela = montar({ ...projeto, repositorios: ['https://github.com/acme/dev.kit.page'] }); tela.unmount();
+  const resultado = (id: number, tipo: string, extra: Partial<ResultadoDoPacote> & { estado: string }): ResultadoDoPacote => ({ id, projetoId: 1, tipo,
+    repositorio: 'https://github.com/acme/dev.kit.page', sha: 'c'.repeat(40), situacao: 'pronto', link: '', validoAte: null, hash: '', tamanho: 0,
+    ambiente: '', detalhe: 'Resultado da demonstração.', criadoEm: new Date().toISOString(), idRemoto: 0,
+    ciclo: { estado: extra.estado, etapa: 'demonstracao', branch: 'feature/demo', pedidoId: 'pedido-previa' },
+    produtor: tipo === 'preview' ? { nome: 'Vite', tipo: 'previa' } : { nome: 'empacotar-padrao', tipo: 'skill', origem: 'global' }, ...extra });
+  tela.pedido.mockResolvedValue([{ id: 'pedido-previa', projetoId: 1, criadoEm: new Date().toISOString(), estado: 'parcial',
+    resultados: [resultado(31, 'pacote', { estado: 'publicado' }), resultado(32, 'preview', previa)] }]);
+  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/dev.kit.page']} estados={[]}
+    capacidade desabilitado={false} agora={Date.now()} skillNoRetrato="" criacao={{ ...tela.criacao, abrirPrevia: vi.fn() }} />);
+  return tela;
+}
+
+it('a prévia agrupada com o destino incompleto oferece o Configurar e a orientação do destino, como a prévia sozinha', async () => {
+  montarApiEFront({ estado: 'local-pronto', detalhe: 'Destino do Static Web Apps incompleto (app, grupo e assinatura): a prévia ficou local. '
+    + 'O app serve web/dist numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”' });
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+
+  const previa = within(await screen.findByLabelText('Prévia do front de dev.kit.page'));
+  expect(previa.getByText(/Destino do Static Web Apps incompleto/)).toBeInTheDocument();
+  expect(previa.getByRole('button', { name: 'Abrir no app do dev' })).toBeInTheDocument();
+  await userEvent.click(previa.getByRole('button', { name: 'Configurar' }));
+
+  expect(previa.getByRole('note')).toHaveTextContent('devcli projeto --projeto demo --artefato --swa-app <app> --swa-grupo <grupo> --swa-assinatura <id> --aplicar');
+});
+
+it('a prévia agrupada com o registro pendente tenta de novo pela fila, no mesmo ID e um pedido remoto por vez', async () => {
+  const tela = montarApiEFront({ estado: 'registro-pendente', detalhe: 'Publicada no Static Web Apps; o registro no dev.kit.page ficou pendente.' });
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+
+  const previa = within(await screen.findByLabelText('Prévia do front de dev.kit.page'));
+  await userEvent.click(previa.getByRole('button', { name: 'Tentar registro novamente' }));
+
+  expect(tela.gerar).toHaveBeenCalledExactlyOnceWith('demo', { retomar: 32 });
+  // Aceito na fila, o painel aguarda o resultado: a retentativa não manda um segundo pedido.
+  expect(previa.getByRole('button', { name: 'Tentar registro novamente' })).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('Pedido aceito na fila.');
+});
+
+it('a prévia agrupada com o link do Static Web Apps vencido pede o Atualizar lista e links, sem o Abrir prévia', async () => {
+  montarApiEFront({ estado: 'publicado', link: 'https://previa-demo.azurestaticapps.net/', idRemoto: 52, detalhe: 'Prévia publicada.',
+    validoAte: new Date(Date.now() - 60_000).toISOString() });
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+
+  const previa = within(await screen.findByLabelText('Prévia do front de dev.kit.page'));
+  expect(previa.getByText('Link vencido')).toBeInTheDocument();
+  expect(previa.getByText('O link venceu. Atualize os links sem gerar novamente.')).toBeInTheDocument();
+  expect(previa.queryByRole('link')).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Atualizar lista e links' })).toBeInTheDocument();
 });
 
 it('painel fechado não carrega detalhe, pedidos ou links; abrir consulta só o projeto e recolher mantém o Board', async () => {

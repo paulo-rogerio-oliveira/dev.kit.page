@@ -167,19 +167,57 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     title={abrirPrevia ? 'Pede ao app do dev.kit da máquina para abrir a prévia local no navegador dela; o endereço local não sai da máquina.'
       : 'Conecte a máquina do dev.kit (sem outro pedido em curso) para abrir a prévia local.'}
     onClick={() => void abrir(artefato)}>Abrir no app do dev</button>;
-  /** (projeto visual, item 7, proposta artefato-geracao-board v79) A prévia do front no bloco do pacote do mesmo repositório. */
+  /**
+   * O link de um resultado — o endereço, o vencimento e se ele abre —: a MESMA regra na linha do resultado e na prévia agrupada
+   * no bloco do pacote (projeto visual, item 7).
+   */
+  function linkDe(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato) {
+    const completo = 'link' in r ? r : undefined;
+    const url = link?.link ?? completo?.link ?? '';
+    const expira = link?.expiraEm ?? completo?.validoAte;
+    const retido = !link?.retidoAte || Date.parse(link.retidoAte) > agora;
+    const vencido = !!expira && Date.parse(expira) <= agora;
+    return { url, expira, vencido, valido: r.estado === 'publicado' && linksAutorizados && retido && !vencido && linkValido(url) };
+  }
+  /** O preview sem o destino do Static Web Apps (falhou, não gerou ou ficou local por ele): o Configurar, com a orientação. */
+  const destinoAusenteEm = (r: ResultadoDoPacote | EstadoDoArtefato, tipo: string) => tipo === 'preview'
+    && ['falhou', 'nao-aplicavel', 'local-pronto'].includes(r.estado) && /destino|--swa-app/i.test(r.detalhe);
+  /** O envio ou o registro pendente (e o pacote só local): a retentativa no mesmo ID, pela fila, um pedido remoto por vez. */
+  const podeRetomar = (r: ResultadoDoPacote | EstadoDoArtefato, tipo: string) =>
+    r.estado === 'envio-pendente' || r.estado === 'registro-pendente' || r.estado === 'local-pronto' && tipo === 'pacote';
+  const botaoConfigurar = (r: ResultadoDoPacote | EstadoDoArtefato) => <button className="br-btn"
+    onClick={() => setDestinosAbertos(ids => ids.includes(r.id) ? ids : [...ids, r.id])}>Configurar</button>;
+  const orientacaoDoDestino = (r: ResultadoDoPacote | EstadoDoArtefato) => destinosAbertos.includes(r.id)
+    && <div role="note" className="pacote-orientacao-destino">
+      <p>Abra Configurar destino no desktop desta máquina ou execute no host o comando abaixo. O destino é compartilhado por todos os projetos da máquina.</p>
+      <code>{`devcli projeto --projeto ${slug} --artefato --swa-app <app> --swa-grupo <grupo> --swa-assinatura <id> --aplicar`}</code>
+      <p>Use o Static Web App da prévia e informe também --preview-api-url e --preview-site-url quando exigidos pelo projeto. Esta orientação não altera a configuração.</p>
+    </div>;
+  const botaoRetomar = (r: ResultadoDoPacote | EstadoDoArtefato) => <button className="br-btn" disabled={bloqueado}
+    onClick={() => void pedir({ retomar: r.id })}>{r.estado === 'registro-pendente' ? 'Tentar registro novamente' : 'Tentar envio novamente'}</button>;
+  /**
+   * (projeto visual, item 7, proposta artefato-geracao-board v79) A prévia do front no bloco do pacote do mesmo repositório,
+   * com as ações da prévia sozinha — alinhamento pedido pelo dev a partir da nota 95 do avaliador de código: o Configurar do
+   * destino (com a orientação), a retentativa do envio ou do registro pela fila e o link vencido, que o Atualizar lista e links
+   * renova.
+   */
   function blocoDaPrevia(p: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato) {
     const local = p.estado === 'local-pronto';
-    const url = link?.link ?? ('link' in p ? p.link : '');
-    const valido = p.estado === 'publicado' && linksAutorizados && linkValido(url);
+    const { url, vencido, valido } = linkDe(p, link);
+    const destinoAusente = destinoAusenteEm(p, 'preview');
     return <div className="pacote-previa" key={`previa-${p.id}`} aria-label={`Prévia do front de ${repositorioCurto(p.repositorio)}`}>
-      <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(p.estado)}`}>{local ? 'Prévia local' : seloCurto(rotuloDoEstado(p.estado))}</span>
+      <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : p.estado)}`}>{vencido ? 'Link vencido' : local ? 'Prévia local' : seloCurto(rotuloDoEstado(p.estado))}</span>
+        {destinoAusente && botaoConfigurar(p)}
         {local && botaoDaPrevia(p.id)}
         {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir a prévia de ${repositorioCurto(p.repositorio)}`}>Abrir prévia</a>}
       </div>
       <small>{frontDoResultado(p)}{local ? ' · sem Static Web Apps' : p.estado === 'publicado' ? ' · Static Web Apps' : ''}</small>
-      {local ? <p>O app do dev abre a prévia no navegador dele.</p>
-        : <p className={['nao-aplicavel', 'falhou'].includes(p.estado) ? 'pacote-motivo-erro' : undefined}>{p.detalhe}</p>}
+      {(!local || destinoAusente) && <p className={['nao-aplicavel', 'falhou'].includes(p.estado) ? 'pacote-motivo-erro' : undefined}>{p.detalhe}</p>}
+      {local && <p>O app do dev abre a prévia no navegador dele.</p>}
+      {destinoAusente && orientacaoDoDestino(p)}
+      {vencido && <p>O link venceu. Atualize os links sem gerar novamente.</p>}
+      {podeRetomar(p, 'preview') && botaoRetomar(p)}
+      {(p.estado === 'falhou' || p.estado === 'nao-aplicavel') && <p>Corrija o motivo informado no host e use Gerar pacote para tentar novamente.</p>}
     </div>;
   }
   const resultados = pedidos.flatMap(p => p.resultados);
@@ -204,21 +242,16 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
   const ultimo = ordenados[0];
   function linha(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato, previa?: ResultadoDoPacote | EstadoDoArtefato) {
     const completo = 'link' in r ? r : undefined;
-    const url = link?.link ?? completo?.link ?? '';
-    const expira = link?.expiraEm ?? completo?.validoAte;
-    const retido = !link?.retidoAte || Date.parse(link.retidoAte) > agora;
-    const vencido = !!expira && Date.parse(expira) <= agora;
-    const valido = r.estado === 'publicado' && linksAutorizados && retido && !vencido && linkValido(url);
+    const { url, expira, vencido, valido } = linkDe(r, link);
     const tipo = link?.tipo ?? r.tipo;
     const produtor = rotuloDoProdutor(r.produtor);
     const branchDaOrigem = completo?.ciclo?.branch ?? ('branch' in r ? r.branch : '') ?? branch;
-    const destinoAusente = tipo === 'preview' && ['falhou', 'nao-aplicavel', 'local-pronto'].includes(r.estado)
-      && /destino|--swa-app/i.test(r.detalhe);
+    const destinoAusente = destinoAusenteEm(r, tipo);
     // (projeto visual, item 7) O front sozinho no repositório com a prévia local pronta: o app do dev a abre, sem link no site.
     const previaLocal = tipo === 'preview' && r.estado === 'local-pronto';
     return <div className="pacote-resultado" key={`${r.id}-${r.repositorio}`}>
       <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : r.estado)}`}>{vencido ? 'Link vencido' : previaLocal ? 'Prévia local' : seloCurto(rotuloDoEstado(r.estado))}</span>
-        {destinoAusente && <button className="br-btn" onClick={() => setDestinosAbertos(ids => ids.includes(r.id) ? ids : [...ids, r.id])}>Configurar</button>}
+        {destinoAusente && botaoConfigurar(r)}
         {previaLocal && botaoDaPrevia(r.id)}
         {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
       </div>
@@ -226,16 +259,11 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       <small><code>{r.sha.slice(0, 7)}</code>{branchDaOrigem && ` · ${branchDaOrigem}`} · {produtor || tipo || 'produtor a detectar'}
         {tipo !== 'preview' && ` · ${tamanhoDoArtefato(link?.tamanho ?? completo?.tamanho ?? 0)}`}{expira && ` · ${prazo(expira, agora)}`}</small>
       <p className={['nao-aplicavel', 'falhou'].includes(r.estado) ? 'pacote-motivo-erro' : undefined}>{r.detalhe}</p>
-      {destinoAusente && destinosAbertos.includes(r.id) && <div role="note" className="pacote-orientacao-destino">
-        <p>Abra Configurar destino no desktop desta máquina ou execute no host o comando abaixo. O destino é compartilhado por todos os projetos da máquina.</p>
-        <code>{`devcli projeto --projeto ${slug} --artefato --swa-app <app> --swa-grupo <grupo> --swa-assinatura <id> --aplicar`}</code>
-        <p>Use o Static Web App da prévia e informe também --preview-api-url e --preview-site-url quando exigidos pelo projeto. Esta orientação não altera a configuração.</p>
-      </div>}
+      {destinoAusente && orientacaoDoDestino(r)}
       {r.estado === 'agente-pendente' && !r.detalhe.toLowerCase().includes('agente resolvendo os parâmetros da skill') && <p>Gerando · agente resolvendo os parâmetros da skill</p>}
       {!linksAutorizados && <p>Consulte a lista com uma sessão autorizada para abrir o resultado.</p>}
       {vencido && <p>O link venceu. Atualize os links sem gerar novamente.</p>}
-      {(r.estado === 'envio-pendente' || r.estado === 'registro-pendente' || r.estado === 'local-pronto' && tipo === 'pacote') && <button className="br-btn" disabled={bloqueado} onClick={() => void pedir({ retomar: r.id })}>
-        {r.estado === 'registro-pendente' ? 'Tentar registro novamente' : 'Tentar envio novamente'}</button>}
+      {podeRetomar(r, tipo) && botaoRetomar(r)}
       {previaLocal && <p>{frontDoResultado(r)} · sem Static Web Apps. O app do dev abre a prévia no navegador dele.</p>}
       {(r.estado === 'falhou' || r.estado === 'nao-aplicavel') && <p>Corrija o motivo informado no host e use Gerar pacote para tentar novamente.</p>}
       {previa && blocoDaPrevia(previa, artefatos.find(a => a.id === previa.idRemoto))}
