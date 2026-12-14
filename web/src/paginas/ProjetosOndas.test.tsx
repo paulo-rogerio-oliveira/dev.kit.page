@@ -288,6 +288,98 @@ it('a onda adiantada diz isso no título e não oferece de novo o que já abriu'
   expect(within(onda2).queryByRole('button', { name: 'Disparar onda 2' })).not.toBeInTheDocument();
 });
 
+// ─── (visual · item 8, avaliação do código) D1, D2 e D3 no Board ───────────────────────────────────────────
+
+const comMaquina = () => servidor.use(
+  http.get(`${API}/api/projetos/5/prontidao-disparo`, () => HttpResponse.json({ pendencia: null })),
+  http.get(`${API}/api/remoto/maquinas`, () => HttpResponse.json([{ maquinaId: 'desktop-paulo', nome: 'DESKTOP-PAULO' }])));
+
+it('com mais prontos que vagas, o botão e a nota dizem o que abre e o que espera vaga', async () => {
+  const doisProntos = { ...comOndas, itens: [...comOndas.itens,
+    { ...p.itens[0], numero: 6, titulo: 'Painel', onda: 2, dependencias: [2], componentes: ['painel'], agente: 'codex', modelo: 'gpt-6.1-sol' }] };
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json(doisProntos)));
+  comMaquina();
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  const onda2 = await screen.findByRole('region', { name: 'Onda 2' });
+  const disparar = within(onda2).getByRole('button', { name: 'Disparar onda 2' });
+  await waitFor(() => expect(disparar).toBeEnabled());
+  expect(disparar).toHaveAttribute('title', 'Abre o item 3 da onda 2 sem esperar a onda anterior; o item 6 espera vaga no paralelismo 2; '
+    + 'o host confere e dispara com as mesmas regras.');
+
+  await userEvent.click(disparar);
+  expect(within(onda2).getByText(/abre só o/)).toHaveTextContent('O pedido vai ao app do dev, que dispara a onda 2 com as mesmas regras: abre só o item 3 '
+    + '(dependências integradas), no paralelismo 2, com componentes, memória e disco conferidos, e deixa o recibo no histórico. '
+    + 'O item 6 espera vaga no paralelismo 2. A onda 1 segue com o item 5 rodando. Enfileirar não confirma execução.');
+});
+
+it('sem vaga no paralelismo, o Disparar onda fica desabilitado com o porquê, e nada é enviado', async () => {
+  const comando = vi.spyOn(api, 'enviarComandoRemoto');
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...comOndas,
+    itens: comOndas.itens.map(i => i.numero === 1 ? { ...i, situacao: 'rodando' } : i) })));
+  comMaquina();
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  const disparar = within(await screen.findByRole('region', { name: 'Onda 2' })).getByRole('button', { name: 'Disparar onda 2' });
+  await waitFor(() => expect(disparar).toHaveAttribute('title',
+    'O paralelismo do projeto (2) está ocupado: o item 3 espera vaga — dispare quando um item em execução terminar.'));
+  expect(disparar).toBeDisabled();
+  expect(comando).not.toHaveBeenCalled();
+});
+
+it('enviado o pedido, o Disparar onda espera a resposta do host, e a recusa dele volta o botão com o motivo à vista', async () => {
+  let estado = 'na-fila';
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json(comOndas)),
+    http.post(`${API}/api/remoto/comandos`, async ({ request }) => { const pedido = await request.json() as { id: string };
+      return HttpResponse.json({ id: pedido.id, estado: 'na-fila', erro: '' }); }),
+    http.get(`${API}/api/remoto/comandos/:id`, ({ params }) => HttpResponse.json({ id: params.id, estado,
+      erro: estado === 'recusado' ? 'Disparo não aconteceu · a onda 2 espera o Disparar do projeto.' : '' })));
+  comMaquina();
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  const onda2 = await screen.findByRole('region', { name: 'Onda 2' });
+  const disparar = within(onda2).getByRole('button', { name: 'Disparar onda 2' });
+  await waitFor(() => expect(disparar).toBeEnabled());
+  await userEvent.click(disparar);
+  const enviar = within(onda2).getByRole('button', { name: 'Enviar pedido' });
+  await waitFor(() => expect(enviar).toBeEnabled());
+  await userEvent.click(enviar);
+
+  await screen.findByText(/Pedido .*na-fila/);
+  expect(disparar).toBeDisabled();
+  expect(disparar.getAttribute('title')).toMatch(/^O pedido .+ ainda está na-fila: espere a resposta do host antes de outro disparo\.$/);
+
+  estado = 'recusado';
+  expect(await screen.findByText(/a onda 2 espera o Disparar do projeto/, undefined, { timeout: 4000 })).toHaveTextContent(/Pedido .*recusado/);
+  await waitFor(() => expect(disparar).toBeEnabled());
+});
+
+it('antes do Disparar do projeto (nenhum item aberto ainda), a onda não oferece o Disparar onda nem a dica', async () => {
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...comOndas,
+    itens: comOndas.itens.map(i => ({ ...i, situacao: 'planejado' })) })));
+  comMaquina();
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  await screen.findByRole('region', { name: 'Onda 2' });
+  expect(screen.queryByRole('button', { name: /Disparar onda/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/aguarda o item/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Disparar projeto' })).toBeInTheDocument();   // a ação é o Disparar do projeto
+});
+
+it('a onda que a varredura abriu depois de um falho não é adiantada; com um independente pendente antes dela, é', async () => {
+  const depoisDoFalho = [
+    { ...p.itens[0], numero: 1, titulo: 'Base', situacao: 'falhou', componentes: ['base'] },
+    { ...p.itens[0], numero: 2, titulo: 'Rota', situacao: 'planejado', dependencias: [1], componentes: ['rota'] },
+    { ...p.itens[0], numero: 3, titulo: 'Tela', onda: 2, situacao: 'rodando', componentes: ['tela'] },
+  ];
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...comOndas, itens: depoisDoFalho })));
+  comMaquina();
+  const { unmount } = renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  expect(within(await screen.findByRole('region', { name: 'Onda 2' })).queryByText('adiantada')).not.toBeInTheDocument();
+  unmount();
+
+  servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...comOndas,
+    itens: [...depoisDoFalho, { ...p.itens[0], numero: 8, titulo: 'Independente', situacao: 'planejado', componentes: ['outro'] }] })));
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  expect(within(await screen.findByRole('region', { name: 'Onda 2' })).getByText('adiantada')).toBeInTheDocument();
+});
+
 it('leitor não recebe editor e item sem modelo mantém disparo bloqueado', async () => {
   servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...p, papel: 'leitor' })));
   renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());

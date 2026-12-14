@@ -174,6 +174,10 @@ test('Disparar onda N: a onda adiantada, o bloqueio da prontidão e o pedido env
   await page.goto('/__demo?estado=ondas-disparar-enviado');
   await expect(page.getByText(/Pedido .*na-fila/)).toContainText('A execução é confirmada pelo host');
   await expect(page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Enviar pedido', exact: true })).toHaveCount(0);
+  // (avaliação do código) Enquanto o host não responde, outro Disparar onda espera, com o porquê no title.
+  const esperando = page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Disparar onda 2', exact: true });
+  await expect(esperando).toBeDisabled();
+  await expect(esperando).toHaveAttribute('title', /ainda está na-fila: espere a resposta do host antes de outro disparo\.$/);
 });
 
 test('Entrada móvel abre um ou vários projetos sem id e inclui item com título repetido pela API', async ({ page, request }) => {

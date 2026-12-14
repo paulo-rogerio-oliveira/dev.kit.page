@@ -96,26 +96,64 @@ const lista = (numeros: number[]) => numeros.length <= 1 ? numeros.join('') : `$
 /** "item 3" ou "itens 3 e 4". */
 export const itensTexto = (numeros: number[]) => `${numeros.length === 1 ? 'item' : 'itens'} ${lista(numeros)}`;
 
-/** A onda no Board: os itens prontos (o botão), o que ela aguarda (a dica), se está adiantada e o que segue nas anteriores. */
-export interface OndaNoBoard { onda: number; prontos: number[]; aguarda: number[]; adiantada: boolean; anteriores: ItemDoProjeto[] }
+/** "planejados", "falhos", "com pergunta" — a situação como o host a diz (TextosDaOnda.Situacao), concordando com os itens. */
+const situacaoTexto = (situacao: string, plural: boolean) => {
+  const texto = ({ pergunta: 'com pergunta', 'aguardando-confirmacao': 'aguardando confirmação', falhou: 'falho' } as Record<string, string>)[situacao] ?? situacao;
+  return plural && (texto.endsWith('ado') || texto.endsWith('ido') || texto === 'falho') ? `${texto}s` : texto;
+};
+
+/** Os itens que dependem, direta ou indiretamente, dos números dados — os que o falho segura (PlanoEmOndas.Dependentes, no host). */
+function dependentes(itens: ItemDoProjeto[], raizes: number[]) {
+  const vistos = new Set<number>();
+  const fila = [...raizes];
+  while (fila.length) {
+    const atual = fila.shift()!;
+    for (const i of itens) if (i.dependencias.includes(atual) && !vistos.has(i.numero)) { vistos.add(i.numero); fila.push(i.numero); }
+  }
+  return vistos;
+}
+
+/**
+ * (avaliação do código D2) O projeto já recebeu o Disparar: algum item já foi aberto — o primeiro Disparar que nada abre é recusado
+ * sem a marca. O site não recebe a marca; é por esta leitura que o Disparar onda N só aparece depois do Disparar projeto, como no
+ * desktop. A regra é do host, que recusa a onda do projeto ainda não disparado (onda-antes-do-disparo).
+ */
+export const jaDisparado = (itens: ItemDoProjeto[]) => itens.some(i => ativos.includes(i.situacao) || ['integrado', 'falhou'].includes(i.situacao));
+
+/**
+ * A onda no Board: os itens prontos (o botão), os que abrem agora (os que cabem nas vagas do paralelismo) e os que esperam vaga, o
+ * que ela aguarda (a dica), se está adiantada e o que segue nas anteriores.
+ */
+export interface OndaNoBoard {
+  onda: number; prontos: number[]; abrem: number[]; esperamVaga: number[]; aguarda: number[]; adiantada: boolean; anteriores: ItemDoProjeto[];
+}
 
 /**
  * A régua da onda no Board, a mesma do host: pronto é o item planejado com as dependências resolvidas (integradas, ou retiradas do
- * grafo) e sem componente em uso por item em execução; a onda sem pronto diz o que aguarda; adiantada é a onda depois da corrente
- * com item já aberto. O host confere tudo de novo ao receber o pedido.
+ * grafo) e sem componente em uso por item em execução; (avaliação do código D1) ABRE o que cabe nas vagas — o paralelismo menos o
+ * que já roda —, na ordem do host (a prioridade, depois o número), e o resto dos prontos espera vaga; a onda sem pronto diz o que
+ * aguarda; adiantada é a onda depois da corrente com item já aberto — (D3) a corrente da varredura, que o falho e os que dependem
+ * dele não seguram. O host confere tudo de novo ao receber o pedido.
  */
-export function ondaNoBoard(itens: ItemDoProjeto[], onda: number): OndaNoBoard {
+export function ondaNoBoard(itens: ItemDoProjeto[], onda: number, paralelismo = 1): OndaNoBoard {
   const numeros = new Set(itens.map(i => i.numero));
   const resolvido = (n: number) => !numeros.has(n) || itens.some(i => i.numero === n && (i.situacao === 'integrado' || retirados.includes(i.situacao)));
-  const emUso = new Set(itens.filter(i => ativos.includes(i.situacao)).flatMap(i => i.componentes.map(c => c.trim().toLocaleLowerCase())));
+  const emExecucao = itens.filter(i => ativos.includes(i.situacao));
+  const emUso = new Set(emExecucao.flatMap(i => i.componentes.map(c => c.trim().toLocaleLowerCase())));
   const daOnda = itens.filter(i => i.onda === onda);
   const planejados = daOnda.filter(i => i.situacao === 'planejado');
-  const prontos = planejados.filter(i => i.dependencias.every(resolvido) && !i.componentes.some(c => emUso.has(c.trim().toLocaleLowerCase())))
-    .map(i => i.numero).sort((a, b) => a - b);
+  const prioridade = (i: ItemDoProjeto) => i.prioridade > 0 ? i.prioridade : Number.MAX_SAFE_INTEGER;
+  const naOrdem = planejados.filter(i => i.dependencias.every(resolvido) && !i.componentes.some(c => emUso.has(c.trim().toLocaleLowerCase())))
+    .sort((a, b) => prioridade(a) - prioridade(b) || a.numero - b.numero);
+  const vagas = Math.max(0, Math.max(1, paralelismo) - emExecucao.length);
+  const crescente = (lista: ItemDoProjeto[]) => lista.map(i => i.numero).sort((a, b) => a - b);
+  const prontos = crescente(naOrdem);
   const aguarda = prontos.length ? [] : [...new Set(planejados.flatMap(i => i.dependencias.filter(d => !resolvido(d))))].sort((a, b) => a - b);
   const pendente = (i: ItemDoProjeto) => i.situacao !== 'integrado' && !retirados.includes(i.situacao);
-  const corrente = Math.min(...itens.filter(pendente).map(i => i.onda));
-  return { onda, prontos, aguarda, adiantada: onda > corrente && daOnda.some(i => ativos.includes(i.situacao)),
+  const bloqueados = dependentes(itens, itens.filter(i => i.situacao === 'falhou').map(i => i.numero));
+  const corrente = Math.min(...itens.filter(i => pendente(i) && i.situacao !== 'falhou' && !bloqueados.has(i.numero)).map(i => i.onda));
+  return { onda, prontos, abrem: crescente(naOrdem.slice(0, vagas)), esperamVaga: crescente(naOrdem.slice(vagas)), aguarda,
+    adiantada: onda > corrente && daOnda.some(i => ativos.includes(i.situacao)),
     anteriores: itens.filter(i => i.onda < onda && pendente(i)).sort((a, b) => a.onda - b.onda || a.numero - b.numero) };
 }
 
@@ -123,7 +161,10 @@ export function ondaNoBoard(itens: ItemDoProjeto[], onda: number): OndaNoBoard {
 export function anterioresTexto(anteriores: ItemDoProjeto[]) {
   if (!anteriores.length) return '';
   const ondas = [...new Set(anteriores.map(i => i.onda))];
-  const porSituacao = [...new Set(anteriores.map(i => i.situacao))]
-    .map(s => { const n = anteriores.filter(i => i.situacao === s).map(i => i.numero); return `${n.length === 1 ? 'o' : 'os'} ${itensTexto(n)} ${s}`; });
-  return `${ondas.length === 1 ? `A onda ${ondas[0]} segue` : `As ondas ${lista(ondas)} seguem`} com ${porSituacao.join(' e ')}.`;
+  const porSituacao = [...new Set(anteriores.map(i => i.situacao))].map(s => {
+    const n = anteriores.filter(i => i.situacao === s).map(i => i.numero);
+    return `${n.length === 1 ? 'o' : 'os'} ${itensTexto(n)} ${situacaoTexto(s, n.length > 1)}`;
+  });
+  const com = porSituacao.length <= 1 ? porSituacao.join('') : `${porSituacao.slice(0, -1).join(', ')} e ${porSituacao[porSituacao.length - 1]}`;
+  return `${ondas.length === 1 ? `A onda ${ondas[0]} segue` : `As ondas ${lista(ondas)} seguem`} com ${com}.`;
 }
