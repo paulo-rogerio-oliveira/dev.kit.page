@@ -44,6 +44,47 @@ it('a conferência usa o mesmo ID do transporte e descarta respostas sem comando
   expect(id).toBeNull();
 });
 
+// (projeto visual, item 7) O "Abrir no app do dev": a ação abrir-previa vai pela MESMA fila, com o projeto e o artefato.
+it('o abrir prévia pede ao app do dev pela fila, só com o projeto e o artefato', async () => {
+  const criar = vi.fn().mockResolvedValue({ ok: true });
+  const conversa = { conversa: { comandos: [], respostas: [] }, criar } as unknown as ConversaDaMaquina;
+  const hook = renderHook(() => useCriacaoRemota({ maquina: undefined, conversa, agora: Date.now() }));
+  let aceito: boolean | undefined;
+  await act(async () => { aceito = await hook.result.current.abrirPrevia('demo', 21); });
+  expect(aceito).toBe(true);
+  expect(criar).toHaveBeenCalledExactlyOnceWith('projeto', { acao: 'abrir-previa', projeto: 'demo', artefato: 21 }, expect.any(String));
+});
+
+// (projeto visual, item 7, proposta artefato-geracao-board v79) O retrato diz a prévia local do front ao lado do pacote, e o
+// último pacote a mostra no bloco do pacote, com o "Abrir no app do dev".
+it('o retrato com a API e o front mostra a prévia local junto do pacote e o abrir vai ao app do dev', async () => {
+  const tela = montar({ ...projeto, repositorios: ['https://github.com/acme/dev.kit.page'] }); tela.unmount();
+  const abrirPrevia = vi.fn().mockResolvedValue(true);
+  const resultado = (id: number, tipo: string, estado: string) => ({ id, projetoId: 1, tipo, repositorio: 'https://github.com/acme/dev.kit.page',
+    sha: 'c'.repeat(40), situacao: 'pronto', link: '', validoAte: null, hash: '', tamanho: 0, ambiente: '', detalhe: 'Resultado da demonstração.',
+    criadoEm: new Date().toISOString(), idRemoto: 0, estado, ciclo: { estado, etapa: 'demonstracao', branch: 'feature/demo', pedidoId: 'pedido-previa' },
+    produtor: tipo === 'preview' ? { nome: 'Vite', tipo: 'previa' as const } : { nome: 'empacotar-padrao', tipo: 'skill' as const, origem: 'global' as const } });
+  tela.pedido.mockResolvedValue([{ id: 'pedido-previa', projetoId: 1, criadoEm: new Date().toISOString(), estado: 'local-pronto',
+    resultados: [resultado(31, 'pacote', 'local-pronto'), resultado(32, 'preview', 'local-pronto')] }]);
+  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/dev.kit.page']} estados={[]}
+    capacidade desabilitado={false} agora={Date.now()} skillNoRetrato="" criacao={{ ...tela.criacao, abrirPrevia }}
+    previsaoRemota={[
+      { repositorio: 'github.com/acme/dev.kit.page', produtor: { nome: 'empacotar-padrao', tipo: 'skill', origem: 'global' },
+        motivo: 'skill empacotar-padrao (global): comando direto', aplicavel: true, formato: 'pacote' },
+      { repositorio: 'github.com/acme/dev.kit.page', produtor: { nome: 'Vite', tipo: 'previa', origem: 'nativo' }, motivo: 'web',
+        aplicavel: true, formato: 'preview', local: true },
+    ]} />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  expect(await screen.findByText('+ prévia local · Front Vite')).toBeInTheDocument();
+  const previa = within(await screen.findByLabelText('Prévia do front de dev.kit.page'));
+  expect(previa.getByText('Front Vite · sem Static Web Apps')).toBeInTheDocument();
+  await userEvent.click(previa.getByRole('button', { name: 'Abrir no app do dev' }));
+
+  expect(abrirPrevia).toHaveBeenCalledExactlyOnceWith('demo', 32);
+  expect(tela.gerar).not.toHaveBeenCalled(); expect(tela.conferir).not.toHaveBeenCalled();
+});
+
 it('painel fechado não carrega detalhe, pedidos ou links; abrir consulta só o projeto e recolher mantém o Board', async () => {
   const tela = montar();
   expect(tela.resumos).not.toHaveBeenCalled(); expect(tela.detalhe).not.toHaveBeenCalled();

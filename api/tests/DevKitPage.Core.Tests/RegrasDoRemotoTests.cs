@@ -141,6 +141,24 @@ public sealed class RegrasDoRemotoTests
         Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new("artefato", "projeto", Formato: "preview", Retomar: 17)));
         Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new("artefato", "projeto", Retomar: 17, Conferir: true)));
     }
+
+    /// <summary>
+    /// (projeto visual, item 7) O "Abrir no app do dev": a ação abrir-previa leva só o projeto e o artefato (o id do host) — não
+    /// gera, não retoma, não escolhe origem —, e o artefato não entra na ação de gerar.
+    /// </summary>
+    [Fact]
+    public void Abrir_previa_leva_so_o_projeto_e_o_artefato()
+    {
+        Assert.Empty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto", Artefato: 42)));
+        Assert.Contains("artefato", RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto")), StringComparison.Ordinal);
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto", Artefato: 0)));
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto", Artefato: 42, Retomar: 42)));
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto", Artefato: 42, Conferir: true)));
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "projeto", "github.com/acme/app", Artefato: 42)));
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoAbrirPrevia, "", Artefato: 42)));
+        Assert.NotEmpty(RegrasDosArtefatos.ValidarAcao(new(ArtefatosV1.AcaoArtefato, "projeto", Artefato: 42)));
+        Assert.Contains("abrir-previa", RegrasDosArtefatos.ValidarAcao(new("apagar", "projeto")), StringComparison.Ordinal);
+    }
     private static HeartbeatV1 Heartbeat() => new(1, "3f2b9c0e5d7a", "Notebook", "75", "servico", true, "ativo", false);
 
     private static RetratoV1 Retrato(string titulo = "Qual fila usar?") => new(

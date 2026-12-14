@@ -11,7 +11,10 @@ const aplicar = process.argv.includes('--aplicar');
 const opcao = nome => { const i = process.argv.indexOf(nome); return i > 0 ? process.argv[i + 1] : undefined; };
 const tema = opcao('--tema') ?? 'light';
 // (projeto visual, item 1) skill-legado: a escolha antiga do projeto valendo onde nenhuma skill marcada vale.
-if (!['gerado', 'gerando', 'falhou', 'local', 'vencido', 'leitor', 'anteriores', 'skill-legado'].includes(estado) || ![390, 1440].includes(largura)
+// (projeto visual, item 7) previa-local: o pacote da API e a prévia local do front no mesmo repositório; previa-local-aberta: o
+// "Abrir no app do dev" já pedido ao app pela fila.
+if (!['gerado', 'gerando', 'falhou', 'local', 'vencido', 'leitor', 'anteriores', 'skill-legado', 'previa-local', 'previa-local-aberta'].includes(estado)
+  || ![390, 1440].includes(largura)
   || !['light', 'dark'].includes(tema))
   throw new Error('Informe um estado da demonstração, a largura 390 ou 1440 e o tema light ou dark.');
 process.env.DEVKIT_DEMO_PACOTE_PORTA = '4186';

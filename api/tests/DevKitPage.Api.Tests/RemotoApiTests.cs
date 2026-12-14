@@ -118,6 +118,36 @@ public sealed class RemotoApiTests : IDisposable
             origem with { GeradoEm = Gerado.AddHours(1), Projetos = [invalida] })).StatusCode);
     }
 
+    /// <summary>
+    /// (projeto visual, item 7) A API e o front do mesmo repositório na previsão: o pacote e a prévia do front lado a lado, a
+    /// prévia com a tecnologia no nome do produtor e o <c>local</c> (sem Static Web Apps) — ida e volta pelo retrato; o pacote, sem
+    /// o campo, segue omitido como no host anterior.
+    /// </summary>
+    [Fact]
+    public async Task Retrato_leva_a_previa_local_do_front_ao_lado_do_pacote_do_mesmo_repositorio()
+    {
+        var (ana, _) = await DevAsync("previa-local");
+        await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat());
+        var origem = Retrato();
+        var projeto = origem.Projetos![0] with
+        {
+            PrevisaoDoPacote =
+            [
+                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote"),
+                new("github.com/acme/dev.kit.page", new("Vite", "previa", "nativo"), "web", true, "preview", Local: true),
+            ],
+        };
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/retrato", origem with { Projetos = [projeto] })).StatusCode);
+        var lido = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!.Retrato.Projetos![0];
+
+        Assert.Equal(projeto.PrevisaoDoPacote, lido.PrevisaoDoPacote);
+        Assert.Equal(new bool?[] { null, true }, lido.PrevisaoDoPacote!.Select(p => p.Local));
+        Assert.Equal(("Vite", "previa"), (lido.PrevisaoDoPacote![1].Produtor.Nome, lido.PrevisaoDoPacote[1].Produtor.Tipo));
+        Assert.DoesNotContain("\"local\"", JsonSerializer.Serialize(projeto.PrevisaoDoPacote![0], new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Estados_do_artefato_chegam_ao_polling_do_board_depois_do_aceite_sem_expor_arquivo_local()
     {

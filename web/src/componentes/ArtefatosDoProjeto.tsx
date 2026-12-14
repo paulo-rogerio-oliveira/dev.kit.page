@@ -84,8 +84,34 @@ export const rotuloDoProdutor = (p?: MetadadosDoProdutor | string | null) => typ
  */
 function detalheDoProdutor(p: ProdutorDoPacote) {
   if (p.skill) return p.motivo.replace(/^skill .+?\):\s*/, '');
-  if (p.formato === 'preview' && p.aplicavel) return `prévia · ${p.motivo}`;
+  if (p.formato === 'preview' && p.aplicavel) return `prévia · ${frontDaPrevia(p)}`;
   return p.aplicavel && !p.falhou && p.produtor && p.produtor !== p.formato ? `${p.produtor} · ${p.motivo}` : p.motivo;
+}
+/** (projeto visual, item 7) O front da prévia: "Front Vite" quando o host diz a tecnologia; no host anterior, o motivo dele. */
+const frontDaPrevia = (p: ProdutorDoPacote) => p.tecnologia ? `Front ${p.tecnologia}` : p.motivo;
+/**
+ * (projeto visual, item 7, proposta artefato-geracao-board v79) A prévia do front que vem JUNTO do pacote do mesmo repositório
+ * (a API e o front): "+ prévia local · Front Vite"; a que não gera, com o motivo.
+ */
+const previaJunto = (p: ProdutorDoPacote) => !p.aplicavel ? `+ prévia: não gera · ${p.motivo}`
+  : `+ prévia${p.local ? ' local' : ''} · ${frontDaPrevia(p)}`;
+/** O front de um resultado de prévia: a tecnologia vem no nome do produtor "previa" (o host do item 7). */
+function frontDoResultado(r: ResultadoDoPacote | EstadoDoArtefato) {
+  const p = r.produtor;
+  return p && typeof p === 'object' && p.tipo === 'previa' && p.nome ? `Front ${p.nome}` : 'Prévia do front';
+}
+/**
+ * (projeto visual, item 7) Um bloco por repositório, na ordem do pedido: com a API e o front no mesmo repositório (um pacote e
+ * uma prévia), a prévia entra no bloco do pacote, logo abaixo dele; o resto, um bloco por resultado, como antes.
+ */
+export function agruparPorRepositorio<T extends { repositorio: string; tipo: string }>(resultados: T[]) {
+  const grupos = new Map<string, T[]>();
+  for (const r of resultados) grupos.set(normalizarRepo(r.repositorio), [...(grupos.get(normalizarRepo(r.repositorio)) ?? []), r]);
+  return [...grupos.values()].flatMap(g => {
+    const pacotes = g.filter(r => r.tipo === 'pacote'), previas = g.filter(r => r.tipo === 'preview');
+    return pacotes.length === 1 && previas.length === 1 && g.length === 2 ? [{ principal: pacotes[0], previa: previas[0] as T | undefined }]
+      : g.map(principal => ({ principal, previa: undefined as T | undefined }));
+  });
 }
 const rotuloDoPedido = (pedido: PedidoDoPacote) => pedido.resultados.some(r => r.estado === 'agente-pendente')
   ? rotuloDoEstado('agente-pendente') : rotuloDoEstado(pedido.estado);
@@ -109,17 +135,53 @@ export interface PropsDoPacote {
    * vale, até ser retirada no dev.kit. A skill do pacote é de cada repositório, e o Board não a escolhe mais.
    */
   skillDoPacote?: string;
+  /**
+   * (projeto visual, item 7) O "Abrir no app do dev" da prévia local: pede ao app da máquina, pela fila, para abrir a prévia do
+   * artefato no navegador dela. Ausente (sem máquina ou com outro pedido em curso), o botão fica desabilitado.
+   */
+  abrirPrevia?: (slug: string, artefato: number) => void | Promise<boolean>;
 }
 
 /** Painel do projeto inteiro. As ações individuais existentes se limitam a retomar a etapa do mesmo resultado. */
 export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, motivo, agora, repositorios = [], branch = '',
   estados = [], capacidade = false, erro = '', erroDoPedido = '', atualizar, atualizando = false, linksAutorizados = true,
-  pedidos = [], produtores = [], skillDoPacote = '' }: PropsDoPacote) {
+  pedidos = [], produtores = [], skillDoPacote = '', abrirPrevia }: PropsDoPacote) {
   const [enviando, setEnviando] = useState(false);
   const [destinosAbertos, setDestinosAbertos] = useState<number[]>([]);
   const [aguardando, setAguardando] = useState(false);
   const [mensagem, setMensagem] = useState('');
+  const [abrindo, setAbrindo] = useState(false);
   const trava = useRef(false);
+  /** (projeto visual, item 7) Pede ao app do dev a prévia local do artefato; o endereço local não vem ao site. */
+  async function abrir(artefato: number) {
+    if (!abrirPrevia || abrindo) return;
+    setAbrindo(true); setMensagem('');
+    try {
+      const aceito = await abrirPrevia(slug, artefato);
+      setMensagem(aceito === false ? 'O pedido não foi enviado. Confira o motivo e tente novamente.'
+        : 'Pedido enviado ao app do dev: ele abre a prévia local no navegador da máquina.');
+    } catch (falha) { setMensagem(mensagemDaFalha(falha)); }
+    finally { setAbrindo(false); }
+  }
+  const botaoDaPrevia = (artefato: number) => <button className="br-btn" disabled={!abrirPrevia || abrindo}
+    title={abrirPrevia ? 'Pede ao app do dev.kit da máquina para abrir a prévia local no navegador dela; o endereço local não sai da máquina.'
+      : 'Conecte a máquina do dev.kit (sem outro pedido em curso) para abrir a prévia local.'}
+    onClick={() => void abrir(artefato)}>Abrir no app do dev</button>;
+  /** (projeto visual, item 7, proposta artefato-geracao-board v79) A prévia do front no bloco do pacote do mesmo repositório. */
+  function blocoDaPrevia(p: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato) {
+    const local = p.estado === 'local-pronto';
+    const url = link?.link ?? ('link' in p ? p.link : '');
+    const valido = p.estado === 'publicado' && linksAutorizados && linkValido(url);
+    return <div className="pacote-previa" key={`previa-${p.id}`} aria-label={`Prévia do front de ${repositorioCurto(p.repositorio)}`}>
+      <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(p.estado)}`}>{local ? 'Prévia local' : seloCurto(rotuloDoEstado(p.estado))}</span>
+        {local && botaoDaPrevia(p.id)}
+        {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir a prévia de ${repositorioCurto(p.repositorio)}`}>Abrir prévia</a>}
+      </div>
+      <small>{frontDoResultado(p)}{local ? ' · sem Static Web Apps' : p.estado === 'publicado' ? ' · Static Web Apps' : ''}</small>
+      {local ? <p>O app do dev abre a prévia no navegador dele.</p>
+        : <p className={['nao-aplicavel', 'falhou'].includes(p.estado) ? 'pacote-motivo-erro' : undefined}>{p.detalhe}</p>}
+    </div>;
+  }
   const resultados = pedidos.flatMap(p => p.resultados);
   const emAndamento = [...estados, ...resultados].some(e => estadosAtivos.includes(e.estado));
   const revisao = [...estados, ...resultados].map(e => `${e.id}/${e.estado}`).join('|') + artefatos.map(a => `${a.id}/${a.expiraEm}`).join('|');
@@ -140,7 +202,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
   }
   const ordenados = [...pedidos].sort((a, b) => Date.parse(b.criadoEm) - Date.parse(a.criadoEm));
   const ultimo = ordenados[0];
-  function linha(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato) {
+  function linha(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato, previa?: ResultadoDoPacote | EstadoDoArtefato) {
     const completo = 'link' in r ? r : undefined;
     const url = link?.link ?? completo?.link ?? '';
     const expira = link?.expiraEm ?? completo?.validoAte;
@@ -152,9 +214,12 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     const branchDaOrigem = completo?.ciclo?.branch ?? ('branch' in r ? r.branch : '') ?? branch;
     const destinoAusente = tipo === 'preview' && ['falhou', 'nao-aplicavel', 'local-pronto'].includes(r.estado)
       && /destino|--swa-app/i.test(r.detalhe);
+    // (projeto visual, item 7) O front sozinho no repositório com a prévia local pronta: o app do dev a abre, sem link no site.
+    const previaLocal = tipo === 'preview' && r.estado === 'local-pronto';
     return <div className="pacote-resultado" key={`${r.id}-${r.repositorio}`}>
-      <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : r.estado)}`}>{vencido ? 'Link vencido' : seloCurto(rotuloDoEstado(r.estado))}</span>
+      <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : r.estado)}`}>{vencido ? 'Link vencido' : previaLocal ? 'Prévia local' : seloCurto(rotuloDoEstado(r.estado))}</span>
         {destinoAusente && <button className="br-btn" onClick={() => setDestinosAbertos(ids => ids.includes(r.id) ? ids : [...ids, r.id])}>Configurar</button>}
+        {previaLocal && botaoDaPrevia(r.id)}
         {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
       </div>
       <strong>{repositorioCurto(r.repositorio)}</strong>
@@ -171,10 +236,14 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       {vencido && <p>O link venceu. Atualize os links sem gerar novamente.</p>}
       {(r.estado === 'envio-pendente' || r.estado === 'registro-pendente' || r.estado === 'local-pronto' && tipo === 'pacote') && <button className="br-btn" disabled={bloqueado} onClick={() => void pedir({ retomar: r.id })}>
         {r.estado === 'registro-pendente' ? 'Tentar registro novamente' : 'Tentar envio novamente'}</button>}
-      {r.estado === 'local-pronto' && tipo === 'preview' && <p>Prévia disponível somente no host. Confira o destino da prévia antes de gerar novamente.</p>}
+      {previaLocal && <p>{frontDoResultado(r)} · sem Static Web Apps. O app do dev abre a prévia no navegador dele.</p>}
       {(r.estado === 'falhou' || r.estado === 'nao-aplicavel') && <p>Corrija o motivo informado no host e use Gerar pacote para tentar novamente.</p>}
+      {previa && blocoDaPrevia(previa, artefatos.find(a => a.id === previa.idRemoto))}
     </div>;
   }
+  /** O bloco de cada repositório: o pacote e, com a API e o front, a prévia logo abaixo (projeto visual, item 7). */
+  const blocos = (lista: (ResultadoDoPacote | EstadoDoArtefato)[]) => agruparPorRepositorio(lista)
+    .map(({ principal, previa }) => linha(principal, artefatos.find(a => a.id === principal.idRemoto), previa));
   const reposDoUltimo = new Set(ultimo?.resultados.map(r => normalizarRepo(r.repositorio)));
   const idsAgrupados = new Set(resultados.map(r => r.id));
   const semPedido = estados.filter(e => !idsAgrupados.has(e.id));
@@ -192,13 +261,17 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
           nativo). Só metadados: o comando da skill nunca chega ao site. */}
       <p className="pacote-explicacao">A skill do pacote é de cada repositório: vem da marcação <strong>Usar para pacote dos repositórios</strong> na skill (a específica prevalece sobre a global).</p>
       <div className="pacote-produtores" aria-label="Skill do pacote por repositório">{repositorios.map(repo => {
-        const produtor = produtores.find(p => normalizarRepo(p.repositorio) === normalizarRepo(repo));
+        const doRepositorio = produtores.filter(p => normalizarRepo(p.repositorio) === normalizarRepo(repo));
+        const produtor = doRepositorio[0];
+        // (projeto visual, item 7) A API e o front no mesmo repositório: a prévia do front vem logo abaixo do pacote.
+        const previa = doRepositorio.slice(1).find(p => p.formato === 'preview');
         const origem = produtor?.origem || (produtor?.skill ? 'legado' : 'nativo');
         return <div key={repo}><strong>{repositorioCurto(repo)}</strong>{produtor
           ? <span className="pacote-previsao">{produtor.falhou ? 'Falhou' : produtor.skill || (!produtor.aplicavel ? 'Não gera' : 'sem skill marcada')}
             {!produtor.falhou && (produtor.aplicavel || produtor.skill) && <span className={`pacote-origem pacote-origem-${origem}`}>{rotuloDaOrigem(origem)}</span>}
             {` · ${detalheDoProdutor(produtor)}`}</span>
-          : <span>Aguardando a previsão do produtor no host.</span>}</div>;
+          : <span>Aguardando a previsão do produtor no host.</span>}
+          {previa && <span className="pacote-previa-junto">{previaJunto(previa)}</span>}</div>;
       })}</div>
       {skillDoPacote && <p className="pacote-legado" role="note">Escolha antiga do projeto: <strong>{skillDoPacote}</strong> (legado), {
         !produtores.length ? 'vale onde nenhuma skill marcada vale, até ser retirada no dev.kit.'
@@ -211,13 +284,15 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     {erro && <p role="alert">{erro} Os resultados anteriores foram preservados; os dados podem estar desatualizados.</p>}
     <div className="pacote-card"><h3>Último pacote</h3>
       {ultimo ? <><small>{new Date(ultimo.criadoEm).toLocaleString('pt-BR')} · {rotuloDoPedido(ultimo)}</small>
-        {ultimo.resultados.map(r => linha(r, artefatos.find(a => a.id === r.idRemoto)))}
+        {blocos(ultimo.resultados)}
         {repositorios.filter(r => !reposDoUltimo.has(normalizarRepo(r))).map(r => <p key={r}><strong>{repositorioCurto(r)}</strong> · Sem resultado neste pedido.</p>)}
       </> : <><p>Nenhum pedido identificado nesta consulta.</p>
         {repositorios.map(repo => {
           const estado = estados.find(e => normalizarRepo(e.repositorio) === normalizarRepo(repo));
           const a = artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(repo));
-          return estado ? linha(estado, artefatos.find(a => a.id === estado.idRemoto)) : a ? linha(estadoDe(a), a)
+          // (projeto visual, item 7) O mesmo pedido do repositório: o pacote e a prévia do front no mesmo bloco.
+          const doPedido = estado?.pedidoId ? estados.filter(e => e.pedidoId === estado.pedidoId && normalizarRepo(e.repositorio) === normalizarRepo(repo)) : [];
+          return estado ? doPedido.length > 1 ? blocos(doPedido) : linha(estado, artefatos.find(a => a.id === estado.idRemoto)) : a ? linha(estadoDe(a), a)
             : <p key={repo}><strong>{repositorioCurto(repo)}</strong> · Aguardando resultado.</p>;
         })}
         {!repositorios.length && artefatos.map(a => linha(estadoDe(a), a))}
@@ -226,7 +301,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     </div>
     <div className="pacote-card"><h3>Anteriores</h3>
       {ordenados.slice(1).map(p => <details key={p.id}><summary><span className={`br-chip ${corDoSelo(p.estado)}`}>{seloCurto(rotuloDoPedido(p))}</span>{rotuloDoPedido(p).includes('agente resolvendo') && <span> · agente resolvendo os parâmetros da skill</span>}<span className="pacote-anterior-origem">{new Date(p.criadoEm).toLocaleString('pt-BR')} · {p.resultados.map(r => repositorioCurto(r.repositorio)).join(' · ')}</span></summary>
-        {p.resultados.map(r => linha(r, artefatos.find(a => a.id === r.idRemoto)))}</details>)}
+        {blocos(p.resultados)}</details>)}
       {(ultimo ? semPedido : semPedido.filter(e => estados.find(a => normalizarRepo(a.repositorio) === normalizarRepo(e.repositorio))?.id !== e.id)).map(e => <details key={`local-${e.id}`}><summary>{rotuloDoEstado(e.estado)} · {repositorioCurto(e.repositorio)}</summary>{linha(e)}</details>)}
       {semEstado.filter(a => ultimo || artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
     </div>

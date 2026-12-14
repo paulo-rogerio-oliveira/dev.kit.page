@@ -110,10 +110,75 @@ describe('pacote do projeto sem confirmação', () => {
     expect(gerar).toHaveBeenCalledExactlyOnceWith('projeto', { retomar: 2 });
   });
 
-  it('prévia local não recebe ação de upload', () => {
+  // (projeto visual, item 7) A prévia local não tem upload nem link: é o app do dev que a abre.
+  it('prévia local não recebe ação de upload e é aberta pelo app do dev', () => {
     render(<ArtefatosDoCard {...base} estados={[{ ...resultado, tipo: 'preview', estado: 'local-pronto', etapa: 'preflight', idRemoto: 0 }]} />);
     expect(screen.queryByRole('button', { name: 'Tentar envio novamente' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Prévia disponível somente no host/)).toBeInTheDocument();
+    expect(screen.getByText('Prévia local')).toBeInTheDocument();
+    expect(screen.getByText(/O app do dev abre a prévia no navegador dele/)).toBeInTheDocument();
+    // Sem o pedido ao app (sem máquina), o botão fica desabilitado.
+    expect(screen.getByRole('button', { name: 'Abrir no app do dev' })).toBeDisabled();
+  });
+
+  // (projeto visual, item 7, proposta artefato-geracao-board v79) A API e o front no mesmo repositório.
+  describe('prévia local do front', () => {
+    const devkit = 'https://github.com/acme/dev.kit.page';
+    const portal = 'https://github.com/acme/portal-web';
+    const pacoteDaApi = { ...resultado, id: 20, repositorio: devkit, idRemoto: 0, estado: 'publicado',
+      produtor: { nome: 'empacotar-padrao', tipo: 'skill' as const, origem: 'global' as const }, detalhe: 'Gerado pela skill empacotar-padrao.' };
+    const previaLocal = { ...resultado, id: 21, repositorio: devkit, tipo: 'preview', idRemoto: 0, estado: 'local-pronto', link: 'http://127.0.0.1:51234/',
+      produtor: { nome: 'Vite', tipo: 'previa' as const, origem: 'nativo' as const },
+      detalhe: 'O app serve web/dist numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”' };
+    const comPrevia: PedidoDoPacote = { ...pedido, id: 'pedido-previa', estado: 'local-pronto', resultados: [pacoteDaApi, previaLocal] };
+
+    it('a lista cita a prévia local junto do pacote e o front sozinho como prévia · Front Vite', () => {
+      render(<ArtefatosDoCard {...base} repositorios={[devkit, portal]} produtores={[
+        { repositorio: devkit, formato: 'pacote', aplicavel: true, motivo: 'skill empacotar-padrao (global): comando direto', skill: 'empacotar-padrao', origem: 'global' },
+        { repositorio: devkit, formato: 'preview', aplicavel: true, motivo: 'web', skill: '', origem: 'nativo', tecnologia: 'Vite', local: true },
+        { repositorio: portal, formato: 'preview', aplicavel: true, motivo: '.', skill: '', origem: 'nativo', tecnologia: 'Vite', local: true },
+      ]} />);
+      const lista = within(screen.getByLabelText('Skill do pacote por repositório'));
+      expect(lista.getByText('empacotar-padrao · comando direto')).toBeInTheDocument();
+      expect(lista.getByText('+ prévia local · Front Vite')).toBeInTheDocument();
+      expect(lista.getByText(/prévia · Front Vite/)).toBeInTheDocument();
+      expect(lista.getAllByText(/prévia/)).toHaveLength(2);
+    });
+
+    it('o último pacote mostra a prévia local no bloco do pacote e pede ao app do dev para abri-la, sem link 127.0.0.1', async () => {
+      const abrirPrevia = vi.fn().mockResolvedValue(true);
+      render(<ArtefatosDoCard {...base} repositorios={[devkit]} pedidos={[comPrevia]} abrirPrevia={abrirPrevia} />);
+      const ultimo = within(screen.getByText('Último pacote').parentElement!);
+      expect(ultimo.getAllByText('dev.kit.page')).toHaveLength(1);
+      const previa = within(screen.getByLabelText('Prévia do front de dev.kit.page'));
+      expect(previa.getByText('Prévia local')).toBeInTheDocument();
+      expect(previa.getByText('Front Vite · sem Static Web Apps')).toBeInTheDocument();
+      expect(previa.getByText('O app do dev abre a prévia no navegador dele.')).toBeInTheDocument();
+      expect(screen.queryAllByRole('link').map(l => l.getAttribute('href'))).not.toContain('http://127.0.0.1:51234/');
+      expect(document.body.innerHTML).not.toContain('127.0.0.1');
+
+      await userEvent.click(previa.getByRole('button', { name: 'Abrir no app do dev' }));
+
+      expect(abrirPrevia).toHaveBeenCalledExactlyOnceWith('projeto', 21);
+      expect(screen.getByRole('status')).toHaveTextContent('Pedido enviado ao app do dev: ele abre a prévia local no navegador da máquina.');
+    });
+
+    it('o pedido que a fila recusa diz o motivo; o Gerar pacote não é pedido', async () => {
+      const abrirPrevia = vi.fn().mockResolvedValue(false);
+      const gerar = vi.fn();
+      render(<ArtefatosDoCard {...base} gerar={gerar} repositorios={[devkit]} pedidos={[comPrevia]} abrirPrevia={abrirPrevia} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Abrir no app do dev' }));
+      expect(screen.getByRole('status')).toHaveTextContent('O pedido não foi enviado.');
+      expect(gerar).not.toHaveBeenCalled();
+    });
+
+    it('a conferência do host leva a tecnologia e o local da prévia; o host anterior, sem eles, não', () => {
+      const previsao = origensDoPacote(JSON.stringify({ tipo: 'origens-artefato', projeto: 'projeto', resultados: [
+        { Repositorio: devkit, Formato: 'pacote', Aplicavel: true, Motivo: 'api/Api.csproj', Produtor: 'pacote', Origem: 'nativo' },
+        { Repositorio: devkit, Formato: 'preview', Aplicavel: true, Motivo: 'web', Produtor: 'preview', Origem: 'nativo', Tecnologia: 'Vite', PreviaLocal: true },
+        { Repositorio: portal, Formato: 'preview', Aplicavel: true, Motivo: 'Front detectado', Produtor: 'preview' },
+      ] }))!;
+      expect(previsao.resultados.map(r => [r.tecnologia, r.local])).toEqual([[undefined, undefined], ['Vite', true], ['', false]]);
+    });
   });
 
   it('renova links vencidos pela consulta sem gerar novamente nem abrir URL antiga', async () => {
