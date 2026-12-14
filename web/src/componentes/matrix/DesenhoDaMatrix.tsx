@@ -226,8 +226,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     return { s, ...caminhoDaSeta({ ...posicoes[s.origem], altura: alturaDe(o) }, { ...posicoes[s.destino], altura: alturaDe(dd) },
       { indice: so.indexOf(s), total: so.length }, { indice: sd.indexOf(s), total: sd.length }) };
   });
-  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro.
-  const rotulos = espalharRotulos(caminhos);
+  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro nem cair sobre um cartão.
+  const rotulos = espalharRotulos(caminhos, lido.cartoes.map(c => ({ ...posicoes[c.componente], altura: alturaDe(c) })));
   const largura = Math.max(900, ...lido.cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(640, ...lido.cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   const resolvidas = todasAvaliacoes.filter(a => resolvida(a.estado)).length;

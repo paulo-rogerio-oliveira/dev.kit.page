@@ -142,6 +142,14 @@ describe('posições, Organizar, Ajustar e setas', () => {
     expect(espalharRotulos([a])).toEqual([a.rotulo]);
     expect(ra.x).toBeGreaterThanOrEqual(LARGURA_DO_CARTAO); expect(ra.x).toBeLessThanOrEqual(300);
     expect(rb.x).toBeGreaterThanOrEqual(LARGURA_DO_CARTAO); expect(rb.x).toBeLessThanOrEqual(300);
+    // A seta que volta para a esquerda passa por cima dos cartões: o rótulo desvia deles e continua sobre a curva.
+    const volta = caminhoDaSeta({ x: 400, y: 100, altura: 100 }, { x: 100, y: 100, altura: 100 });
+    const cartoes = [{ x: 400, y: 100, altura: 100 }, { x: 100, y: 100, altura: 100 }];
+    const dentroDe = (p: { x: number; y: number }) => cartoes.some(c => p.x + 35 > c.x && p.x - 35 < c.x + LARGURA_DO_CARTAO && p.y + 11 > c.y && p.y - 11 < c.y + c.altura);
+    expect(dentroDe(volta.rotulo)).toBe(true);
+    const [rv] = espalharRotulos([volta], cartoes);
+    expect(dentroDe(rv)).toBe(false);
+    expect(rv.x).toBeGreaterThan(LARGURA_DO_CARTAO + 400);
   });
 
   it('Ajustar cabe os cartões na área entre 50% e 150%', () => {

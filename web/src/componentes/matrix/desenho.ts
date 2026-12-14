@@ -254,26 +254,23 @@ export function pontoDaCurva(c: CurvaDaSeta, t: number): Posicao {
 
 /** A caixa do rótulo "impacta" (a pílula de 11 px com a folga), para saber quando dois se cobrem. */
 export const ROTULO_DA_SETA = { largura: 64, altura: 20 };
+/** Os pontos da curva onde o rótulo pode parar, do meio para as pontas. */
+const PARAMETROS_DO_ROTULO = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.15, 0.85];
 /**
- * A posição de cada rótulo "impacta": o meio da curva; quando dois caem na mesma caixa, o segundo desliza pela curva (um terço, dois
- * terços e, se ainda assim, mais perto de uma ponta) até não cobrir nenhum já posto.
+ * A posição de cada rótulo "impacta": o meio da curva; quando ali ele cobrir outro rótulo ou cair sobre um cartão (a seta que volta
+ * para a esquerda passa por cima deles), desliza pela curva, do meio para as pontas, até o primeiro ponto livre; sem nenhum, fica no meio.
  */
-export function espalharRotulos(caminhos: CaminhoDaSeta[]): Posicao[] {
-  const t = caminhos.map(() => 0.5);
-  const pontos = () => caminhos.map((c, i) => pontoDaCurva(c.curva, t[i]));
+export function espalharRotulos(caminhos: CaminhoDaSeta[], cartoes: (Posicao & { altura: number })[] = []): Posicao[] {
+  const meia = { x: ROTULO_DA_SETA.largura / 2 + 3, y: ROTULO_DA_SETA.altura / 2 + 1 };
   const cobre = (a: Posicao, b: Posicao) => Math.abs(a.x - b.x) < ROTULO_DA_SETA.largura + 6 && Math.abs(a.y - b.y) < ROTULO_DA_SETA.altura + 2;
-  for (let rodada = 0; rodada < caminhos.length * 4; rodada++) {
-    const p = pontos();
-    const sobreposto = p.some((a, i) => p.slice(i + 1).some(b => cobre(a, b)));
-    if (!sobreposto) break;
-    // Desliza o último rótulo que cobre outro, alternando o lado do meio.
-    for (let i = p.length - 1; i >= 0; i--) {
-      if (!p.some((b, j) => j !== i && cobre(p[i], b))) continue;
-      t[i] = t[i] === 0.5 ? 0.34 : t[i] === 0.34 ? 0.66 : Math.min(0.85, Math.max(0.15, t[i] + (t[i] > 0.5 ? 0.1 : -0.1)));
-      break;
-    }
-  }
-  return pontos();
+  const sobreCartao = (p: Posicao) => cartoes.some(c => p.x + meia.x > c.x && p.x - meia.x < c.x + LARGURA_DO_CARTAO && p.y + meia.y > c.y && p.y - meia.y < c.y + c.altura);
+  const postos: Posicao[] = [];
+  return caminhos.map(c => {
+    const livre = PARAMETROS_DO_ROTULO.map(t => pontoDaCurva(c.curva, t)).find(p => !sobreCartao(p) && !postos.some(q => cobre(p, q)));
+    const ponto = livre ?? c.rotulo;
+    postos.push(ponto);
+    return ponto;
+  });
 }
 
 /** O documento de desenho a gravar: as posições dos cartões da revisão atual da matriz, arredondadas. */

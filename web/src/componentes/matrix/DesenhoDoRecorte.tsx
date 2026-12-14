@@ -59,8 +59,8 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
     return { s, ...caminhoDaSeta({ ...posicoes[s.origem], altura: alturaDe(o) }, { ...posicoes[s.destino], altura: alturaDe(dd) },
       { indice: so.indexOf(s), total: so.length }, { indice: sd.indexOf(s), total: sd.length }) };
   });
-  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro.
-  const rotulos = espalharRotulos(caminhos);
+  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro nem cair sobre um cartão.
+  const rotulos = espalharRotulos(caminhos, cartoes.map(c => ({ ...posicoes[c.componente], altura: alturaDe(c) })));
   const largura = Math.max(900, ...cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(560, ...cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   // De quem é o recorte: o item das células da task, para o cabeçalho ("Recorte do item 2") e a nota das células suas.
