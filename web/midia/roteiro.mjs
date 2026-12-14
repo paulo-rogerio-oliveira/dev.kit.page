@@ -20,6 +20,14 @@ export const TELAS = {
   // (orquestrador-design v001). O Orquestrador em si usa o GIF das Novidades, pronto.
   codex: { arquivo: 'tela-codex.png', largura: 1902, altura: 1038 },
   design: { arquivo: 'tela-design.png', largura: 1262, altura: 1058 },
+  // As da VITRINE, em TEMA CLARO: capturas do projeto de design do git.kit com dados de demonstração e sem
+  // caminho de usuário (a chat-task v001 trazia um; a v006 é a mais recente sem dado pessoal).
+  projeto: { arquivo: 'tela-projeto-claro.png', largura: 1936, altura: 1048 }, // projeto-impactos-desenho v007: o projeto, com Propostas visuais e Impactos
+  matriz: { arquivo: 'tela-matriz-claro.png', largura: 1936, altura: 1048 }, // matrix-task-grade v009: a matriz de impacto, com "Preencher com Orquestrador"
+  fluxos: { arquivo: 'tela-fluxos-claro.png', largura: 1696, altura: 899 }, // fluxos-aba v009: os avaliadores e os portões
+  task: { arquivo: 'tela-task-claro.png', largura: 900, altura: 1016 }, // chat-task v006
+  fechamento: { arquivo: 'tela-fechamento-claro.png', largura: 1200, altura: 850 }, // fechamento-reaproveitado v001
+  projetos: { arquivo: 'tela-projetos-claro.png', largura: 380, altura: 925 }, // executando-projetos v001
 };
 
 const tela = (nome, duracao, passos) => ({ tipo: 'tela', tela: TELAS[nome], duracao, passos });
@@ -79,3 +87,52 @@ export const MIDIAS = [
     ])],
   },
 ];
+
+/** Um quadro da vitrine: o slide e o capítulo do roteiro a que ele pertence. */
+const capitulo = (nome, slide) => ({ ...slide, capitulo: nome });
+
+/**
+ * A VITRINE em TEMA CLARO: o tour do dev.kit em quatro capítulos, na ordem do roteiro da landing — o Orquestrador no
+ * projeto (as propostas visuais, os impactos e o disparo) e a matriz de impacto que ele preenche, os Fluxos com as
+ * estações, os avaliadores e os portões, o ajuste de um requisito na conversa da task e a conclusão do projeto. Gravada
+ * à parte (`npm run midia -- vitrine`) num palco claro; a home ainda não a usa — o landing.test.ts separa as mídias da
+ * home (MIDIAS) dela. Como as da home, não tem legenda por cima do vídeo; o quadro final é composto (o "cartão"), porque
+ * nenhuma captura em tema claro mostra um projeto concluído.
+ */
+export const VITRINE = {
+  nome: 'vitrine',
+  fundo: 'claro',
+  slides: [
+    capitulo('Orquestrador', tela('projeto', 6, [
+      { em: 0, destaque: [24, 46, 850, 78], zoom: 1.35 }, // o projeto no Orquestrador: aprovado, aguardando o disparo
+      { em: 3, destaque: [18, 136, 548, 38], zoom: 2 }, // o plano, as propostas visuais e os impactos do projeto
+    ])),
+    capitulo('Orquestrador', tela('matriz', 6, [
+      { em: 0, destaque: [1684, 158, 230, 48], zoom: 2.3 }, // a matriz de impacto: preencher com o Orquestrador
+      { em: 3, destaque: [26, 316, 534, 284], zoom: 1.5 }, // componentes × aplicações, com as obrigações de cada célula
+    ])),
+    capitulo('Acessar os fluxos', tela('fluxos', 9, [
+      { em: 0, destaque: [396, 278, 1256, 256], zoom: 1.15 }, // o fluxo inteiro: as estações, os avaliadores e os portões
+      { em: 3, destaque: [458, 278, 790, 252], zoom: 1.3 }, // os avaliadores do planejamento e da implementação devolvem a nota
+      { em: 6, destaque: [786, 372, 866, 196], zoom: 1.3 }, // ao cumprir o objetivo, o trabalho segue ao fechamento
+    ])),
+    capitulo('Ajustar um requisito', tela('task', 9, [
+      { em: 0, destaque: [46, 802, 794, 146], zoom: 1.5 }, // o desenvolvedor ajusta o requisito na conversa
+      { em: 3, destaque: [44, 370, 526, 340], zoom: 1.45 }, // e acompanha a resposta: o agente corrigiu e mostra a tela
+      { em: 6, destaque: [252, 110, 590, 242], zoom: 1.4 }, // com a evidência: o print, o log e o csv dos testes
+    ])),
+    capitulo('Conclusão do projeto', tela('fechamento', 6, [
+      { em: 0, destaque: [14, 36, 1040, 46], zoom: 1.2 }, // o fechamento do item no projeto
+      { em: 3, destaque: [330, 192, 540, 60], zoom: 2 }, // entrega avaliada: objetivo cumprido com as notas dos avaliadores
+    ])),
+    capitulo('Conclusão do projeto', tela('projetos', 4, [
+      { em: 0, destaque: [14, 166, 352, 378], zoom: 2 }, // a onda integrada no branch do projeto
+    ])),
+    // O quadro final, composto na identidade do tema claro (o roteiro prevê compor: não há captura de projeto concluído).
+    capitulo('Conclusão do projeto', { tipo: 'cartao', duracao: 4, titulo: 'Projeto concluído', itens: [
+      'Entrega avaliada com a nota mínima de cada avaliador',
+      'Itens integrados no branch do projeto',
+      'A Pull Request do projeto aguarda a sua revisão',
+    ] }),
+  ],
+};

@@ -1,6 +1,6 @@
-// Os tipos do roteiro.mjs, para o teste do conteúdo (src/conteudo/landing.test.ts) conferir que o roteiro grava
-// só as mídias que a home usa e sem legenda sobreposta (US #467). O roteiro continua JavaScript: quem o roda é o
-// Node, pelo `npm run midia`.
+// Os tipos do roteiro.mjs, para os testes do conteúdo (src/conteudo/landing.test.ts e vitrine.test.ts) conferirem o
+// roteiro: as mídias que a home usa, sem legenda sobreposta (US #467), e a vitrine do tour com os seus capítulos. O
+// roteiro continua JavaScript: quem o roda é o Node, pelo `npm run midia`.
 
 export interface Tela {
   arquivo: string;
@@ -17,17 +17,26 @@ export interface Passo {
 }
 
 export interface Slide {
-  tipo: 'tela' | 'terminal';
+  tipo: 'tela' | 'terminal' | 'cartao';
   duracao: number;
+  /** O capítulo do roteiro a que o quadro pertence (os da vitrine). */
+  capitulo?: string;
   tela?: Tela;
   passos?: Passo[];
   legenda?: string;
+  /** Do quadro composto (cartao): o título e os itens, na identidade do tema claro. */
+  titulo?: string;
+  itens?: string[];
 }
 
 export interface MidiaDoRoteiro {
   nome: string;
+  /** O palco atrás da captura: o escuro da marca (padrão) ou o claro do app (a vitrine). */
+  fundo?: 'escuro' | 'claro';
   slides: Slide[];
 }
 
 export const TELAS: Record<string, Tela>;
 export const MIDIAS: MidiaDoRoteiro[];
+/** A vitrine do tour em tema claro: gravada à parte, ainda não usada pela home. */
+export const VITRINE: MidiaDoRoteiro;

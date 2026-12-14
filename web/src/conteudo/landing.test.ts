@@ -4,7 +4,7 @@ import {
   AMOSTRA_DO_PROJETO, BENEFICIOS, BOARD_WEB, CABECALHOS, CATALOGO, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, PASSOS,
   PERGUNTAS, PLANOS, PLATAFORMA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao, SECOES, SEGURANCA, tituloDaJanela,
 } from './landing';
-import { MIDIAS } from '../../midia/roteiro.mjs';
+import { MIDIAS, VITRINE } from '../../midia/roteiro.mjs';
 
 // Relativo a este arquivo (src/conteudo), e não à pasta de onde o Vitest foi chamado.
 const PUBLICO = join(__dirname, '..', '..', 'public');
@@ -239,8 +239,9 @@ describe('conteúdo da landing', () => {
   it('o roteiro grava só os vídeos que a home usa, e public/midia não guarda sobra', () => {
     const nome = (r: (typeof RECURSOS)[number]) => r.midia.poster.replace('/midia/', '').replace('.jpg', '');
     expect(MIDIAS.map((m) => m.nome)).toEqual(RECURSOS.filter((r) => r.midia.video).map(nome));
+    // Além das mídias da home, só a vitrine do tour em tema claro (gravada à parte, ainda não usada pela home — vitrine.test.ts).
     const arquivos = readdirSync(join(PUBLICO, 'midia')).map((f) => f.replace(/\.(mp4|webm|jpg|gif)$/, ''));
-    expect([...new Set(arquivos)].sort()).toEqual(RECURSOS.map(nome).sort());
+    expect([...new Set(arquivos)].sort()).toEqual([...RECURSOS.map(nome), VITRINE.nome].sort());
   });
 
   it('as mídias regravadas não têm legenda por cima do vídeo: a legenda é a da página, abaixo da moldura', () => {

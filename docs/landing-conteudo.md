@@ -167,6 +167,28 @@ fala do Orquestrador no topo da amostra do Board.
 O texto alternativo completo de cada uma está no campo `alt` da mídia em `landing.ts`, e a legenda no
 campo `legenda` do recurso.
 
+### A vitrine do tour em tema claro (`vitrine`)
+
+Além das mídias da home, o roteiro grava a **vitrine**: o tour do dev.kit em TEMA CLARO, num palco claro
+(`fundo: 'claro'`), em quatro capítulos na ordem do roteiro — e que a home **ainda não usa** (fica em
+`public/midia` para a entrada na landing que vier depois; o `landing.test.ts` a separa das mídias da home e o
+`vitrine.test.ts` a confere). Dura 44 s e, como as da home, não tem legenda por cima do vídeo.
+
+| Capítulo | Quadros | O que aparece (captura em `public/capturas`) |
+|---|---|---|
+| Orquestrador | 6 s | o projeto no Orquestrador: "Chat com work item como recurso · aprovado, aguardando disparo" → as abas Plano · Ondas · Impactos · **Propostas visuais** · Entregas · Histórico — `tela-projeto-claro.png` (projeto-impactos-desenho v007) |
+| Orquestrador | 6 s | a matriz de impacto: "Preencher com Orquestrador" → a grade de componentes × aplicações, com as obrigações de cada célula — `tela-matriz-claro.png` (matrix-task-grade v009) |
+| Acessar os fluxos | 9 s | o fluxo "Exemplo: planejar e executar" inteiro → os avaliadores do planejamento e da implementação, que devolvem a nota → "ao cumprir o objetivo", o fechamento no destino — `tela-fluxos-claro.png` (fluxos-aba v009) |
+| Ajustar um requisito | 9 s | o desenvolvedor escreve o ajuste na conversa da task → o agente responde com a correção e a tela → a evidência (o print, o log e o csv) — `tela-task-claro.png` (chat-task v006) |
+| Conclusão do projeto | 14 s | o fechamento do item → "OBJETIVO CUMPRIDO — conferido pelo dev.kit com as notas dos avaliadores" (`tela-fechamento-claro.png`, fechamento-reaproveitado v001) → a onda integrada no branch do projeto (`tela-projetos-claro.png`, executando-projetos v001) → o quadro final composto, "Projeto concluído" (o `tipo: 'cartao'` do gravador) |
+
+As capturas são do projeto de design do git.kit, com **dados de demonstração** e sem caminho de usuário
+(a `chat-task` v001 trazia um e ficou de fora). O quadro final é composto na identidade do tema claro porque
+nenhuma captura em tema claro mostra um projeto concluído. O `vitrine.test.ts` confere o tema no primeiro
+pixel de cada captura, os capítulos, os destaques dentro da tela, o documento do gravador e o orçamento — e
+guarda a correção do gravador em que o quadro inicial de uma mídia com vários quadros esvaía ao longo do quadro
+(dois pontos da animação no mesmo instante).
+
 ## Regravar as mídias (a cada versão do produto)
 
 1. **Telas novas** (quando a interface mudar): no git.kit, gere as capturas com um banco de
@@ -181,6 +203,7 @@ campo `legenda` do recurso.
    cd web
    npm run midia                  # todas as mídias e a imagem de compartilhamento
    npm run midia -- agente board  # só estas
+   npm run midia -- vitrine       # a vitrine do tour em tema claro
    ```
 
    Com `--gif=<pasta>` (ex.: `npm run midia -- codex design --gif=../saida/gifs`), ele grava também um

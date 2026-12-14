@@ -4,18 +4,20 @@
 //   npm run midia                     (todas)        npm run midia -- agente fluxos   (só estas)
 //   npm run midia -- codex design --gif=<pasta>       (e também um GIF curto de cada uma, na pasta dada —
 //                                                       fora de public: é para as notas da versão e a entrega)
+//   npm run midia -- vitrine                          (a vitrine do tour em tema claro, que a home ainda não usa)
 //
 // Requer o Chromium do Playwright (npx playwright install chromium) e um ffmpeg com libx264 e
 // libvpx-vp9 no PATH ou na variável FFMPEG. Cada cena é HTML com animações CSS; o gravador PARA as
 // animações e fotografa quadro a quadro, avançando o relógio delas (24 fps) — o resultado não
 // depende da velocidade da máquina. Ver docs/landing-conteudo.md.
+// Importado por um teste (src/conteudo/vitrine.test.ts), o módulo só expõe o HTML das cenas e o orçamento:
+// grava apenas quando é o ponto de entrada.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
-import { MIDIAS } from './roteiro.mjs';
+import { MIDIAS, VITRINE } from './roteiro.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAPTURAS = join(WEB, 'public', 'capturas');
@@ -26,6 +28,8 @@ const LARGURA = 1280;
 const ALTURA = 720;
 /** A pasta do --gif=<pasta>, quando pedida: além do vídeo, um GIF de cada mídia gravada. */
 const PASTA_DOS_GIFS = process.argv.find((a) => a.startsWith('--gif='))?.slice('--gif='.length);
+/** Tudo o que o gravador grava e conta no orçamento: as mídias da home e a vitrine do tour. */
+const GRAVADAS = [...MIDIAS, VITRINE];
 
 /** O orçamento do repositório (docs/arquitetura.md): por arquivo e no total da pasta. */
 export const ORCAMENTO = { porArquivo: 1.5 * 1024 * 1024, total: 25 * 1024 * 1024 };
@@ -50,7 +54,9 @@ function keyframes(nome, pontos, total) {
 function janela(nome, de, ate, total, fade = 0.35) {
   const pontos = [[0, 'opacity: 0'], [Math.max(0, de - 0.001), 'opacity: 0'], [de, 'opacity: 0'], [de + fade, 'opacity: 1']];
   if (de === 0) pontos.splice(0, 4, [0, 'opacity: 1']);
-  if (ate < total) pontos.push([ate - fade, 'opacity: 1'], [ate, 'opacity: 0'], [total, 'opacity: 0']);
+  // O "visível até começar a sumir" fica 1 ms antes do fim: no mesmo instante do "some", o CSS descarta o primeiro e o
+  // quadro esvaia do início ao fim (acontecia com o quadro inicial de uma mídia com vários slides, que não tem fade).
+  if (ate < total) pontos.push([Math.max(pontos.at(-1)[0], ate - fade - 0.001), 'opacity: 1'], [ate, 'opacity: 0'], [total, 'opacity: 0']);
   else pontos.push([total, 'opacity: 1']);
   return keyframes(nome, pontos, total);
 }
@@ -128,6 +134,24 @@ function slideDeTerminal(slide, id, inicio, total) {
   };
 }
 
+/** O quadro composto (o "cartão" do roteiro): a marca, o título e os itens na identidade do tema claro, entrando um a um. */
+function slideDeCartao(slide, id, inicio, total) {
+  const assentar = 'translate(-50%, -50%)';
+  let css = keyframes(`${id}-cartao`, [
+    [inicio, `opacity: 0; transform: translate(-50%, calc(-50% + 18px)); animation-timing-function: ease-out`],
+    [inicio + 0.8, `opacity: 1; transform: ${assentar}`],
+    [total, `opacity: 1; transform: ${assentar}`],
+  ], total);
+  const itens = slide.itens.map((item, i) => {
+    css += janela(`${id}-n${i}`, inicio + 0.9 + i * 0.35, total, total, 0.35);
+    return `<li class="${id}-n${i}">${escapar(item)}</li>`;
+  }).join('');
+  return {
+    css,
+    html: `<div class="cartao ${id}-cartao"><div class="cartao-marca">dev<b>.</b>kit</div><h1>${escapar(slide.titulo)}</h1><ul>${itens}</ul></div>`,
+  };
+}
+
 const ESTILO = `
 * { box-sizing: border-box; }
 html, body { margin: 0; width: ${LARGURA}px; height: ${ALTURA}px; overflow: hidden; background: #0d0d0d; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -148,6 +172,16 @@ html, body { margin: 0; width: ${LARGURA}px; height: ${ALTURA}px; overflow: hidd
 .prompt { color: #3987e5; }
 .digitar { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
 .mudo { color: #898781; } .ok { color: #4cc38a; } .aviso { color: #ffb547; }
+/* O palco claro da vitrine (fundo: 'claro'): a identidade do tema claro do app, para as capturas claras. */
+.slide-claro { background: radial-gradient(circle at 30% 20%, #ffffff, #f1f1ef 70%); }
+.slide-claro .recorte { box-shadow: 0 0 0 1px rgba(32, 37, 46, 0.06), 0 24px 70px rgba(32, 37, 46, 0.18); }
+.cartao { position: absolute; left: 50%; top: 50%; width: 840px; padding: 58px 66px 54px; border-radius: 20px; background: #ffffff;
+  border: 1px solid #dce1e8; box-shadow: 0 30px 80px rgba(32, 37, 46, 0.14); }
+.cartao-marca { font-size: 28px; font-weight: 700; color: #20252e; } .cartao-marca b { color: #e2261c; }
+.cartao h1 { margin: 14px 0 0; font-size: 64px; line-height: 1.08; color: #20252e; }
+.cartao ul { list-style: none; margin: 32px 0 0; padding: 0; }
+.cartao li { position: relative; padding-left: 44px; font-size: 26px; line-height: 1.5; color: #20252e; }
+.cartao li::before { content: '✓'; position: absolute; left: 0; top: 0; font-weight: 700; color: #246a3b; }
 `;
 
 /** O HTML da mídia inteira: os slides empilhados, cada um visível na sua janela de tempo. */
@@ -158,9 +192,10 @@ export function html(midia) {
   let inicio = 0;
   midia.slides.forEach((slide, i) => {
     const id = `s${i}`;
-    const parte = slide.tipo === 'tela' ? slideDeTela(slide, id, inicio, total) : slideDeTerminal(slide, id, inicio, total);
+    const parte = slide.tipo === 'tela' ? slideDeTela(slide, id, inicio, total)
+      : slide.tipo === 'cartao' ? slideDeCartao(slide, id, inicio, total) : slideDeTerminal(slide, id, inicio, total);
     css += janela(`${id}-slide`, inicio, i === midia.slides.length - 1 ? total : inicio + slide.duracao + 0.4, total, inicio === 0 ? 0 : 0.4) + parte.css;
-    corpo += `<section class="slide ${id}-slide">${parte.html}</section>`;
+    corpo += `<section class="slide${midia.fundo === 'claro' ? ' slide-claro' : ''} ${id}-slide">${parte.html}</section>`;
     inicio += slide.duracao;
   });
   return { total, documento: `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${corpo}</body></html>` };
@@ -224,7 +259,7 @@ async function compartilhar(navegador) {
 function conferirOrcamento() {
   let total = 0;
   const acima = [];
-  for (const midia of MIDIAS) {
+  for (const midia of GRAVADAS) {
     for (const ext of ['mp4', 'webm', 'jpg']) {
       const arquivo = join(SAIDA, `${midia.nome}.${ext}`);
       if (!existsSync(arquivo)) {
@@ -244,13 +279,23 @@ function conferirOrcamento() {
 }
 
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-mkdirSync(SAIDA, { recursive: true });
-const navegador = await chromium.launch();
-try {
-  const pagina = await navegador.newPage({ viewport: { width: LARGURA, height: ALTURA } });
-  for (const midia of MIDIAS.filter((m) => pedidas.length === 0 || pedidas.includes(m.nome))) await gravar(pagina, midia);
-  if (pedidas.length === 0) await compartilhar(navegador);
-} finally {
-  await navegador.close();
+
+async function main() {
+  // Aqui, e não no topo: importado por um teste, o módulo não carrega o Playwright.
+  const { chromium } = await import('@playwright/test');
+  mkdirSync(SAIDA, { recursive: true });
+  const navegador = await chromium.launch();
+  try {
+    const pagina = await navegador.newPage({ viewport: { width: LARGURA, height: ALTURA } });
+    for (const midia of GRAVADAS.filter((m) => pedidas.length === 0 || pedidas.includes(m.nome))) await gravar(pagina, midia);
+    if (pedidas.length === 0) await compartilhar(navegador);
+  } finally {
+    await navegador.close();
+  }
+  conferirOrcamento();
 }
-conferirOrcamento();
+
+// Só grava quando é o ponto de entrada (`node midia/gravar.mjs`): `node -e` não tem argv[1] de script, e os
+// argumentos extras do -e viram argv[1] — a comparação por caminho absoluto, sem lançar erro, cobre os dois.
+const entrada = process.argv[1] ? resolve(process.argv[1]).toLowerCase() : '';
+if (entrada === fileURLToPath(import.meta.url).toLowerCase()) await main();
