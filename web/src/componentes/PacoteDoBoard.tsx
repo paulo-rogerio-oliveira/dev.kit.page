@@ -5,13 +5,17 @@ import type { EstadoDoArtefato } from '../api/remoto';
 import { useSessao } from '../sessao';
 import { ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDoProjeto';
 import type { CriacaoDoBoard } from './CriacaoRemota';
+import type { ArtefatosLocais } from '../api/artefatosLocais';
 
 /** Só o painel aberto lê o detalhe, os pedidos e seus links. Chat e Board continuam montados. */
-export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previsaoRemota, skillNoRetrato, capacidade, desabilitado, criacao, agora }: {
+export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previsaoRemota, skillNoRetrato, configuracaoNoRetrato, capacidade, desabilitado, criacao, agora,
+  locais }: {
   nome: string; slug: string; branch: string; repositorios: string[]; estados: EstadoDoArtefato[];
   capacidade: boolean; desabilitado: boolean; criacao: CriacaoDoBoard; agora: number;
   previsaoRemota?: PrevisaoRemotaDoPacote[] | null;
   skillNoRetrato?: string | null;
+  configuracaoNoRetrato?: 'Debug' | 'Release' | null;
+  locais?: ArtefatosLocais | null;
 }) {
   const { sessao } = useSessao();
   const [aberto, setAberto] = useState(false);
@@ -20,6 +24,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
   const [pedidos, setPedidos] = useState<PedidoDoPacote[]>([]);
   const [erro, setErro] = useState('');
   const [semAcesso, setSemAcesso] = useState(false);
+  const [edicaoConflitante, setEdicaoConflitante] = useState(false);
   const [revisao, setRevisao] = useState(0);
   const [atualizando, setAtualizando] = useState(false);
   const previsaoPedida = useRef('');
@@ -36,7 +41,7 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       const resumo = resumos.find(p => p.slug === slug);
       if (!resumo) throw new Error('Sincronize este projeto no host para ver o pacote.');
       const p = await api.projeto(token, resumo.id, controlador.signal);
-      if (!controlador.signal.aborted) { setProjeto(p); setSemAcesso(false); setErro(''); }
+      if (!controlador.signal.aborted) { setProjeto(p); setSemAcesso(false); setEdicaoConflitante(false); setErro(''); }
     }).catch(e => { if (!controlador.signal.aborted) {
       setErro(mensagemDaFalha(e));
       if (e instanceof ErroDaApi && [401, 403].includes(e.status)) setSemAcesso(true);
@@ -70,13 +75,14 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
   }, [aberto, token, id, ids, revisao, desfecho]);
 
   const podeEditar = !projeto || projeto.papel === 'editor' || projeto.papel === 'dono';
-  const bloqueado = desabilitado || criacao.desabilitado || semAcesso || !podeEditar || !capacidade;
-  const motivo = !podeEditar || semAcesso ? 'Gerar pacote exige editor ou dono do projeto.' : criacao.motivo;
-  const assinatura = JSON.stringify([slug, projeto?.versao, projeto?.branch, projeto?.skillDoPacote ?? '', projeto?.repositorios, revisao]);
+  const bloqueado = desabilitado || criacao.desabilitado || semAcesso || edicaoConflitante || !podeEditar || !capacidade;
+  const motivo = !podeEditar || semAcesso ? 'Gerar pacote e editar a configuração exige editor ou dono do projeto.' : criacao.motivo;
+  const assinatura = JSON.stringify([slug, projeto?.versao, projeto?.branch, projeto?.skillDoPacote ?? '', projeto?.configuracaoDoPacote ?? 'Debug', projeto?.repositorios, revisao]);
   const previsao = consultaDaPrevisao?.assinatura === assinatura && consultaDaPrevisao.comandoId
     ? criacao.origensDoPacote.find(p => p.projeto === slug && p.comandoId === consultaDaPrevisao.comandoId) : undefined;
   const previsaoRemotaAtual = previsaoRemota != null && !!projeto && projeto.branch === branch
     && (projeto.skillDoPacote ?? '') === (skillNoRetrato ?? '')
+    && (projeto.configuracaoDoPacote ?? 'Debug') === (configuracaoNoRetrato ?? 'Debug')
     && JSON.stringify(projeto.repositorios.map(normalizarRepo).sort()) === JSON.stringify(repositorios.map(normalizarRepo).sort());
   // (projeto visual, item 1) A previsão diz a skill de CADA repositório e a origem dela; sem a origem (o host anterior), a skill
   // da previsão é a escolha antiga do projeto.
@@ -95,6 +101,15 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     });
   }, [aberto, bloqueado, projeto, previsaoRemotaAtual, assinatura, criacao, slug]);
 
+  async function salvarConfiguracao(valor: 'Debug' | 'Release') {
+    if (!projeto || !token || bloqueado) throw new Error(motivo);
+    try { setProjeto(await api.editarConfiguracaoDoPacote(token, projeto.id, projeto.versao, valor)); }
+    catch (e) {
+      if (e instanceof ErroDaApi && [401, 403].includes(e.status)) setSemAcesso(true);
+      if (e instanceof ErroDaApi && e.status === 409) setEdicaoConflitante(true);
+      throw e;
+    }
+  }
   async function gerar(projeto: string, opcoes = {}) { setAberto(true); return criacao.gerarArtefato(projeto, opcoes); }
   return <div className="pacote-do-board">
     <button className="br-ver" aria-expanded={aberto} onClick={() => setAberto(a => !a)}>{aberto ? 'Recolher pacote' : 'Ver pacote do projeto'}</button>
@@ -103,7 +118,9 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
       skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
-      abrirPrevia={criacao.desabilitado ? undefined : criacao.abrirPrevia} />
+      abrirPrevia={criacao.desabilitado ? undefined : criacao.abrirPrevia}
+      locais={locais} mostrarLocais={false}
+      configuracaoDoPacote={projeto?.configuracaoDoPacote ?? 'Debug'} salvarConfiguracao={projeto ? salvarConfiguracao : undefined} />
       : <button className="br-btn br-gerar" disabled={bloqueado || estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado))}
         title={motivo} onClick={() => void gerar(slug)}>Gerar pacote</button>}
   </div>;

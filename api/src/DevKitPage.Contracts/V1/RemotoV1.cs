@@ -25,17 +25,30 @@ public sealed record HeartbeatV1(
 /// </summary>
 public sealed record RetratoV1(
     int Contrato, string MaquinaId, DateTimeOffset GeradoEm, IReadOnlyList<ProjetoNoRetratoV1>? Projetos,
-    IReadOnlyList<FluxoNoRetratoV1>? Fluxos, IReadOnlyList<PendenciaNoRetratoV1>? Pendencias);
+    IReadOnlyList<FluxoNoRetratoV1>? Fluxos, IReadOnlyList<PendenciaNoRetratoV1>? Pendencias,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<TurnoDoChatV1>? Turnos = null);
+
+/// <summary>Identidade opaca de um turno cancelável; sessão nula é a conversa do Orquestrador.</summary>
+public sealed record TurnoDoChatV1(string Id, DateTimeOffset DesdeEm, string? Sessao = null);
 
 /// <summary>Um projeto do Orquestrador no retrato: a situação (<see cref="ProjetosV1.Situacoes"/>), a onda corrente e os itens.</summary>
+/// <param name="DisparadoEm">
+/// (campo novo, boards-estados r3) A marca de disparo do projeto, a mesma de <see cref="ProjetoV1.DisparadoEm"/>, que o host
+/// produz: com ela, o card do Board separa o aprovado em execução do que aguarda o disparo. Ausente ou nula (o dev.kit
+/// anterior, ou o aprovado ainda não disparado), o Board deriva pelos itens e pelas execuções, como antes.
+/// </param>
 public sealed record ProjetoNoRetratoV1(string Slug, string Nome, string Situacao, int OndaAtual, IReadOnlyList<ItemNoRetratoV1>? Itens,
     IReadOnlyList<string>? Repositorios = null, string? Branch = null, IReadOnlyList<ArtefatoNoRetratoV1>? Artefatos = null,
-    bool? PodeGerarArtefato = null, string? SkillDoPacote = null, IReadOnlyList<PrevisaoDoPacoteV1>? PrevisaoDoPacote = null);
+    bool? PodeGerarArtefato = null, string? SkillDoPacote = null, IReadOnlyList<PrevisaoDoPacoteV1>? PrevisaoDoPacote = null,
+    string? ConfiguracaoDoPacote = null, DateTimeOffset? DisparadoEm = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ArtefatosLocaisNoRetratoV1? ArtefatosLocais = null);
 
 /// <summary>Progresso do executor. Sem caminho local ou link; download é consultado pela API com a ACL do projeto.</summary>
 public sealed record ArtefatoNoRetratoV1(long Id, string Tipo, string Repositorio, string Sha, string Estado,
     string Etapa, string Detalhe, long IdRemoto, DateTimeOffset CriadoEm,
-    string? PedidoId = null, string? Branch = null, ProdutorDoArtefatoV1? Produtor = null);
+    string? PedidoId = null, string? Branch = null, ProdutorDoArtefatoV1? Produtor = null, string? ConfiguracaoDoPacote = null);
 
 /// <summary>
 /// O produtor do pacote de um repositório (lista branca: nunca a skill executável). <paramref name="Origem"/> (projeto visual,
@@ -200,7 +213,13 @@ public static class RemotoV1
     /// o dev.kit só usa a rota do recurso que viu aqui.
     /// </summary>
     public static IReadOnlyList<string> RecursosDaApi { get; } =
-        [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask, RecursoFluxosTipados];
+        [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask,
+            RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,
+            RecursoArtefatosLocais, RecursoOperacoesDePreview, RecursoCancelarTurno];
+
+    /// <summary>Retrato de artefatos locais; não concede acesso ao loopback do host.</summary>
+    public const string RecursoArtefatosLocais = "retrato-artefatos-locais-v1";
+    public const string RecursoOperacoesDePreview = "preview-local-v1";
 
     /// <summary>Política versionada e recibo da finalização confirmada pelo host.</summary>
     public const string RecursoFluxosTipados = "fluxos-tipados-v1";
@@ -211,6 +230,7 @@ public static class RemotoV1
     /// (<see cref="ComandoNovoV1.Sessao"/>) na fila. Só com ele o dev.kit publica as falas da task e a marca de conversável.
     /// </summary>
     public const string RecursoConversaDaTask = "conversa-da-task";
+    public const string RecursoCancelarTurno = "cancelar-turno-do-chat";
 
     /// <summary>
     /// A API aceita o comando <see cref="ConversaV1.ComandoCatalogo"/> e guarda o catálogo da máquina

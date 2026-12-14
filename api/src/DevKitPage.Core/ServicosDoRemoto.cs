@@ -98,6 +98,8 @@ public static partial class RegrasDoRemoto
                 return $"projetos[{i}]: repositórios e branch inválidos para a geração de artefatos.";
             if ((projeto.SkillDoPacote?.Length ?? 0) > 200 || CaminhoLocal(projeto.SkillDoPacote ?? ""))
                 return $"projetos[{i}]: skill do pacote inválida.";
+            if (projeto.ConfiguracaoDoPacote is not (null or "Debug" or "Release"))
+                return $"projetos[{i}]: configuração do pacote inválida.";
             if ((projeto.Artefatos?.Count ?? 0) > 500
                 || (projeto.Artefatos ?? []).Where(a => a is not null).Select(a => a.Id).Distinct().Count() != (projeto.Artefatos?.Count ?? 0)
                 || (projeto.Artefatos ?? [])
@@ -116,8 +118,11 @@ public static partial class RegrasDoRemoto
                     || a.Estado is not ("enfileirando" or "enfileirado" or "gerando" or "agente-pendente" or "nao-aplicavel" or "local-pronto" or "envio-pendente" or "registro-pendente" or "publicado" or "falhou" or "expirado")
                     || a.Etapa is null || a.Etapa.Length > 100 || a.Detalhe is null || a.Detalhe.Length > 1000 || CaminhoLocal(a.Detalhe)
                     || (a.PedidoId is { } pedidoId && (pedidoId.Length > 64 || !pedidoId.All(char.IsAsciiLetterOrDigit)))
+                    || a.ConfiguracaoDoPacote is not (null or "Debug" or "Release")
                     || (a.Branch?.Length ?? 0) > 200 || CaminhoLocal(a.Branch ?? "") || !ProdutorValido(a.Produtor))
                     return $"projetos[{i}]: estado de artefato inválido ou com caminho local.";
+            if (RegrasDosArtefatosLocais.Validar(projeto.ArtefatosLocais) is { Length: > 0 } erroArtefatos)
+                return $"projetos[{i}]: {erroArtefatos}";
             var itens = projeto.Itens ?? [];
             if (itens.Count > RemotoV1.MaximoDeItens)
                 return $"projetos[{i}]: até {RemotoV1.MaximoDeItens} itens.";
@@ -148,6 +153,14 @@ public static partial class RegrasDoRemoto
                     return $"fluxos[{i}]: recibo da finalização incompatível com a sessão. {problema}";
             }
         }
+
+        var turnos = retrato.Turnos ?? [];
+        if (turnos.Count > RemotoV1.MaximoDeFluxos + 1
+            || turnos.Select(t => t?.Sessao).Distinct(StringComparer.Ordinal).Count() != turnos.Count)
+            return "O retrato admite um turno por conversa, até o limite de fluxos mais o Orquestrador.";
+        if (turnos.Any(t => t is null || !MaquinaIdValido(t.Id) || !t.Id.StartsWith("turno-", StringComparison.Ordinal) || t.DesdeEm == default
+            || t.Sessao is not null && (!MaquinaIdValido(t.Sessao) || !fluxos.Any(f => f.Id == t.Sessao && f.Conversavel == true))))
+            return "Informe id e início válidos para cada turno e uma execução conversável para a task.";
 
         var pendencias = retrato.Pendencias ?? [];
         if (pendencias.Count > RemotoV1.MaximoDePendencias)
@@ -202,6 +215,9 @@ public static partial class RegrasDoRemoto
             yield return ($"projetos[{i}].slug", p.Slug);
             yield return ($"projetos[{i}].nome", p.Nome);
             yield return ($"projetos[{i}].situacao", p.Situacao);
+            if (p.ArtefatosLocais is { } locais)
+                foreach (var campo in RegrasDosArtefatosLocais.Textos(locais, $"projetos[{i}].artefatosLocais"))
+                    yield return campo;
             yield return ($"projetos[{i}].branch", p.Branch);
             yield return ($"projetos[{i}].skillDoPacote", p.SkillDoPacote);
             foreach (var previsao in p.PrevisaoDoPacote ?? [])

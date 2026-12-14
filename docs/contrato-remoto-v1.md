@@ -67,6 +67,11 @@ O serviço do Windows (`GitKit.Scheduler`) envia a cada `IntervaloDoHeartbeatSeg
 Uma FOTO inteira do estado, enviada quando ele muda. Substitui a anterior; a mais velha que chegar depois (pelo
 `geradoEm`) é aceita com `aplicado: false` e descartada.
 
+A comparação participa da atualização no banco, inclusive com envios simultâneos. O mesmo carimbo ainda pode
+substituir o conteúdo, como no contrato atual. Se o relógio do desktop estiver adiantado, `geradoEm` é limitado à hora
+do recebimento na API, tanto no documento lido quanto no metadado da máquina: a foto seguinte não fica presa no futuro.
+O retrato pode cadastrar a máquina antes do heartbeat; isso não a marca conectada. Um heartbeat não altera a foto.
+
 ```json
 {
   "contrato": 1, "maquinaId": "3f2b9c0e5d7a4b1f8e6d2c4a9b0f1e3d", "geradoEm": "2026-11-03T12:00:00Z",
@@ -88,6 +93,10 @@ Uma FOTO inteira do estado, enviada quando ele muda. Substitui a anterior; a mai
 
 - Situação do projeto e do item: as de `ProjetosV1` (`rascunho`, `aguardando`, `aprovado`, `pausado`, `fechando`,
   `concluido`; `planejado`, `rodando`, `pergunta`, `integrado`, `falhou`).
+- (campo novo, boards-estados) `disparadoEm`, opcional no projeto: a marca de disparo, a mesma de `ProjetoV1.disparadoEm`,
+  produzida pelo host. Com ela, o card do Board mostra o aprovado como em execução. Ausente ou nula (o dev.kit anterior, ou o
+  aprovado ainda não disparado), o Board deriva como antes: um item fora de `planejado` ou uma execução do projeto no retrato.
+  Data fora do formato ISO é 400, como qualquer forma fora do contrato.
 - Pendência: `tipo` é `pergunta`, `aprovacao` ou `falha`. `pergunta`, `opcoes` e `jaTentei` são os campos do
   `[GITKIT:PERGUNTA]` — as decisões remotas (fase 3 da proposta, item 9 do plano) os mostram como botões. O `id` é estável: é por ele que a resposta volta.
 - Tetos: 256 KB de corpo; 50 projetos de até 100 itens, 100 fluxos, 100 pendências de até 10 opções; nomes e títulos
@@ -286,8 +295,11 @@ O dev conversa pelo site e pelo celular com o agente de UMA task, e não só com
 - **Leitura:** `GET /api/remoto/maquinas/{maquina}/sessoes/{sessao}/conversa` devolve o mesmo `ConversaDaMaquinaV1`, só com a
   task: as últimas 50 falas, as mensagens com esse destino e as respostas a elas. A `sessao` segue a regra do id (letras,
   dígitos e hífen, até 64); fora dela, 404. O `GET /maquinas/{maquina}/conversa` deixa de trazer a conversa das tasks, então
-  o chat do Orquestrador não mistura. O SSE é o mesmo da máquina, e cada evento traz `fala.sessao` e `comando.sessao`, pelos
-  quais o site separa as conversas.
+  o chat do Orquestrador não mistura, inclusive as respostas aos comandos. O SSE é o mesmo da máquina, e cada evento traz
+  `fala.sessao`, `comando.sessao` e `resposta.sessao`, pelos quais o site separa as conversas. A sessão da resposta é derivada
+  pela API do contexto do comando, sem coluna nova; eventos antigos são enriquecidos na leitura, preservando o journal.
+  O site usa o campo novo quando presente, mesmo que a resposta chegue antes do evento do comando, e mantém a correlação
+  por comando para servidores anteriores. Uma fala vinculada a comando de outra sessão é recusada com 409.
 - **No Azure SQL:** a coluna `FalasRemotas.Sessao` e o índice dela vêm de `api/scripts/sqlserver/ConversaDaTask.sql`, que
   deve rodar antes de publicar a API.
 
@@ -345,7 +357,15 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
 - Tetos: nome e repositório até 200 caracteres; até 20 repositórios; definição até 3000; `nivel` é `usuario`, `time` ou
   `empresa` (vazio é o padrão do `devcli`). Contam no `Remoto:ComandosPorHora`, como a mensagem.
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
-- **O site não aprova nem dispara projeto**: não há comando para isso.
+- **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
+  `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido
+  tipado à máquina, sem comando de shell nem opção de pular portões. `aprovar` não leva item e só vale no projeto que
+  aguarda aprovação (o dev.kit grava a aprovação e, com espelho, cria os work items no estado inicial, sem disparar);
+  `disparar` só no aprovado (a onda que espera; `item` opcional) e `retomar` só no pausado, sem item. A API confere,
+  ANTES da fila, o papel de editor ou dono, a situação exigida e a matriz do projeto (`ProntidaoDoDisparoRemoto`): a
+  recusa é **409** `matrix-pendente`, sem gravar comando nem enviar à fila. O dev.kit repete os portões antes de
+  executar e responde `concluido` ou `recusado` com o motivo; enfileirar não confirma a execução. Um dev.kit anterior à
+  separação de Aprovar e Disparar não executa `aprovar`: o pedido fica recusado ou expira na fila, sem aprovar nada.
 - **Teto de versões do design:** a criação não grava versão, então não consome o teto do plano (`GET /api/design/uso`); o
   formulário do site mostra o uso e avisa quando o teto está cheio, porque as versões seguintes do projeto serão recusadas
   no envio (413).
@@ -397,6 +417,34 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
   `integrar-item` segue pelo `aprovar` do snapshot.
 - **Azure SQL:** a tabela `PendenciasDispensadas` e as colunas `ComandosRemotos.Contexto`, `FalasRemotas.Anexos` e
   `RespostasDasDecisoes.Dispositivo` vêm de `api/scripts/sqlserver/BoardRemoto.sql` (idempotente). Sem configuração nova.
+
+## Cancelar o turno ativo de qualquer chat
+
+O recurso opcional `cancelar-turno-do-chat` entra em `HeartbeatRecebidoV1.recursos`. Somente após esse anúncio o host
+publica `retrato.turnos`: até um turno por conversa, no máximo 101 (100 execuções e o Orquestrador).
+Cada entrada tem `{ "id": "turno-<identidade opaca>", "desdeEm": "<UTC>", "sessao": "exec-<id>" }`;
+`sessao` ausente/nula identifica o Orquestrador, e na task corresponde a uma execução `conversavel` do mesmo retrato.
+A identidade muda em cada turno, também após restauração ou troca de agente. A lista é substituída a cada retrato;
+ausente significa host sem suporte. Não publicar caminhos, prompt ou id interno da sessão.
+
+O site envia `POST /api/remoto/comandos` com `tipo: "cancelar-turno"`, `texto` igual ao id do turno observado e
+`sessao` igual ao destino da entrada (ausente no Orquestrador). Usa JWT do usuário, máquina dele, origem/dispositivo,
+idempotência pelo id do comando e a mesma fila/TTL. O reenvio com outra conversa é `409 id-em-uso`.
+Não abre turno do agente e não conta no limite por hora de mensagens; mantém o limite de chamadas por minuto.
+A API exige host aberto/conectado e turno publicado para aquele destino; sem isso, `409 turno-indisponivel`.
+O host confere novamente antes de cancelar: se o turno acabou, mudou ou o pedido venceu, recusa sem cancelar outro.
+Outra instância pode receber a solicitação quando for a dona da conversa, respeitando o prazo.
+
+`202`/`na-fila` e `entregue` significam solicitação em trânsito, não cancelamento confirmado. O host usa o mesmo token
+do botão desktop e aguarda o término do turno exato; só então publica `concluido`. Sem confirmação no prazo, responde
+`recusado`, com motivo. Resposta e estado ficam duráveis e chegam pelo SSE/histórico da conversa correta. Repetir a fila
+não cancela o turno seguinte nem duplica o desfecho. Conversa, pasta e processo da task continuam disponíveis.
+
+No desktop e no Board web/celular, task e Orquestrador apresentam uma única ação textual **Cancelar** no canto inferior
+direito da mensagem ativa, abaixo da atividade. Não fica no compositor nem nas mensagens anteriores. O site mantém
+o estado de solicitação até o desfecho confirmado; sem host disponível, desabilita a ação. API/host antigos continuam
+compatíveis sem o campo opcional. Pelo devcli, a operação equivalente permanece
+`sessao --alvo <destino> --cancelar-turno --aplicar`, com consulta do recibo do host; nenhum texto do chat autoriza a parada.
 
 ## Retenção
 

@@ -157,16 +157,23 @@ public static class RegrasDosArtefatos
     {
         if (acao is null)
             return "Envie a ação no projeto.";
+        if (acao.Acao == ArtefatosV1.AcaoPreviewLocal)
+            return RegrasDosArtefatosLocais.ValidarAcao(acao);
         if (acao.Acao is not (ArtefatosV1.AcaoArtefato or ArtefatosV1.AcaoAbrirPrevia))
-            return $"A ação no projeto é {ArtefatosV1.AcaoArtefato} ou {ArtefatosV1.AcaoAbrirPrevia}.";
+            return $"A ação no projeto é {ArtefatosV1.AcaoArtefato}, {ArtefatosV1.AcaoAbrirPrevia} ou {ArtefatosV1.AcaoPreviewLocal}.";
+        var operacaoDoPreviewLocal = acao.Receita is not null || acao.Aplicacao is not null || acao.Operacao is not null
+            || acao.Versao is not null || acao.Conjunto is not null;
         if (string.IsNullOrWhiteSpace(acao.Projeto) || acao.Projeto.Length > ProjetosV1.TamanhoMaximoDoSlug)
             return "Informe o projeto (o slug).";
         // (projeto visual, item 7) O "Abrir no app do dev": só o artefato cuja prévia local o app abre — nada de gerar.
         if (acao.Acao == ArtefatosV1.AcaoAbrirPrevia)
             return acao.Artefato is not > 0 ? "Informe o artefato da prévia local (o id positivo do host)."
                 : acao.Retomar is not null || acao.Conferir || !string.IsNullOrEmpty(acao.Repositorio) || !string.IsNullOrEmpty(acao.Sha)
-                    || !string.IsNullOrEmpty(acao.Formato) ? "Abrir a prévia local não gera nem retoma: informe só o projeto e o artefato."
+                    || !string.IsNullOrEmpty(acao.Formato) || operacaoDoPreviewLocal
+                    ? "Abrir a prévia local não gera nem retoma: informe só o projeto e o artefato."
                 : string.Empty;
+        if (operacaoDoPreviewLocal)
+            return "Não combine geração com campos de operação do preview local.";
         if (acao.Artefato is not null)
             return "O artefato é só da ação abrir-previa.";
         if (acao.Retomar is <= 0)

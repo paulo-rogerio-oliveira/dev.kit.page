@@ -7,6 +7,14 @@
 .br-mensagens.br-conversa {flex-direction:column; align-items:stretch; justify-content:flex-start; padding:20px 24px; gap:12px; overflow:auto}
 .br-dia {text-align:center; color:var(--muted); font-size:11px; margin:0 0 4px; flex:none}
 .br-chat-vazio {margin:auto; color:var(--muted); text-align:center}
+.br-turno-ativo {display:flex; gap:12px; width:min(100%,800px); align-self:flex-start; flex:none; padding:8px 0; box-sizing:border-box}
+.br-turno-spinner {flex:none; width:24px; height:24px; border:2px solid var(--tint); border-right-color:var(--accent); border-bottom-color:var(--accent); border-radius:50%; animation:br-girar 1s linear infinite}
+.br-turno-fim {flex:none; width:24px}
+.br-turno-corpo {flex:1; min-width:0; display:flex; flex-direction:column; gap:8px}
+.br-turno-titulo {font-size:12px; color:var(--accent)}
+.br-turno-estado {font-size:12px; line-height:1.4; color:var(--muted); margin:0; overflow-wrap:anywhere}
+.board-remoto .br-cancelar-turno {align-self:flex-end; color:var(--accent); border-color:var(--needline); min-height:32px}
+@media (prefers-reduced-motion:reduce) {.br-turno-spinner {animation:none}}
 .br-msg {align-self:flex-start; width:fit-content; max-width:min(88%,760px); border:1px solid var(--line); border-radius:11px; background:var(--surface); padding:10px 12px; color:var(--ink); flex:none; overflow-wrap:anywhere}
 .br-msg p {font:13px/1.45 'Segoe UI',system-ui,sans-serif; margin:4px 0 0; color:var(--ink); white-space:pre-wrap}
 .br-voce {align-self:flex-end; background:var(--bluetint)}
@@ -23,8 +31,10 @@
 .br-branch {font-size:10.5px; color:var(--muted); margin-top:5px; overflow-wrap:anywhere}
 .br-contexto {position:absolute; bottom:calc(100% + 6px); left:0; z-index:1; width:min(360px,100%); box-sizing:border-box; padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 4px 20px #0002}
 .br-contexto label {display:block; color:var(--ink); font-size:12px; margin-bottom:8px}
-.br-contexto input {display:block; width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--borda-controle); border-radius:5px; background:var(--panel); color:var(--ink); padding:6px; font:inherit}
+.br-contexto input, .br-contexto select {display:block; width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--borda-controle); border-radius:5px; background:var(--panel); color:var(--ink); padding:6px; font:inherit}
 .br-contexto p {color:var(--muted); font-size:11px; margin:6px 0}
+.br-contexto-filtro>strong {display:block; margin-bottom:10px; color:var(--ink); font-size:14px}
+.br-contexto-filtro .br-contexto-selecionado {overflow-wrap:anywhere}
 /* O catálogo do dev.kit nos atalhos (remote-control-v3): as opções e a linha com a data e o Atualizar. */
 .br-opcoes {max-height:min(240px,40vh); overflow:auto; margin:0 0 8px; border:1px solid var(--line); border-radius:7px; background:var(--panel)}
 .br-opcoes-grupo {display:block; padding:6px 9px 2px; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.04em}
@@ -54,6 +64,10 @@
 .br-dica-texto span {display:block}
 .br-dica:hover .br-dica-texto,.br-dica:focus-within .br-dica-texto,.br-dica-texto.br-dica-aberta {display:block}
 .br-composer-ativo .br-bottom .br-chip-fluxo {color:var(--ink); background:var(--violettint); border-color:var(--violettint)}
+.br-fluxo-modelo {display:inline-flex; align-items:stretch; flex-wrap:wrap; max-width:100%; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:var(--surface)}
+.br-composer-ativo .br-bottom .br-fluxo-modelo button {min-width:0; max-width:100%; border:0; border-radius:0; overflow-wrap:anywhere; white-space:normal}
+.br-composer-ativo .br-bottom .br-fluxo-modelo button+button {border-left:1px solid var(--line); color:var(--ink); background:var(--violettint)}
+.br-composer-ativo .br-bottom .br-fluxo-modelo button:focus-visible {outline:2px solid var(--violet); outline-offset:-2px}
 .br-composer-ativo .br-bottom .br-chip-fluxo.br-chip-falta {color:var(--accent); background:var(--tint); border-color:var(--needline)}
 .br-falta {color:var(--accent); margin-top:6px}
 /* As imagens das falas (correções do board remoto): a miniatura abre o modal; a que não chegou é o aviso. */
@@ -74,6 +88,7 @@
   /* (ajuste 6) No celular o painel do atalho é uma folha FIXA no alto: dentro do chat (overflow escondido) e com o teclado aberto,
      a lista ficava cortada acima do compositor — o seletor parecia não listar nada. */
   .br-contexto {position:fixed; top:8px; left:8px; right:8px; bottom:auto; width:auto; max-height:calc(100dvh - 16px); overflow:auto; z-index:25; box-shadow:0 10px 40px #0005}
+  .br-contexto-filtro {top:50%; left:12px; right:12px; transform:translateY(-50%)}
   .br-opcoes {max-height:min(320px,45dvh)}
   .br-composer-ativo .br-contexto .br-opcao {padding:9px 10px; font-size:13px}
   .br-dica-texto {left:auto; right:-40px; transform:none}

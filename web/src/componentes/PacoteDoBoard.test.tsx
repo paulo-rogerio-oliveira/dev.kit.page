@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { api } from '../api/cliente';
+import { api, ErroDaApi } from '../api/cliente';
 import type { Projeto, ResumoDoProjeto, PedidoDoPacote, OrigensDoPacote } from '../api/projetos';
 import { PacoteDoBoard } from './PacoteDoBoard';
 import { useCriacaoRemota, type CriacaoDoBoard } from './CriacaoRemota';
@@ -25,7 +25,35 @@ function montar(p = projeto) {
 }
 afterEach(() => vi.restoreAllMocks());
 
+it('configuração padrão é Debug e a edição envia só o valor com a versão atual', async () => {
+  const tela = montar();
+  const salvar = vi.spyOn(api, 'editarConfiguracaoDoPacote').mockResolvedValue({ ...projeto, versao: 8, configuracaoDoPacote: 'Release' });
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  await waitFor(() => expect(tela.detalhe).toHaveBeenCalled());
+  expect(screen.getByLabelText('Configuração do pacote')).toHaveValue('Debug');
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Release');
+  expect(salvar).toHaveBeenCalledExactlyOnceWith('token-demo', 1, 7, 'Release');
+  await waitFor(() => expect(screen.getByLabelText('Configuração do pacote')).toHaveValue('Release'));
+  expect(tela.gerar).not.toHaveBeenCalled();
+  salvar.mockResolvedValue({ ...projeto, versao: 9, configuracaoDoPacote: 'Debug' });
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Debug');
+  expect(salvar).toHaveBeenLastCalledWith('token-demo', 1, 8, 'Debug');
+});
+
+it.each([401, 403, 409])('configuração recusada com %i conserva a escolha até releitura', async status => {
+  const tela = montar({ ...projeto, configuracaoDoPacote: 'Release' });
+  const salvar = vi.spyOn(api, 'editarConfiguracaoDoPacote').mockRejectedValue(new ErroDaApi(status, 'Releia a configuração.'));
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  await waitFor(() => expect(tela.detalhe).toHaveBeenCalled());
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Debug');
+  expect(salvar).toHaveBeenCalledOnce();
+  expect(screen.getByRole('status')).toHaveTextContent('Releia a configuração');
+  expect(screen.getByLabelText('Configuração do pacote')).toHaveValue('Release');
+  expect(screen.getByLabelText('Configuração do pacote')).toBeDisabled();
+});
+
 it('a conferência usa o mesmo ID do transporte e descarta respostas sem comando associado', async () => {
+  // As respostas da fila sem ID não provam a origem do pacote.
   const texto = JSON.stringify({ tipo: 'origens-artefato', projeto: 'demo', resultados: [] });
   const criar = vi.fn().mockResolvedValue({ ok: true });
   const conversa = { conversa: { comandos: [], respostas: [
@@ -106,7 +134,7 @@ it('o Board não escolhe a skill do pacote: sem seletor nem gravação, com o ca
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
   await waitFor(() => expect(tela.links).toHaveBeenCalledWith('token-demo', 1, expect.any(AbortSignal)));
   expect(screen.getByLabelText('Skill do pacote por repositório')).toBeInTheDocument();
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Configuração do pacote' })).toBeInTheDocument();
   expect(screen.queryByLabelText('Skill do pacote (opcional)')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Editar as skills no Catálogo' })).toHaveAttribute('href', '/catalogo');
   expect(salvar).not.toHaveBeenCalled(); expect(tela.gerar).not.toHaveBeenCalled();
@@ -142,8 +170,29 @@ it('leitor consulta o pacote mas não gera', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
   await waitFor(() => expect(tela.links).toHaveBeenCalled());
   expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Configuração do pacote' })).toBeDisabled();
   expect(tela.gerar).not.toHaveBeenCalled(); expect(tela.conferir).not.toHaveBeenCalled();
+});
+
+it('resposta de links em andamento não libera a configuração após 409; só reler o projeto libera com a nova versão', async () => {
+  const tela = montar({ ...projeto, configuracaoDoPacote: 'Debug' });
+  let concluir!: (p: PedidoDoPacote[]) => void;
+  tela.pedido.mockReturnValueOnce(new Promise(pronto => { concluir = pronto; }));
+  const salvar = vi.spyOn(api, 'editarConfiguracaoDoPacote').mockRejectedValue(new ErroDaApi(409, 'O projeto mudou.'));
+  await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+  await waitFor(() => expect(tela.detalhe).toHaveBeenCalled());
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Release');
+  expect(screen.getByLabelText('Configuração do pacote')).toBeDisabled();
+  concluir([]);
+  await screen.findByRole('button', { name: 'Atualizar lista e links' });
+  expect(screen.getByLabelText('Configuração do pacote')).toBeDisabled();
+  expect(salvar).toHaveBeenCalledTimes(1);
+  tela.detalhe.mockResolvedValue({ ...projeto, versao: 8, configuracaoDoPacote: 'Debug' });
+  await userEvent.click(screen.getByRole('button', { name: 'Atualizar lista e links' }));
+  await waitFor(() => expect(screen.getByLabelText('Configuração do pacote')).toBeEnabled());
+  salvar.mockResolvedValue({ ...projeto, versao: 9, configuracaoDoPacote: 'Release' });
+  await userEvent.selectOptions(screen.getByLabelText('Configuração do pacote'), 'Release');
+  expect(salvar).toHaveBeenLastCalledWith('token-demo', 1, 8, 'Release');
 });
 
 it('reabrir após refresh descobre pedidos do desktop sem IDs na conversa e conserva todas as origens', async () => {
@@ -183,7 +232,7 @@ it('usa previsão nome/tipo projetada pelo host, inclusive para leitor', async (
   expect(tela.gerar).not.toHaveBeenCalled();
 });
 
-it.each(['leitor', 'editor'])('previsão de %s compara a URL da API com o nome sanitizado do retrato sem pedir conferência', async papel => {
+it.each(['leitor', 'editor'] as const)('previsão de %s compara a URL da API com o nome sanitizado do retrato sem pedir conferência', async papel => {
   const tela = montar({ ...projeto, papel, repositorios: ['https://github.com/acme/app', 'https://github.com/acme/web.git/'] });
   tela.unmount();
   render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/web', 'github.com/acme/app']}
@@ -196,7 +245,7 @@ it.each(['leitor', 'editor'])('previsão de %s compara a URL da API com o nome s
   expect(tela.conferir).not.toHaveBeenCalled(); expect(tela.gerar).not.toHaveBeenCalled();
   if (papel === 'leitor') {
     expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Configuração do pacote' })).toBeDisabled();
   }
 });
 
@@ -212,13 +261,14 @@ it.each(['git@github.com:acme/app.git', 'ssh://git@github.com/acme/app.git', 'HT
 });
 
 it.each([
-  { repo: 'github.com/outro/app', branch: 'feature/demo', skill: '' },
-  { repo: 'outro.example/acme/app', branch: 'feature/demo', skill: '' },
-  { repo: 'github.com/acme/app', branch: 'feature/outra', skill: '' },
-  { repo: 'github.com/acme/app', branch: 'feature/demo', skill: 'outra-skill' },
-])('normalização não aceita outra origem, branch ou skill: %j', async retrato => {
+  { repo: 'github.com/outro/app', branch: 'feature/demo', skill: '', configuracao: 'Debug' as const },
+  { repo: 'outro.example/acme/app', branch: 'feature/demo', skill: '', configuracao: 'Debug' as const },
+  { repo: 'github.com/acme/app', branch: 'feature/outra', skill: '', configuracao: 'Debug' as const },
+  { repo: 'github.com/acme/app', branch: 'feature/demo', skill: 'outra-skill', configuracao: 'Debug' as const },
+  { repo: 'github.com/acme/app', branch: 'feature/demo', skill: '', configuracao: 'Release' as const },
+])('normalização não aceita outra origem, branch, skill ou configuração: %j', async retrato => {
   const tela = montar({ ...projeto, papel: 'leitor', repositorios: ['https://github.com/acme/app'] }); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch={retrato.branch} skillNoRetrato={retrato.skill} repositorios={[retrato.repo]}
+  render(<PacoteDoBoard nome="Demo" slug="demo" branch={retrato.branch} skillNoRetrato={retrato.skill} configuracaoNoRetrato={retrato.configuracao} repositorios={[retrato.repo]}
     estados={[]} capacidade={false} desabilitado={false} agora={Date.now()} criacao={tela.criacao}
     previsaoRemota={[{ repositorio: retrato.repo, produtor: { nome: '', tipo: 'principal' }, motivo: 'PREVISAO_DIVERGENTE', aplicavel: true, formato: 'pacote' }]} />);
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));

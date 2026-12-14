@@ -1,0 +1,712 @@
+{
+  "versao": 14,
+  "autor": "paulo.rogerio",
+  "em": "2026-12-07T01:13:43.3171847+00:00",
+  "documento": {
+    "contrato": 1,
+    "aplicacao": "devkit",
+    "tipo": "mapa",
+    "id": "devkit",
+    "projeto": "",
+    "mapa": {
+      "nome": "dev.kit \u2014 servi\u00E7o, desktop, Board web, devcli e cat\u00E1logo",
+      "repositorios": [
+        "https://github.com/paulo-rogerio-oliveira/git.kit",
+        "https://github.com/paulo-rogerio-oliveira/dev.kit.page",
+        "https://github.com/paulo-rogerio-oliveira/dev.kit.catalogo"
+      ],
+      "componentes": [
+        {
+          "id": "design",
+          "nome": "Planejamento, propostas e fluxo Tela",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "setup",
+          "nome": "Setup Windows",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "modelos",
+          "nome": "Cat\u00E1logo e seletores de modelos",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "skills",
+          "nome": "Invent\u00E1rio e instrumenta\u00E7\u00E3o de skills",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "api",
+          "nome": "Disponibilidade, inicializa\u00E7\u00E3o e erros da API",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "sincronia",
+          "nome": "Contratos, acesso e sincroniza\u00E7\u00E3o de projetos",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "tema",
+          "nome": "Tema claro do site",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "navegacao",
+          "nome": "Rotas, menus e retorno no site",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "landing",
+          "nome": "Landing e conte\u00FAdo de recursos",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "validacao",
+          "nome": "Valida\u00E7\u00E3o integrada com usu\u00E1rio real",
+          "orientacao": "Escopo rastre\u00E1vel no planejamento de ajustes-2; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "artefatos-origem",
+          "nome": "Origem e ciclo da gera\u00E7\u00E3o",
+          "orientacao": "Rela\u00E7\u00E3o reutiliz\u00E1vel descoberta no c\u00F3digo da gera\u00E7\u00E3o de artefatos; reavaliar aplicabilidade em cada demanda."
+        },
+        {
+          "id": "artefatos-publicacao",
+          "nome": "Upload, registro e download dos artefatos",
+          "orientacao": "Rela\u00E7\u00E3o reutiliz\u00E1vel descoberta no c\u00F3digo da gera\u00E7\u00E3o de artefatos; reavaliar aplicabilidade em cada demanda."
+        },
+        {
+          "id": "artefatos-pacote",
+          "nome": "Pacote desktop .NET",
+          "orientacao": "Rela\u00E7\u00E3o reutiliz\u00E1vel descoberta no c\u00F3digo da gera\u00E7\u00E3o de artefatos; reavaliar aplicabilidade em cada demanda."
+        },
+        {
+          "id": "artefatos-preview",
+          "nome": "Build e publica\u00E7\u00E3o de preview web",
+          "orientacao": "Rela\u00E7\u00E3o reutiliz\u00E1vel descoberta no c\u00F3digo da gera\u00E7\u00E3o de artefatos; reavaliar aplicabilidade em cada demanda."
+        },
+        {
+          "id": "artefatos-interface",
+          "nome": "A\u00E7\u00F5es e resultados de artefatos nos clientes",
+          "orientacao": "Rela\u00E7\u00E3o reutiliz\u00E1vel descoberta no c\u00F3digo da gera\u00E7\u00E3o de artefatos; reavaliar aplicabilidade em cada demanda."
+        },
+        {
+          "id": "disparo",
+          "nome": "Prontid\u00E3o da matriz e disparo de projetos",
+          "orientacao": "Guarda de defini\u00E7\u00E3o da matriz antes de agendar, reservar, retomar ou aceitar disparo remoto de itens; descoberta no projeto fixes (item 1). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "ondas",
+          "nome": "Plano em ondas, cards e edi\u00E7\u00E3o de itens",
+          "orientacao": "Aba Ondas, cards por item e edi\u00E7\u00E3o em modal no desktop e no Board; descoberta no projeto fixes (itens 4 e 5). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "campos-workitem",
+          "nome": "Campos e transi\u00E7\u00E3o do work item",
+          "orientacao": "Registrado a partir da matriz workitems-code (demanda workitems-code) para a guarda de prontid\u00E3o. Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "code-ide",
+          "nome": "Projetos Code e perfis de IDE",
+          "orientacao": "Registrado a partir da matriz workitems-code (demanda workitems-code) para a guarda de prontid\u00E3o. Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "artefatos-configuracao",
+          "nome": "Configura\u00E7\u00E3o do pacote (Debug padr\u00E3o, Release opcional)",
+          "orientacao": "Configura\u00E7\u00E3o de build do pacote do projeto. Registrado a partir da matriz fixes (item 10). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "espelho-boards",
+          "nome": "Espelho do projeto no Azure Boards: n\u00EDvel e estados",
+          "orientacao": "Hierarquia do processo, n\u00EDvel do pai, tipos dos filhos e ciclo de estados movido pelos eventos do projeto. Registrado no planejamento do projeto boards-estados (27/11/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "documentacao",
+          "nome": "README e documenta\u00E7\u00E3o do produto",
+          "orientacao": "README.md e docs/ do git.kit descrevendo o produto atual (servi\u00E7o, desktop, Board e devcli); os caminhos citados na prosa s\u00E3o conferidos pelo teste de conven\u00E7\u00E3o. Registrado no planejamento do projeto readme-devkit (28/11/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "integracao-branches",
+          "nome": "Composi\u00E7\u00E3o e promo\u00E7\u00E3o entre branches",
+          "orientacao": "Merge de entregas entre linhas do produto: preservar altera\u00E7\u00F5es de origem e destinos, proced\u00EAncia por SHA, contratos e valida\u00E7\u00E3o de cada composi\u00E7\u00E3o. Descoberto no planejamento ajuste-5; reavaliar em cada demanda."
+        },
+        {
+          "id": "compilacao",
+          "nome": "Compila\u00E7\u00E3o por skill e alvos do reposit\u00F3rio",
+          "orientacao": "Pedido/lista/configura\u00E7\u00E3o/resultado de compila\u00E7\u00E3o pelo host, separado de teste e publica\u00E7\u00E3o. Rela\u00E7\u00F5es confirmadas no planejamento skill (US #878), bases d746724c, 87a7d5f e 4706898 em 01/12/2026; reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "estado-processo",
+          "nome": "Identidade e eleva\u00E7\u00E3o do processo local",
+          "orientacao": "ProcessElevation.IsElevated em GitKit.Core.Platform e consumidores do processo corrente. N\u00E3o confundir token Windows com perfil de conta, papel na empresa ou privil\u00E9gio de outro processo."
+        },
+        {
+          "id": "shell",
+          "nome": "Janela principal e estados globais do aplicativo",
+          "orientacao": "MainWindow e ShellViewModel apresentam estados da pr\u00F3pria inst\u00E2ncia em todas as abas; apar\u00EAncia e visibilidade devem preservar navega\u00E7\u00E3o, temas e acessibilidade."
+        },
+        {
+          "id": "mensagens-orquestrador",
+          "nome": "Mensagens do Orquestrador \u00E0s tasks",
+          "orientacao": "Fila de mensagens entre tasks (TaskMessaging, devcli mensagem) entregue pelo host na varredura (BackgroundJobServiceMensagens) e o controle do dev na janela da task para ignorar o Orquestrador; a ci\u00EAncia do Orquestrador volta pelo mesmo canal. Registrado no planejamento do projeto melhorias-5 (02/12/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "regressao",
+          "nome": "Regress\u00E3o do Fechamento e plano de valida\u00E7\u00E3o",
+          "orientacao": "devcli integrar --regressao e projeto --regressao: escolha das su\u00EDtes (plano por dom\u00EDnio, estrutural, completa), ordem com a integra\u00E7\u00E3o, trava da m\u00E1quina, compila\u00E7\u00E3o das su\u00EDtes, evid\u00EAncia por SHA (.regressao-do-fechamento) e o CI que a substitui na finaliza\u00E7\u00E3o; e os textos que descrevem esse contrato (Rules 8, 9, 14, 22, 24, 25, fluxos e textos do host). Registrado no planejamento do projeto regressao-agil (03/12/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "finalizacao",
+          "nome": "Finaliza\u00E7\u00E3o \u00FAnica do projeto: abertura, snapshot e sess\u00E3o",
+          "orientacao": "Quem abre a finaliza\u00E7\u00E3o \u00FAnica e quando (a varredura do host com autonomia; o devcli projeto --finalizar \u00E0 m\u00E3o e na recupera\u00E7\u00E3o), o servi\u00E7o comum das confer\u00EAncias (pol\u00EDtica, ondas, fluxo e revis\u00E3o, modelo, ponta remota), o snapshot e a chave da reserva por composi\u00E7\u00E3o, a sess\u00E3o e o recibo publicados, o texto do plano da finaliza\u00E7\u00E3o e os textos que descrevem esse caminho (skills projetos, iniciar-processo e montar-fluxo, fluxo fechamento-do-projeto e docs do git.kit). A regress\u00E3o completa e o fechamento (PR) que a sess\u00E3o roda ficam no componente regressao e nas Rules dele. Registrado no planejamento do projeto finalizacao-automatica (05/12/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        },
+        {
+          "id": "matrix",
+          "nome": "Matriz de impacto: contrato, regras, comandos e telas",
+          "orientacao": "O documento da matriz (mapa, matriz, c\u00E9lulas, registros e v\u00EDnculos) nas duas c\u00F3pias do contrato (GitKit.Abstractions e DevKitPage.Contracts), as regras espelhadas (defini\u00E7\u00E3o, obsolesc\u00EAncia, cobertura, prontid\u00E3o e verifica\u00E7\u00E3o final), os comandos devcli matrix e impacto, a aba Impactos da task e o editor de c\u00E9lula no desktop e no Board, e os textos que descrevem o contrato (docs do git.kit e skill operar-matrix). As obriga\u00E7\u00F5es pr\u00F3prias da finaliza\u00E7\u00E3o e a promo\u00E7\u00E3o das sugest\u00F5es de impacto ficam fora at\u00E9 projeto pr\u00F3prio. Registrado no planejamento do projeto matrix-obrigacoes (06/12/2026). Reavaliar a pertin\u00EAncia em cada demanda."
+        }
+      ],
+      "layers": [
+        {
+          "id": "servico",
+          "nome": "Servi\u00E7o, host e API",
+          "orientacao": "Produtores de comportamento, contratos e persist\u00EAncia; API n\u00E3o \u00E9 publica\u00E7\u00E3o autorizada."
+        },
+        {
+          "id": "desktop",
+          "nome": "Aplicativo desktop Windows",
+          "orientacao": "Setup, planejamento, seletores e comportamento do host exposto na janela."
+        },
+        {
+          "id": "board",
+          "nome": "Board web e site dev.kit.page",
+          "orientacao": "Produto web; n\u00E3o se confunde com espelho no Azure Boards, que permanece desligado."
+        },
+        {
+          "id": "devcli",
+          "nome": "devcli",
+          "orientacao": "Consultas e a\u00E7\u00F5es equivalentes j\u00E1 existentes; mesma credencial e mesmas permiss\u00F5es."
+        },
+        {
+          "id": "catalogo",
+          "nome": "Cat\u00E1logo b\u00E1sico",
+          "orientacao": "Fluxos, skills e produtores versionados; sem sobrescrever customiza\u00E7\u00F5es nem editar Rule global."
+        }
+      ],
+      "relacoes": [
+        {
+          "id": "planejamento-sincronia",
+          "origem": "design",
+          "destino": "sincronia",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar proposta fixada no planejamento",
+          "motivo": "A refer\u00EAncia visual precisa sobreviver ao transporte e \u00E0 retomada do projeto.",
+          "propagacao": "Transportar projeto/tela/vers\u00E3o/hash sem perder campos de clientes anteriores.",
+          "verificacao": "Round-trip e conflito preservam a refer\u00EAncia; conferir antes de avaliar."
+        },
+        {
+          "id": "setup-modelos",
+          "origem": "setup",
+          "destino": "modelos",
+          "layers": [
+            "servico",
+            "desktop",
+            "devcli"
+          ],
+          "gatilho": "alterar setup e cat\u00E1logo Codex",
+          "motivo": "Autentica\u00E7\u00E3o e descoberta alimentam seletores, n\u00E3o o campo manual removido.",
+          "propagacao": "Reutilizar cat\u00E1logo do provedor e atualiza\u00E7\u00E3o dos consumidores, preservando sele\u00E7\u00E3o expl\u00EDcita.",
+          "verificacao": "Setup Codex e rein\u00EDcio mant\u00EAm oferta correta em seletores e devcli."
+        },
+        {
+          "id": "skills-planejamento",
+          "origem": "skills",
+          "destino": "design",
+          "layers": [
+            "servico",
+            "desktop",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar invent\u00E1rio de skills do Orquestrador",
+          "motivo": "Planejamento depende de projetos, reposit\u00F3rios e matrix dispon\u00EDveis antes do primeiro turno.",
+          "propagacao": "Alinhar arquivos, invent\u00E1rio e harness na abertura/refresh/troca.",
+          "verificacao": "Orquestrador sem clone l\u00EA as skills necess\u00E1rias e conserva o invent\u00E1rio na troca."
+        },
+        {
+          "id": "api-sincronia",
+          "origem": "api",
+          "destino": "sincronia",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar API ou sincroniza\u00E7\u00E3o de projetos",
+          "motivo": "Erro 500 e contratos divergentes impedem a leitura e grava\u00E7\u00E3o confi\u00E1veis.",
+          "propagacao": "Corrigir causa comprovada, compatibilidade e tratamento de status nos consumidores.",
+          "verificacao": "API e ida/volta autenticadas; falha e conflito n\u00E3o viram sucesso."
+        },
+        {
+          "id": "sincronia-navegacao",
+          "origem": "sincronia",
+          "destino": "navegacao",
+          "layers": [
+            "board"
+          ],
+          "gatilho": "alterar projeto selecionado e links do site",
+          "motivo": "Slug, id, filtros e aba sustentam detalhe e retorno.",
+          "propagacao": "Preservar query e origem nos trajetos de projeto/Design/Board.",
+          "verificacao": "Deep-link, refresh e voltar/avan\u00E7ar mant\u00EAm contexto."
+        },
+        {
+          "id": "tema-navegacao",
+          "origem": "tema",
+          "destino": "navegacao",
+          "layers": [
+            "board"
+          ],
+          "gatilho": "alterar tema claro e navega\u00E7\u00E3o",
+          "motivo": "Menus, foco, sele\u00E7\u00E3o e estados devem continuar leg\u00EDveis.",
+          "propagacao": "Usar tokens claros no shell e nos componentes responsivos.",
+          "verificacao": "Capturas 1440 e 390px, foco e contraste nos trajetos."
+        },
+        {
+          "id": "tema-landing",
+          "origem": "tema",
+          "destino": "landing",
+          "layers": [
+            "board"
+          ],
+          "gatilho": "alterar tema e conte\u00FAdo da landing",
+          "motivo": "A p\u00E1gina p\u00FAblica compartilha tokens com a \u00E1rea logada.",
+          "propagacao": "Aplicar tema claro preservando marca, status e CTAs.",
+          "verificacao": "Landing desktop/m\u00F3vel, contraste e links v\u00E1lidos."
+        },
+        {
+          "id": "design-validacao",
+          "origem": "design",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar avalia\u00E7\u00E3o proposta versus implementa\u00E7\u00E3o",
+          "motivo": "Uma imagem gerada n\u00E3o comprova atendimento da implementa\u00E7\u00E3o.",
+          "propagacao": "Entregar refer\u00EAncia fixada e recaptura do SHA ao avaliador via v\u00EDnculo do host.",
+          "verificacao": "Avaliador registra por obriga\u00E7\u00E3o; lacuna retorna ao implementador."
+        },
+        {
+          "id": "sincronia-validacao",
+          "origem": "sincronia",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar sincroniza\u00E7\u00E3o de projetos",
+          "motivo": "Teste unit\u00E1rio n\u00E3o substitui ida/volta com sess\u00E3o real autorizada.",
+          "propagacao": "Conferir identidade, ACL, vers\u00F5es e preserva\u00E7\u00E3o das escolhas sem expor credenciais.",
+          "verificacao": "Evid\u00EAncia do cen\u00E1rio real e cen\u00E1rios negativos isolados por SHA."
+        },
+        {
+          "id": "modelos-validacao",
+          "origem": "modelos",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "devcli"
+          ],
+          "gatilho": "alterar cat\u00E1logo e seletores Codex",
+          "motivo": "O defeito aparece entre setup, autentica\u00E7\u00E3o e primeira execu\u00E7\u00E3o.",
+          "propagacao": "Verificar oferta persistida e par provedor/modelo ap\u00F3s rein\u00EDcio.",
+          "verificacao": "Sem troca silenciosa do modelo do projeto ou preenchimento das exce\u00E7\u00F5es vazias."
+        },
+        {
+          "id": "navegacao-validacao",
+          "origem": "navegacao",
+          "destino": "validacao",
+          "layers": [
+            "board"
+          ],
+          "gatilho": "alterar navega\u00E7\u00E3o e tema do site",
+          "motivo": "Capturas est\u00E1ticas n\u00E3o provam retorno e permiss\u00F5es.",
+          "propagacao": "Executar trajetos, hist\u00F3rico e sess\u00E3o expirada em viewport m\u00F3vel e desktop.",
+          "verificacao": "Relat\u00F3rio de intera\u00E7\u00E3o e recaptura versus vers\u00F5es planejadas."
+        },
+        {
+          "id": "artefato-origem-pacote",
+          "origem": "artefatos-origem",
+          "destino": "artefatos-pacote",
+          "layers": [
+            "servico",
+            "desktop",
+            "devcli"
+          ],
+          "gatilho": "alterar sele\u00E7\u00E3o de reposit\u00F3rio, formato ou SHA do artefato desktop",
+          "motivo": "Pacote deve corresponder ao pedido confirmado; Planejar e detec\u00E7\u00E3o hoje escolhem valores impl\u00EDcitos.",
+          "propagacao": "Conservar alvo e SHA integral entre pedido, executor, manifesto e arquivo.",
+          "verificacao": "Execut\u00E1vel correto no zip, SHA/hash/manifesto conferidos."
+        },
+        {
+          "id": "artefato-origem-preview",
+          "origem": "artefatos-origem",
+          "destino": "artefatos-preview",
+          "layers": [
+            "servico",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar sele\u00E7\u00E3o de reposit\u00F3rio, formato ou SHA do preview",
+          "motivo": "Projeto multirepo e monorepo precisam do front, commit e ambiente corretos.",
+          "propagacao": "Transportar origem e tipo at\u00E9 o build/deploy; verificar ambiente e URL.",
+          "verificacao": "Preview da origem fixada responde com assets, API e deep-link."
+        },
+        {
+          "id": "artefato-pacote-publicacao",
+          "origem": "artefatos-pacote",
+          "destino": "artefatos-publicacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar gera\u00E7\u00E3o de zip, limite, hash ou envio de pacote",
+          "motivo": "Gerar arquivo local n\u00E3o comprova upload ou disponibilidade do download.",
+          "propagacao": "Separar gera\u00E7\u00E3o/publica\u00E7\u00E3o, conferir upload/hash e preservar arquivo para retentativa.",
+          "verificacao": "Download remoto \u00E9 o mesmo zip; falha de envio n\u00E3o aparece como publicado."
+        },
+        {
+          "id": "artefato-preview-publicacao",
+          "origem": "artefatos-preview",
+          "destino": "artefatos-publicacao",
+          "layers": [
+            "servico",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar publica\u00E7\u00E3o ou registro do preview",
+          "motivo": "Deploy pode completar e registro falhar; repetir deploy n\u00E3o \u00E9 a recupera\u00E7\u00E3o obrigat\u00F3ria.",
+          "propagacao": "Registrar endere\u00E7o do ambiente verificado e retentar a etapa de registro sem duplicar publica\u00E7\u00E3o.",
+          "verificacao": "Link registrado corresponde ao preview; registro pendente \u00E9 distingu\u00EDvel."
+        },
+        {
+          "id": "artefato-publicacao-interface",
+          "origem": "artefatos-publicacao",
+          "destino": "artefatos-interface",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar estado, link, expira\u00E7\u00E3o ou erro de publica\u00E7\u00E3o do artefato",
+          "motivo": "Clientes atuais tratam pronto/link e listagem de artefatos publicados de formas diferentes.",
+          "propagacao": "Alinhar contrato compat\u00EDvel de estados e disponibilidade, renova\u00E7\u00E3o e retentativa.",
+          "verificacao": "Desktop/Board/CLI n\u00E3o oferecem caminho local como download remoto nem ocultam erro como sucesso."
+        },
+        {
+          "id": "artefato-interface-origem",
+          "origem": "artefatos-interface",
+          "destino": "artefatos-origem",
+          "layers": [
+            "desktop",
+            "board",
+            "devcli",
+            "servico"
+          ],
+          "gatilho": "alterar a\u00E7\u00E3o Gerar artefato em projeto com v\u00E1rios reposit\u00F3rios",
+          "motivo": "Desktop e Board hoje deixam impl\u00EDcito o primeiro reposit\u00F3rio; a\u00E7\u00E3o remota n\u00E3o carrega formato.",
+          "propagacao": "Oferecer capacidades equivalentes e transportar a escolha sem perder omiss\u00F5es de clientes antigos.",
+          "verificacao": "Mesma sele\u00E7\u00E3o chega ao executor por UI, CLI e remoto."
+        },
+        {
+          "id": "artefato-interface-validacao",
+          "origem": "artefatos-interface",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar cadeia de publica\u00E7\u00E3o desktop ou preview web",
+          "motivo": "Testes de processo/site falsos n\u00E3o provam uma publica\u00E7\u00E3o acess\u00EDvel.",
+          "propagacao": "Validar gera\u00E7\u00E3o e publica\u00E7\u00E3o real no destino de teste autorizado e preservar evid\u00EAncias por SHA.",
+          "verificacao": "Zip remoto \u00EDntegro e preview acess\u00EDvel, inclusive ap\u00F3s rein\u00EDcio e falhas recuper\u00E1veis."
+        },
+        {
+          "id": "disparo-espelho",
+          "origem": "disparo",
+          "destino": "espelho-boards",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar aprova\u00E7\u00E3o ou disparo de projeto espelhado",
+          "motivo": "A aprova\u00E7\u00E3o cria os work items e o disparo move os estados: mudar quando e por quem cada a\u00E7\u00E3o acontece muda o que o time v\u00EA no board.",
+          "propagacao": "Criar no board s\u00F3 depois da aprova\u00E7\u00E3o e mover estado s\u00F3 por evento confirmado pelo host, com a mesma regra no desktop, no devcli e no pedido remoto.",
+          "verificacao": "Aprovar sem disparar deixa os itens no estado inicial; disparar move a InProgress; nada nasce no board antes da aprova\u00E7\u00E3o."
+        },
+        {
+          "id": "espelho-sincronia",
+          "origem": "espelho-boards",
+          "destino": "sincronia",
+          "layers": [
+            "servico",
+            "board"
+          ],
+          "gatilho": "alterar campos do projeto espelhado (n\u00EDvel, marca de disparo)",
+          "motivo": "MesclaDosProjetos adota os valores do site: campo novo fora do contrato se perde na ida e volta.",
+          "propagacao": "Acrescentar ao contrato de forma compat\u00EDvel (opcional, com padr\u00E3o) e preservar o valor local quando o remoto n\u00E3o o traz.",
+          "verificacao": "Ida e volta preserva n\u00EDvel e marca; cliente antigo n\u00E3o apaga o valor gravado."
+        },
+        {
+          "id": "espelho-campos",
+          "origem": "espelho-boards",
+          "destino": "campos-workitem",
+          "layers": [
+            "servico",
+            "devcli"
+          ],
+          "gatilho": "alterar transi\u00E7\u00E3o autom\u00E1tica de estado de work item",
+          "motivo": "Processos com regra de campo obrigat\u00F3rio recusam a transi\u00E7\u00E3o (Rule Error), e a automa\u00E7\u00E3o n\u00E3o tem o valor.",
+          "propagacao": "Reusar UpdateWorkItemAsync e WorkItemRuleError e registrar pend\u00EAncia com o campo e o comando, sem inventar valor.",
+          "verificacao": "Recusa vira pend\u00EAncia vis\u00EDvel, sem falso sucesso nem repeti\u00E7\u00E3o sem fim."
+        },
+        {
+          "id": "espelho-validacao",
+          "origem": "espelho-boards",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "devcli"
+          ],
+          "gatilho": "alterar espelho, hierarquia ou estados no Azure Boards",
+          "motivo": "Fake do board n\u00E3o prova categorias, backlogs e regras de transi\u00E7\u00E3o de um processo real.",
+          "propagacao": "Executar o ciclo num projeto de teste autorizado pelo desenvolvedor e guardar ids e estados por SHA.",
+          "verificacao": "Evid\u00EAncia real por n\u00EDvel (portf\u00F3lio, Feature, requisito) das transi\u00E7\u00F5es, ou lacuna declarada."
+        },
+        {
+          "id": "integracao-disparo",
+          "origem": "integracao-branches",
+          "destino": "disparo",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "integrar linhas com vers\u00F5es diferentes do ciclo de aprova\u00E7\u00E3o e disparo de projetos",
+          "motivo": "Branches podem conter contratos, estados e comandos de disparo diferentes; merge sem conflito textual n\u00E3o comprova preserva\u00E7\u00E3o do comportamento.",
+          "propagacao": "Conferir os dois lados e consumidores do disparo; preservar campos, marca, pap\u00E9is, idempot\u00EAncia, estados do espelho e feedback nos clientes, sem ampliar permiss\u00F5es.",
+          "verificacao": "Testes e evid\u00EAncia da composi\u00E7\u00E3o nos SHAs de cada destino; recusa n\u00E3o inicia execu\u00E7\u00E3o nem muda estado e sucesso exige recibo do host."
+        },
+        {
+          "id": "skills-compilacao",
+          "origem": "skills",
+          "destino": "compilacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar sele\u00E7\u00E3o ou contrato da skill de compila\u00E7\u00E3o",
+          "motivo": "A mesma skill \u00E9 persistida, editada e transportada por v\u00E1rios produtores; associa\u00E7\u00E3o n\u00E3o identifica por si a finalidade.",
+          "propagacao": "Preservar finalidade, reposit\u00F3rios e argumentos em cadastro, editores e cat\u00E1logo; resolver uma \u00FAnica skill e executar pelo servi\u00E7o comum do host.",
+          "verificacao": "Round-trip compat\u00EDvel e execu\u00E7\u00E3o real com a mesma skill, lista de alvos e configura\u00E7\u00E3o por entrada autorizada."
+        },
+        {
+          "id": "compilacao-validacao",
+          "origem": "compilacao",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar execu\u00E7\u00E3o ou evid\u00EAncia de compila\u00E7\u00E3o dos jobs",
+          "motivo": "Build verde n\u00E3o prova testes nem corresponde automaticamente a outro SHA, clone, configura\u00E7\u00E3o ou publica\u00E7\u00E3o.",
+          "propagacao": "Transportar alvos, skill/hash, condi\u00E7\u00F5es e resultado aos consumidores de implementa\u00E7\u00E3o, integra\u00E7\u00E3o e regress\u00E3o; conservar os port\u00F5es e o escopo.",
+          "verificacao": "Falha/cancelamento n\u00E3o \u00E9 verde; mudan\u00E7a de entradas invalida reaproveitamento; testes s\u00F3 dispensam build com prova dos bin\u00E1rios corretos."
+        },
+        {
+          "id": "estado-processo-shell",
+          "origem": "estado-processo",
+          "destino": "shell",
+          "layers": [
+            "desktop",
+            "servico",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar apresenta\u00E7\u00E3o da eleva\u00E7\u00E3o do processo na janela principal",
+          "motivo": "O sinal vem do processo que possui a janela; conta administrativa, servi\u00E7o elevado ou outro cliente n\u00E3o comprovam a eleva\u00E7\u00E3o dessa inst\u00E2ncia.",
+          "propagacao": "Usar a detec\u00E7\u00E3o local existente e estado somente leitura do Shell; preservar os consumidores do host e n\u00E3o apresentar o privil\u00E9gio de um processo como privil\u00E9gio de outro cliente.",
+          "verificacao": "Conferir fonte real, estados elevado/comum/indeterminado, temas e navega\u00E7\u00E3o; declarar a n\u00E3o aplica\u00E7\u00E3o nos clientes sem janela ou sem token local correspondente."
+        },
+        {
+          "id": "regressao-compilacao",
+          "origem": "regressao",
+          "destino": "compilacao",
+          "layers": [
+            "servico",
+            "devcli"
+          ],
+          "gatilho": "alterar como a regress\u00E3o do Fechamento compila e roda as su\u00EDtes (compila\u00E7\u00E3o \u00FAnica, --no-build, condi\u00E7\u00F5es da evid\u00EAncia)",
+          "motivo": "A su\u00EDte rodada sem build s\u00F3 prova o SHA se os bin\u00E1rios vierem da compila\u00E7\u00E3o verde do mesmo SHA e configura\u00E7\u00E3o; a compila\u00E7\u00E3o por skill vai trocar o compilador por baixo.",
+          "propagacao": "Registrar configura\u00E7\u00E3o e alvos da compila\u00E7\u00E3o nas condi\u00E7\u00F5es da evid\u00EAncia e invalidar a evid\u00EAncia de condi\u00E7\u00E3o antiga; a compila\u00E7\u00E3o por skill adota o mesmo ponto.",
+          "verificacao": "Build com falha n\u00E3o deixa su\u00EDte verde; --no-build s\u00F3 depois do build do mesmo SHA; evid\u00EAncia de outra condi\u00E7\u00E3o recusada."
+        },
+        {
+          "id": "regressao-integracao",
+          "origem": "regressao",
+          "destino": "integracao-branches",
+          "layers": [
+            "servico",
+            "devcli"
+          ],
+          "gatilho": "alterar a ordem entre a regress\u00E3o e a integra\u00E7\u00E3o do item (reconcilia\u00E7\u00E3o com o branch do projeto, SHA derivado, trava da m\u00E1quina)",
+          "motivo": "Regress\u00E3o rodada antes de trazer o destino que andou \u00E9 descartada (melhorias-5 item 1, 03/12/2026), e a trava que solta antes da integra\u00E7\u00E3o deixa o pr\u00F3ximo item testar um SHA velho.",
+          "propagacao": "Reconciliar antes das su\u00EDtes pela mesma rotina do integrar --aplicar, com o SHA derivado no di\u00E1rio; manter a reserva da m\u00E1quina at\u00E9 o integrar do mesmo item, com prazo.",
+          "verificacao": "Dois itens em fila: o segundo testa com o primeiro integrado; conflito recusa sem testes; nenhuma regress\u00E3o descartada por destino andado."
+        },
+        {
+          "id": "regressao-validacao",
+          "origem": "regressao",
+          "destino": "validacao",
+          "layers": [
+            "servico",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar o escopo da regress\u00E3o do item ou a evid\u00EAncia da regress\u00E3o completa da finaliza\u00E7\u00E3o (plano por dom\u00EDnio, CI como evid\u00EAncia)",
+          "motivo": "Validar menos no item s\u00F3 \u00E9 seguro com a completa garantida no fim; o CI s\u00F3 substitui a completa local quando \u00E9 do mesmo SHA, com todas as su\u00EDtes e verde.",
+          "propagacao": "Plano por dom\u00EDnio com catracas e estrutural na completa; a finaliza\u00E7\u00E3o exige a completa local ou o CI verde do mesmo SHA; os textos das Rules e dos fluxos descrevem o mesmo contrato.",
+          "verificacao": "Item de um dom\u00EDnio n\u00E3o roda os outros; Abstractions/esquema/estrutural rodam a completa; CI de outro SHA, vermelho ou ausente n\u00E3o comprova; as Rules n\u00E3o se contradizem."
+        },
+        {
+          "id": "finalizacao-disparo",
+          "origem": "finalizacao",
+          "destino": "disparo",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar quem abre a finaliza\u00E7\u00E3o, quando ou por qual fila (varredura do host, devcli --finalizar, Disparar)",
+          "motivo": "A abertura usa a mesma fila de disparos, a mesma prontid\u00E3o (login, modelo, revis\u00E3o do fluxo, recursos da m\u00E1quina) e a mesma reserva idempotente dos itens; abrir por outro caminho sem o servi\u00E7o comum duplica regras e pode abrir duas finaliza\u00E7\u00F5es da mesma composi\u00E7\u00E3o.",
+          "propagacao": "Um servi\u00E7o comum no Core para o host e o devcli, chave da reserva pela composi\u00E7\u00E3o, nenhuma finaliza\u00E7\u00E3o com outra aberta ou aguardando confirma\u00E7\u00E3o, recusa com motivo e comando sem mudar estado; os textos das telas e dos marcos dizem quem abre.",
+          "verificacao": "Duas varreduras seguidas reservam uma vez; o devcli recupera a execu\u00E7\u00E3o aberta pelo host; recusa n\u00E3o abre nem muda estado; sem autonomia e no legado nada abre sozinho."
+        },
+        {
+          "id": "finalizacao-regressao",
+          "origem": "finalizacao",
+          "destino": "regressao",
+          "layers": [
+            "servico",
+            "devcli",
+            "catalogo"
+          ],
+          "gatilho": "alterar o momento em que a finaliza\u00E7\u00E3o abre ou a composi\u00E7\u00E3o que ela fixa no snapshot",
+          "motivo": "A finaliza\u00E7\u00E3o fixa o SHA remoto de cada reposit\u00F3rio e roda a completa (ou aceita o CI) desse SHA; aberta antes de a composi\u00E7\u00E3o parar, ou com o branch atr\u00E1s do destino, a completa \u00E9 jogada fora (melhorias-5 e marca, 04/12/2026, sugest\u00E3o #50).",
+          "propagacao": "Abrir s\u00F3 com todas as ondas integradas e sem avalia\u00E7\u00E3o de item pendente; com o branch atr\u00E1s do destino, a sess\u00E3o traz o destino e envia sem a completa, e a finaliza\u00E7\u00E3o da nova composi\u00E7\u00E3o roda a completa uma vez; o plano da finaliza\u00E7\u00E3o e o fluxo dizem o mesmo.",
+          "verificacao": "Nenhuma completa dupla na mesma composi\u00E7\u00E3o; composi\u00E7\u00E3o nova abre a sua; o texto do plano gerado e o do fluxo trazem a regra das duas sess\u00F5es."
+        },
+        {
+          "id": "finalizacao-espelho",
+          "origem": "finalizacao",
+          "destino": "espelho-boards",
+          "layers": [
+            "servico",
+            "board"
+          ],
+          "gatilho": "abrir a finaliza\u00E7\u00E3o por outro caminho que n\u00E3o o devcli --finalizar",
+          "motivo": "O ciclo do espelho (CicloNoBoard, FinalizacaoComSessao) e o retrato remoto (RetratoRemoto, recibo da finaliza\u00E7\u00E3o) leem a sess\u00E3o pelos valores reservados ao host; uma sess\u00E3o aberta sem eles some do Board e n\u00E3o move os estados.",
+          "propagacao": "A sess\u00E3o aberta pelo host carrega os mesmos valores (FINALIZACAO_DO_PROJETO, pol\u00EDtica, snapshot) e a mesma reserva da aberta pelo devcli.",
+          "verificacao": "Teste do retrato e do ciclo com a sess\u00E3o aberta pelo host igual ao da aberta pelo devcli; nenhum arquivo do site alterado."
+        },
+        {
+          "id": "matrix-disparo",
+          "origem": "matrix",
+          "destino": "disparo",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar a forma da c\u00E9lula, das obriga\u00E7\u00F5es, dos resultados ou a defini\u00E7\u00E3o vigente da matriz",
+          "motivo": "A prontid\u00E3o do disparo (RegrasProntidaoMatrix, nas duas c\u00F3pias) confere a defini\u00E7\u00E3o da matriz antes de agendar, reservar, retomar ou aceitar disparo: c\u00E9lula sem respons\u00E1vel ou rela\u00E7\u00E3o sem cobertura segura o item.",
+          "propagacao": "A prontid\u00E3o passa a conferir respons\u00E1vel em toda obriga\u00E7\u00E3o aplic\u00E1vel e a aceitar obriga\u00E7\u00E3o desativada com motivo; a mesma regra no host e na API do Board; os clientes mostram a mesma pend\u00EAncia.",
+          "verificacao": "Matriz v1 continua pronta sem edi\u00E7\u00E3o; obriga\u00E7\u00E3o nova sem dono trava o disparo com o motivo; obriga\u00E7\u00E3o desativada com motivo n\u00E3o trava; teste positivo e negativo nas duas c\u00F3pias."
+        },
+        {
+          "id": "matrix-finalizacao",
+          "origem": "matrix",
+          "destino": "finalizacao",
+          "layers": [
+            "servico",
+            "desktop",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar resultado, cobertura ou obsolesc\u00EAncia da matriz (obriga\u00E7\u00E3o por linha, aceite do desenvolvedor)",
+          "motivo": "A finaliza\u00E7\u00E3o concentra a cobertura e a avalia\u00E7\u00E3o da matriz (CoberturaMatrix, FechamentoDoProjeto): hoje s\u00F3 atendido comprova, e parcial trava o fechamento sem sa\u00EDda pela tela (ajustes-2, item 10, 24/11/2026).",
+          "propagacao": "A cobertura conta atendido e aceito por obriga\u00E7\u00E3o aplic\u00E1vel e nao-aplicavel justificado; a edi\u00E7\u00E3o de uma obriga\u00E7\u00E3o torna obsoleto s\u00F3 o resultado dela; o aceite fica no hist\u00F3rico com autor, data, motivo e evid\u00EAncias; o painel e o Board mostram a pend\u00EAncia por obriga\u00E7\u00E3o.",
+          "verificacao": "Aceite com motivo conta na cobertura e aparece no hist\u00F3rico; parcial sem aceite continua pend\u00EAncia; editar a obriga\u00E7\u00E3o .2 conserva o resultado da .1; testes nas duas c\u00F3pias e no fechamento."
+        },
+        {
+          "id": "matrix-sincronia",
+          "origem": "matrix",
+          "destino": "sincronia",
+          "layers": [
+            "servico",
+            "board",
+            "devcli"
+          ],
+          "gatilho": "alterar o contrato da matriz (vers\u00E3o, campos) ou a ativa\u00E7\u00E3o da capacidade",
+          "motivo": "O contrato matrix est\u00E1 espelhado em GitKit.Abstractions e DevKitPage.Contracts e trafega entre o host (MatrixRemotaClient) e a API do Board, que filtra campos para cliente v1 estrito (CompatibilidadeMatrix) e anuncia a capacidade; a ativa\u00E7\u00E3o tem ordem (API e Board antes do host e do cat\u00E1logo, docs/matrix-ativacao.md).",
+          "propagacao": "Contrato novo com vers\u00E3o, leitura do anterior preservando ids e hist\u00F3rico, API aceitando as duas vers\u00F5es e servindo proje\u00E7\u00E3o v1 ao cliente antigo, host gravando a vers\u00E3o nova s\u00F3 com a capacidade anunciada; cliente antigo n\u00E3o perde campo na ida e volta.",
+          "verificacao": "Documento v1 abre igual nas duas pontas; cliente v1 estrito recebe s\u00F3 o que conhece; host com API antiga segue na v1 e conserva o bloqueio; ida e volta preserva obriga\u00E7\u00F5es e aceites."
+        },
+        {
+          "id": "matrix-design",
+          "origem": "matrix",
+          "destino": "design",
+          "layers": [
+            "desktop",
+            "board"
+          ],
+          "gatilho": "alterar a aba Impactos da task ou o editor de c\u00E9lula (telas com proposta fixada)",
+          "motivo": "As duas telas recebem a proposta fixada por item, revis\u00E3o e hash; o Board j\u00E1 abre a c\u00E9lula em di\u00E1logo e o desktop passa a abrir em modal, e a paridade entre eles \u00E9 regra do projeto (projeto-devkit).",
+          "propagacao": "Proposta fixada antes da execu\u00E7\u00E3o do item de tela, no desktop e no Board; recaptura real nos temas e estados afetados; o avaliador visual compara com a mesma refer\u00EAncia; mudan\u00E7a posterior exige nova vers\u00E3o e nova aprova\u00E7\u00E3o.",
+          "verificacao": "Itens de tela com projeto, tela, vers\u00E3o e hash conferidos; captura do SHA enviado comparada com a proposta; Board e desktop com os mesmos estados e r\u00F3tulos."
+        }
+      ]
+    },
+    "matriz": null,
+    "registro": null,
+    "vinculo": null
+  }
+}

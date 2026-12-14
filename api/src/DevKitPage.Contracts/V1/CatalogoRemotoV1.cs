@@ -21,7 +21,8 @@ public sealed record CatalogoRemotoV1(
     int Contrato, string MaquinaId, DateTimeOffset GeradoEm, string? ComandoId,
     IReadOnlyList<WorkItemNoCatalogoV1>? WorkItems, IReadOnlyList<RepositorioNoCatalogoV1>? Repositorios,
     IReadOnlyList<FluxoNoCatalogoV1>? Fluxos, IReadOnlyList<ProjetoNoCatalogoV1>? Projetos, IReadOnlyList<DesignNoCatalogoV1>? Designs,
-    IReadOnlyList<string>? Agentes = null, IReadOnlyList<string>? Membros = null);
+    IReadOnlyList<string>? Agentes = null, IReadOnlyList<string>? Membros = null,
+    IReadOnlyList<ModeloNoCatalogoV1>? Modelos = null);
 
 /// <summary>Um work item em andamento do dev: o número que o atalho <c>#</c> leva, o título, o tipo e o estado.</summary>
 public sealed record WorkItemNoCatalogoV1(int Id, string Titulo, string? Tipo = null, string? Estado = null);
@@ -34,7 +35,11 @@ public sealed record RepositorioNoCatalogoV1(string Nome, string? BranchPadrao =
 /// <param name="Parametros">(campo novo) Os parâmetros que o fluxo pede, cada um com o tipo, as opções e o padrão.</param>
 /// <param name="AgentePadrao">(campo novo) O agente padrão da task do fluxo, <c>cli</c> ou <c>cli:modelo</c>.</param>
 public sealed record FluxoNoCatalogoV1(
-    string Nome, string? Descricao = null, long? Id = null, IReadOnlyList<ParametroDoFluxoV1>? Parametros = null, string? AgentePadrao = null);
+    string Nome, string? Descricao = null, long? Id = null, IReadOnlyList<ParametroDoFluxoV1>? Parametros = null, string? AgentePadrao = null,
+    string? Agente = null);
+
+/// <summary>Modelo do catálogo antigo: valor cli:modelo e rótulo de apresentação.</summary>
+public sealed record ModeloNoCatalogoV1(string Valor, string Rotulo);
 
 /// <summary>
 /// Um parâmetro do fluxo como o chat do site o pede: o nome (o <c>{NOME}</c>), o rótulo, o tipo (um de

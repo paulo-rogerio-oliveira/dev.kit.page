@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { transferableAbortController } from 'node:util';
 import { renderizar } from '../testes/renderizar';
 import { API, servidor, tokenDoDev } from '../testes/servidor';
-import type { MaquinaRemota, RetratoDaMaquina } from '../api/remoto';
+import type { EventoDaConversa, MaquinaRemota, RetratoDaMaquina } from '../api/remoto';
 import { destinoDa } from '../sessao';
 
 // O fetch do Node exige o AbortSignal do próprio Node, em vez do construtor do jsdom.
@@ -47,6 +47,80 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
     ] } };
   };
 
+  it('isola SSE e rascunho ao trocar de task e volta ao Orquestrador ao trocar de máquina com o mesmo id', async () => {
+    responder([maquina(), maquina('outra')]);
+    const pedidos: Record<string, unknown>[] = [];
+    const leituras: string[] = [];
+    const agora = new Date().toISOString();
+    const eventos: EventoDaConversa[] = ['exec-7a1', 'exec-7b2'].map((sessao, i) => ({
+      id: 11 + i, tipo: 'fala', maquinaId: 'notebook', comando: null, resposta: null, em: agora,
+      fala: { id: `f-${sessao}`, maquinaId: 'notebook', autor: 'agente', origem: 'desktop', texto: `Evento ${sessao}`,
+        comandoId: null, ditaEm: agora, recebidaEm: agora, sessao },
+    }));
+    servidor.use(
+      http.get(`${API}/api/remoto/maquinas/:id/retrato`, ({ params }) => {
+        const foto = comTask(maquina(String(params.id)));
+        foto.retrato.fluxos = [
+          { ...foto.retrato.fluxos![0], nome: params.id === 'outra' ? 'Task da outra máquina' : 'Item 4 · chat da task' },
+          { id: 'exec-7b2', nome: 'Outra task atual', etapa: 'Teste', situacao: 'rodando', conversavel: true },
+        ];
+        return HttpResponse.json(foto);
+      }),
+      http.get(`${API}/api/remoto/maquinas/:id/sessoes/:sessao/conversa`, ({ params }) => {
+        leituras.push(String(params.id));
+        return HttpResponse.json({ comandos: [], respostas: [], falas: [], ultimoEvento: 10 });
+      }),
+      http.get(`${API}/api/remoto/conversa/eventos`, () => new HttpResponse(eventos.map(e =>
+        `id: ${e.id}\nevent: fala\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } })),
+      http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
+        const pedido = await request.json() as Record<string, unknown>;
+        pedidos.push(pedido);
+        return HttpResponse.json({ ...pedido, estado: 'na-fila', criadoEm: agora, expiraEm: new Date(Date.now() + 600_000).toISOString(),
+          entregueEm: null, concluidoEm: null, erro: '' }, { status: 202 });
+      }),
+    );
+    renderizar('/board?aba=chat', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    await userEvent.click(await board.findByRole('button', { name: 'Conversar com a task Item 4 · chat da task' }));
+    expect(await screen.findByText('Evento exec-7a1')).toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7b2')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Mensagem à task'), 'Não enviar este rascunho');
+    await userEvent.click(board.getByRole('button', { name: 'Conversar com a task Outra task atual' }));
+    expect(await screen.findByText('Evento exec-7b2')).toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7a1')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Mensagem à task')).toHaveValue('');
+    expect(pedidos.filter(p => p.tipo !== 'catalogo')).toEqual([]);
+    await userEvent.type(screen.getByLabelText('Mensagem à task'), 'Pergunta só para esta task{Enter}');
+    await waitFor(() => expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(1));
+    expect(pedidos.find(p => p.tipo === 'mensagem')).toMatchObject({ maquinaId: 'notebook', sessao: 'exec-7b2', texto: 'Pergunta só para esta task' });
+    await userEvent.selectOptions(screen.getByLabelText('Máquina'), 'outra');
+    await board.findByRole('button', { name: 'Conversar com a task Task da outra máquina' });
+    await waitFor(() => expect(screen.getByLabelText('Mensagem ao Orquestrador')).toBeEnabled());
+    expect(screen.queryByLabelText('Mensagem à task')).not.toBeInTheDocument();
+    expect(screen.queryByText('Evento exec-7b2')).not.toBeInTheDocument();
+    expect(leituras).not.toContain('outra');
+    expect(pedidos.filter(p => p.tipo === 'mensagem')).toHaveLength(1);
+  });
+
+  it('preserva timeout, duração, limite e saída parcial no contrato textual existente da task', async () => {
+    responder();
+    const texto = 'Estado: falhou. Tempo de fila: 7200s; execução: 1s; limite: 1s; motivo: timeout. Saída parcial preservada; não repita o comando.';
+    servidor.use(
+      http.get(`${API}/api/remoto/maquinas/:id/retrato`, () => HttpResponse.json(comTask())),
+      http.get(`${API}/api/remoto/maquinas/:id/sessoes/:sessao/conversa`, ({ params }) => HttpResponse.json({
+        comandos: [], respostas: [], ultimoEvento: 0, falas: [{ id: 'timeout-1', maquinaId: 'notebook', autor: 'dev', origem: 'desktop',
+          texto, comandoId: null, ditaEm: new Date().toISOString(), recebidaEm: new Date().toISOString(), sessao: params.sessao }],
+      })),
+    );
+    renderizar('/board', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    await userEvent.click(await board.findByRole('button', { name: 'Conversar com a task Item 4 · chat da task' }));
+    const chat = within(await screen.findByRole('region', { name: 'Conversa da task Item 4 · chat da task' }));
+    expect(await chat.findByText(texto)).toBeInTheDocument();
+    expect(chat.getByLabelText('Mensagem à task')).toBeEnabled();
+    expect(chat.queryByText('Processo concluído com sucesso')).not.toBeInTheDocument();
+  });
+
   it('a task conversável abre o chat DELA com as últimas falas, e a mensagem vai só como texto com o destino', async () => {
     responder();
     let enviado: Record<string, unknown> | undefined;
@@ -82,6 +156,10 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
     expect(pedidos.filter(p => p.tipo !== 'catalogo')).toEqual([]);
     await userEvent.click(impactos.getByRole('button', { name: 'Fechar painel' }));
 
+    await userEvent.type(screen.getByLabelText('Mensagem ao Orquestrador'), 'Rascunho do Orquestrador');
+    await userEvent.click(screen.getByRole('button', { name: '# Work item' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Work item' }), '812');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar contexto' }));
     await userEvent.click(board.getByRole('button', { name: 'Conversar com a task Item 4 · chat da task' }));
     const chat = within(await screen.findByRole('region', { name: 'Conversa da task Item 4 · chat da task' }));
     expect(chat.getByText('Agente da task · Implementação · claude')).toBeInTheDocument();
@@ -103,6 +181,9 @@ describe('Board remoto · conversa da task (semana 7, item 4)', () => {
 
     await userEvent.click(chat.getByRole('button', { name: '‹ Orquestrador' }));
     expect(await screen.findByRole('region', { name: 'Orquestrador' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mensagem ao Orquestrador')).toHaveValue('Rascunho do Orquestrador');
+    expect(screen.getByRole('button', { name: '# Work item' })).toHaveTextContent('# 812');
+    expect(screen.queryByText('Rode só os testes do Board.')).not.toBeInTheDocument();
   });
 });
 
@@ -282,6 +363,78 @@ describe('Board remoto', () => {
     await userEvent.click(board.getByRole('checkbox', { name: /Mostrar concluídos \(2\)/ }));
     expect(board.getByRole('link', { name: 'Abrir Projeto em fechamento' })).toHaveTextContent('em fechamento · todos os itens integrados');
     expect(board.getByRole('link', { name: 'Abrir Projeto concluído' })).toHaveTextContent('incorporado ao projeto');
+  });
+
+  // (runners · item 6, F10) As ondas que encerraram com item retirado por decisão humana (no retrato, ainda "planejado": limite
+  // F5) levam o projeto a fechamento, mas o card não diz "todos os itens integrados" — nem com zero integrados.
+  it('o projeto em fechamento com item retirado diz ondas encerradas e não todos os itens integrados', async () => {
+    responder();
+    const item = (numero: number, situacao: string) => ({ numero, titulo: `Item ${numero}`, onda: numero, situacao });
+    servidor.use(http.get(`${API}/api/remoto/maquinas/:id/retrato`, () => {
+      const r = retrato();
+      return HttpResponse.json({ ...r, retrato: { ...r.retrato, projetos: [
+        { slug: 'misto', nome: 'Projeto misto', ondaAtual: 2, situacao: 'fechando', itens: [item(1, 'integrado'), item(2, 'planejado')] },
+        { slug: 'retirados', nome: 'Projeto retirado', ondaAtual: 2, situacao: 'fechando', itens: [item(1, 'planejado'), item(2, 'planejado')] },
+      ] } });
+    }));
+    renderizar('/board', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    await userEvent.click(await board.findByRole('checkbox', { name: /Mostrar concluídos \(2\)/ }));
+    const misto = board.getByRole('link', { name: 'Abrir Projeto misto' });
+    expect(misto).toHaveTextContent('em fechamento · ondas encerradas · 1 de 2 integrados');
+    expect(misto).not.toHaveTextContent('todos os itens integrados');
+    const retirados = board.getByRole('link', { name: 'Abrir Projeto retirado' });
+    expect(retirados).toHaveTextContent('em fechamento · ondas encerradas · 0 de 2 integrados');
+    expect(retirados).not.toHaveTextContent('todos os itens integrados');
+  });
+
+  it('(boards-estados, item 5) o card separa o aprovado que aguarda disparo do em execução e diz onde aprovar e disparar', async () => {
+    responder();
+    const item = (numero: number, situacao: string, onda = 1) => ({ numero, titulo: `Item ${numero}`, onda, situacao });
+    servidor.use(http.get(`${API}/api/remoto/maquinas/:id/retrato`, () => {
+      const r = retrato();
+      return HttpResponse.json({ ...r, retrato: { ...r.retrato, projetos: [
+        { slug: 'aprovado', nome: 'Aprovado sem disparo', ondaAtual: 1, situacao: 'aprovado', itens: [item(1, 'planejado'), item(2, 'planejado', 2)] },
+        { slug: 'disparado', nome: 'Disparado sem item iniciado', ondaAtual: 1, situacao: 'aprovado', itens: [item(1, 'planejado')] },
+        { slug: 'andando', nome: 'Em execução', ondaAtual: 1, situacao: 'aprovado', itens: [item(1, 'integrado'), item(2, 'rodando', 2)] },
+        { slug: 'aguardando', nome: 'Aguardando aprovação', ondaAtual: 0, situacao: 'aguardando', itens: [item(1, 'planejado')] },
+        { slug: 'pausado', nome: 'Pausado', ondaAtual: 2, situacao: 'pausado', itens: [item(1, 'integrado'), item(2, 'planejado', 2)] },
+      ], fluxos: [{ id: 'f9', nome: 'Item 1 · começo', etapa: 'Implementação', situacao: 'rodando', projeto: 'disparado', item: 1 }] } });
+    }));
+    renderizar('/board', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    expect(await board.findByRole('link', { name: 'Abrir Aprovado sem disparo' })).toHaveTextContent('aprovado · aguardando disparo');
+    expect(board.getByRole('link', { name: 'Abrir Disparado sem item iniciado' })).toHaveTextContent('em execução · onda 1 de 1 · 0 rodando');
+    expect(board.getByRole('link', { name: 'Abrir Em execução' })).toHaveTextContent('em execução · onda 1 de 2 · 1 rodando');
+    expect(board.getByRole('link', { name: 'Abrir Aguardando aprovação' })).toHaveTextContent('aguardando aprovação');
+    expect(board.getByRole('link', { name: 'Abrir Pausado' })).toHaveTextContent('pausado · onda 2 de 2');
+    expect(board.getByText(/Aprovar o plano e disparar o projeto também viram pedido, na página do projeto/)).toBeInTheDocument();
+    expect(board.queryByText(/Aprovar e disparar continuam no dev\.kit/)).not.toBeInTheDocument();
+    expect(board.queryByRole('button', { name: /Aprovar|Disparar/ })).not.toBeInTheDocument();
+  });
+
+  it('(boards-estados r3) a marca de disparo do retrato põe o aprovado em execução; sem ela, a derivação de antes', async () => {
+    responder();
+    const item = (numero: number, situacao: string, onda = 1) => ({ numero, titulo: `Item ${numero}`, onda, situacao });
+    const disparadoEm = '2026-11-27T19:40:00Z';
+    servidor.use(http.get(`${API}/api/remoto/maquinas/:id/retrato`, () => {
+      const r = retrato();
+      return HttpResponse.json({ ...r, retrato: { ...r.retrato, fluxos: [], projetos: [
+        { slug: 'com-marca', nome: 'Disparado pela marca', ondaAtual: 1, situacao: 'aprovado', disparadoEm, itens: [item(1, 'planejado'), item(2, 'planejado', 2)] },
+        { slug: 'marca-nula', nome: 'Marca nula', ondaAtual: 1, situacao: 'aprovado', disparadoEm: null, itens: [item(1, 'planejado')] },
+        { slug: 'sem-campo', nome: 'Sem o campo', ondaAtual: 1, situacao: 'aprovado', itens: [item(1, 'planejado')] },
+        { slug: 'sem-marca-andando', nome: 'Sem marca andando', ondaAtual: 1, situacao: 'aprovado', itens: [item(1, 'rodando'), item(2, 'planejado', 2)] },
+        { slug: 'pausado', nome: 'Pausado com marca', ondaAtual: 2, situacao: 'pausado', disparadoEm, itens: [item(1, 'integrado'), item(2, 'planejado', 2)] },
+      ] } });
+    }));
+    renderizar('/board', tokenDoDev());
+    const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    expect(await board.findByRole('link', { name: 'Abrir Disparado pela marca' })).toHaveTextContent('em execução · onda 1 de 2 · 0 rodando');
+    expect(board.getByRole('link', { name: 'Abrir Marca nula' })).toHaveTextContent('aprovado · aguardando disparo');
+    expect(board.getByRole('link', { name: 'Abrir Sem o campo' })).toHaveTextContent('aprovado · aguardando disparo');
+    expect(board.getByRole('link', { name: 'Abrir Sem marca andando' })).toHaveTextContent('em execução · onda 1 de 2 · 1 rodando');
+    expect(board.getByRole('link', { name: 'Abrir Pausado com marca' })).toHaveTextContent('pausado · onda 2 de 2');
+    expect(board.getByRole('link', { name: 'Abrir Pausado com marca' })).not.toHaveTextContent('em execução');
   });
 
   it('a decisão já dispensada vem marcada da API e fica fora da contagem', async () => {

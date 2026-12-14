@@ -35,9 +35,12 @@ test('projetos sincronizados mostram plano, andamento e branches na lista e no d
   await page.getByRole('button', { name: /^Sincronia de demonstração/ }).click();
   const detalhe = page.getByRole('article', { name: 'Detalhe do projeto' });
   await expect(detalhe.getByText('Onda 2 de 3')).toBeVisible();
+  // O Plano é o resumo (proposta fixes-board-resumo v2); os itens, com branch e situação, ficam nos cards da aba Ondas.
+  await detalhe.getByRole('button', { name: 'Ondas', exact: true }).click();
   await expect(detalhe.getByText('feature/dev/projeto-demo-item-2')).toBeVisible();
-  await expect(detalhe.getByText('1 Integrado')).toBeVisible();
+  await expect(detalhe.getByRole('button', { name: 'Integrado · 1', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/capturas/us747-projetos.png', fullPage: true });
+  await detalhe.getByRole('button', { name: 'Plano', exact: true }).click();
   await page.getByRole('button', { name: /^Outro projeto/ }).click();
   await expect(detalhe.getByRole('heading', { name: 'Outro projeto', exact: true })).toBeVisible();
   await expect(page.getByLabel('Nível de compartilhamento')).toHaveValue('usuario');

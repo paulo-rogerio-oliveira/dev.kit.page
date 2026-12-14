@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import base from './playwright.config';
 
 // Somente o cliente Matrix e sua API real; não executa os demais cenários do repositório.
-const cenarios = ['matrix.spec.ts', 'matrix-avaliacao.spec.ts', 'matrix-retomada.spec.ts'];
+const cenarios = ['matrix.spec.ts', 'matrix-avaliacao.spec.ts', 'matrix-retomada.spec.ts', 'matrix-desenho.spec.ts'];
 export default defineConfig({ ...base, testMatch: cenarios,
   // A recaptura pode manter a DLL da API carregada. Sem alteração na API, o runner pode usar
   // o binário já compilado, mantendo servidor e SQLite novos em cada execução.

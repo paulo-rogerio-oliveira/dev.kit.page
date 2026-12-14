@@ -15,6 +15,14 @@ public static class RegrasProntidaoMatrix
                 RegrasMatrix.Exigir(matriz.Celulas.Any(c => c.Componente == componente.Id && c.Layer == layer.Id),
                     $"Coordenada {componente.Id} × {layer.Id} sem decisão de aplicabilidade.");
         RegrasMatrix.Exigir(matriz.Celulas.All(c => c.Responsaveis.Length > 0), "Célula sem responsável, inclusive na não aplicação.");
+        // matrix-v2: os responsáveis ficam na célula (D6), então a linha acima já exige dono para toda obrigação de célula aplicável;
+        // aqui a ".1" nunca falta e uma célula aplicável sempre tem obrigação ativa.
+        foreach (var c in matriz.Celulas)
+        {
+            var obrigacoes = c.ObrigacoesEfetivas();
+            RegrasMatrix.Exigir(obrigacoes[0].Id == c.Id + ".1", $"Célula {c.Id} sem a obrigação {c.Id}.1.");
+            RegrasMatrix.Exigir(!c.Aplicavel || obrigacoes.Any(o => o.Desativacao is null), $"Célula aplicável {c.Id} sem obrigação ativa: desative a célula com justificativa.");
+        }
         foreach (var relacao in mapa.Relacoes.Where(r => matriz.Celulas.Any(c => c.Aplicavel
             && (c.Componente == r.Origem || c.Componente == r.Destino) && r.Layers.Contains(c.Layer))))
             RegrasMatrix.Exigir((matriz.Coberturas ?? []).Any(c => c.Relacao == relacao.Id

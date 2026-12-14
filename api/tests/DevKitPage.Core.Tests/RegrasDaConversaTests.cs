@@ -96,15 +96,15 @@ public sealed class RegrasDaConversaTests
         // (semana 7) O agente da task entra no fim: o site antigo não o conhece e segue com os dois de antes.
         Assert.Equal(["orquestrador", "dev", "agente"], ConversaV1.AutoresDaFala);
         Assert.Equal(["desktop", "remoto"], ConversaV1.OrigensDaFala);
-        Assert.Equal("conversa-da-task", RemotoV1.RecursosDaApi[^2]);
-        Assert.Equal("fluxos-tipados-v1", RemotoV1.RecursosDaApi[^1]);
+        Assert.Equal(["conversa-da-task", "fluxos-tipados-v1", "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1",
+            "retrato-artefatos-locais-v1", "preview-local-v1", "cancelar-turno-do-chat"], RemotoV1.RecursosDaApi.Skip(6));
     }
 
     [Fact]
-    public void A_criacao_de_projeto_e_de_design_entra_no_fim_dos_tipos_e_o_formulario_e_conferido()
+    public void Criacao_e_design_preservam_a_ordem_anterior_ao_cancelamento_e_o_formulario_e_conferido()
     {
-        // O tipo novo entra no fim: o site e o dev.kit antigos leem a lista como antes (item 4 do remote-control-v3).
-        Assert.Equal(["mensagem", "ligar", "reiniciar", "catalogo", "projeto", "design"], ConversaV1.TiposDeComando);
+        // Criação/design preservam o prefixo anterior; o cancelamento posterior entra ao fim, sem virar criação.
+        Assert.Equal(["mensagem", "ligar", "reiniciar", "catalogo", "projeto", "design", "cancelar-turno"], ConversaV1.TiposDeComando);
         Assert.Equal([ConversaV1.ComandoProjeto, ConversaV1.ComandoDesign], ConversaV1.TiposDeCriacao);
 
         Assert.Empty(RegrasDaConversa.Validar(Comando(ConversaV1.ComandoProjeto,

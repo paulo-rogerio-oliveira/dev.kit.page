@@ -42,6 +42,148 @@ que os utilizam; eixo sem células e reordenação preservam os resultados. Troc
 referência de origem do mapa, mantendo obrigações/eixos efetivos, também preserva
 as avaliações. O registro histórico continua guardado em todos os casos.
 
+## matrix-v2: obrigação por linha e aceite
+
+O contrato `matrix-v2` (`contrato: 2`) conserva tudo do v1 e acrescenta:
+
+- `matriz.celulas[].obrigacoes[]`: as obrigações da célula, cada uma com `id` estável
+  `<id da célula>.N`, `texto`, `origem`, `criterio`, `evidenciaEsperada` e, quando
+  desativada, `desativacao { motivo, origem, em }`. A obrigação original da célula vira
+  a `.1`; `justificativa`, `criterio` e `evidenciaEsperada` da célula passam a ser
+  contexto. Ninguém apaga nem renumera obrigação: desativar exige motivo, origem e
+  data, e uma célula aplicável sempre tem alguma obrigação ativa (desativar a última
+  é recusado: desative a célula com justificativa).
+- `registro.obrigacao`: o resultado é por obrigação; omitido (registro v1) vale para a
+  `.1`. O aceite é o registro de `tipo: "aceite"` e `resultado: "aceito"`, com `motivo`,
+  `autor` (o dev conectado) e `em`; parte do último resultado parcial ou não atendido
+  vigente, conserva as evidências e os SHAs dele e fica no histórico. Parcial ou não
+  atendido sem aceite continua pendência de cobertura.
+- Editar, acrescentar ou desativar uma obrigação torna obsoleto só o resultado dela;
+  mudança de atribuição da célula (aplicabilidade, verbo, responsáveis, eixos,
+  cobertura, célula removida) derruba os de todas as obrigações da célula. O estado da
+  célula é o pior estado das obrigações ativas, e a cobertura conta atendido ou aceito
+  por obrigação aplicável.
+
+Documento v1 é lido como v2 (uma obrigação por célula, a `.1`) e os registros antigos
+valem para ela; a API guarda v2 sem migração de esquema. Documento novo nasce em v2.
+Cliente sem `X-DevKit-Matrix-Obrigacoes: 1` recebe a projeção v1 (primeira obrigação
+nos campos da célula, sem campo que não conheça) e, quando devolve o que leu sobre uma
+definição v2, a API eleva o documento: os campos da célula e a `.1` são dele, e as
+demais obrigações e as transferências ficam as da revisão anterior. O host só grava
+v2 quando o heartbeat anuncia `matrix-v2`. Ordem de publicação e tabela de convivência
+estão em [matrix-ativacao.md](matrix-ativacao.md).
+
+No devcli (simulação por padrão; `--help` lista as opções), as obrigações pedem
+`--versao` com a revisão atual da matriz:
+
+```text
+devcli matrix --aplicacao app --id demanda --acrescentar-obrigacao celula-1 --texto "..." --criterio "..." --evidencia "..." --versao 2
+devcli matrix --aplicacao app --id demanda --editar-obrigacao celula-1.2 --texto "..." --versao 3
+devcli matrix --aplicacao app --id demanda --desativar-obrigacao celula-1.2 --motivo "Fora do escopo" --versao 3
+devcli matrix --aplicacao app --id demanda --aceitar celula-1.1 --motivo "Conferido no cenário"
+devcli matrix --aplicacao app --id demanda --cobertura
+```
+
+O aceite é decisão do desenvolvedor, em nome do dev conectado; de dentro de uma task,
+um agente só o registra com `--por-ordem-do-dev` e a ordem recebida. Na API, as
+mesmas operações para o Board e os demais clientes, todas com `?aplicar=`:
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes`,
+`PUT /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}`,
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}/desativacao` e
+`POST /api/matrix/{aplicacao}/matriz/{id}/obrigacoes/{obrigacao}/aceite` (em nome do
+login do token; um agente manda `ordemDoDev` com a ordem recebida).
+
+## matrix-desenho-v1: componente cadastrável e desenho
+
+O recurso `matrix-desenho-v1` (cabeçalho `X-DevKit-Matrix-Desenho: 1`) não muda o
+contrato: continua `contrato: 2`, sem nada novo na raiz do documento. O eixo (componente
+ou layer, em `mapa` e `matriz`) ganha o cadastro, com campos opcionais e anuláveis,
+omitidos do JSON quando vazios:
+
+- `descricao`; `autor { tipo: "agente" | "usuario", nome, em }` (quem cadastrou — o
+  agente numa task de agente, o usuário no terminal; editar não troca o autor e qualquer
+  um edita o que o agente criou); `papel` (`componente` ou `layer`, o da lista em que o
+  eixo está — a layer também é um componente); `referenciaVisual { projeto, tela, versao }`
+  (a tela do Design);
+- `rotulo`, só no componente da matriz: a intenção do impacto ("recebe work item como
+  recurso"). O mapa não tem rótulo.
+
+O `id` é estável e não se renomeia. A comparação que torna resultados obsoletos olha só
+`id`, `nome` e `orientacao` do eixo: cadastro, rótulo e posição não derrubam avaliações;
+nome e orientação continuam derrubando as células do eixo.
+
+As posições ficam no documento de desenho, um por aplicação e matriz, fora do mapa e
+fora da revisão normativa da matriz, com versão esperada própria:
+`DesenhoMatrix { aplicacao, matriz, cartoes: [{ componente, x, y }] }`, um cartão por
+componente da revisão atual da matriz, posição finita. Rotas (só com o cabeçalho; sem
+ele, `GET` responde 404 e `PUT` 400): `GET /api/matrix/{aplicacao}/matriz/{id}/desenho`
+(histórico, vazio quando ainda não há desenho) e
+`PUT /api/matrix/{aplicacao}/matriz/{id}/desenho?aplicar=` com
+`EdicaoDoDesenhoMatrix { versaoEsperada, desenho }` (409 na versão vencida). Leitura
+pelo ACL da matriz; gravar exige editor ou dono. A API guarda o desenho no mesmo
+journal, com o tipo `desenho`, sem migração; a listagem `GET /api/matrix` só o mostra a
+quem manda o cabeçalho, e a rota genérica não o serve.
+
+Cliente sem o cabeçalho recebe os eixos sem o cadastro (só `id`, `nome` e `orientacao`)
+e, ao gravar mapa ou matriz, o eixo que ele devolveu sem cadastro recebe o da revisão
+anterior, pelo id e na mesma lista — como a elevação do v2 faz com as obrigações. O
+host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`; com a
+API anterior recusa (409) sem enviar e sem gravar localmente.
+
+No Board, a aba Impactos do projeto abre no Desenho (as visões Grade, Mapa da aplicação e
+Histórico seguem ao lado; `?vista=grade` abre direto na grade, e o recorte da task não
+muda). O desenho segue o mesmo mapeamento abaixo: a paleta cadastra componente e layer no
+mapa (autor: o usuário logado), a layer solta na porta de cima liga a célula (a avaliação
+fica "a definir" até a da porta de baixo), o diálogo do impacto edita descrição, referência
+visual e rótulo (que não derrubam avaliação), liga relações do mapa (a matriz passa à
+revisão nova do mapa) e as layers, avaliações e evidências; Revisar e salvar grava a
+revisão da matriz pela prévia de sempre e, depois dela, as posições no documento de
+desenho. O leitor e a API sem a rota do desenho veem o desenho só leitura.
+
+No desktop, a aba Impactos do projeto também abre no Desenho, com as visões Grade (a de
+sempre, com o modal da célula), Mapa da aplicação e Histórico; a aba Impactos da task não
+muda. O cartão é o componente impactado, com o selo do autor (agente, você, outro usuário ou
+mapa), o rótulo e a descrição; a layer solta na porta de cima vira chip laranja, a avaliação
+solta na de baixo vira chip ciano, evidência e artefato são chips cinza e a layer sem
+decisão aparece tracejada; só o impacto entre componentes tem seta. A paleta traz os
+componentes do mapa, as layers, as avaliações e as evidências; + Novo componente, ✎ Editar
+e o duplo clique abrem o modal do impacto (componente com id estável, descrição, autor e
+referência visual; rótulo; impactado por; layers ligadas, não se aplica com motivo ou sem
+decisão; avaliações com as layers; artefato e evidência; próximos impactos). Organizar,
+Ajustar e zoom; modos Editar e Execução (só leitura, com o estado das avaliações nos
+chips). As edições são as mesmas operações do devcli sobre um rascunho: Salvar revisão
+grava o mapa, quando se cadastrou ou relacionou, e a revisão da matriz pela mesma fonte da
+grade; mover e Organizar gravam as posições no documento de desenho, sem revisão da matriz.
+O usuário cria e edita componentes, inclusive os que o agente criou (autor: o dev
+conectado). Sem `matrix-desenho-v1` na API, as posições ficam só na tela, com o aviso do
+motivo, e o host recusa o cadastro sem enviar.
+
+O desenho lido sobre o contrato (`devcli matrix --id demanda --desenho --json`), sem
+mudar prontidão nem cobertura:
+
+| No desenho | No contrato |
+| --- | --- |
+| Cartão | Componente da matriz (com `rotulo` e o cadastro), na posição do documento de desenho |
+| Layer ligada (porta de cima) | Célula aplicável do componente × layer |
+| Não se aplica | Célula com `aplicavel: false`; a `justificativa` é o motivo |
+| Sem decisão | Layer sem célula: coordenada não analisada (a prontidão continua cobrando) |
+| Avaliação (porta de baixo) | Obrigação v2 ativa das células aplicáveis, agrupada pelas layers em que vale (mesmo texto, critério e evidência), com o pior estado |
+| Evidência e artefato | `evidenciaEsperada` da obrigação e as evidências do último resultado de cada obrigação |
+| Seta | Relação do mapa (na revisão fixada pela matriz) entre dois componentes da matriz, com as células que a cobrem (`coberturas`) |
+
+No devcli (simulação por padrão, `--versao` com a revisão esperada do documento):
+
+```text
+devcli matrix --aplicacao app --tipo mapa --componente chat --nome "Chat" --descricao "..." --referencia-visual git-kit/chat-da-task/3 --versao 14
+devcli matrix --aplicacao app --tipo mapa --componente desktop --papel layer --nome "Desktop" --versao 15
+devcli matrix --aplicacao app --tipo mapa --relacionar chat --destino tasks --layers web,cli --gatilho "..." --motivo "..." --propagacao "..." --verificacao "..." --versao 16
+devcli matrix --aplicacao app --id demanda --rotular chat --rotulo "recebe work item como recurso" --versao 2
+devcli matrix --aplicacao app --id demanda --ligar chat --layer web --verbo alterar --justificativa "..." --origem "..." --responsavel task-1 --criterio "..." --evidencia "..." --versao 3
+devcli matrix --aplicacao app --id demanda --nao-se-aplica chat --layer cli --motivo "..." --origem "..." --responsavel task-1 --versao 4
+devcli matrix --aplicacao app --id demanda --desenho --json
+devcli matrix --aplicacao app --id demanda --desenho --arquivo desenho.json --aplicar
+```
+
 ## devcli
 
 Use `devcli matrix --help` para as opções. A saída é JSON legível em todas as
@@ -69,8 +211,11 @@ Para associar uma sessão, envie documento do tipo `vinculo`, com `responsavel`,
 `--remoto` usa a API autenticada com o login do dev.kit. Streams recebidos da API
 mantêm a origem remota também sem essa opção, inclusive novos registros da mesma
 demanda. Falha remota não vira sucesso local. `impacto --sugerir` continua cuidando das sugestões de Rules, sem
-interferência deste comando. A operação está disponível ao serviço e desktop
-através de `ServicoMatrix`/`IArmazemMatrix`; nenhuma ação visual foi adicionada.
+interferência deste comando. O serviço e o desktop usam as mesmas operações do devcli
+(`ServicoMatrix`/`IArmazemMatrix`, as operações de obrigação, de componente e do desenho);
+`devcli paridade` liga cada ação das telas Impactos ao comando e às opções equivalentes.
+O agente aprende o caminho completo, do cadastro do componente ao desenho apresentado com
+o plano, pelas skills `operar-matrix` e `projetos` do catálogo básico.
 
 ## API e compatibilidade
 
@@ -132,20 +277,25 @@ reutiliza o ACL explícito: leitor consulta, editor/dono grava; sem acesso retor
 404, sem revelar conteúdo. Slug ambíguo é recusado. O escopo do stream é imutável.
 Os contratos são espelhados nos dois repositórios para publicação independente;
 uma evolução deve atualizar ambos. Contrato futuro/campo desconhecido é recusado
-para evitar sobrescrita por um editor incapaz de preservar o novo dado.
+para evitar sobrescrita por um editor incapaz de preservar o novo dado; entre v1 e
+v2 não há recusa: o documento v1 devolvido por um editor anterior é elevado,
+preservando as obrigações que ele não vê.
 
 ## Ativação e impacto nos quatro braços
 
 - Serviço/local: `AppDatabaseMatrix` cria journal SQLite aditivo/idempotente;
   `ServicoMatrix` valida referências e sessão sem dependência da UI.
 - devcli: `MatrixTool`, contrato de ajuda e comandos remotos; ações dos editores
-  compartilham `ServicoMatrix` e a paridade versionada no git.kit.
+  compartilham `ServicoMatrix` e a paridade versionada no git.kit. As skills
+  `operar-matrix` e `projetos` do catálogo básico ensinam esses comandos e as telas ao
+  agente; o catálogo é publicado depois do host compatível, na ordem de
+  [matrix-ativacao.md](matrix-ativacao.md).
 - API: `MatrizesNoBanco`, ACL de `ConsultaDosProjetos`/`RegrasDeAcesso`, migração
   `20261110170000_Matrix` e script SQL Server `Matrix.sql`.
-- Desktop/Board: abas Impactos e editores do mapa/recorte já integrados, inclusive
-  no celular. O item 6 não muda essas telas; layout/proposta/recapturas de interface
-  não se aplicam a esta revisão de publicação. Consumidores antigos continuam
-  usando `/api/projetos`; o journal é independente dos snapshots de projetos.
+- Desktop/Board: a aba Impactos da task (grade e modal da célula) e a aba Impactos do
+  projeto (Desenho, Grade, Mapa da aplicação e Histórico), no Board também no celular.
+  Consumidores antigos continuam usando `/api/projetos`; o journal é independente dos
+  snapshots de projetos.
 
 Publicação: aplicar o script idempotente `api/scripts/sqlserver/Matrix.sql` antes
 da API nova (passo Matrix.sql no job SQL, desligado por padrão), conferir a tabela

@@ -11,7 +11,9 @@ import type {
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
-import { rotaMatrix } from './matrix';
+import { recursoDoCicloDosItens } from './cicloDosItens';
+import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
+import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
 
@@ -56,6 +58,7 @@ interface Opcoes {
   token?: string;
   aceita?: string;
   ultimoEvento?: number;
+  cicloDosItens?: boolean;
 }
 
 /** A requisição: o 2xx volta como está; o resto vira {@link ErroDaApi} com a mensagem do ProblemDetails. */
@@ -64,7 +67,14 @@ async function requisitar(caminho: string, opcoes: Opcoes): Promise<Response> {
   if (opcoes.corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
   if (opcoes.token) cabecalhos.Authorization = `Bearer ${opcoes.token}`;
   if (opcoes.ultimoEvento !== undefined) cabecalhos['Last-Event-ID'] = String(opcoes.ultimoEvento);
-  if (caminho.startsWith('/api/matrix')) cabecalhos['X-DevKit-Matrix-Avaliacao'] = '1';
+  if (opcoes.cicloDosItens) cabecalhos['X-DevKit-Ciclo-Item'] = '1';
+  // Matrix: pede o recibo da avaliação, o contrato matrix-v2 e o cadastro com o desenho (matrix-desenho-v1); uma API anterior
+  // ignora os cabeçalhos e segue no v1. O Board conhece o cadastro: preserva o que recebe e só o grava com o recurso servido.
+  if (caminho.startsWith('/api/matrix')) {
+    cabecalhos['X-DevKit-Matrix-Avaliacao'] = '1';
+    cabecalhos[CABECALHO_DE_OBRIGACOES] = '1';
+    cabecalhos[CABECALHO_DE_DESENHO] = '1';
+  }
 
   const resposta = await fetch(`${baseDaApi}${caminho}`, {
     signal: opcoes.signal,
@@ -136,6 +146,20 @@ export const api = {
     chamar<import('./matrix').RevisaoMatrix[]>(rotaMatrix(alvo), { token, signal }),
   editarMatrix: (token: string, edicao: import('./matrix').EdicaoMatrix, aplicar = false) =>
     chamar<import('./matrix').ResultadoMatrix>(`${rotaMatrix(edicao.documento)}?aplicar=${aplicar}`, { token, metodo: 'PUT', corpo: edicao }),
+  /** O aceite da obrigação em nome do login do token (matrix-v2); o servidor o compõe a partir do último resultado parcial ou não atendido vigente. */
+  aceitarObrigacao: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, obrigacao: string, motivo: string, aplicar = false) =>
+    chamar<import('./matrix').ResultadoMatrix>(`${rotaDasObrigacoes(alvo, 'obrigacoes', obrigacao, 'aceite')}?aplicar=${aplicar}`,
+      { token, metodo: 'POST', corpo: { motivo } }),
+  /**
+   * O histórico do desenho da matriz (matrix-desenho-v1), vazio quando ainda não há posições. A API anterior não tem a rota (404):
+   * é assim que o Board sabe que o recurso não é servido e deixa o desenho só leitura.
+   */
+  historicoDoDesenho: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, signal?: AbortSignal) =>
+    chamar<import('./matrix').RevisaoDoDesenhoMatrix[]>(rotaDoDesenho(alvo), { token, signal }),
+  /** Grava (ou simula) as posições dos cartões com a versão esperada própria do desenho; 409 na versão vencida. */
+  editarDesenho: (token: string, edicao: import('./matrix').EdicaoDoDesenhoMatrix, aplicar = false) =>
+    chamar<import('./matrix').ResultadoDoDesenhoMatrix>(`${rotaDoDesenho({ aplicacao: edicao.desenho.aplicacao, id: edicao.desenho.matriz })}?aplicar=${aplicar}`,
+      { token, metodo: 'PUT', corpo: edicao }),
   configuracaoDoPush: (token: string, signal?: AbortSignal) =>
     chamar<{ disponivel: boolean; chavePublica: string | null }>('/api/remoto/push', { token, signal }),
   assinarPush: (token: string, corpo: PushSubscriptionJSON) =>
@@ -182,14 +206,36 @@ export const api = {
   /** O último catálogo dos atalhos do chat (o handshake); 404 enquanto a máquina não mandou nenhum. */
   catalogoRemoto: (token: string, maquina: string, signal?: AbortSignal) =>
     chamar<CatalogoDaMaquina>(`/api/remoto/maquinas/${encodeURIComponent(maquina)}/catalogo`, { token, signal }),
-  projetos: (token: string) => chamar<Projeto[]>('/api/projetos', { token }),
-  projeto: (token: string, id: number, signal?: AbortSignal) => chamar<Projeto>(`/api/projetos/${id}`, { token, signal }),
+  projetos: (token: string) => chamar<Projeto[]>('/api/projetos', { token, cicloDosItens: true }),
+  projeto: (token: string, id: number, signal?: AbortSignal) => chamar<Projeto>(`/api/projetos/${id}`, { token, signal, cicloDosItens: true }),
   resumosDosProjetos: (token: string, signal?: AbortSignal) =>
     chamar<import('./projetos').ResumoDoProjeto[]>('/api/projetos/resumos', { token, signal }),
   editarItemDoProjeto: (token: string, id: number, numero: number, edicao: import('./projetos').EdicaoDoItem, signal?: AbortSignal) =>
     chamar<Projeto>(`/api/projetos/${id}/itens/${numero}`, { token, signal, metodo: 'PUT', corpo: edicao }),
-  prontidaoDoProjeto: (token: string, id: number, signal?: AbortSignal) =>
-    chamar<{ pendencia: string | null }>(`/api/projetos/${id}/prontidao-disparo`, { token, signal }),
+  prontidaoDoProjeto: (token: string, id: number, acao: 'aprovar' | 'disparar', signal?: AbortSignal) =>
+    chamar<{ pendencia: string | null }>(`/api/projetos/${id}/prontidao-disparo?acao=${acao}`, { token, signal }),
+  recursosDosProjetos: (token: string, signal?: AbortSignal) =>
+    chamar<RecursosDosProjetos>('/api/projetos/recursos', { token, signal }),
+  /** Leitura compatível para o consumidor humano; não muda a versão nem presume estado aplicado. */
+  projetoComCicloDosItens: (token: string, id: number, signal?: AbortSignal) =>
+    chamar<Projeto>(`/api/projetos/${id}`, { token, signal, cicloDosItens: true }),
+  /** Transporte do contrato do item4. Nenhum comando de confirmar parada ou cálculo de ondas no navegador. */
+  decidirItemDoProjeto: async (token: string, projeto: number, numero: number, pedido: PedidoDeDecisaoDoItem, signal?: AbortSignal) => {
+    const capacidade = await chamar<RecursosDosProjetos>('/api/projetos/recursos', { token, signal });
+    if (!Array.isArray(capacidade?.recursos) || !capacidade.recursos.includes(recursoDoCicloDosItens))
+      throw new ErroDaApi(426, `A API não anunciou ${recursoDoCicloDosItens}. Atualize e releia o projeto antes de decidir.`);
+    const resposta = await chamar<ImpactoDaDecisaoDoItem>(`/api/projetos/${projeto}/itens/${numero}/decisao`,
+      { token, signal, metodo: 'POST', corpo: pedido, cicloDosItens: true });
+    if (!resposta || resposta.item !== numero || resposta.projeto?.id !== projeto || resposta.simulacao !== !pedido.aplicar)
+      throw new ErroDaApi(409, 'A resposta não corresponde à decisão solicitada. Releia o projeto e o recibo.');
+    if (pedido.aplicar) {
+      const recibo = resposta.projeto.itens?.find(i => i.numero === numero)?.decisaoHumana;
+      if (!recibo || recibo.pedido !== pedido.pedido || recibo.acao !== pedido.acao
+        || recibo.motivo !== pedido.motivo.trim() || recibo.confirmacao !== pedido.confirmacao)
+        throw new ErroDaApi(409, 'Sem recibo correspondente: aceite da fila não comprova aplicação. Releia antes de repetir.');
+    }
+    return resposta;
+  },
   /** (controle-v4, item 2) Os últimos artefatos de cada projeto visível: o card do Board mostra os links. */
   artefatosRecentes: (token: string, signal?: AbortSignal) => chamar<ArtefatosDoProjeto[]>('/api/projetos/artefatos', { token, signal }),
   artefatosDoProjeto: (token: string, id: number, signal?: AbortSignal) =>
@@ -200,6 +246,8 @@ export const api = {
     chamar<import('./projetos').PedidoDoPacote[]>(`/api/projetos/${id}/artefatos/pedidos?limite=10`, { token, signal }),
   editarSkillDoPacote: (token: string, id: number, versaoEsperada: number, skillDoPacote: string, signal?: AbortSignal) =>
     chamar<Projeto>(`/api/projetos/${id}/skill-do-pacote`, { token, signal, metodo: 'PUT', corpo: { versaoEsperada, skillDoPacote } }),
+  editarConfiguracaoDoPacote: (token: string, id: number, versaoEsperada: number, configuracaoDoPacote: 'Debug' | 'Release', signal?: AbortSignal) =>
+    chamar<Projeto>(`/api/projetos/${id}/configuracao-do-pacote`, { token, signal, metodo: 'PUT', corpo: { versaoEsperada, configuracaoDoPacote } }),
   login: (login: string, senha: string) =>
     chamar<LoginResponse>('/api/auth/login', { metodo: 'POST', corpo: { login, senha } }),
 
