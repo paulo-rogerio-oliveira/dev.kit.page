@@ -44,13 +44,16 @@ public static class OperacoesDeObrigacaoMatrix
     private static CelulaMatrix ComObrigacao(CelulaMatrix celula, string id, ObrigacaoDaCelulaMatrix obrigacao)
         => celula.ComoV2() with { Obrigacoes = celula.ObrigacoesEfetivas().Select(x => x.Id == id ? obrigacao : x).ToArray() };
 
+    /// <summary>A obrigação nova da célula, com o próximo id livre; sem origem, a data.</summary>
+    public static ObrigacaoDaCelulaMatrix Nova(CelulaMatrix celula, string texto, string criterio, string evidenciaEsperada, string? origem, DateTimeOffset em)
+        => new(ProximoId(celula), texto ?? "", origem ?? $"acrescentada em {em:yyyy-MM-dd}", criterio ?? "", evidenciaEsperada ?? "");
+
     public static EdicaoMatrix Acrescentar(RevisaoMatrix atual, string celulaId, string texto, string criterio, string evidenciaEsperada,
         string? origem, int versaoEsperada, DateTimeOffset em)
     {
         var celula = atual.Documento.Matriz?.Celulas.FirstOrDefault(c => c.Id == celulaId)
             ?? throw new ArgumentException($"Célula {celulaId} não existe na revisão {atual.Versao}.");
-        var nova = new ObrigacaoDaCelulaMatrix(ProximoId(celula), texto ?? "", origem ?? $"acrescentada em {em:yyyy-MM-dd}", criterio ?? "", evidenciaEsperada ?? "");
-        return Com(atual, celula.ComoV2() with { Obrigacoes = [.. celula.ObrigacoesEfetivas(), nova] }, versaoEsperada);
+        return Com(atual, celula.ComoV2() with { Obrigacoes = [.. celula.ObrigacoesEfetivas(), Nova(celula, texto, criterio, evidenciaEsperada, origem, em)] }, versaoEsperada);
     }
 
     public static EdicaoMatrix Editar(RevisaoMatrix atual, string obrigacao, string? texto, string? criterio, string? evidenciaEsperada, string? origem, int versaoEsperada)

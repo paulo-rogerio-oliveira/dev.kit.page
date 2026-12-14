@@ -110,3 +110,25 @@ export const rotaDasObrigacoes = (alvo: Pick<CabecalhoMatrix, 'aplicacao' | 'id'
   `/api/matrix/${[alvo.aplicacao, 'matriz', alvo.id, ...trechos].map(encodeURIComponent).join('/')}`;
 /** O documento de desenho da matriz (matrix-desenho-v1): GET devolve o histórico (vazio sem desenho); PUT grava com versão própria. */
 export const rotaDoDesenho = (alvo: Pick<CabecalhoMatrix, 'aplicacao' | 'id'>) => rotaDasObrigacoes(alvo, 'desenho');
+
+/**
+ * (projeto visual · item 9) matrix-gesto-v1: o gesto composto — o mapa e a matriz gravados numa operação, cada um com a sua versão esperada
+ * (as duas entram juntas ou nenhuma entra) — e os gestos do desenho sobre os dois documentos em edição (criar cartão, cadastrar eixo, ligar
+ * layer, não se aplica, a decisão única e a seta), aplicados pela API com as mesmas regras do desktop e do devcli: o Board não duplica
+ * as regras em TS. A API o anuncia no heartbeat; o Board não o consulta: um servidor sem as rotas recusa com 404 e o desenho diz por quê.
+ */
+export const RECURSO_DE_GESTO = 'matrix-gesto-v1';
+export interface EdicaoCompostaMatrix { versaoEsperadaDoMapa: number; mapa: DocumentoMatrix | null; versaoEsperadaDaMatriz: number; matriz: DocumentoMatrix }
+export interface ResultadoCompostoMatrix { aplicado: boolean; mapa: RevisaoMatrix | null; matriz: RevisaoMatrix; mudancas: { celulas: string[]; responsaveis: string[] } }
+export type TipoDeGestoDoDesenho = 'criar-cartao' | 'cadastrar-eixo' | 'ligar-layer' | 'nao-se-aplica' | 'decidir-as-demais' | 'tracar-seta';
+/** Um gesto sobre os dois documentos em edição: o tipo, os parâmetros dele e o rascunho (o mapa e a matriz). Nada grava. */
+export interface GestoDoDesenho {
+  tipo: TipoDeGestoDoDesenho; mapa: DocumentoMatrix; matriz: DocumentoMatrix;
+  componente?: string | null; layer?: string | null; nome?: string | null; descricao?: string | null; referenciaVisual?: ReferenciaVisualMatrix | null;
+  rotulo?: string | null; frase?: string | null; dono?: ResponsavelMatrix | null; motivo?: string | null; origem?: string | null; destino?: string | null; papel?: string | null;
+}
+/** Os dois documentos depois do gesto, as layers que a decisão única decidiu e a relação que a seta criou ou reusou. */
+export interface ResultadoDoGesto { mapa: DocumentoMatrix; matriz: DocumentoMatrix; decididas: string[]; relacao: string | null }
+/** A rota do gesto composto (PUT grava ou simula) e a dos gestos (POST aplica sobre o rascunho, sem gravar). */
+export const rotaDoGestoComposto = (alvo: Pick<CabecalhoMatrix, 'aplicacao' | 'id'>) => rotaDasObrigacoes(alvo, 'mapa-e-matriz');
+export const rotaDosGestos = (alvo: Pick<CabecalhoMatrix, 'aplicacao' | 'id'>) => rotaDasObrigacoes(alvo, 'gestos');

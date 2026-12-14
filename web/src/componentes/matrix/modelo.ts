@@ -245,7 +245,12 @@ export function validarCelula(c: CelulaMatrix): string {
   return '';
 }
 
-export interface RascunhoMatrix { edicao: EdicaoMatrix; base: DocumentoMatrix }
+/**
+ * (projeto visual · item 9) O mapa em edição: o documento do mapa do rascunho, com a versão esperada dele (a revisão atual do journal quando
+ * o gesto começou). Só existe quando um gesto do desenho mexeu no mapa — o Salvar mapa e matriz grava os dois numa operação.
+ */
+export interface RascunhoDoMapa { versaoEsperada: number; documento: DocumentoMatrix }
+export interface RascunhoMatrix { edicao: EdicaoMatrix; base: DocumentoMatrix; mapa?: RascunhoDoMapa | null }
 // Somente na aba e separado por conta/empresa/alvo. Não guarda token ou credenciais. A chave é a mesma do contrato 1: o rascunho de antes continua sendo lido.
 export const chaveRascunho = (conta: string, alvo: DocumentoMatrix) =>
   `matrix-v1:${conta}:${alvo.aplicacao}:${alvo.tipo}:${alvo.id}`;

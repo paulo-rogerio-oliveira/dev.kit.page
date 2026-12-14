@@ -97,7 +97,7 @@ public sealed class RegrasDaConversaTests
         Assert.Equal(["orquestrador", "dev", "agente"], ConversaV1.AutoresDaFala);
         Assert.Equal(["desktop", "remoto"], ConversaV1.OrigensDaFala);
         Assert.Equal(["conversa-da-task", "fluxos-tipados-v1", "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1",
-            "retrato-artefatos-locais-v1", "preview-local-v1", "cancelar-turno-do-chat"], RemotoV1.RecursosDaApi.Skip(6));
+            "retrato-artefatos-locais-v1", "preview-local-v1", "cancelar-turno-do-chat", "matrix-gesto-v1"], RemotoV1.RecursosDaApi.Skip(6));
     }
 
     [Fact]

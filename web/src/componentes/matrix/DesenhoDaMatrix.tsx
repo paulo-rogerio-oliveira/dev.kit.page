@@ -1,15 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { api, ErroDaApi, mensagemDaFalha } from '../../api/cliente';
-import type { DocumentoMatrix, EixoMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
+import type { DocumentoMatrix, EixoMatrix, RevisaoMatrix, ResponsavelMatrix } from '../../api/matrix';
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
-  adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaSeta,
-  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, levarEixoDoMapa, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
-  marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, relacionar, rotuloDaAvaliacao, rotuloSemDecisao,
+  adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, caminhoDaSeta,
+  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, limitarZoom, linhaDoCartao, mapaDaRevisao,
+  marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, previaDoGesto, rotuloDaAvaliacao, rotuloSemDecisao, semDecisaoDoCartao,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
 import { DialogoDoImpacto, type PreparoDoImpacto } from './DialogoDoImpacto';
-import { acaoDoEstado, plural, resolvida, tomDaAcao, ultimo } from './modelo';
+import { acaoDoEstado, plural, resolvida, tomDaAcao } from './modelo';
+import { pedeCelulaMinima, useGestosDoDesenho } from './useGestosDoDesenho';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
 import type { EdicaoDoDesenho } from './useDesenhoMatrix';
 // A ordem importa: o desenho refina a base da Matrix.
@@ -30,12 +30,15 @@ function lerArraste(ev: DragEvent): { tipo: Arrastavel; valor: string } | null {
 }
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+/** Um dono escolhível na célula mínima e na decisão única: o responsável (a task, com o item do projeto quando há) e o rótulo da opção. */
+interface OpcaoDeDono { responsavel: ResponsavelMatrix; rotulo: string }
+
 export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, historico, editar, token, login, projeto, aplicacao, repositorios, itens, navegacao,
-  novoComponente, aoSalvarMapa, abrirMapa }: {
+  novoComponente, abrirMapa }: {
   edicao: EdicaoDaMatrix; desenho: EdicaoDoDesenho; mapas: RevisaoMatrix[]; registros: RevisaoMatrix[]; historico: RevisaoMatrix[]; editar: boolean;
   token: string; login: string; projeto: string; aplicacao: string; repositorios: string[]; itens: ItemDoProjeto[]; navegacao: ReactNode;
   /** Contador do "+ Componente" do cabeçalho: abre o cadastro na paleta. */
-  novoComponente: number; aoSalvarMapa: (r: RevisaoMatrix) => void; abrirMapa: () => void;
+  novoComponente: number; abrirMapa: () => void;
 }) {
   const m = e.documento.matriz!;
   const podeEditar = editar && d.recurso === 'disponivel' && !e.ocupado && !d.ocupado;
@@ -51,6 +54,9 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   const [aviso, setAviso] = useState('');
   const [erros, setErros] = useState<string[]>([]);
   const [alvo, setAlvo] = useState('');
+  // (projeto visual · item 9) O popover da célula mínima (o dono e a frase) e a decisão única do cartão novo ("As demais não se aplicam").
+  const [celulaMinima, setCelulaMinima] = useState<{ componente: string; layer: string; nome: string; dono: OpcaoDeDono | null; frase: string; erro: string } | null>(null);
+  const [decisao, setDecisao] = useState<{ componente: string; pedeDono: boolean; dono: OpcaoDeDono | null; motivo: string; erro: string } | null>(null);
   const area = useRef<HTMLDivElement>(null);
   const cartoesRefs = useRef(new Map<string, HTMLElement>());
   const marcador = `mx-seta-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
@@ -62,8 +68,9 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     if (podeEditar) { setModoEscolhido('editar'); setPaleta(true); setCadastrando('componente'); }
   }, [novoComponente, podeEditar]);
 
-  const mapaAtual = ultimo(mapas);
-  const mapaFixado = mapaDaRevisao(mapas, m.revisaoDoMapa);
+  const mapaAtual = mapas[mapas.length - 1];
+  // As setas saem do mapa que a matriz fixa; com um mapa em edição, as relações novas já aparecem (o rascunho é a revisão seguinte).
+  const mapaFixado = e.mapa?.documento.mapa ?? mapaDaRevisao(mapas, m.revisaoDoMapa);
   const lido = useMemo(() => lerDesenho({ documento: e.documento, versao: e.versao, mapa: mapaFixado, desenho: d.atual, registros, historico }),
     [e.documento, e.versao, mapaFixado, d.atual, registros, historico]);
   const posicoes = posicoesEfetivas(lido, d.rascunho, alturas);
@@ -76,37 +83,73 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     if (Object.entries(medidas).some(([id, h]) => alturas[id] !== h)) setAlturas(a => ({ ...a, ...medidas }));
   });
 
-  // A paleta: os componentes e as layers do mapa atual (mais os da matriz que o mapa não tem), as avaliações e as evidências.
-  const componentesDaPaleta = [...(mapaAtual?.documento.mapa?.componentes ?? []), ...m.componentes.filter(c => !mapaAtual?.documento.mapa?.componentes.some(x => x.id === c.id))];
-  const layersDaPaleta = [...(mapaAtual?.documento.mapa?.layers ?? []), ...m.layers.filter(l => !mapaAtual?.documento.mapa?.layers.some(x => x.id === l.id))];
+  // A paleta: os componentes e as layers do mapa em edição (o do rascunho, ou o atual; mais os da matriz que o mapa não tem), as avaliações e as evidências.
+  const mapaEmEdicao = e.mapa?.documento ?? mapaAtual?.documento ?? null;
+  const componentesDaPaleta = [...(mapaEmEdicao?.mapa?.componentes ?? []), ...m.componentes.filter(c => !mapaEmEdicao?.mapa?.componentes.some(x => x.id === c.id))];
+  const layersDaPaleta = [...(mapaEmEdicao?.mapa?.layers ?? []), ...m.layers.filter(l => !mapaEmEdicao?.mapa?.layers.some(x => x.id === l.id))];
   // A paleta traz as evidências genéricas, como na proposta; o diálogo sugere também as que a matriz já usa.
   const avaliacoes = avaliacoesDaPaleta(lido), evidencias = evidenciasConhecidas(lido);
   const semDecisao = lido.cartoes.reduce((n, c) => n + layersSemDecisao(c).length, 0);
   const todasAvaliacoes = lido.cartoes.flatMap(c => c.avaliacoes.filter(a => !avaliacaoADefinir(a)));
 
+  // (projeto visual · item 9) Os gestos vão à API, que aplica as mesmas regras do desktop e do devcli, e o resultado entra no rascunho dos dois documentos.
+  const gestos = useGestosDoDesenho({ token, edicao: e, mapas, aplicacao: e.documento.aplicacao });
+  // Os donos escolhíveis: os itens do projeto (cada um com o responsável que a matriz já usa para ele) e os responsáveis da matriz sem item.
+  const responsaveisDaMatriz = [...new Map(m.celulas.flatMap(c => c.responsaveis).map(r => [r.id, r])).values()];
+  const donos: OpcaoDeDono[] = [
+    ...itens.map(i => ({ responsavel: responsaveisDaMatriz.find(r => r.item === i.numero) ?? { id: `item-${i.numero}`, item: i.numero }, rotulo: `Item ${i.numero} · ${i.titulo}` })),
+    ...responsaveisDaMatriz.filter(r => !r.item).map(r => ({ responsavel: r, rotulo: `Task · ${r.id}` }))];
+
   const mudar = (doc: DocumentoMatrix) => { e.mudar(doc); setErros([]); };
   const selecionar = (id: string) => setSelecionado(id);
 
-  function adicionarCartao(id: string, posicao?: Posicao) {
+  async function adicionarCartao(id: string, posicao?: Posicao) {
     if (!podeEditar) return;
     if (m.componentes.some(c => c.id === id)) { selecionar(id); setAviso(`${cartaoDe(id)?.nome ?? id} já está no desenho.`); return; }
     const eixo = componentesDaPaleta.find(c => c.id === id);
     if (!eixo) return;
-    // O eixo de uma revisão do mapa posterior à fixada leva a matriz a essa revisão (o mesmo caminho do "+ Layer" do impacto).
-    mudar(levarEixoDoMapa(e.documento, eixo, 'componentes', mapas));
+    // O componente que não está no mapa nasce nele no mesmo gesto; Salvar mapa e matriz grava os dois.
+    const desfecho = await gestos.aplicar({ tipo: 'criar-cartao', componente: id });
+    if ('erro' in desfecho) { setErros([desfecho.erro]); return; }
     // Sem coordenadas finitas (soltar pelo teclado ou um evento sem posição), o cartão vai para a posição livre.
     d.mover(id, posicao && Number.isFinite(posicao.x) && Number.isFinite(posicao.y) ? posicao : posicaoLivre(posicoes));
     selecionar(id);
-    setAviso(`${eixo.nome} entrou no desenho. Ligue as layers na porta de cima.`);
+    setAviso(`${eixo.nome} entrou no desenho num gesto só: ligue as layers na porta de cima ou decida as demais de uma vez no cartão; Salvar mapa e matriz grava as duas revisões juntas.`);
   }
-  function ligar(componente: string, layer: string) {
+  async function ligar(componente: string, layer: string) {
     if (!podeEditar) return;
     const cartao = cartaoDe(componente), eixo = layersDaPaleta.find(l => l.id === layer);
     if (!cartao || !eixo) return;
     if (cartao.layers.some(l => l.layer === layer && l.estado === 'ligada')) { setAviso(`${eixo.nome} já está ligada a ${cartao.nome}.`); return; }
-    mudar(ligarLayer(levarEixoDoMapa(e.documento, eixo, 'layers', mapas), historico, componente, layer));
     selecionar(componente);
+    // O cartão sem de onde derivar a célula (nenhuma avaliação e nenhuma célula com dono): o popover pede o dono e a frase.
+    if (pedeCelulaMinima(cartao)) { setCelulaMinima({ componente, layer, nome: eixo.nome, dono: donos[0] ?? null, frase: '', erro: '' }); return; }
+    const desfecho = await gestos.aplicar({ tipo: 'ligar-layer', componente, layer });
+    if ('erro' in desfecho) { setErros([desfecho.erro]); return; }
     setAviso(`${eixo.nome} ligada a ${cartao.nome}. Solte a avaliação na porta de baixo.`);
+  }
+  async function confirmarCelulaMinima() {
+    if (!celulaMinima || !celulaMinima.dono || !celulaMinima.frase.trim()) return;
+    const { componente, layer, nome } = celulaMinima;
+    const desfecho = await gestos.aplicar({ tipo: 'ligar-layer', componente, layer, frase: celulaMinima.frase, dono: celulaMinima.dono.responsavel });
+    if ('erro' in desfecho) { setCelulaMinima(c => c && { ...c, erro: desfecho.erro }); return; }
+    setCelulaMinima(null);
+    setAviso(`${nome} ligada a ${cartaoDe(componente)?.nome}: a célula mínima tem o dono e a frase; o critério e a evidência são os do pedido do item.`);
+  }
+  function abrirDecisao(componente: string) {
+    const cartao = cartaoDe(componente);
+    if (!cartao || !layersSemDecisao(cartao).length) return;
+    selecionar(componente);
+    setCelulaMinima(null);
+    setDecisao({ componente, pedeDono: pedeCelulaMinima(cartao), dono: donos[0] ?? null, motivo: '', erro: '' });
+  }
+  async function confirmarDecisao() {
+    if (!decisao || !decisao.motivo.trim()) return;
+    const desfecho = await gestos.aplicar({ tipo: 'decidir-as-demais', componente: decisao.componente, motivo: decisao.motivo, dono: decisao.pedeDono ? decisao.dono?.responsavel ?? null : null });
+    if ('erro' in desfecho) { setDecisao(x => x && { ...x, erro: desfecho.erro }); return; }
+    const nome = cartaoDe(decisao.componente)?.nome ?? decisao.componente, n = desfecho.resultado.decididas.length;
+    setDecisao(null);
+    setAviso(`As demais layers de ${nome} não se aplicam (${plural(n, 'layer decidida', 'layers decididas')}). Salvar mapa e matriz grava a decisão.`);
   }
   function soltarAvaliacao(componente: string, texto: string) {
     if (!podeEditar) return;
@@ -123,50 +166,37 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     } else setDialogo({ componente, abertura: Date.now(), preparo: { avaliacao: modelo, layers: ligadas } });
   }
   function soltar(componente: string, item: { tipo: Arrastavel; valor: string }) {
-    if (item.tipo === 'layer') ligar(componente, item.valor);
+    if (item.tipo === 'layer') void ligar(componente, item.valor);
     else if (item.tipo === 'avaliacao') soltarAvaliacao(componente, item.valor);
     else if (item.tipo === 'evidencia') { selecionar(componente); setDialogo({ componente, abertura: Date.now(), preparo: { evidencia: item.valor } }); }
   }
   /** O teclado no lugar do arraste: o item da paleta vai ao cartão selecionado. */
   function ativar(tipo: Arrastavel, valor: string) {
-    if (tipo === 'componente') { adicionarCartao(valor); return; }
+    if (tipo === 'componente') { void adicionarCartao(valor); return; }
     if (!selecionado) { setAviso('Selecione um cartão do desenho e ative o item da paleta para ligá-lo.'); return; }
     soltar(selecionado, { tipo, valor });
   }
   async function cadastrar(papel: 'componente' | 'layer', dados: { id: string; nome: string; descricao: string }): Promise<string> {
-    if (!mapaAtual) return 'O mapa da aplicação não foi carregado.';
-    try {
-      const documento = cadastrarNoMapa(mapaAtual.documento, papel, dados, login);
-      await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, false);
-      const r = await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, true);
-      aoSalvarMapa(r.revisao);
-      setAviso(papel === 'layer' ? `Layer ${dados.nome} criada no mapa r${r.revisao.versao}. Solte-a na porta de cima de um cartão.`
-        : `Componente ${dados.nome} criado no mapa r${r.revisao.versao}. Arraste-o para o desenho.`);
-      return '';
-    } catch (falha) {
-      return falha instanceof ErroDaApi && falha.status === 409 ? 'O mapa mudou em outro cliente: releia a aplicação antes de cadastrar.' : mensagemDaFalha(falha);
-    }
+    // O componente ou a layer nova entra no mapa em edição, com você como autor; só o Salvar mapa e matriz o grava.
+    const desfecho = await gestos.aplicar({ tipo: 'cadastrar-eixo', componente: dados.id.trim(), papel, nome: dados.nome, descricao: dados.descricao });
+    if ('erro' in desfecho) return desfecho.erro;
+    setAviso(papel === 'layer' ? `Layer ${dados.nome} criada no mapa r${(mapaAtual?.versao ?? 0) + 1}, ainda no rascunho. Solte-a na porta de cima de um cartão; Salvar mapa e matriz grava o mapa.`
+      : `Componente ${dados.nome} criado no mapa r${(mapaAtual?.versao ?? 0) + 1}, ainda no rascunho. Arraste-o para o desenho; Salvar mapa e matriz grava o mapa.`);
+    return '';
   }
-  async function criarRelacao(r: Omit<RelacaoMatrix, 'id'>): Promise<string> {
-    if (!mapaAtual) return 'O mapa da aplicação não foi carregado.';
-    try {
-      const { documento } = relacionar(mapaAtual.documento, r);
-      await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, false);
-      const salvo = await api.editarMatrix(token, { versaoEsperada: mapaAtual.versao, documento }, true);
-      aoSalvarMapa(salvo.revisao);
-      // A seta é do mapa na revisão fixada pela matriz: a matriz passa à revisão nova (não derruba avaliação), sobre o rascunho de agora.
-      e.mudar(atual => ({ ...atual, matriz: { ...atual.matriz!, revisaoDoMapa: salvo.revisao.versao } }));
-      setAviso(`Relação ${cartaoDe(r.origem)?.nome ?? r.origem} → ${cartaoDe(r.destino)?.nome ?? r.destino} gravada no mapa r${salvo.revisao.versao}. A seta entra na matriz com a revisão.`);
-      return '';
-    } catch (falha) {
-      return falha instanceof ErroDaApi && falha.status === 409 ? 'O mapa mudou em outro cliente: releia a aplicação antes de ligar.' : mensagemDaFalha(falha);
-    }
+  async function criarRelacao(r: { origem: string; destino: string; motivo: string }): Promise<{ erro: string } | { matriz: DocumentoMatrix }> {
+    // A seta: a relação no mapa e a cobertura na matriz, num gesto só (a API deriva o gatilho, a propagação e a verificação dos rótulos).
+    const desfecho = await gestos.aplicar({ tipo: 'tracar-seta', componente: r.origem, destino: r.destino, motivo: r.motivo });
+    if ('erro' in desfecho) return { erro: desfecho.erro };
+    setAviso(`Relação ${cartaoDe(r.origem)?.nome ?? r.origem} → ${cartaoDe(r.destino)?.nome ?? r.destino} traçada no rascunho: a seta entra na matriz com a revisão, e Salvar mapa e matriz grava o mapa e a matriz juntos.`);
+    return { matriz: desfecho.resultado.matriz };
   }
-  async function revisarESalvar() {
+  /** O SALVAR MAPA E MATRIZ: as duas revisões numa operação só, com as duas versões esperadas (como o desktop); as posições, logo depois. */
+  async function salvarMapaEMatriz() {
     if (e.alterado) {
       const pendencias = pendenciasDoDesenho(e.documento, e.rascunho.base);
       setErros(pendencias);
-      if (!pendencias.length) void e.revisar();
+      if (!pendencias.length) await e.salvarJunto();
       return;
     }
     if (d.pendente) {
@@ -199,8 +229,12 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   const largura = Math.max(900, ...lido.cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(640, ...lido.cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   const resolvidas = todasAvaliacoes.filter(a => resolvida(a.estado)).length;
-  // A revisão da matriz vai pelo caminho de sempre (o mesmo da grade); as posições, só com o recurso do desenho servido.
+  // A revisão vai pelo gesto composto quando há mapa no rascunho, e pelo caminho de sempre (o mesmo da grade) quando só a matriz mudou; as posições, só com o recurso do desenho servido.
   const salvarHabilitado = editar && !e.ocupado && !d.ocupado && (e.alterado || (podeEditar && d.pendente));
+  // A prévia do gesto, sobre o desenho enquanto há rascunho: o que o Salvar mapa e matriz grava em cada revisão.
+  const previa = e.alterado ? previaDoGesto(e.rascunho.base, e.documento, e.versao, mapaAtual?.documento ?? null, mapaAtual?.versao ?? 0, e.mapa?.documento ?? null) : '';
+  const editavel = podeEditar && modo === 'editar';
+  const novoNoRascunho = (c: CartaoDoDesenho) => !e.rascunho.base.matriz?.componentes.some(x => x.id === c.componente);
 
   const cartaoVisto = (c: CartaoDoDesenho, variante: 'quadro' | 'lista') => <CartaoDoImpacto key={c.componente} cartao={c} variante={variante} posicao={posicoes[c.componente]}
     zoom={zoom} modo={modo} podeEditar={podeEditar} selecionado={selecionado === c.componente} login={login} alvo={alvo.startsWith(`${c.componente}:`) ? alvo.slice(c.componente.length + 1) : ''}
@@ -208,7 +242,13 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     aoSelecionar={() => selecionar(c.componente)} aoEditar={() => { selecionar(c.componente); setDialogo({ componente: c.componente, abertura: Date.now() }); }}
     aoMover={p => d.mover(c.componente, p)} aoAlvo={lado => setAlvo(lado ? `${c.componente}:${lado}` : '')} aoSoltar={item => { setAlvo(''); soltar(c.componente, item); }}
     aoPorta={lado => { selecionar(c.componente); setModoEscolhido('editar'); setPaleta(true);
-      setAviso(lado === 'cima' ? `Escolha a layer na paleta para ligar a ${c.nome}.` : `Escolha a avaliação na paleta para ligar a ${c.nome}.`); }} />;
+      setAviso(lado === 'cima' ? `Escolha a layer na paleta para ligar a ${c.nome}.` : `Escolha a avaliação na paleta para ligar a ${c.nome}.`); }}
+    // (projeto visual · item 9) O cartão novo com layers sem decisão: "As demais não se aplicam" decide as outras de uma vez, com o motivo.
+    demais={editavel && novoNoRascunho(c) && layersSemDecisao(c).length > 0 ? { aberta: decisao?.componente === c.componente, semDecisao: semDecisaoDoCartao(c),
+      pedeDono: decisao?.componente === c.componente && decisao.pedeDono, dono: decisao?.componente === c.componente ? decisao.dono : null, donos,
+      motivo: decisao?.componente === c.componente ? decisao.motivo : '', erro: decisao?.componente === c.componente ? decisao.erro : '',
+      abrir: () => abrirDecisao(c.componente), mudarMotivo: v => setDecisao(x => x && { ...x, motivo: v }), mudarDono: dono => setDecisao(x => x && { ...x, dono }),
+      confirmar: () => void confirmarDecisao(), cancelar: () => setDecisao(null) } : null} />;
 
   return <section className="mx-desenho" aria-label="Desenho da matriz">
     <div className="mx-desenho-barra">
@@ -219,15 +259,16 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
         <button type="button" aria-pressed={modo === 'editar'} disabled={!podeEditar} title={podeEditar ? undefined : 'Somente leitura'} onClick={() => setModoEscolhido('editar')}>✎ Editar</button>
         <button type="button" aria-pressed={modo === 'execucao'} onClick={() => setModoEscolhido('execucao')}>▶ Execução</button></div>
       <button type="button" className="mx-desenho-paleta-botao" aria-pressed={paletaAberta} disabled={modo !== 'editar'} onClick={() => setPaleta(v => !v)}>▦ Paleta</button>
-      <button type="button" className="mx-primary mx-desenho-salvar" disabled={!salvarHabilitado} onClick={() => void revisarESalvar()}
-        title={e.alterado ? 'Matriz alterada nesta aba: revise antes de salvar' : d.pendente ? 'Posições alteradas nesta aba' : 'Nenhuma alteração'}>Revisar e salvar</button>
+      <button type="button" className="mx-primary mx-desenho-salvar" disabled={!salvarHabilitado} onClick={() => void salvarMapaEMatriz()}
+        title={e.mapa ? 'O mapa e a matriz do rascunho entram juntos, cada um com a sua versão esperada' : e.alterado ? 'Matriz alterada nesta aba: grava a revisão dela' : d.pendente ? 'Posições alteradas nesta aba' : 'Nenhuma alteração'}>Salvar mapa e matriz</button>
     </div>
     {d.recurso === 'indisponivel' && <p role="status" className="mx-alerta mx-desenho-aviso">Desenho só leitura: a API deste servidor não serve o recurso matrix-desenho-v1. As posições, a descrição, o autor, a referência visual e o rótulo do impacto não são gravados até a API ser atualizada; a Grade continua editável.</p>}
     {d.recurso === 'falha' && <p role="alert" className="mx-alerta mx-desenho-aviso">{d.erro} <button type="button" onClick={d.repetir}>Tentar novamente</button></p>}
     {d.recurso === 'carregando' && <p role="status" className="mx-muted">Carregando as posições do desenho…</p>}
-    {d.recurso === 'sem-matriz' && <p role="status" className="mx-nota mx-desenho-aviso">A matriz ainda não tem revisão salva: Revisar e salvar grava a primeira. Depois dela, o desenho guarda as posições e o cadastro do impacto.</p>}
+    {d.recurso === 'sem-matriz' && <p role="status" className="mx-nota mx-desenho-aviso">A matriz ainda não tem revisão salva: Salvar mapa e matriz grava a primeira. Depois dela, o desenho guarda as posições e o cadastro do impacto.</p>}
     {d.erro && d.recurso === 'disponivel' && <p role="alert" className="mx-alerta mx-desenho-aviso">{d.erro}</p>}
     {aviso && <p role="status" className="mx-nota mx-desenho-aviso">{aviso}</p>}
+    {previa && <p role="status" className="mx-nota mx-desenho-aviso mx-desenho-previa">{e.mapa ? 'Salvar mapa e matriz grava as duas revisões juntas: ' : 'Salvar mapa e matriz grava a revisão da matriz: '}{previa}.</p>}
     {erros.length > 0 && <div role="alert" className="mx-alerta mx-desenho-aviso">{erros.map(x => <p key={x}>{x}</p>)}</div>}
     <div className={`mx-desenho-quadro${paletaAberta ? ' mx-com-paleta' : ''}`}>
       <div className="mx-desenho-area" ref={area}
@@ -237,7 +278,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
           if (item?.tipo !== 'componente' || !podeEditar) return;
           ev.preventDefault(); arrastando = null;
           const r = area.current!.getBoundingClientRect();
-          adicionarCartao(item.valor, { x: (ev.clientX - r.left + area.current!.scrollLeft) / zoom - LARGURA_DO_CARTAO / 2, y: (ev.clientY - r.top + area.current!.scrollTop) / zoom - 24 });
+          void adicionarCartao(item.valor, { x: (ev.clientX - r.left + area.current!.scrollLeft) / zoom - LARGURA_DO_CARTAO / 2, y: (ev.clientY - r.top + area.current!.scrollTop) / zoom - 24 });
         }}>
         <div className="mx-desenho-palco" style={{ width: largura * zoom, height: altura * zoom }}>
           <div className="mx-desenho-pontos" aria-hidden="true" />
@@ -259,7 +300,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
           <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
           <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= 1.5} onClick={() => setZoom(z => limitarZoom(z + 0.1))}>+</button>
           <button type="button" onClick={ajustarAoQuadro}>⛶ Ajustar</button>
-          <button type="button" onClick={() => { d.substituir(organizar(lido.cartoes, lido.setas, alturas)); setAviso(podeEditar ? 'Cartões organizados pela direção dos impactos. Revisar e salvar grava as posições.' : 'Cartões organizados só nesta aba.'); }}>☰ Organizar</button>
+          <button type="button" onClick={() => { d.substituir(organizar(lido.cartoes, lido.setas, alturas)); setAviso(podeEditar ? 'Cartões organizados pela direção dos impactos. Salvar mapa e matriz grava as posições.' : 'Cartões organizados só nesta aba.'); }}>☰ Organizar</button>
         </div>
         <p className="mx-desenho-legenda" aria-label="Legenda do desenho"><span className="mx-legenda-impacto">Impacto</span><span className="mx-legenda-layer">Layer</span>
           <span className="mx-legenda-avaliacao">Avaliação</span><span className="mx-legenda-evidencia">Evidência</span><span className="mx-legenda-sem-decisao">Sem decisão</span></p>
@@ -268,22 +309,40 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
         noDesenho={m.componentes.map(c => c.id)} login={login} cadastrando={cadastrando} setCadastrando={setCadastrando} selecionado={cartaoDe(selecionado)?.nome}
         fechar={() => setPaleta(false)} ativar={ativar} cadastrar={cadastrar} />}
     </div>
+    {celulaMinima && <form className="mx-celula-minima" aria-label="Nova célula do desenho" onSubmit={ev => { ev.preventDefault(); void confirmarCelulaMinima(); }}>
+      <p><strong>Nova célula · {cartaoDe(celulaMinima.componente)?.nome} × {celulaMinima.nome}</strong></p>
+      <label>Dono<select value={donos.findIndex(x => x.rotulo === celulaMinima.dono?.rotulo)} onChange={v => setCelulaMinima(c => c && { ...c, dono: donos[Number(v.target.value)] ?? null })}>
+        {donos.map((x, i) => <option key={x.rotulo} value={i}>{x.rotulo}</option>)}</select></label>
+      <label>Frase<input value={celulaMinima.frase} onChange={v => setCelulaMinima(c => c && { ...c, frase: v.target.value })} /></label>
+      <p className="mx-muted">ⓘ Critério e evidência: os do pedido do item {celulaMinima.dono?.responsavel.item ?? 'do dono'}.</p>
+      {celulaMinima.erro && <p role="alert" className="mx-alerta">{celulaMinima.erro}</p>}
+      <div className="mx-actions"><button type="button" onClick={() => setCelulaMinima(null)}>Cancelar</button>
+        <button type="submit" className="mx-primary" disabled={!celulaMinima.dono || !celulaMinima.frase.trim()}>Ligar</button></div>
+    </form>}
     <ol className="mx-desenho-lista" aria-label="Impactos na ordem do Organizar">{ordemDoOrganizar(lido.cartoes, lido.setas).map(c => <li key={c.componente}>
       {cartaoVisto(c, 'lista')}
       {lido.setas.filter(s => s.origem === c.componente).map(s => <p key={s.relacao} className="mx-desenho-lista-seta"><span className="mx-seta-rotulo">impacta</span> → {cartaoDe(s.destino)?.nome}</p>)}
     </li>)}</ol>
     {!lido.cartoes.length && <p className="mx-desenho-lista-vazia">Nenhum impacto no desenho. <button type="button" className="mx-link" onClick={abrirMapa}>Abrir o mapa da aplicação</button></p>}
-    {dialogo && <DialogoDoImpacto key={dialogo.abertura} componente={dialogo.componente} edicao={e} desenho={lido} mapas={mapas} historico={historico}
-      editavel={podeEditar && modo === 'editar'} token={token} login={login} itens={itens} projeto={projeto} aplicacao={aplicacao} repositorios={repositorios}
-      avaliacoes={avaliacoes} evidencias={evidencias} layersDoMapa={layersDaPaleta} preparo={dialogo.preparo}
+    {dialogo && <DialogoDoImpacto key={dialogo.abertura} componente={dialogo.componente} edicao={e} desenho={lido}
+      editavel={editavel} token={token} login={login} itens={itens} projeto={projeto} aplicacao={aplicacao} repositorios={repositorios}
+      avaliacoes={avaliacoes} evidencias={evidencias} layersDoMapa={layersDaPaleta} preparo={dialogo.preparo} gestos={gestos}
       trocar={componente => { setSelecionado(componente); setDialogo(x => x && { ...x, componente }); }} fechar={() => setDialogo(null)} relacionar={criarRelacao} />}
   </section>;
 }
 
-function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar, selecionado, login, alvo, registrar, aoSelecionar, aoEditar, aoMover, aoAlvo, aoSoltar, aoPorta }: {
+/** (projeto visual · item 9) A decisão única do cartão novo, passada pelo desenho ao cartão em que ela está aberta. */
+interface DecisaoDoCartao {
+  aberta: boolean; semDecisao: string; pedeDono: boolean; dono: OpcaoDeDono | null; donos: OpcaoDeDono[]; motivo: string; erro: string;
+  abrir: () => void; mudarMotivo: (v: string) => void; mudarDono: (d: OpcaoDeDono | null) => void; confirmar: () => void; cancelar: () => void;
+}
+
+function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar, selecionado, login, alvo, registrar, aoSelecionar, aoEditar, aoMover, aoAlvo, aoSoltar, aoPorta, demais }: {
   cartao: CartaoDoDesenho; variante: 'quadro' | 'lista'; posicao: Posicao; zoom: number; modo: Modo; podeEditar: boolean; selecionado: boolean; login: string;
   alvo: string; registrar?: (el: HTMLElement | null) => void; aoSelecionar: () => void; aoEditar: () => void; aoMover: (p: Posicao) => void;
   aoAlvo: (lado: 'cima' | 'baixo' | '') => void; aoSoltar: (item: { tipo: Arrastavel; valor: string }) => void; aoPorta: (lado: 'cima' | 'baixo') => void;
+  /** A decisão única do cartão novo com layers sem decisão; nula nos cartões salvos e sem pendência. */
+  demais: DecisaoDoCartao | null;
 }) {
   const inicio = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const ligadas = layersLigadas(c), semDecisao = layersSemDecisao(c), evidencias = chipsDeEvidencia(c), linha = linhaDoCartao(c);
@@ -326,6 +385,20 @@ function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar,
           {editavel ? '✎' : '›'}{selecionado ? (editavel ? ' Editar' : ' Abrir') : ''}</button></div>
       {c.rotulo ? <p className="mx-cartao-rotulo">“{c.rotulo}”</p> : <p className="mx-cartao-sem-rotulo">Sem rótulo do impacto</p>}
       {linha && <p className="mx-cartao-linha">{linha}</p>}
+      {/* (projeto visual · item 9) O cartão novo com layers sem decisão: "As demais não se aplicam", com o motivo (e o dono, quando o cartão não tem célula de onde tomá-lo). */}
+      {demais && <div className="mx-cartao-demais" onClick={ev => ev.stopPropagation()}>
+        <p>{demais.semDecisao}</p>
+        {!demais.aberta && <button type="button" className="mx-outline-primary" onClick={demais.abrir}>As demais não se aplicam</button>}
+        {demais.aberta && <form className="mx-impacto-form" aria-label="As demais não se aplicam" onSubmit={ev => { ev.preventDefault(); demais.confirmar(); }}>
+          {demais.pedeDono && <label>Dono<select value={demais.donos.findIndex(x => x.rotulo === demais.dono?.rotulo)} onChange={v => demais.mudarDono(demais.donos[Number(v.target.value)] ?? null)}>
+            {demais.donos.map((x, i) => <option key={x.rotulo} value={i}>{x.rotulo}</option>)}</select></label>}
+          <label>Motivo das demais não se aplicam<textarea value={demais.motivo} onChange={v => demais.mudarMotivo(v.target.value)} /></label>
+          <p className="mx-muted">Até decidir, as layers sem decisão seguem contadas pela prontidão do disparo.</p>
+          {demais.erro && <p role="alert" className="mx-alerta">{demais.erro}</p>}
+          <div className="mx-actions"><button type="button" onClick={demais.cancelar}>Cancelar</button>
+            <button type="submit" className="mx-primary" disabled={!demais.motivo.trim() || (demais.pedeDono && !demais.dono)}>Decidir</button></div>
+        </form>}
+      </div>}
     </div>
     <div className="mx-cartao-chips mx-cartao-baixo">
       {c.avaliacoes.map(a => {
@@ -395,7 +468,7 @@ function CadastroNaPaleta({ papel, cancelar, cadastrar }: {
     <label>Identificador estável<input value={dados.id} onChange={v => setDados({ ...dados, id: v.target.value })} /></label>
     <label>Nome<input value={dados.nome} onChange={v => setDados({ ...dados, nome: v.target.value })} /></label>
     <label>Descrição<textarea value={dados.descricao} onChange={v => setDados({ ...dados, descricao: v.target.value })} /></label>
-    <p className="mx-muted">Entra no mapa da aplicação com você como autor; o id não se renomeia.</p>
+    <p className="mx-muted">Entra no mapa da aplicação com você como autor; o id não se renomeia. Só o Salvar mapa e matriz grava o mapa.</p>
     {erro && <p role="alert" className="mx-alerta">{erro}</p>}
     <div className="mx-actions"><button type="button" onClick={cancelar}>Cancelar</button>
       <button type="submit" className="mx-outline-primary" disabled={ocupado || !dados.id.trim() || !dados.nome.trim()}>{papel === 'layer' ? 'Criar layer' : 'Criar componente'}</button></div>

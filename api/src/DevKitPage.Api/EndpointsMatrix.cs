@@ -70,6 +70,47 @@ public static class EndpointsMatrix
             return r.Status == 200 ? Results.Ok(r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
         });
 
+        // matrix-gesto-v1 (projeto visual · item 9): o gesto composto — o mapa e a matriz gravados numa operação, com as duas versões
+        // esperadas — e os gestos sobre os dois documentos em edição (criar cartão, ligar layer, não se aplica, a decisão única e a seta),
+        // aplicados pelas mesmas regras do desktop e do devcli: o Board não duplica as regras em TS. Só para quem manda o cabeçalho do desenho.
+        var composto = grupo.MapGroup("/{aplicacao}/matriz/{id}/mapa-e-matriz").WithTags("Matrix");
+        composto.MapPut("", async (string aplicacao, string id, bool? aplicar, EdicaoCompostaMatrix edicao, HttpRequest request, ClaimsPrincipal quem,
+            IMatrizes matrizes, CancellationToken ct) =>
+        {
+            if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
+            if (!CompatibilidadeMatrix.Desenho(request))
+                return Results.Problem($"O gesto composto exige o recurso {VersoesDaMatrix.RecursoGesto} ({VersoesDaMatrix.CabecalhoDeDesenho}: 1).", statusCode: 400);
+            if (edicao.Matriz is not { Matriz: not null, Tipo: "matriz" } alvo || alvo.Aplicacao != aplicacao || alvo.Id != id)
+                return Results.Problem("Alvo do gesto difere da rota.", statusCode: 400);
+            if (edicao.Mapa is { } mapa && (mapa.Mapa is null || mapa.Aplicacao != aplicacao || mapa.Id != aplicacao || mapa.Tipo != "mapa"))
+                return Results.Problem("O mapa do gesto é o documento de mapa da aplicação da matriz.", statusCode: 400);
+            var r = await matrizes.EditarJuntasAsync(e, edicao, aplicar == true, ct, Login(quem));
+            return r.Status == 200 ? Results.Ok(r.Valor) : Results.Problem(r.Erro, statusCode: r.Status);
+        });
+        var gestos = grupo.MapGroup("/{aplicacao}/matriz/{id}/gestos").WithTags("Matrix");
+        gestos.MapPost("", async (string aplicacao, string id, GestoDoDesenhoV1 gesto, HttpRequest request, ClaimsPrincipal quem, IMatrizes matrizes,
+            TimeProvider relogio, CancellationToken ct) =>
+        {
+            if (Seguranca.EscopoDoDesign(quem) is not { } e) return Results.Forbid();
+            if (!CompatibilidadeMatrix.Desenho(request))
+                return Results.Problem($"Os gestos do desenho exigem o recurso {VersoesDaMatrix.RecursoGesto} ({VersoesDaMatrix.CabecalhoDeDesenho}: 1).", statusCode: 400);
+            if (gesto.Matriz is not { Matriz: not null } alvo || alvo.Aplicacao != aplicacao || alvo.Id != id)
+                return Results.Problem("Alvo do gesto difere da rota.", statusCode: 400);
+            if (gesto.Mapa is not { Mapa: not null } mapaEmEdicao || mapaEmEdicao.Aplicacao != aplicacao || gesto.Mapa.Id != aplicacao)
+                return Results.Problem("Informe o mapa em edição: o documento de mapa da aplicação da matriz.", statusCode: 400);
+            // O histórico da matriz, pelo ACL de leitura: é dele que o id estável da célula saí.
+            var historia = await matrizes.HistoricoAsync(e, aplicacao, "matriz", id, ct);
+            if (historia.Status != 200) return Results.Problem(historia.Erro, statusCode: historia.Status);
+            try
+            {
+                var r = AplicarGesto(gesto, historia.Valor!, Login(quem) ?? e.UsuarioId.ToString(System.Globalization.CultureInfo.InvariantCulture), relogio.GetUtcNow());
+                RegrasMatrix.Validar(r.Matriz);
+                if (r.Mapa.Mapa is not null) RegrasMatrix.Validar(r.Mapa);
+                return Results.Ok(r);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return Results.Problem(ex.Message, statusCode: 400); }
+        });
+
         // matrix-v2: as operações de obrigação e de aceite, equivalentes às do devcli, para o Board e os demais clientes.
         var obrigacoes = grupo.MapGroup("/{aplicacao}/matriz/{id}").WithTags("Matrix");
         obrigacoes.MapPost("/obrigacoes", async (string aplicacao, string id, bool? aplicar, ObrigacaoNovaV1 corpo, HttpRequest request, ClaimsPrincipal quem,
@@ -111,6 +152,42 @@ public static class EndpointsMatrix
             return await Operar(request, matrizes, e, aplicar, () => OperacoesDeObrigacaoMatrix.Aceitar(atual.Revisao!, registros.Valor ?? [], obrigacao,
                 corpo.Motivo, corpo.OrdemDoDev, login, relogio.GetUtcNow()), ct, login);
         });
+    }
+
+    /// <summary>
+    /// (projeto visual · item 9) Um gesto do desenho sobre os dois documentos em edição, aplicado por <see cref="GestosDoDesenhoMatrix"/> — as
+    /// mesmas regras do desktop e do devcli. Nada grava: o Board guarda o resultado como rascunho e salva pelo gesto composto. O autor do
+    /// eixo que nasce é o usuário do token; sem origem informada, a célula mínima leva a sua.
+    /// </summary>
+    private static ResultadoDoGestoV1 AplicarGesto(GestoDoDesenhoV1 g, IReadOnlyList<RevisaoMatrix> historico, string login, DateTimeOffset agora)
+    {
+        var d = new GestosDoDesenhoMatrix.Dupla(g.Mapa, g.Matriz);
+        var autor = new AutorDoEixoMatrix(CadastroDosEixosMatrix.Usuario, login, agora);
+        var origem = string.IsNullOrWhiteSpace(g.Origem) ? null : g.Origem.Trim();
+        switch (g.Tipo)
+        {
+            case "criar-cartao":
+                d = GestosDoDesenhoMatrix.CriarCartao(d, g.Componente!, g.Nome, g.Descricao, g.Referencia, g.Rotulo, autor);
+                return new(d.Mapa, d.Matriz, [], null);
+            case "cadastrar-eixo":
+                // O componente ou a layer nova no mapa (o "+ Novo" da paleta), cadastrado pelo usuário: entra no desenho quando for solto num cartão.
+                RegrasMatrix.Exigir(g.Papel is CadastroDosEixosMatrix.Componente or CadastroDosEixosMatrix.Layer, "Papel: componente ou layer.");
+                return new(OperacoesDeComponenteMatrix.ComEixo(d.Mapa, g.Componente!, g.Papel, g.Nome, g.Descricao, null, g.Referencia, false, autor), d.Matriz, [], null);
+            case "ligar-layer":
+                d = GestosDoDesenhoMatrix.LigarLayer(d, historico, g.Componente!, g.Layer!, g.Nome, g.Frase, g.Dono, origem, autor, agora);
+                return new(d.Mapa, d.Matriz, [], null);
+            case "nao-se-aplica":
+                d = GestosDoDesenhoMatrix.MarcarNaoSeAplica(d, historico, g.Componente!, g.Layer!, g.Nome, g.Motivo!, g.Dono, origem, autor);
+                return new(d.Mapa, d.Matriz, [], null);
+            case "decidir-as-demais":
+                var (decidido, decididas) = GestosDoDesenhoMatrix.DecidirAsDemais(d, historico, g.Componente!, g.Motivo!, g.Dono, origem, autor);
+                return new(decidido.Mapa, decidido.Matriz, decididas, null);
+            case "tracar-seta":
+                var (comSeta, relacao) = GestosDoDesenhoMatrix.TracarSeta(d, g.Componente!, g.Destino!, g.Motivo!);
+                return new(comSeta.Mapa, comSeta.Matriz, [], relacao);
+            default:
+                throw new ArgumentException($"Gesto do desenho desconhecido: {g.Tipo}.");
+        }
     }
 
     /// <summary>O login do token: é ele o desenvolvedor conectado em cujo nome o aceite fica registrado.</summary>

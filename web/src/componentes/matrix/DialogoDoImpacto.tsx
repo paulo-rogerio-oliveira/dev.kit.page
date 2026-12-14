@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/cliente';
-import type { EixoMatrix, ReferenciaVisualMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
+import type { DocumentoMatrix, EixoMatrix, ReferenciaVisualMatrix } from '../../api/matrix';
 import type { ItemDoProjeto } from '../../api/projetos';
 import { normalizarRepo } from '../ArtefatosDoProjeto';
 import { DialogoMatrix } from './DialogoMatrix';
 import {
   adicionarAvaliacao, avaliacaoADefinir, definirEvidencia, definirResponsavel, descricaoDoAutor, desligarLayerNova, editarImpacto,
-  impactosAlterados, levarEixoDoMapa, ligarLayer, naoSeAplica, pendenciasDoDesenho, removerAvaliacaoNova, textoDaAvaliacao, textoDaEvidencia, TIPOS_DE_ARTEFATO,
+  impactosAlterados, pendenciasDoDesenho, removerAvaliacaoNova, textoDaAvaliacao, textoDaEvidencia, TIPOS_DE_ARTEFATO,
   type DesenhoLido, type ModeloDeAvaliacao,
 } from './desenho';
-import { celulasAlteradas, obrigacoesDa, obrigacoesEditadas, plural, ultimo } from './modelo';
+import { celulasAlteradas, obrigacoesDa, obrigacoesEditadas, plural } from './modelo';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
+import type { GestosDoDesenho } from './useGestosDoDesenho';
 
 /** O que o arraste levou ao diálogo: a avaliação a ligar (com as layers sugeridas) ou a evidência a definir. */
 export interface PreparoDoImpacto { avaliacao?: ModeloDeAvaliacao; layers?: string[]; evidencia?: string }
@@ -28,13 +29,12 @@ function origemDoCadastro(e: EixoMatrix | undefined, login: string) {
   return e.autor.nome === login ? 'componente criado por você' : `componente criado por ${e.autor.nome}`;
 }
 
-export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, historico, editavel, token, login, itens, projeto, aplicacao, repositorios,
-  avaliacoes, evidencias, layersDoMapa, preparo, trocar, fechar, relacionar }: {
-  /** As revisões do mapa: a atual dá os componentes e as layers; a fixada pela matriz decide se a layer nova a leva à revisão nova. */
-  componente: string; edicao: EdicaoDaMatrix; desenho: DesenhoLido; mapas: RevisaoMatrix[]; historico: RevisaoMatrix[];
+export function DialogoDoImpacto({ componente, edicao: e, desenho, editavel, token, login, itens, projeto, aplicacao, repositorios,
+  avaliacoes, evidencias, layersDoMapa, preparo, gestos, trocar, fechar, relacionar }: {
+  componente: string; edicao: EdicaoDaMatrix; desenho: DesenhoLido;
   editavel: boolean; token: string; login: string; itens: ItemDoProjeto[]; projeto: string; aplicacao: string; repositorios: string[];
-  avaliacoes: ModeloDeAvaliacao[]; evidencias: string[]; layersDoMapa: EixoMatrix[]; preparo?: PreparoDoImpacto;
-  trocar: (componente: string) => void; fechar: () => void; relacionar: (r: Omit<RelacaoMatrix, 'id'>) => Promise<string>;
+  avaliacoes: ModeloDeAvaliacao[]; evidencias: string[]; layersDoMapa: EixoMatrix[]; preparo?: PreparoDoImpacto; gestos: GestosDoDesenho;
+  trocar: (componente: string) => void; fechar: () => void; relacionar: (r: { origem: string; destino: string; motivo: string }) => Promise<{ erro: string } | { matriz: DocumentoMatrix }>;
 }) {
   // A edição é ao vivo no rascunho da matriz; Cancelar devolve o rascunho ao que era na abertura do diálogo.
   const inicial = useRef(e.documento);
@@ -47,13 +47,12 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
     editavel && preparo?.avaliacao ? { ...preparo.avaliacao, layers: preparo.layers ?? [] } : null);
   const [novaEvidencia, setNovaEvidencia] = useState<{ texto: string; tipo: string; avaliacao: number } | null>(() =>
     editavel && preparo?.evidencia ? { texto: preparo.evidencia, tipo: '', avaliacao: 0 } : null);
-  const [novaRelacao, setNovaRelacao] = useState<{ saida: boolean; outro: string; motivo: string; gatilho: string; propagacao: string; verificacao: string; layers: string[] } | null>(null);
+  const [novaRelacao, setNovaRelacao] = useState<{ saida: boolean; outro: string; motivo: string } | null>(null);
   const [relacionando, setRelacionando] = useState(false);
   const [visuais, setVisuais] = useState<OpcaoVisual[]>([]);
   useEffect(() => { if (e.previa) fechar(); }, [e.previa, fechar]);
 
   const m = e.documento.matriz!;
-  const mapaAtual = ultimo(mapas);
   const eixo = m.componentes.find(c => c.id === componente);
   const cartao = desenho.cartoes.find(c => c.componente === componente);
   const nome = (id: string) => m.componentes.find(c => c.id === id)?.nome ?? id;
@@ -88,13 +87,20 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
   const alterados = impactosAlterados(e.rascunho.base, e.documento);
   const obrigacoes = obrigacoesEditadas(e.rascunho.base.matriz, m), celulas = celulasAlteradas(e.rascunho.base.matriz, m).length;
   const cancelar = () => { if (editavel && inicial.current !== e.documento) e.mudar(inicial.current); fechar(); };
-  const revisarESalvar = () => {
+  /** O Salvar mapa e matriz do diálogo: as pendências de sempre, as duas revisões numa operação só e, gravado, o diálogo fecha. */
+  const salvarMapaEMatriz = async () => {
     const pendencias = pendenciasDoDesenho(e.documento, e.rascunho.base);
     setErros(pendencias);
-    if (!pendencias.length) void e.revisar();
+    if (!pendencias.length && await e.salvarJunto()) fechar();
   };
   const tentar = (operacao: () => void) => { try { operacao(); } catch (falha) { setErros([falha instanceof Error ? falha.message : String(falha)]); } };
-  const outrosDoMapa = (mapaAtual?.documento.mapa?.componentes ?? []).filter(c => c.id !== componente && m.componentes.some(x => x.id === c.id));
+  // (projeto visual · item 9) Um gesto pela API (ligar layer, marcar não se aplica): as regras são as da API; a recusa vira o erro do diálogo, e o resultado entra no rascunho dos dois documentos.
+  async function aplicar(g: Parameters<GestosDoDesenho['aplicar']>[0]) {
+    const desfecho = await gestos.aplicar(g);
+    if ('erro' in desfecho) setErros([desfecho.erro]); else setErros([]);
+    return desfecho;
+  }
+  const outrosDoMapa = m.componentes.filter(c => c.id !== componente);
 
   return <DialogoMatrix classe="mx-impacto-editor" rotulo={`${editavel ? 'EDITAR IMPACTO' : 'IMPACTO'} · ${componente.toUpperCase()}`} titulo={eixo.nome} fechar={cancelar}
     contexto={<><span className="mx-impacto-origem"><strong>{projeto}</strong> · {origemDoCadastro(eixo, login)} · {editavel ? 'você pode editar' : 'somente leitura'}</span>
@@ -103,7 +109,7 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
       {obrigacoes > 0 && <> · {plural(obrigacoes, 'obrigação alterada', 'obrigações alteradas')}: o resultado dela volta a ser avaliado</>}
       {celulas > 0 && obrigacoes === 0 && <> · {plural(celulas, 'célula alterada', 'células alteradas')}</>}</p>
       <div className="mx-actions">{editavel ? <><button type="button" onClick={cancelar}>Cancelar</button>
-        <button type="button" className="mx-primary" disabled={ocupado || !e.alterado} onClick={revisarESalvar}>Revisar e salvar →</button></>
+        <button type="button" className="mx-primary" disabled={ocupado || !e.alterado} onClick={() => void salvarMapaEMatriz()}>Salvar mapa e matriz →</button></>
         : <button type="button" onClick={fechar}>Fechar</button>}</div></>}>
     {erros.length > 0 && <div role="alert" className="mx-alerta">{erros.map(x => <p key={x}>{x}</p>)}</div>}
     <div className="mx-impacto-colunas">
@@ -127,10 +133,10 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
             {entradas.length ? entradas.map(s => <div className="mx-impacto-entrada" key={s.relacao}><span className="mx-chip mx-chip-impacto">← {nome(s.origem)}</span><span>{rotuloDe(s.origem)}</span></div>)
               : <span>Nenhum: este impacto é a origem da alteração</span>}</div>
             {editavel && <button type="button" className="mx-link mx-impacto-ligar" disabled={ocupado}
-              onClick={() => setNovaRelacao({ saida: false, outro: '', motivo: '', gatilho: '', propagacao: '', verificacao: '', layers: ligadas.map(l => l.layer) })}>+ Ligar</button>}</div>
+              onClick={() => setNovaRelacao({ saida: false, outro: '', motivo: '' })}>+ Ligar</button>}</div>
         </section>
         <section className="mx-impacto-secao"><div className="mx-impacto-titulo"><h4>Próximos impactos</h4>
-          {editavel && <button type="button" className="mx-link" disabled={ocupado} onClick={() => setNovaRelacao({ saida: true, outro: '', motivo: '', gatilho: eixo.rotulo ?? '', propagacao: '', verificacao: '', layers: [] })}>+ Impacto</button>}</div>
+          {editavel && <button type="button" className="mx-link" disabled={ocupado} onClick={() => setNovaRelacao({ saida: true, outro: '', motivo: '' })}>+ Impacto</button>}</div>
           {saidas.map(s => <div className="mx-impacto-linha" key={s.relacao}><span className="mx-chip mx-chip-impacto">→ {nome(s.destino)}</span><span>{rotuloDe(s.destino)}</span></div>)}
           {!saidas.length && <div className="mx-impacto-linha"><span className="mx-muted">Nenhum impacto seguinte</span></div>}
           {novaRelacao && <form className="mx-impacto-form" aria-label={novaRelacao.saida ? 'Novo impacto seguinte' : 'Ligar impacto de origem'} onSubmit={async ev => {
@@ -139,25 +145,19 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
             const origem = r.saida ? componente : r.outro, destino = r.saida ? r.outro : componente;
             if (!r.outro) { setErros(['Escolha o impacto a ligar.']); return; }
             setRelacionando(true);
-            const falha = await relacionar({ origem, destino, layers: r.layers, gatilho: r.gatilho, motivo: r.motivo, propagacao: r.propagacao, verificacao: r.verificacao });
+            const ligada = await relacionar({ origem, destino, motivo: r.motivo });
             setRelacionando(false);
-            if (falha) setErros([falha]); else { setNovaRelacao(null); setErros([]); }
+            if ('erro' in ligada) { setErros([ligada.erro]); return; }
+            // A seta fica, mesmo com Cancelar: a cobertura dela passa para a base do Cancelar, como a relação já está no mapa em edição.
+            if (inicial.current.matriz && ligada.matriz.matriz) inicial.current = { ...inicial.current, matriz: { ...inicial.current.matriz, coberturas: ligada.matriz.matriz.coberturas } };
+            setNovaRelacao(null); setErros([]);
           }}>
-            <label>{novaRelacao.saida ? 'Impacta' : 'Impactado por'}<select value={novaRelacao.outro} onChange={v => {
-              const outro = v.target.value, cartaoDoOutro = desenho.cartoes.find(c => c.componente === outro);
-              setNovaRelacao(r => r && { ...r, outro, propagacao: r.propagacao || (r.saida ? cartaoDoOutro?.rotulo ?? '' : eixo.rotulo ?? ''),
-                gatilho: r.gatilho || (r.saida ? eixo.rotulo ?? '' : cartaoDoOutro?.rotulo ?? ''),
-                layers: r.layers.length ? r.layers : (r.saida ? cartaoDoOutro?.layers.filter(l => l.estado === 'ligada').map(l => l.layer) ?? [] : ligadas.map(l => l.layer)) });
-            }}><option value="">Escolha o componente</option>{outrosDoMapa.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
+            <label>{novaRelacao.saida ? 'Impacta' : 'Impactado por'}<select value={novaRelacao.outro} onChange={v => setNovaRelacao(r => r && { ...r, outro: v.target.value })}>
+              <option value="">Escolha o componente</option>{outrosDoMapa.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
             <label>Por que existe este impacto?<input value={novaRelacao.motivo} onChange={v => setNovaRelacao(r => r && { ...r, motivo: v.target.value })} /></label>
-            <div className="mx-columns mx-pair"><label>Propagar quando houver alteração em<input value={novaRelacao.gatilho} onChange={v => setNovaRelacao(r => r && { ...r, gatilho: v.target.value })} /></label>
-              <label>Orientação de impacto<input value={novaRelacao.propagacao} onChange={v => setNovaRelacao(r => r && { ...r, propagacao: v.target.value })} /></label></div>
-            <label>Como verificar<input value={novaRelacao.verificacao} onChange={v => setNovaRelacao(r => r && { ...r, verificacao: v.target.value })} /></label>
-            <fieldset><legend>Layers do componente afetado</legend><div className="mx-actions">{(mapaAtual?.documento.mapa?.layers ?? []).map(l => <label className="mx-check" key={l.id}>
-              <input type="checkbox" checked={novaRelacao.layers.includes(l.id)} onChange={v => setNovaRelacao(r => r && { ...r, layers: v.target.checked ? [...r.layers, l.id] : r.layers.filter(x => x !== l.id) })} />{l.nome}</label>)}</div></fieldset>
-            <p className="mx-muted">A relação é gravada no mapa da aplicação (r{mapaAtual?.versao ?? 0} → r{(mapaAtual?.versao ?? 0) + 1}) ao ligar, e Cancelar não a desfaz; a seta entra na matriz com a revisão que você salvar, e a prontidão do disparo passa a pedir a cobertura dessa relação na matriz, que o Board ainda não edita.</p>
+            <p className="mx-muted">A seta entra no rascunho num gesto só — a relação no mapa (o gatilho, a propagação e a verificação saem dos rótulos dos dois impactos) e a cobertura na matriz —, e Cancelar não a desfaz: Salvar mapa e matriz grava os dois juntos.</p>
             <div className="mx-actions"><button type="button" onClick={() => setNovaRelacao(null)}>Cancelar ligação</button>
-              <button type="submit" className="mx-outline-primary" disabled={relacionando}>{novaRelacao.saida ? 'Ligar impacto' : 'Ligar origem'}</button></div>
+              <button type="submit" className="mx-outline-primary" disabled={relacionando || !novaRelacao.motivo.trim()}>{novaRelacao.saida ? 'Ligar impacto' : 'Ligar origem'}</button></div>
           </form>}
         </section>
       </div>
@@ -171,19 +171,20 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
               : l.estado === 'nao-se-aplica' ? `Não se aplica · ${l.motivo}` : 'Sem decisão'}
               {l.estado === 'sem-decisao' && editavel && motivoPara !== l.layer && <button type="button" className="mx-link" disabled={ocupado} onClick={() => { setMotivoPara(l.layer); setMotivo(''); }}>Não se aplica…</button>}
               <input type="checkbox" aria-label={`Ligar ${l.nome}`} checked={l.estado === 'ligada'} disabled={!editavel || ocupado} onChange={v => {
-                if (v.target.checked) { mudar(ligarLayer(e.documento, historico, componente, l.layer)); return; }
+                // Ligar é gesto da API (a célula nasce mínima: dono e frase, critério e evidência do pedido do item); a ligada e não salva só sai do rascunho.
+                if (v.target.checked) { void aplicar({ tipo: 'ligar-layer', componente, layer: l.layer }); return; }
                 const nova = !e.rascunho.base.matriz?.celulas.some(c => c.id === l.celula);
                 if (nova) mudar(desligarLayerNova(e.documento, e.rascunho.base, componente, l.layer)); else { setMotivoPara(l.layer); setMotivo(''); }
               }} /></span>
             {motivoPara === l.layer && <div className="mx-impacto-motivo"><label>Motivo de não se aplicar {l.nome}<input value={motivo} onChange={v => setMotivo(v.target.value)} /></label>
               <div className="mx-actions"><button type="button" onClick={() => setMotivoPara('')}>Voltar</button>
-                <button type="button" className="mx-outline-primary" disabled={!motivo.trim()} onClick={() => tentar(() => { mudar(naoSeAplica(e.documento, historico, componente, l.layer, motivo)); setMotivoPara(''); })}>Marcar não se aplica</button></div></div>}
+                <button type="button" className="mx-outline-primary" disabled={!motivo.trim()} onClick={() => { void aplicar({ tipo: 'nao-se-aplica', componente, layer: l.layer, motivo }).then(x => { if (!('erro' in x)) setMotivoPara(''); }); }}>Marcar não se aplica</button></div></div>}
           </div>)}
           {novaLayer !== null && <div className="mx-impacto-form"><label>Layer do mapa<select value={novaLayer} onChange={v => setNovaLayer(v.target.value)}>
             <option value="">Escolha a layer</option>{layersDoMapa.filter(l => !m.layers.some(x => x.id === l.id)).map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></label>
             <div className="mx-actions"><button type="button" onClick={() => setNovaLayer(null)}>Cancelar</button>
-              {/* O mesmo caminho do arraste da paleta: a layer de um mapa mais novo leva a matriz a essa revisão do mapa. */}
-              <button type="button" className="mx-outline-primary" disabled={!novaLayer} onClick={() => { const l = layersDoMapa.find(x => x.id === novaLayer); if (l) mudar(ligarLayer(levarEixoDoMapa(e.documento, l, 'layers', mapas), historico, componente, l.id)); setNovaLayer(null); }}>Ligar layer</button></div></div>}
+              {/* O mesmo gesto do arraste da paleta: a layer que falta na matriz entra com o cadastro do mapa, no mesmo gesto. */}
+              <button type="button" className="mx-outline-primary" disabled={!novaLayer} onClick={() => { void aplicar({ tipo: 'ligar-layer', componente, layer: novaLayer }).then(x => { if (!('erro' in x)) setNovaLayer(null); }); }}>Ligar layer</button></div></div>}
           {semResponsavel && editavel && <><label className="mx-impacto-responsavel">Responsável pelas layers sem dono<select value="" onChange={v => {
             const item = Number(v.target.value); if (item) mudar(definirResponsavel(e.documento, componente, { id: `item-${item}`, item }));
           }}><option value="">A definir</option>{itens.map(i => <option key={i.numero} value={i.numero}>Item {i.numero} · {i.titulo}</option>)}</select></label>

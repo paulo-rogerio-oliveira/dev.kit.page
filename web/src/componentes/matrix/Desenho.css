@@ -168,6 +168,33 @@
 .mx-impacto-resumo strong { color:var(--alerta); }
 .mx-impacto-editor .mx-dialog-footer .mx-actions { margin:0; flex-wrap:nowrap; }
 
+/* (projeto visual · item 9) O planejamento pelo desenho: a prévia do gesto (o que o Salvar mapa e matriz grava em cada revisão), o popover
+   da célula mínima (o dono e a frase) e, no cartão novo com layers sem decisão, "As demais não se aplicam". */
+.mx .mx-desenho-previa { border-left:3px solid var(--dz-impacto); background:color-mix(in srgb,var(--dz-impacto) 6%,var(--mx-bg)); padding:7px 12px; }
+.mx-celula-minima { position:relative; z-index:4; margin:0 0 10px; max-width:420px; border:1px solid var(--dz-linha); border-radius:8px; background:#fff; box-shadow:0 4px 14px rgb(16 24 40 / .10); padding:12px 14px; }
+.mx .mx-celula-minima p { margin:0 0 8px!important; font-size:12px; }
+.mx-celula-minima label { display:flex; align-items:center; gap:10px; margin:4px 0; font-size:12px; }
+.mx-celula-minima label select,.mx-celula-minima label input { flex:1 1 auto; min-width:0; }
+.mx .mx-celula-minima .mx-actions { justify-content:flex-end; margin:8px 0 0; }
+.mx-cartao-demais { margin-top:8px; border:1px dashed var(--dz-layer-borda); border-radius:6px; background:color-mix(in srgb,var(--dz-layer) 5%,#fff); padding:8px 9px; }
+.mx .mx-cartao-demais > p { margin:0 0 6px!important; font-size:11px; font-weight:600; }
+.mx .mx-cartao-demais .mx-outline-primary { min-height:26px; padding:2px 9px; font-size:11px; }
+.mx .mx-cartao-demais .mx-impacto-form { margin:6px 0 0; }
+.mx .mx-cartao-demais .mx-impacto-form .mx-actions { flex-wrap:wrap; }
+.mx .mx-cartao-demais .mx-impacto-form .mx-actions button { min-height:28px; padding:3px 10px; font-size:11px; }
+
+/* O desenho do recorte na task (proposta projetos-abas-impactos v17): só leitura, sem paleta nem portas; o cartão da task com a barra
+   azul e os vizinhos esmaecidos; os chips da task com o fio azul. */
+.mx-recorte { position:relative; }
+.mx-recorte-cabecalho { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin:0 0 8px!important; font-size:12px; color:var(--mx-muted); }
+.mx .mx-recorte-selo { border:1px solid var(--mx-border); border-radius:10px; background:var(--mx-field); padding:2px 10px; font-size:11px; white-space:nowrap; }
+.mx .mx-chip-layer-sua { border-color:var(--dz-selecao); border-width:1.5px; color:var(--dz-selecao); } .mx-chip-layer-sua > i { background:var(--dz-selecao); }
+.mx-cartao.mx-cartao-sua { border-color:color-mix(in srgb,var(--dz-selecao) 55%,#fff); box-shadow:inset 3px 0 0 var(--dz-selecao),0 1px 2px rgb(16 24 40 / .06); }
+.mx-cartao.mx-cartao-vizinho { opacity:.55; }
+.mx .mx-recorte-nota { margin:6px 0 0!important; font-size:11px; color:var(--mx-muted); }
+.mx-legenda-sua::before { border:2px solid var(--dz-selecao)!important; border-radius:7px!important; background:var(--dz-layer-tinta); }
+.mx-legenda-vizinho::before { border-color:var(--dz-linha)!important; background:#fff; opacity:.55; }
+
 @media(max-width:700px) {
   .mx-desenho-quadro,.mx-desenho-paleta-botao { display:none!important; }
   .mx-desenho-lista { display:block; } .mx-desenho-lista-vazia { display:block; }

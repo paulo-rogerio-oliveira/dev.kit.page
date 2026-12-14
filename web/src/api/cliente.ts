@@ -13,7 +13,7 @@ import type {
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
-import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
+import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaDoGestoComposto, rotaDosGestos, rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
 
@@ -160,6 +160,16 @@ export const api = {
   editarDesenho: (token: string, edicao: import('./matrix').EdicaoDoDesenhoMatrix, aplicar = false) =>
     chamar<import('./matrix').ResultadoDoDesenhoMatrix>(`${rotaDoDesenho({ aplicacao: edicao.desenho.aplicacao, id: edicao.desenho.matriz })}?aplicar=${aplicar}`,
       { token, metodo: 'PUT', corpo: edicao }),
+  /**
+   * (projeto visual · item 9) O gesto composto: o mapa (quando o rascunho o tem) e a matriz gravados numa operação, com as duas versões
+   * esperadas — entram juntos ou nenhum entra; 409 quando uma das versões venceu, e nada é gravado.
+   */
+  editarJuntas: (token: string, gesto: import('./matrix').EdicaoCompostaMatrix, aplicar = false) =>
+    chamar<import('./matrix').ResultadoCompostoMatrix>(`${rotaDoGestoComposto({ aplicacao: gesto.matriz.aplicacao, id: gesto.matriz.id })}?aplicar=${aplicar}`,
+      { token, metodo: 'PUT', corpo: gesto }),
+  /** Um gesto do desenho sobre os dois documentos em edição, aplicado pela API com as regras do desktop e do devcli; nada grava. */
+  gestoDoDesenho: (token: string, alvo: Pick<import('./matrix').CabecalhoMatrix, 'aplicacao' | 'id'>, gesto: import('./matrix').GestoDoDesenho) =>
+    chamar<import('./matrix').ResultadoDoGesto>(rotaDosGestos(alvo), { token, metodo: 'POST', corpo: gesto }),
   configuracaoDoPush: (token: string, signal?: AbortSignal) =>
     chamar<{ disponivel: boolean; chavePublica: string | null }>('/api/remoto/push', { token, signal }),
   assinarPush: (token: string, corpo: PushSubscriptionJSON) =>

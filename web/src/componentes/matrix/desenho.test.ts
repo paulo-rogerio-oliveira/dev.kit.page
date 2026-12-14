@@ -1,12 +1,12 @@
-import type { DocumentoMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
+import type { CelulaMatrix, DocumentoMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
-  adicionarAvaliacao, adicionarComponente, ajustar, AVALIACOES_PADRAO, cadastrarNoMapa, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
+  adicionarAvaliacao, ajustar, AVALIACOES_PADRAO, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
   desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
-  lerDesenho, levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
-  posicoesEfetivas, relacionar, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, textoDaEvidencia, alturaEstimada,
+  lerDesenho, lerDesenhoDoRecorte, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
+  posicoesEfetivas, previaDoGesto, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, semDecisaoDoCartao, textoDaEvidencia, alturaEstimada,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
-import { celulasAlteradas, obrigacoesAlteradas, registroVigente, validarCelula } from './modelo';
+import { celulasAlteradas, obrigacoesAlteradas, obrigacoesDa, registroVigente } from './modelo';
 
 const revisao = (documento: DocumentoMatrix, versao = 1): RevisaoMatrix => ({ documento, versao, autor: 'demonstracao', em: '2026-12-09T10:00:00Z' });
 const registro = (r: Partial<RegistroMatrix>): RevisaoMatrix => revisao({ contrato: 2, aplicacao: 'devkit', tipo: 'registro', id: 'chat-recursos', projeto: 'chat-recursos',
@@ -137,22 +137,41 @@ describe('posições, Organizar, Ajustar e setas', () => {
   });
 });
 
-describe('operações do desenho, as mesmas do devcli', () => {
-  it('ligar a layer sem decisão cria a célula com o id da coordenada, os donos do cartão e a avaliação a definir; a avaliação na porta de baixo a completa', () => {
+// (projeto visual · item 9) Os gestos que mexem nos DOIS documentos — criar cartão, cadastrar eixo, ligar layer, marcar não se aplica, a
+// decisão única e traçar seta — são da API (as mesmas regras do desktop e do devcli, provadas em MatrixGestoTests); o Board não os
+// duplica em TS. Ficam aqui o que é só do rascunho da matriz (as avaliações, a evidência, o responsável, as pendências) e as leituras.
+describe('o rascunho da matriz depois dos gestos da API', () => {
+  /** A célula como a API a devolve ao ligar a layer sem frase informada: a frase na justificativa, o dono e o pedido do item; sem obrigações próprias. */
+  const celulaDoGesto = (componente: string, layer: string, frase: string, dono: { id: string; item: number | null }): CelulaMatrix => ({
+    id: `${componente}-${layer}`, componente, layer, obrigacao: 'alterar', aplicavel: true, justificativa: frase, origem: 'célula mínima do planejamento pelo desenho',
+    responsaveis: [dono], criterio: `Os critérios de verificação do pedido do item${dono.item ? ` ${dono.item}` : ''}.`,
+    evidenciaEsperada: `As evidências esperadas do pedido do item${dono.item ? ` ${dono.item}` : ''}.`,
+  });
+  function comCelula(base: DocumentoMatrix, ...celulas: CelulaMatrix[]) {
+    const d = structuredClone(base);
+    d.matriz!.celulas.push(...celulas);
+    return d;
+  }
+
+  it('a célula que a API cria ao ligar a layer é aceita pela prontidão (dono, obrigação ativa, critério e evidência) e a avaliação da porta de baixo vira obrigação própria dela', () => {
     const c = cenarioDoDesenho(), base = c.matriz(1);
-    const ligado = ligarLayer(base, [revisao(base)], 'contratos', 'devcli', '2026-12-09');
-    const celula = ligado.matriz!.celulas.find(x => x.id === 'contratos-devcli')!;
-    expect(celula).toMatchObject({ componente: 'contratos', layer: 'devcli', aplicavel: true, obrigacao: 'alterar', justificativa: 'transporta o work item anexado',
-      origem: 'desenho do projeto no Page em 2026-12-09', responsaveis: [{ id: 'item-1', item: 1 }] });
+    // Sem frase informada, a API faz a célula valer para a avaliação do cartão: a primeira é a ".1", com o critério e a evidência dela.
+    const ligado = comCelula(base, { ...celulaDoGesto('contratos', 'devcli', 'Avaliação de código', { id: 'item-1', item: 1 }),
+      criterio: 'Código e testes do impacto conferidos pelo avaliador de código.', evidenciaEsperada: 'Ida e volta preserva o anexo' });
     const cartao = ler(ligado).cartoes[1];
-    expect(cartao.avaliacoes.map(textoDaAvaliacao)).toContain('Avaliação a definir');
-    expect(pendenciasDoDesenho(ligado)).toEqual(['Contratos e sincronização de projetos × devcli: falta a avaliação — solte uma avaliação na porta de baixo ou use + Avaliação no impacto.']);
-    const avaliado = adicionarAvaliacao(ligado, base, 'contratos', AVALIACOES_PADRAO[0], ['devcli'], '2026-12-09');
-    expect(avaliado.matriz!.celulas.find(x => x.id === 'contratos-devcli')!.obrigacoes).toEqual([{ id: 'contratos-devcli.1', texto: 'Avaliação de código',
-      origem: 'desenho do projeto no Page em 2026-12-09', criterio: AVALIACOES_PADRAO[0].criterio, evidenciaEsperada: 'Log de testes' }]);
+    expect(cartao.layers.find(l => l.layer === 'devcli')).toMatchObject({ estado: 'ligada', celula: 'contratos-devcli' });
+    expect(cartao.avaliacoes.map(a => rotuloDaAvaliacao(a, cartao.layers))).toEqual(['Avaliação de código · Serviço, Board, devcli']);
+    expect(pendenciasDoDesenho(ligado)).toEqual([]);
+    const avaliado = adicionarAvaliacao(ligado, base, 'contratos', AVALIACOES_PADRAO[2], ['devcli'], '2026-12-09');
+    expect(obrigacoesDa(avaliado.matriz!.celulas.find(x => x.id === 'contratos-devcli')!).map(o => [o.id, o.texto, o.criterio])).toEqual([
+      ['contratos-devcli.1', 'Avaliação de código', 'Código e testes do impacto conferidos pelo avaliador de código.'],
+      ['contratos-devcli.2', 'Regressão', AVALIACOES_PADRAO[2].criterio]]);
     expect(pendenciasDoDesenho(avaliado)).toEqual([]);
-    expect(avaliado.matriz!.celulas.map(validarCelula).filter(Boolean)).toEqual([]);
-    expect(rotuloDaAvaliacao(ler(avaliado).cartoes[1].avaliacoes[1], ler(avaliado).cartoes[1].layers)).toBe('Avaliação de código · devcli');
+    // Com a frase da célula mínima, o critério e a evidência são os do pedido do item do dono, e a avaliação nova também entra.
+    const minima = adicionarAvaliacao(comCelula(base, celulaDoGesto('contratos', 'devcli', 'devcli impactada: “transporta o work item anexado”.', { id: 'item-2', item: 2 })),
+      base, 'contratos', AVALIACOES_PADRAO[2], ['devcli'], '2026-12-09');
+    expect(obrigacoesDa(minima.matriz!.celulas.find(x => x.id === 'contratos-devcli')!).map(o => [o.texto, o.criterio])).toEqual([
+      ['devcli impactada: “transporta o work item anexado”.', 'Os critérios de verificação do pedido do item 2.'], ['Regressão', AVALIACOES_PADRAO[2].criterio]]);
   });
 
   it('a célula já avaliada ganha a obrigação nova sem repetir a que tem; a nova ainda não salva pode sair, a salva não', () => {
@@ -166,70 +185,39 @@ describe('operações do desenho, as mesmas do devcli', () => {
     expect(() => adicionarAvaliacao(base, base, 'chat-da-task', { texto: 'Sem critério', criterio: '', evidenciaEsperada: 'x' }, ['servico'])).toThrow(/como validar/);
   });
 
-  it('não se aplica exige o motivo; a layer ligada e não salva volta a "sem decisão"; reativar conserva o id', () => {
-    const c = cenarioDoDesenho(), base = c.matriz(1), h = [revisao(base)];
-    expect(() => naoSeAplica(base, h, 'contratos', 'devcli', ' ')).toThrow(/motivo/);
-    const decidido = naoSeAplica(base, h, 'contratos', 'devcli', 'sem comando novo', '2026-12-09');
-    expect(decidido.matriz!.celulas.find(x => x.id === 'contratos-devcli')).toMatchObject({ aplicavel: false, justificativa: 'sem comando novo',
-      obrigacoes: [{ id: 'contratos-devcli.1', texto: 'sem comando novo', criterio: 'Não se aplica nesta demanda.', evidenciaEsperada: 'Motivo registrado na célula.' }] });
-    expect(ler(decidido).cartoes[1].layers.find(l => l.layer === 'devcli')).toMatchObject({ estado: 'nao-se-aplica', motivo: 'sem comando novo' });
-    const ligado = ligarLayer(base, h, 'contratos', 'devcli');
+  it('a layer ligada no gesto e ainda não salva volta a "sem decisão" ao desfazer; a salva não sai do rascunho', () => {
+    const c = cenarioDoDesenho(), base = c.matriz(1);
+    const ligado = comCelula(base, celulaDoGesto('contratos', 'devcli', 'devcli impactada pela alteração do componente.', { id: 'item-1', item: 1 }));
+    expect(ler(ligado).cartoes[1].layers.find(l => l.layer === 'devcli')).toMatchObject({ estado: 'ligada', celula: 'contratos-devcli' });
     expect(desligarLayerNova(ligado, base, 'contratos', 'devcli')).toEqual(base);
     expect(desligarLayerNova(base, base, 'chat-da-task', 'servico')).toBe(base);
-    const reativado = ligarLayer(base, h, 'chat-da-task', 'catalogo');
-    expect(reativado.matriz!.celulas.find(x => x.componente === 'chat-da-task' && x.layer === 'catalogo')).toMatchObject({ id: 'chat-da-task-catalogo', aplicavel: true,
-      justificativa: 'recebe work item como recurso' });
-    const antiga = structuredClone(base);
-    antiga.matriz!.celulas.push({ ...antiga.matriz!.celulas[0], id: 'imp-antigo', componente: 'contratos', layer: 'devcli' });
-    expect(ligarLayer(base, [revisao(antiga), revisao(base, 2)], 'contratos', 'devcli').matriz!.celulas.at(-1)!.id).toBe('imp-antigo');
   });
 
-  it('o componente arrastado entra sem células nem rótulo; a layer ligada a ele pede o responsável', () => {
-    const c = cenarioDoDesenho(), base = c.matriz(1), prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
-    const com = adicionarComponente(base, { ...prontidao, rotulo: 'não vem do mapa' });
-    expect(com.matriz!.componentes.at(-1)).toEqual(prontidao);
-    expect(adicionarComponente(com, prontidao)).toBe(com);
-    const ligado = adicionarAvaliacao(ligarLayer(com, [revisao(base)], 'prontidao', 'servico'), base, 'prontidao', AVALIACOES_PADRAO[0], ['servico']);
-    expect(pendenciasDoDesenho(ligado)).toEqual(['Prontidão da matriz e disparo × Serviço: falta o responsável da layer ligada — defina no impacto.']);
-    expect(pendenciasDoDesenho(definirResponsavel(ligado, 'prontidao', { id: 'item-3', item: 3 }))).toEqual([]);
-  });
-
-  it('não se aplica num cartão novo pede o dono, como a prontidão do disparo; a não aplicação já salva sem dono não trava outra edição', () => {
-    const c = cenarioDoDesenho(), base = c.matriz(1), h = [revisao(base)];
-    const prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
-    // O cartão recém-arrastado não tem dono em nenhuma célula: a decisão "não se aplica" nasce sem responsável.
-    const decidido = naoSeAplica(adicionarComponente(base, prontidao), h, 'prontidao', 'catalogo', 'sem skill nova neste impacto', '2026-12-09');
-    expect(decidido.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')).toMatchObject({ aplicavel: false, responsaveis: [] });
-    expect(pendenciasDoDesenho(decidido, base)).toEqual(['Prontidão da matriz e disparo × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.']);
-    // O responsável escolhido no impacto vale também para a não aplicação (RegrasProntidaoMatrix: "inclusive na não aplicação").
-    const comDono = definirResponsavel(decidido, 'prontidao', { id: 'item-2', item: 2 });
-    expect(comDono.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')!.responsaveis).toEqual([{ id: 'item-2', item: 2 }]);
+  it('a layer ligada sem dono pede o responsável, que vale também para a decisão "não se aplica"; a não aplicação já salva sem dono não trava outra edição', () => {
+    const c = cenarioDoDesenho(), base = c.matriz(1);
+    const semDono = structuredClone(base);
+    semDono.matriz!.celulas.find(x => x.id === 'chat-da-task-servico')!.responsaveis = [];
+    expect(pendenciasDoDesenho(semDono, base)).toEqual(['Chat da task × Serviço: falta o responsável da layer ligada — defina no impacto.']);
+    const comDono = definirResponsavel(semDono, 'chat-da-task', { id: 'item-3', item: 3 });
+    expect(comDono.matriz!.celulas.find(x => x.id === 'chat-da-task-servico')!.responsaveis).toEqual([{ id: 'item-3', item: 3 }]);
     expect(pendenciasDoDesenho(comDono, base)).toEqual([]);
+    // A decisão "não se aplica" do gesto sem dono (a API a recusa; a legada pode existir) continua cobrada pela prontidão: nada de pendência escondida.
+    const prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
+    const decidido = structuredClone(base);
+    decidido.matriz!.componentes.push(prontidao);
+    decidido.matriz!.celulas.push({ id: 'prontidao-catalogo', componente: 'prontidao', layer: 'catalogo', obrigacao: 'verificar', aplicavel: false,
+      justificativa: 'sem skill nova neste impacto', origem: 'célula mínima do planejamento pelo desenho', responsaveis: [],
+      criterio: 'Não se aplica nesta demanda.', evidenciaEsperada: 'Motivo registrado na célula.' });
+    expect(pendenciasDoDesenho(decidido, base)).toEqual(['Prontidão da matriz e disparo × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.']);
+    const donoDaDecisao = definirResponsavel(decidido, 'prontidao', { id: 'item-2', item: 2 });
+    expect(donoDaDecisao.matriz!.celulas.find(x => x.id === 'prontidao-catalogo')!.responsaveis).toEqual([{ id: 'item-2', item: 2 }]);
+    expect(pendenciasDoDesenho(donoDaDecisao, base)).toEqual([]);
     // A não aplicação salva sem dono (a API a aceita) não trava a edição de outro impacto; sem a base, toda ela é cobrada.
     const legado = structuredClone(base);
     legado.matriz!.celulas.find(x => x.id === 'chat-da-task-catalogo')!.responsaveis = [];
     const rotulado = editarImpacto(legado, 'campos', { rotulo: 'lê o anexo' });
     expect(pendenciasDoDesenho(rotulado, legado)).toEqual([]);
     expect(pendenciasDoDesenho(rotulado)).toEqual(['Chat da task × Catálogo: falta o responsável da decisão “não se aplica” — defina no impacto.']);
-  });
-
-  it('o eixo de um mapa mais novo leva a matriz a essa revisão do mapa, no arraste e no "+ Layer"; o que a matriz já tem não muda', () => {
-    const c = cenarioDoDesenho(), base = c.matriz(1);
-    const r2 = cadastrarNoMapa(c.mapa, 'layer', { id: 'api', nome: 'API' }, 'demonstracao', '2026-12-09T10:00:00Z');
-    const mapas = [revisao(c.mapa, 1), revisao(r2, 2)];
-    const api = r2.mapa!.layers.find(x => x.id === 'api')!;
-    const comApi = levarEixoDoMapa(base, api, 'layers', mapas);
-    expect(base.matriz!.revisaoDoMapa).toBe(1);
-    expect(comApi.matriz!.revisaoDoMapa).toBe(2);
-    expect(comApi.matriz!.layers.at(-1)).toMatchObject({ id: 'api', nome: 'API', papel: 'layer' });
-    // Ligada, a layer nova não deixa a matriz apontar para um mapa sem ela (a prontidão recusaria "Eixo da matriz ausente na revisão do mapa").
-    const ligada = ligarLayer(comApi, [revisao(base)], 'campos', 'api');
-    const fixado = mapaDaRevisao(mapas, ligada.matriz!.revisaoDoMapa)!;
-    expect(ligada.matriz!.layers.every(l => fixado.layers.some(x => x.id === l.id))).toBe(true);
-    // O eixo que já está no mapa fixado não muda a referência; o que a matriz já tem não muda nada.
-    const prontidao = c.mapa.mapa!.componentes.find(x => x.id === 'prontidao')!;
-    expect(levarEixoDoMapa(base, prontidao, 'componentes', mapas).matriz!.revisaoDoMapa).toBe(1);
-    expect(levarEixoDoMapa(base, base.matriz!.layers[0], 'layers', mapas)).toBe(base);
   });
 
   it('a evidência da avaliação vale para as obrigações do grupo e só derruba o resultado delas', () => {
@@ -239,26 +227,40 @@ describe('operações do desenho, as mesmas do devcli', () => {
     expect(() => definirEvidencia(base, ['chat-da-task-servico.1'], '')).toThrow();
   });
 
-  it('a relação nova liga dois componentes do mapa com todos os campos; o id é origem-destino e não se repete', () => {
-    const c = cenarioDoDesenho();
-    const r = { origem: 'campos', destino: 'mensagens', layers: ['servico'], gatilho: 'lê o anexo', motivo: 'a fila leva o anexo', propagacao: 'entrega ao agente', verificacao: 'Log da entrega' };
-    const um = relacionar(c.mapa, r);
-    expect(um.relacao.id).toBe('campos-mensagens');
-    expect(relacionar(um.documento, r).relacao.id).toBe('campos-mensagens-2');
-    expect(() => relacionar(c.mapa, { ...r, verificacao: '' })).toThrow(/verificação/);
-    expect(() => relacionar(c.mapa, { ...r, destino: 'campos' })).toThrow(/diferentes/);
+  it('"3 layers sem decisão: Board, devcli e Catálogo": o texto da decisão única do cartão novo; sem pendência, fica vazio', () => {
+    const [chat, contratos] = ler().cartoes;
+    expect(semDecisaoDoCartao(contratos)).toBe('1 layer sem decisão: devcli');
+    expect(semDecisaoDoCartao(chat)).toBe('');
+    const novo = { ...chat, layers: chat.layers.map(l => ({ ...l, estado: 'sem-decisao' as const })) };
+    expect(semDecisaoDoCartao(novo)).toBe('5 layers sem decisão: Serviço, Desktop, Board, devcli e Catálogo');
+    expect(semDecisaoDoCartao({ ...novo, layers: novo.layers.slice(0, 2) })).toBe('2 layers sem decisão: Serviço e Desktop');
   });
 
-  it('o componente novo do mapa tem o usuário como autor e o papel da lista; o id não se repete', () => {
-    const c = cenarioDoDesenho();
-    const novo = cadastrarNoMapa(c.mapa, 'componente', { id: 'anexos', nome: 'Anexos do item', descricao: 'Upload e leitura' }, 'demonstracao', '2026-12-09T11:00:00Z');
-    expect(novo.mapa!.componentes.at(-1)).toEqual({ id: 'anexos', nome: 'Anexos do item', orientacao: '', descricao: 'Upload e leitura', papel: 'componente',
-      autor: { tipo: 'usuario', nome: 'demonstracao', em: '2026-12-09T11:00:00Z' } });
-    const layer = cadastrarNoMapa(c.mapa, 'layer', { id: 'api', nome: 'API' }, 'demonstracao');
-    expect(layer.mapa!.layers.at(-1)).toMatchObject({ id: 'api', papel: 'layer', autor: { tipo: 'usuario' } });
-    expect(layer.mapa!.layers.at(-1)).not.toHaveProperty('descricao');
-    expect(() => cadastrarNoMapa(c.mapa, 'layer', { id: 'servico', nome: 'Outro' }, 'demonstracao')).toThrow(/já existe/);
-    expect(() => cadastrarNoMapa(c.mapa, 'componente', { id: 'com espaço', nome: 'X' }, 'demonstracao')).toThrow(/identificador/);
+  it('a prévia do gesto composto: o que o Salvar mapa e matriz grava em cada revisão; com o mapa intacto, só a matriz entra', () => {
+    const c = cenarioDoDesenho(), base = c.matriz(1);
+    const mapaNovo = structuredClone(c.mapa);
+    mapaNovo.mapa!.componentes.push({ id: 'anexos', nome: 'Anexos do item', orientacao: '' });
+    const matrizNova = structuredClone(base);
+    matrizNova.matriz!.componentes.push(c.mapa.mapa!.componentes[4]);
+    matrizNova.matriz!.celulas.push(celulaDoGesto('contratos', 'devcli', 'devcli impactada.', { id: 'item-1', item: 1 }));
+    expect(previaDoGesto(base, matrizNova, 1, c.mapa, 1, mapaNovo)).toBe('mapa r1 → r2 · +1 componente; matriz r1 → r2 · +1 célula com dono · +1 eixo');
+    expect(previaDoGesto(base, matrizNova, 1, c.mapa, 1, c.mapa)).toBe('matriz r1 → r2 · +1 célula com dono · +1 eixo');
+    expect(previaDoGesto(base, base, 3, c.mapa, 2, mapaNovo)).toBe('mapa r2 → r3 · +1 componente');
+    expect(previaDoGesto(base, base, 1, c.mapa, 1, c.mapa)).toBe('');
+    expect(previaDoGesto(null, base, 0, null, 0, null)).toBe('');
+  });
+
+  it('o desenho do recorte da task: "suas" são as células do recorte, os vizinhos entram por uma seta e o resto fica fora', () => {
+    const d = ler();
+    const r = lerDesenhoDoRecorte(d, ['chat-da-task-servico', 'chat-da-task-devcli', 'campos-devcli'])!;
+    // Chat da task e Campos são da task; Contratos entra como vizinho (item 1, de quem respondem as células dele); Mensagens fica fora.
+    expect(r.cartoes.map(c => [c.componente, c.sua, c.item, [...c.layersSua]])).
+      toEqual([['chat-da-task', true, null, ['servico', 'devcli']], ['contratos', false, 1, []], ['campos', true, null, ['devcli']]]);
+    expect(r.setas.map(s => s.relacao)).toEqual(['chat-da-task-contratos', 'chat-da-task-campos']);
+    expect(lerDesenhoDoRecorte(d, [])).toBeNull();
+    expect(lerDesenhoDoRecorte(d, ['celula-que-nao-existe'])!.cartoes).toEqual([]);
+    const deMensagens = lerDesenhoDoRecorte(d, ['mensagens-servico'])!;
+    expect(deMensagens.cartoes.map(c => [c.componente, c.sua, c.item])).toEqual([['contratos', false, 1], ['mensagens', true, null]]);
   });
 });
 

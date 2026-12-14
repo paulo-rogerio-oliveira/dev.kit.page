@@ -1,11 +1,15 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { api, ErroDaApi } from '../../api/cliente';
+import type { RevisaoMatrix } from '../../api/matrix';
+import type { Projeto } from '../../api/projetos';
 import { renderizar } from '../../testes/renderizar';
 import { tokenDoDev } from '../../testes/servidor';
-import type { Projeto } from '../../api/projetos';
-import { documentoDeTeste, documentoDeTesteV2, revisaoDeTeste } from './fixtures';
+import { CHAVE_DA_SESSAO, SessaoProvider } from '../../sessao';
+import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2, revisaoDeTeste } from './fixtures';
+import { ImpactosDaTask } from './Impactos';
 
 const projeto: Projeto = { id: 9, slug: 'matrix', nome: 'Matrix', nivel: 'usuario', time: '', repositorios: ['demo/aplicacao'], branch: 'feature/demo',
   semanaConvertida: false, definicao: '', anexos: [], autonomia: true, paralelismo: 1, destinoDaPr: 'main', situacao: 'aprovado', versao: 1,
@@ -90,4 +94,36 @@ it('demanda nova nasce no contrato 2: do mapa à primeira revisão, cada célula
   expect(enviada).not.toHaveProperty('criterio');
   expect(enviada.obrigacoes).toEqual([{ id: `${enviada.id}.1`, texto: 'A página reflete o editor', origem: 'mapa r1 · rel-1', criterio: 'Captura da página', evidenciaEsperada: 'Recarregar a página' }]);
   expect(enviada.responsaveis).toEqual([{ id: 'item-1', item: null }]);
+});
+
+// (projeto visual · item 9) A aba Impactos da task do Board: abre no desenho do recorte quando a task tem células atribuídas.
+async function abrirImpactosDaTask(vinculo: { responsavel: string; item: number | null }) {
+  const c = cenarioDoDesenho('demo', '2026-11-10T10:00:00Z'), matriz = c.matriz(1);
+  const cabecalho = { aplicacao: 'devkit', id: 'chat-recursos', projeto: 'matrix', versao: 1 };
+  const doVinculo: RevisaoMatrix = { versao: 1, autor: 'demo', em: '2026-11-10T10:00:00Z',
+    documento: { contrato: 2, ...cabecalho, tipo: 'vinculo', vinculo: { maquina: 'notebook', sessao: 'task-77', ...vinculo } } };
+  vi.spyOn(api, 'matrizes').mockResolvedValue([{ ...cabecalho, tipo: 'mapa', id: 'devkit' }, { ...cabecalho, tipo: 'matriz' }, { ...cabecalho, tipo: 'vinculo' }]);
+  vi.spyOn(api, 'historicoMatrix').mockImplementation(async (_t, alvo) => alvo.tipo === 'vinculo' ? [doVinculo] : alvo.tipo === 'mapa' ? [revisaoDeTeste(c.mapa)] : [revisaoDeTeste(matriz)]);
+  vi.spyOn(api, 'historicoDoDesenho').mockResolvedValue([{ versao: 1, autor: '1', em: '2026-11-10T10:00:00Z', desenho: c.desenho }]);
+  sessionStorage.setItem(CHAVE_DA_SESSAO, JSON.stringify(tokenDoDev()));
+  render(<MemoryRouter><SessaoProvider><ImpactosDaTask maquina="notebook" sessao="task-77" projeto="matrix" item={1} solicitar={() => {}} /></SessaoProvider></MemoryRouter>);
+  await userEvent.click(screen.getByRole('button', { name: 'Impactos' }));
+  return within(await screen.findByRole('dialog', { name: 'Impactos da task · Item 1' }));
+}
+
+it('a aba Impactos da task abre no desenho do recorte quando a task tem células atribuídas', async () => {
+  const d = await abrirImpactosDaTask({ responsavel: 'item-1', item: 1 });
+  const desenho = within(await d.findByRole('region', { name: 'Desenho do recorte' }));
+  expect(desenho.getByText('Recorte do item 1 · 9 células suas · desenho só leitura')).toBeInTheDocument();
+  expect(within(d.getByRole('navigation', { name: 'Visões de Impactos' })).getByRole('button', { name: 'Desenho' })).toHaveAttribute('aria-pressed', 'true');
+  expect(desenho.getByText('Só leitura — sem paleta nem edição · o desenho se edita em Impactos do projeto')).toBeInTheDocument();
+  expect(d.queryByRole('table')).not.toBeInTheDocument();
+  expect(d.queryByRole('button', { name: 'Salvar mapa e matriz' })).not.toBeInTheDocument();
+});
+
+it('com o recorte vinculado sem células atribuídas, a aba abre na grade, que explica o recorte vazio', async () => {
+  const d = await abrirImpactosDaTask({ responsavel: 'item-9', item: 1 });
+  expect(await d.findByRole('heading', { name: 'Nenhuma obrigação atribuída a esta task' })).toBeInTheDocument();
+  expect(d.queryByRole('region', { name: 'Desenho do recorte' })).not.toBeInTheDocument();
+  expect(within(d.getByRole('navigation', { name: 'Visões de Impactos' })).getByRole('button', { name: 'Grade' })).toHaveAttribute('aria-pressed', 'true');
 });

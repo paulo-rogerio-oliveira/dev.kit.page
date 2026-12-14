@@ -131,18 +131,61 @@ host só grava cadastro e desenho quando o heartbeat anuncia `matrix-desenho-v1`
 API anterior recusa (409) sem enviar e sem gravar localmente.
 
 No Board, a aba Impactos do projeto abre no Desenho (as visões Grade, Mapa da aplicação e
-Histórico seguem ao lado; `?vista=grade` abre direto na grade, e o recorte da task não
-muda). O desenho segue o mesmo mapeamento abaixo: a paleta cadastra componente e layer no
-mapa (autor: o usuário logado), a layer solta na porta de cima liga a célula (a avaliação
-fica "a definir" até a da porta de baixo), o diálogo do impacto edita descrição, referência
-visual e rótulo (que não derrubam avaliação), liga relações do mapa (a matriz passa à
-revisão nova do mapa) e as layers, avaliações e evidências; Revisar e salvar grava a
-revisão da matriz pela prévia de sempre e, depois dela, as posições no documento de
-desenho. O leitor e a API sem a rota do desenho veem o desenho só leitura.
+Histórico seguem ao lado; `?vista=grade` abre direto na grade). O desenho segue o mesmo
+mapeamento abaixo: a paleta cadastra componente e layer no mapa em edição (autor: o usuário
+logado), a layer solta na porta de cima liga a célula, o diálogo do impacto edita descrição,
+referência visual e rótulo (que não derrubam avaliação) e as avaliações e evidências. Os
+gestos que mexem nos dois documentos vão à API (`matrix-gesto-v1`, abaixo) e o resultado
+entra no rascunho; Salvar mapa e matriz simula e grava num clique só e, depois, as posições no
+documento de desenho. O leitor e a API sem a rota do desenho veem o desenho só leitura.
+
+## matrix-gesto-v1: planejar pelo desenho
+
+O desenho é o planejamento (projeto visual, item 9): um gesto sobre o desenho — criar cartão,
+cadastrar eixo, ligar layer, marcar não se aplica, a decisão única das layers sem decisão de um
+cartão e traçar seta — mexe nos DOIS documentos, o mapa da aplicação e a matriz, e as duas
+revisões são gravadas numa operação só. O recurso `matrix-gesto-v1` é anunciado no heartbeat
+(`recursosDaApi`); as regras são as mesmas no desktop, no devcli e na API
+(`GestosDoDesenhoMatrix`, servida também ao devcli), e o Board só chama — nada duplicado em TS.
+
+- `POST /api/matrix/{aplicacao}/matriz/{id}/gestos` com
+  `GestoDoDesenhoV1 { tipo, mapa, matriz, componente, layer, nome, descricao, referencia,
+  rotulo, frase, dono, motivo, origem, destino, papel }` (campos não usados omitidos; membro
+  desconhecido é recusado): aplica um gesto sobre os dois documentos em edição e devolve
+  `ResultadoDoGestoV1 { mapa, matriz, decididas, relacao }`. Nada grava. Tipos: `criar-cartao`
+  (o componente que não está no mapa nasce nele no mesmo gesto), `cadastrar-eixo` (exige
+  `papel`: componente ou layer), `ligar-layer` (`frase` e `dono` opcionais: sem eles valem os
+  das células do cartão, e a célula nasce valendo para as avaliações dele), `nao-se-aplica`
+  (exige `motivo`), `decidir-as-demais` (exige `motivo`; `dono` quando o cartão não tem célula
+  com dono) e `tracar-seta` (`componente` é a origem, `destino` e `motivo`; o gatilho, a
+  propagação e a verificação saem dos rótulos dos dois impactos, e a cobertura é a primeira
+  célula ligada do destino).
+- `PUT /api/matrix/{aplicacao}/matriz/{id}/mapa-e-matriz?aplicar=` com
+  `EdicaoCompostaMatrix { versaoEsperadaDoMapa, mapa, versaoEsperadaDaMatriz, matriz }`: simula
+  ou grava as duas revisões, cada uma com a sua versão esperada — entram juntas ou nenhuma entra
+  (uma transação; 409 quando uma das versões venceu, e nada é gravado). Devolve
+  `ResultadoCompostoMatrix { aplicado, mapa, matriz, mudancas }`. O mapa é anulável: sem mudança
+  nele, grava só a matriz e ajusta `revisaoDoMapa` quando a matriz passa a ter eixo que só
+  existe em revisão mais nova do mapa. As duas rotas exigem o cabeçalho
+  `X-DevKit-Matrix-Desenho`, conferem o alvo e o ACL de editor ou dono.
+
+A célula mínima — dono e uma frase — liga a layer; sem critério e sem evidência valem os do
+pedido do item do dono, e a prontidão do disparo aceita a célula. No cartão novo, as layers sem
+decisão pedem uma decisão única ("As demais não se aplicam", com o motivo), que pede também o
+dono quando o cartão não tem célula de onde tomá-lo; o que continuar faltando segue contado pela
+prontidão do disparo.
+
+No Board, a nota sobre o desenho diz o que o Salvar mapa e matriz grava em cada revisão ("mapa
+r1 → r2 · +1 componente; matriz r1 → r2 · +1 célula com dono"). A aba Impactos da task abre no
+desenho do recorte, só leitura (visões Desenho, Grade e Histórico): os cartões das células da
+task, com a barra azul e o fio azul nas layers da task, e os vizinhos a que uma seta os liga,
+esmaecidos ("vizinho do recorte · item N"); sem paleta, sem portas e sem edição — o desenho se
+edita em Impactos do projeto. O prompt da task ganha a forma textual do desenho do recorte, sem
+mudar o JSON fixado que a avaliação relê.
 
 No desktop, a aba Impactos do projeto também abre no Desenho, com as visões Grade (a de
-sempre, com o modal da célula), Mapa da aplicação e Histórico; a aba Impactos da task não
-muda. O cartão é o componente impactado, com o selo do autor (agente, você, outro usuário ou
+sempre, com o modal da célula), Mapa da aplicação e Histórico; a aba Impactos da task ganha o
+desenho do recorte, só leitura, ao lado da grade. O cartão é o componente impactado, com o selo do autor (agente, você, outro usuário ou
 mapa), o rótulo e a descrição; a layer solta na porta de cima vira chip laranja, a avaliação
 solta na de baixo vira chip ciano, evidência e artefato são chips cinza e a layer sem
 decisão aparece tracejada; só o impacto entre componentes tem seta. A paleta traz os
@@ -151,9 +194,9 @@ e o duplo clique abrem o modal do impacto (componente com id estável, descriç�
 referência visual; rótulo; impactado por; layers ligadas, não se aplica com motivo ou sem
 decisão; avaliações com as layers; artefato e evidência; próximos impactos). Organizar,
 Ajustar e zoom; modos Editar e Execução (só leitura, com o estado das avaliações nos
-chips). As edições são as mesmas operações do devcli sobre um rascunho: Salvar revisão
-grava o mapa, quando se cadastrou ou relacionou, e a revisão da matriz pela mesma fonte da
-grade; mover e Organizar gravam as posições no documento de desenho, sem revisão da matriz.
+chips). Um gesto grava mapa e matriz numa operação: Salvar mapa e matriz leva as duas versões
+esperadas e as revisões entram juntas ou nenhuma entra (as mesmas regras e gestos do devcli e
+da API); mover e Organizar gravam as posições no documento de desenho, sem revisão da matriz.
 O usuário cria e edita componentes, inclusive os que o agente criou (autor: o dev
 conectado). Sem `matrix-desenho-v1` na API, as posições ficam só na tela, com o aviso do
 motivo, e o host recusa o cadastro sem enviar.

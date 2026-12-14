@@ -215,7 +215,7 @@ public static class RemotoV1
     public static IReadOnlyList<string> RecursosDaApi { get; } =
         [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask,
             RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,
-            RecursoArtefatosLocais, RecursoOperacoesDePreview, RecursoCancelarTurno];
+            RecursoArtefatosLocais, RecursoOperacoesDePreview, RecursoCancelarTurno, DevKit.Matrix.VersoesDaMatrix.RecursoGesto];
 
     /// <summary>Retrato de artefatos locais; não concede acesso ao loopback do host.</summary>
     public const string RecursoArtefatosLocais = "retrato-artefatos-locais-v1";

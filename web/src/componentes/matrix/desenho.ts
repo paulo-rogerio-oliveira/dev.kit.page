@@ -1,10 +1,10 @@
 import type {
-  AutorDoEixoMatrix, CelulaMatrix, DocumentoMatrix, EixoMatrix, MapaMatrix, ObrigacaoDaCelulaMatrix, ReferenciaVisualMatrix, RelacaoMatrix,
+  AutorDoEixoMatrix, CelulaMatrix, DocumentoMatrix, EixoMatrix, MapaMatrix, ObrigacaoDaCelulaMatrix, ReferenciaVisualMatrix,
   ResponsavelMatrix, RevisaoDoDesenhoMatrix, RevisaoMatrix,
 } from '../../api/matrix';
 import {
-  camposDoCadastro, celulasAlteradas, comoV2, estadoDaObrigacao, identificador, igualEstavel, normalizar, obrigacoesAtivasDa, obrigacoesDa, piorEstado,
-  proximoIdDeObrigacao, temCadastro, textoDa, ultimo, ultimoResultadoDaObrigacao, validarCelula, type EstadoMatrix,
+  camposDoCadastro, celulasAlteradas, comoV2, estadoDaObrigacao, igualEstavel, normalizar, obrigacoesAtivasDa, obrigacoesDa, piorEstado,
+  proximoIdDeObrigacao, temCadastro, textoDa, ultimoResultadoDaObrigacao, validarCelula, type EstadoMatrix,
 } from './modelo';
 
 /**
@@ -247,11 +247,11 @@ export function documentoDoDesenho(aplicacao: string, matriz: string, componente
   return { aplicacao, matriz, cartoes: componentes.filter(c => posicoes[c]).map(c => ({ componente: c, x: Math.round(posicoes[c].x), y: Math.round(posicoes[c].y) })) };
 }
 
-// ---------- Operações do desenho sobre o rascunho da matriz (as do devcli: OperacoesDeComponenteMatrix) ----------
+// ---------- O desenho sobre o rascunho da matriz ----------
+// (projeto visual · item 9) Os gestos que tocam os DOIS documentos — criar cartão, cadastrar eixo, ligar layer, marcar não se aplica, a
+// decisão única e traçar seta — foram para a API (useGestosDoDesenho): as regras são as mesmas do desktop e do devcli, e nada fica
+// duplicado aqui. Ficam no Board só o que é do rascunho da matriz (as avaliações e as evidências, que a matriz-v2 já serve) e as leituras.
 
-export const ORIGEM_DO_DESENHO = (hoje: string) => `desenho do projeto no Page em ${hoje}`;
-export const NAO_SE_APLICA_CRITERIO = 'Não se aplica nesta demanda.';
-export const NAO_SE_APLICA_EVIDENCIA = 'Motivo registrado na célula.';
 const hojeIso = () => new Date().toISOString().slice(0, 10);
 
 /** Os itens da paleta que não vêm da matriz: as avaliações e as evidências mais comuns, com critério e evidência de partida. */
@@ -292,86 +292,62 @@ export function editarImpacto(d: DocumentoMatrix, componente: string, parcial: P
   return { ...d, matriz: { ...m, componentes: m.componentes.map(c => c.id === componente ? comCadastro(c, parcial, 'componente') : c) } };
 }
 
-/** Um eixo do mapa levado à matriz: o cadastro vem junto, sem rótulo (o rótulo é do impacto, não do componente). */
-function copiaDoEixo(e: EixoMatrix): EixoMatrix {
-  const copia = structuredClone(e);
-  delete copia.rotulo;
-  return copia;
-}
-/** Arrastar um componente da paleta: o cartão nasce sem células — as layers ficam "sem decisão" até serem ligadas. */
-export function adicionarComponente(d: DocumentoMatrix, eixo: EixoMatrix): DocumentoMatrix {
-  const m = d.matriz!;
-  return m.componentes.some(c => c.id === eixo.id) ? d : { ...d, matriz: { ...m, componentes: [...m.componentes, copiaDoEixo(eixo)] } };
-}
-export function adicionarLayer(d: DocumentoMatrix, eixo: EixoMatrix): DocumentoMatrix {
-  const m = d.matriz!;
-  return m.layers.some(c => c.id === eixo.id) ? d : { ...d, matriz: { ...m, layers: [...m.layers, copiaDoEixo(eixo)] } };
-}
-/**
- * Leva à matriz um eixo do mapa — o componente arrastado ao quadro, a layer da paleta ou a do "+ Layer" do impacto —, por um caminho
- * só: a cópia sem rótulo e, quando o eixo só existe numa revisão do mapa posterior à fixada pela matriz, a matriz passa a essa revisão
- * (trocar a referência do mapa não derruba avaliação; sem isso, a prontidão recusa "Eixo da matriz ausente na revisão do mapa").
- * O eixo que a matriz já tem não muda nada.
- */
-export function levarEixoDoMapa(d: DocumentoMatrix, eixo: EixoMatrix, lista: 'componentes' | 'layers', mapas: RevisaoMatrix[]): DocumentoMatrix {
-  const m = d.matriz!;
-  if (m[lista].some(x => x.id === eixo.id)) return d;
-  const com = lista === 'componentes' ? adicionarComponente(d, eixo) : adicionarLayer(d, eixo);
-  const atual = ultimo(mapas);
-  const noFixado = mapaDaRevisao(mapas, m.revisaoDoMapa)?.[lista].some(x => x.id === eixo.id);
-  if (!atual || noFixado || !atual.documento.mapa?.[lista].some(x => x.id === eixo.id)) return com;
-  return { ...com, matriz: { ...com.matriz!, revisaoDoMapa: Math.max(m.revisaoDoMapa, atual.versao) } };
-}
-
-/** O id da célula da coordenada (IdDaCelula): o que ela já teve em alguma revisão, senão componente-layer, senão um novo. */
-export function idDaCelula(historico: RevisaoMatrix[], d: DocumentoMatrix, componente: string, layer: string): string {
-  const antigas = [...historico.flatMap(r => r.documento.matriz?.celulas ?? []), ...(d.matriz?.celulas ?? [])];
-  const daCoordenada = antigas.find(c => c.componente === componente && c.layer === layer)?.id;
-  if (daCoordenada) return daCoordenada;
-  const id = `${componente}-${layer}`;
-  return identificador(id) && !antigas.some(c => c.id === id) ? id : `imp-${crypto.randomUUID()}`;
-}
-
-function comCelula(d: DocumentoMatrix, celula: CelulaMatrix, contrato2: boolean): DocumentoMatrix {
-  const doc = contrato2 && d.contrato < 2 ? normalizar({ ...d, contrato: 2 }) : d;
-  const m = doc.matriz!;
-  const c = doc.contrato >= 2 ? comoV2(celula) : celula;
-  return { ...doc, matriz: { ...m, celulas: m.celulas.some(x => x.id === c.id) ? m.celulas.map(x => x.id === c.id ? c : x) : [...m.celulas, c] } };
+/** "3 layers sem decisão: Board, devcli e Catálogo": as layers que a decisão única do cartão novo vai marcar. */
+export function semDecisaoDoCartao(c: CartaoDoDesenho): string {
+  const nomes = layersSemDecisao(c).map(l => l.nome);
+  return nomes.length === 0 ? '' : nomes.length === 1 ? `1 layer sem decisão: ${nomes[0]}`
+    : `${nomes.length} layers sem decisão: ${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
 }
 
 /**
- * Ligar a layer pela porta de cima (Ligar): a célula fica aplicável. Sem célula, nasce com o verbo alterar, o rótulo como
- * justificativa, a origem do desenho, os responsáveis do cartão e uma avaliação a definir (a obrigação ".1" em branco), que o
- * cartão mostra até a avaliação ser solta na porta de baixo; com a célula "não se aplica", reativa-a. O id é o da coordenada.
+ * (projeto visual · item 9) A prévia do gesto, na barra do desenho enquanto há rascunho: o que o Salvar mapa e matriz grava em cada
+ * revisão — "mapa r1 → r2 · +1 componente; matriz r1 → r2 · +1 célula com dono".
  */
-export function ligarLayer(d: DocumentoMatrix, historico: RevisaoMatrix[], componente: string, layer: string, hoje = hojeIso()): DocumentoMatrix {
-  const m = d.matriz!;
-  const nome = m.componentes.find(c => c.id === componente)?.nome ?? componente;
-  const rotulo = m.componentes.find(c => c.id === componente)?.rotulo?.trim();
-  const existente = m.celulas.find(c => c.componente === componente && c.layer === layer);
-  const responsaveis = [...new Map(m.celulas.filter(c => c.componente === componente).flatMap(c => c.responsaveis).map(r => [r.id, r])).values()];
-  if (existente) {
-    if (existente.aplicavel) return d;
-    return comCelula(d, { ...existente, aplicavel: true, justificativa: rotulo || existente.justificativa,
-      responsaveis: existente.responsaveis.length ? existente.responsaveis : responsaveis }, false);
+export function previaDoGesto(base: DocumentoMatrix | null, documento: DocumentoMatrix, versaoDaMatriz: number,
+  mapaBase: DocumentoMatrix | null, versaoDoMapa: number, mapaNovo: DocumentoMatrix | null): string {
+  /** "+1 componente", "-2 células com dono": o item da prévia, ou nada quando nada mudou. */
+  const item = (n: number, singular: string, plural: string) => n ? [`${n > 0 ? '+' : ''}${n} ${Math.abs(n) === 1 ? singular : plural}`] : [];
+  const partes: string[] = [];
+  if (mapaBase?.mapa && mapaNovo?.mapa && !igualEstavel(mapaBase.mapa, mapaNovo.mapa)) {
+    const antes = mapaBase.mapa, depois = mapaNovo.mapa;
+    const novos = (a: { id: string }[], b: { id: string }[]) => b.filter(x => !a.some(y => y.id === x.id)).length;
+    const itens = [...item(novos(antes.componentes, depois.componentes), 'componente', 'componentes'), ...item(novos(antes.layers, depois.layers), 'layer', 'layers'),
+      ...item(novos(antes.relacoes, depois.relacoes), 'relação', 'relações')];
+    if (itens.length) partes.push(`mapa r${versaoDoMapa} → r${versaoDoMapa + 1} · ${itens.join(' · ')}`);
   }
-  const id = idDaCelula(historico, d, componente, layer);
-  const origem = ORIGEM_DO_DESENHO(hoje);
-  return comCelula(d, { id, componente, layer, obrigacao: 'alterar', aplicavel: true, justificativa: rotulo || `Impacto em ${nome}`, origem, responsaveis,
-    obrigacoes: [{ id: `${id}.1`, texto: '', origem, criterio: '', evidenciaEsperada: '' }] }, true);
+  const a = base?.matriz, b = documento.matriz;
+  if (a && b) {
+    const comDono = (m: typeof a) => m.celulas.filter(c => c.aplicavel && c.responsaveis.length > 0).length;
+    const naoSeAplica = (m: typeof a) => m.celulas.filter(c => !c.aplicavel).length;
+    const ligadas = comDono(b) - comDono(a), nsa = naoSeAplica(b) - naoSeAplica(a);
+    const eixos = [...b.componentes, ...b.layers].filter(x => ![...a.componentes, ...a.layers].some(y => y.id === x.id)).length;
+    const itens = [...item(ligadas, 'célula com dono', 'células com dono'), ...item(nsa, 'layer não se aplica', 'layers não se aplicam'), ...item(eixos, 'eixo', 'eixos')];
+    if (itens.length) partes.push(`matriz r${versaoDaMatriz} → r${versaoDaMatriz + 1} · ${itens.join(' · ')}`);
+  }
+  return partes.join('; ');
 }
 
-/** Marcar a layer "não se aplica" com o motivo (NaoSeAplica): a célula fica aplicavel=false; sem célula, nasce como decisão. */
-export function naoSeAplica(d: DocumentoMatrix, historico: RevisaoMatrix[], componente: string, layer: string, motivo: string, hoje = hojeIso()): DocumentoMatrix {
-  if (!motivo.trim()) throw new Error('Marcar a layer como não se aplica exige o motivo.');
-  const m = d.matriz!;
-  const existente = m.celulas.find(c => c.componente === componente && c.layer === layer);
-  if (existente) return comCelula(d, { ...existente, aplicavel: false, justificativa: motivo.trim() }, false);
-  const responsaveis = [...new Map(m.celulas.filter(c => c.componente === componente).flatMap(c => c.responsaveis).map(r => [r.id, r])).values()];
-  const origem = ORIGEM_DO_DESENHO(hoje), id = idDaCelula(historico, d, componente, layer);
-  const celula: CelulaMatrix = { id, componente, layer, obrigacao: 'verificar', aplicavel: false, justificativa: motivo.trim(), origem, responsaveis,
-    criterio: NAO_SE_APLICA_CRITERIO, evidenciaEsperada: NAO_SE_APLICA_EVIDENCIA };
-  return comCelula(d, celula, false);
+/**
+ * (projeto visual · item 9) O DESENHO DO RECORTE de uma task, lido sobre o desenho da matriz: os cartões dos componentes com célula do
+ * recorte ("suas") e os vizinhos a que uma seta os liga (só consulta), as setas com pelo menos uma ponta da task e as posições salvas.
+ * É a leitura da aba Impactos da task no Board, só leitura — o desenho se edita em Impactos do projeto.
+ */
+export interface CartaoDoRecorte extends CartaoDoDesenho { sua: boolean; item: number | null; layersSua: Set<string> }
+export interface DesenhoDoRecorte { cartoes: CartaoDoRecorte[]; setas: SetaDoDesenho[] }
+export function lerDesenhoDoRecorte(desenho: DesenhoLido, celulasDoRecorte: string[]): DesenhoDoRecorte | null {
+  const suas = new Set(celulasDoRecorte);
+  if (!suas.size) return null;
+  const donos = new Set(desenho.cartoes.filter(c => c.layers.some(l => l.celula && suas.has(l.celula))).map(c => c.componente));
+  const setas = desenho.setas.filter(s => donos.has(s.origem) || donos.has(s.destino));
+  const noRecorte = new Set([...donos, ...setas.flatMap(s => [s.origem, s.destino])]);
+  const cartoes = desenho.cartoes.filter(c => noRecorte.has(c.componente)).map((c): CartaoDoRecorte => {
+    // De quem é o vizinho: o item mais frequente entre os responsáveis das células dele.
+    const itens = c.responsaveis.flatMap(r => r.item ? [r.item] : []);
+    const item = !donos.has(c.componente) && itens.length
+      ? [...new Set(itens)].sort((a, b) => itens.filter(x => x === b).length - itens.filter(x => x === a).length)[0] : null;
+    return { ...c, sua: donos.has(c.componente), item, layersSua: new Set(c.layers.filter(l => l.celula && suas.has(l.celula)).map(l => l.layer)) };
+  });
+  return { cartoes, setas };
 }
 
 /** Desfazer uma ligação ainda não salva: a célula some e a layer volta a "sem decisão". A célula salva só sai como não se aplica. */
@@ -433,30 +409,6 @@ export function removerAvaliacaoNova(d: DocumentoMatrix, base: DocumentoMatrix, 
     // A ".1" fica sempre: sem outra, volta a ser a avaliação a definir.
     return { ...c, obrigacoes: restantes.length ? restantes : [{ id: `${c.id}.1`, texto: '', origem: c.origem, criterio: '', evidenciaEsperada: '' }] };
   }) } };
-}
-
-/** A relação nova do mapa (Relacionar): o impacto de um componente no outro, a seta do desenho. O id é origem-destino. */
-export function relacionar(mapa: DocumentoMatrix, r: Omit<RelacaoMatrix, 'id'>): { documento: DocumentoMatrix; relacao: RelacaoMatrix } {
-  const m = mapa.mapa!;
-  if (r.origem === r.destino) throw new Error('A relação liga dois componentes diferentes.');
-  if (!m.componentes.some(c => c.id === r.origem) || !m.componentes.some(c => c.id === r.destino)) throw new Error('Relacione componentes do mapa da aplicação.');
-  if (!r.layers.length || ![r.gatilho, r.motivo, r.propagacao, r.verificacao].every(t => t.trim())) throw new Error('A relação nova exige layers, gatilho, motivo, propagação e verificação.');
-  let id = `${r.origem}-${r.destino}`;
-  for (let n = 2; m.relacoes.some(x => x.id === id) || !identificador(id); n++) id = identificador(`${r.origem}-${r.destino}-${n}`) ? `${r.origem}-${r.destino}-${n}` : `rel-${crypto.randomUUID()}`;
-  const relacao = { ...r, id, gatilho: r.gatilho.trim(), motivo: r.motivo.trim(), propagacao: r.propagacao.trim(), verificacao: r.verificacao.trim() };
-  return { documento: { ...mapa, mapa: { ...m, relacoes: [...m.relacoes, relacao] } }, relacao };
-}
-
-/** O componente ou a layer nova no mapa (SalvarEixo): o autor é o usuário logado e o papel o da lista; o id é estável. */
-export function cadastrarNoMapa(mapa: DocumentoMatrix, papel: 'componente' | 'layer', novo: { id: string; nome: string; descricao?: string }, login: string, em = new Date().toISOString()): DocumentoMatrix {
-  const m = mapa.mapa!;
-  const id = novo.id.trim();
-  if (!identificador(id)) throw new Error('Informe o identificador estável (letras, números, ponto, hífen ou sublinhado).');
-  if (!novo.nome.trim()) throw new Error(papel === 'layer' ? 'Layer nova exige o nome.' : 'Componente novo exige o nome.');
-  if (m.componentes.some(c => c.id === id) || m.layers.some(c => c.id === id)) throw new Error(`${id} já existe no mapa: o id é estável e não se repete.`);
-  const eixo = comCadastro({ id, nome: novo.nome.trim(), orientacao: '', descricao: novo.descricao?.trim(), autor: { tipo: 'usuario', nome: login, em } }, {}, papel);
-  eixo.papel = papel;
-  return { ...mapa, mapa: papel === 'layer' ? { ...m, layers: [...m.layers, eixo] } : { ...m, componentes: [...m.componentes, eixo] } };
 }
 
 /**

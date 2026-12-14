@@ -30,6 +30,12 @@ public interface IMatrizes
     /// </param>
     Task<RespostaMatrix<ResultadoMatrix>> EditarAsync(EscopoDoDesign escopo, EdicaoMatrix edicao, bool aplicar, CancellationToken ct, string? autor = null,
         bool conheceCadastro = true);
+    /// <summary>
+    /// (projeto visual · item 9) O gesto composto do desenho (<see cref="VersoesDaMatrix.RecursoGesto"/>): o mapa, quando o gesto o traz, e a
+    /// matriz gravados NUMA operação, cada um com a sua versão esperada — as duas revisões entram juntas ou nenhuma entra. As validações são
+    /// as de <see cref="EditarAsync"/> para cada documento, e a matriz é conferida contra o mapa do gesto, a revisão que nasce dele.
+    /// </summary>
+    Task<RespostaMatrix<ResultadoCompostoMatrix>> EditarJuntasAsync(EscopoDoDesign escopo, EdicaoCompostaMatrix gesto, bool aplicar, CancellationToken ct, string? autor = null);
     /// <summary>matrix-desenho-v1: os cabeçalhos (tipo <c>desenho</c>) dos desenhos das matrizes visíveis, para a sincronização do host.</summary>
     Task<RespostaMatrix<CabecalhoMatrix[]>> ListarDesenhosAsync(EscopoDoDesign escopo, CancellationToken ct);
     /// <summary>O histórico do desenho da matriz, pelo ACL dela; vazio quando a matriz existe e ainda não tem desenho.</summary>

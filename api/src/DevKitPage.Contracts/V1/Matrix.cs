@@ -218,6 +218,12 @@ public static class VersoesDaMatrix
     /// </summary>
     public const string RecursoDesenho = "matrix-desenho-v1";
     public const string CabecalhoDeDesenho = "X-DevKit-Matrix-Desenho";
+    /// <summary>
+    /// (projeto visual · item 9) matrix-gesto-v1: o gesto composto do desenho — mapa e matriz gravados numa operação, cada um com a sua
+    /// versão esperada — e os gestos sobre os dois documentos (criar cartão, ligar layer, não se aplica, a decisão única e a seta), que
+    /// o Board pede à API em vez de duplicar as regras. A API o anuncia no heartbeat; sem o anúncio, o cliente recusa sem enviar.
+    /// </summary>
+    public const string RecursoGesto = "matrix-gesto-v1";
     public const string Aceite = "aceite";
     public const string Aceito = "aceito";
 
@@ -407,6 +413,30 @@ public sealed record EdicaoMatrix(int VersaoEsperada, DocumentoMatrix Documento)
 public sealed record RevisaoMatrix(int Versao, string Autor, DateTimeOffset Em, DocumentoMatrix Documento);
 public sealed record MudancaMatrix(string[] Celulas, string[] Responsaveis);
 public sealed record ResultadoMatrix(bool Aplicado, RevisaoMatrix Revisao, MudancaMatrix Mudancas);
+
+/// <summary>
+/// (projeto visual · item 9) Um gesto composto do desenho: o mapa e a matriz gravados NUMA operação, cada um com a sua versão esperada —
+/// o "Salvar mapa e matriz". O mapa é opcional (o gesto que só muda a matriz não o leva); a matriz é obrigatória e, quando usa eixo
+/// ou relação que só existe no mapa do gesto, fixa a revisão que nasce dele. As duas revisões entram juntas ou nenhuma entra.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EdicaoCompostaMatrix(int VersaoEsperadaDoMapa, DocumentoMatrix? Mapa, int VersaoEsperadaDaMatriz, DocumentoMatrix Matriz);
+
+/// <summary>O resultado do gesto composto: as duas revisões (a do mapa, nula quando o gesto não o traz) e as células e os responsáveis que mudaram na matriz.</summary>
+public sealed record ResultadoCompostoMatrix(bool Aplicado, RevisaoMatrix? Mapa, RevisaoMatrix Matriz, MudancaMatrix Mudancas);
+
+/// <summary>
+/// (projeto visual · item 9) Um GESTO do desenho sobre os dois documentos EM EDIÇÃO (o rascunho do Board): o tipo — <c>criar-cartao</c>,
+/// <c>cadastrar-eixo</c>, <c>ligar-layer</c>, <c>nao-se-aplica</c>, <c>decidir-as-demais</c> ou <c>tracar-seta</c> — e os parâmetros dele. A API
+/// aplica <c>GestosDoDesenhoMatrix</c> e devolve os dois documentos; nada é gravado — a gravação é o gesto composto.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GestoDoDesenhoV1(string Tipo, DocumentoMatrix Mapa, DocumentoMatrix Matriz, string? Componente = null, string? Layer = null,
+    string? Nome = null, string? Descricao = null, ReferenciaVisualMatrix? Referencia = null, string? Rotulo = null, string? Frase = null,
+    ResponsavelMatrix? Dono = null, string? Motivo = null, string? Origem = null, string? Destino = null, string? Papel = null);
+
+/// <summary>O resultado do gesto: os dois documentos depois dele, as layers que a decisão única decidiu e a relação que a seta criou ou reusou.</summary>
+public sealed record ResultadoDoGestoV1(DocumentoMatrix Mapa, DocumentoMatrix Matriz, string[] Decididas, string? Relacao);
 
 /// <summary>Journal imutável; inserir exige versão exata inclusive na primeira gravação (zero).</summary>
 public interface IArmazemMatrix

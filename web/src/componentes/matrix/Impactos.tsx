@@ -181,6 +181,8 @@ export function ImpactosDaTask({ maquina, sessao: task, projeto, item, solicitar
       {dados && !dados.alvos.length && <p role="status">Nenhum recorte vinculado a esta task na máquina selecionada. {projeto && <Link to={`/projetos?slug=${encodeURIComponent(projeto)}&visao=impactos`}>Consultar Impactos do projeto</Link>}</p>}
       {dados && dados.alvos.length > 1 && <label>Matriz<select value={indice} onChange={e => setIndice(Number(e.target.value))}>{dados.alvos.map((a, i) => <option key={i} value={i}>{a.documento.aplicacao} · {a.documento.id}</option>)}</select></label>}
       {dados?.alvos[indice] && <EditorMatrix key={`${dados.alvos[indice].documento.aplicacao}/${dados.alvos[indice].documento.id}`} alvo={dados.alvos[indice]}
+        // (projeto visual · item 9) A aba da task abre no desenho do recorte quando há células atribuídas; sem elas, na grade, que explica o recorte vazio.
+        visao={dados.alvos[indice].recorte?.length ? 'desenho' : 'matriz'}
         projeto={dados.projeto} token={sessao!.token} conta={`${contaDa(sessao!)}:task:${maquina}:${task}`} editar={dados.editar} solicitar={solicitar} />}
     </DialogoMatrix>}
   </>;

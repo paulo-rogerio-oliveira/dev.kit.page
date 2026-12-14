@@ -201,27 +201,10 @@ public sealed class MatrizesNoBanco(DevKitPageDb db, TimeProvider relogio) : IMa
         }
         catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
 
-        if (d.Matriz?.Transferencias is { Length: > 0 } transferencias)
+        if (d.Matriz?.Transferencias is { Length: > 0 })
         {
-            var atual = projetoId is { } id ? await new ProjetosDaEmpresa(db, relogio).ObterAsync(e, id, ct) : null;
-            if (atual is null) return new(404, Erro: "Projeto da transferência indisponível.");
-            var fonte = new EnvioDeProjetoV1(atual.Slug, atual.Nome, atual.Nivel, atual.Time, atual.Repositorios, atual.Branch,
-                atual.SemanaConvertida, atual.Definicao, atual.Anexos, atual.Autonomia, atual.Paralelismo, atual.DestinoDaPr,
-                atual.Situacao, atual.Versao, atual.Itens);
-            try { FonteDaTransferenciaMatrix.Conferir(fonte, transferencias); }
-            catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException)
-            { return new(400, Erro: ex.Message); }
-            // A conferência interna considera os editores do projeto; não devolve seus retratos privados ao solicitante.
-            var donoDoProjeto = await db.ProjetosCompartilhados.AsNoTracking().Where(p => p.Id == projetoId).Select(p => p.DonoId).SingleAsync(ct);
-            var editoresDoProjeto = await db.AcessosAosProjetos.AsNoTracking().Where(a => a.ProjetoEmOndasId == projetoId
-                && a.Papel == AcessoV1.PapelEditor).Select(a => a.UsuarioId).ToListAsync(ct);
-            editoresDoProjeto.Add(donoDoProjeto); editoresDoProjeto.Add(e.UsuarioId);
-            var retratosDaFonte = await db.MaquinasRemotas.AsNoTracking().Where(m => editoresDoProjeto.Contains(m.UsuarioId) && m.Retrato != "")
-                .Select(m => m.Retrato).ToArrayAsync(ct);
-            var itensAtivos = retratosDaFonte.Select(r => JsonSerializer.Deserialize<RetratoV1>(r, new JsonSerializerOptions(JsonSerializerDefaults.Web)))
-                .SelectMany(r => r?.Fluxos ?? []).Where(f => f.Projeto == d.Projeto && f.Item is not null).Select(f => f.Item).ToHashSet();
-            if (transferencias.Any(t => t.Revogacao is null && itensAtivos.Contains(t.Item)))
-                return new(400, Erro: "A execução do item ainda aparece no retrato de uma máquina do projeto; preserve a sessão antes de transferir.");
+            var problema = await ConferirTransferenciasAsync(e, d, projetoId, ct);
+            if (problema is not null) return new(problema.Value.Status, Erro: problema.Value.Erro);
         }
 
         if (d.Evento is { } evento)
@@ -314,6 +297,184 @@ public sealed class MatrizesNoBanco(DevKitPageDb db, TimeProvider relogio) : IMa
         }
         await transacao!.CommitAsync(ct);
         return new(200, resultado);
+    }
+
+    /// <summary>
+    /// (projeto visual · item 9) O gesto composto do desenho: o mapa, quando o gesto o traz, e a matriz gravados NUMA transação, cada um com a
+    /// sua versão esperada — as duas revisões entram juntas ou nenhuma entra. As conferências são as de <see cref="EditarAsync"/> para cada
+    /// documento (ACL de escrita, escopo, versão esperada, estabilidade dos ids, referências, itens dos responsários e transferências), e a
+    /// matriz é conferida contra o mapa do gesto — a revisão que nasce dele — quando usa eixo, relação ou cobertura que só existe ali.
+    /// </summary>
+    public async Task<RespostaMatrix<ResultadoCompostoMatrix>> EditarJuntasAsync(EscopoDoDesign e, EdicaoCompostaMatrix gesto, bool aplicar, CancellationToken ct, string? autor = null)
+    {
+        var agora = relogio.GetUtcNow();
+        if (gesto.Matriz.Matriz is null) return new(400, Erro: "Informe a matriz do gesto.");
+        var matriz = gesto.Matriz.Normalizar();
+        var app = matriz.Aplicacao;
+        DocumentoMatrix? mapa = null;
+        if (gesto.Mapa is { } m)
+        {
+            if (m.Mapa is null || m.Aplicacao != app || m.Tipo != "mapa" || m.Id != app) return new(400, Erro: "O mapa do gesto é o documento de mapa da aplicação da matriz.");
+            mapa = m.Normalizar();
+        }
+        try { RegrasMatrix.Validar(matriz); if (mapa is not null) RegrasMatrix.Validar(mapa); }
+        catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
+        if (gesto.VersaoEsperadaDoMapa < 0 || gesto.VersaoEsperadaDoMapa == int.MaxValue || gesto.VersaoEsperadaDaMatriz < 0 || gesto.VersaoEsperadaDaMatriz == int.MaxValue)
+            return new(400, Erro: "Versão esperada inválida.");
+        await using var transacao = aplicar ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        var quem = e.UsuarioId.ToString(CultureInfo.InvariantCulture);
+
+        // O mapa do gesto: a revisão atual, o ACL de escrita e a versão esperada (um mapa novo nasce do dono da demanda, ou do projeto).
+        var mapaAnterior = await Stream(e, app, "mapa", app).OrderByDescending(r => r.Versao).FirstOrDefaultAsync(ct);
+        long? projetoIdDoMapa = mapaAnterior?.ProjetoId;
+        if (mapa is not null)
+        {
+            if (mapaAnterior is not null)
+            {
+                var acesso = await AcessoAsync(e, mapaAnterior, true, ct);
+                if (acesso != 200) return new(acesso, Erro: "Alterar matrix exige editor ou dono do projeto/demanda.");
+            }
+            else if (mapa.Projeto.Length > 0)
+            {
+                var encontrados = await db.ProjetosCompartilhados.Include(p => p.Acessos).Visiveis(e).Where(p => p.Slug == mapa.Projeto).ToArrayAsync(ct);
+                if (encontrados.Length == 0) return new(404, Erro: "Projeto não encontrado.");
+                if (encontrados.Length != 1) return new(400, Erro: "Slug de projeto ambíguo neste escopo.");
+                if (!RegrasDeAcesso.PodeEditar(RegrasDeAcesso.Papel(e, encontrados[0]))) return new(403, Erro: "Alterar matrix exige editor ou dono.");
+                projetoIdDoMapa = encontrados[0].Id;
+            }
+            if ((mapaAnterior?.Versao ?? 0) != gesto.VersaoEsperadaDoMapa) return new(409, Erro: "Conflito de versão do mapa; releia antes de editar.");
+        }
+
+        // O mapa do gesto ainda não está no journal: a matriz que o fixa (RevisaoDoMapa, coberturas) lê-o por aqui. Sem mapa no gesto, a
+        // matriz lê o do journal, pelo ACL de leitura dele.
+        RevisaoMatrix[] historiaDoMapa;
+        if (mapa is not null) historiaDoMapa = (await Stream(e, app, "mapa", app).ToArrayAsync(ct)).Select(Ler).ToArray();
+        else
+        {
+            var lida = await HistoricoAsync(e, app, "mapa", app, ct);
+            if (lida.Status != 200) return new(lida.Status, Erro: lida.Erro);
+            historiaDoMapa = lida.Valor!;
+        }
+        var versaoDoMapaNovo = gesto.VersaoEsperadaDoMapa + 1;
+        RevisaoMatrix? LerMapa(int versao) => mapa is not null && versao == versaoDoMapaNovo ? new(versao, quem, agora, mapa)
+            : versao == 0 ? historiaDoMapa.LastOrDefault() : historiaDoMapa.FirstOrDefault(r => r.Versao == versao);
+
+        // A matriz: a revisão atual, o ACL de escrita, o escopo imutável e a versão esperada.
+        var anterior = await Stream(e, app, "matriz", matriz.Id).OrderByDescending(r => r.Versao).FirstOrDefaultAsync(ct);
+        var anteriorDocumento = anterior is null ? null : Ler(anterior).Documento;
+        long? projetoId = anterior?.ProjetoId;
+        var dono = anterior?.DonoId ?? e.UsuarioId;
+        if (anterior is not null)
+        {
+            var acesso = await AcessoAsync(e, anterior, true, ct);
+            if (acesso != 200) return new(acesso, Erro: "Alterar matrix exige editor ou dono do projeto/demanda.");
+            if (anteriorDocumento!.Projeto != matriz.Projeto) return new(400, Erro: "Escopo da matriz é imutável.");
+        }
+        else if (matriz.Projeto.Length > 0)
+        {
+            var encontrados = await db.ProjetosCompartilhados.Include(p => p.Acessos).Visiveis(e).Where(p => p.Slug == matriz.Projeto).ToArrayAsync(ct);
+            if (encontrados.Length == 0) return new(404, Erro: "Projeto não encontrado.");
+            if (encontrados.Length != 1) return new(400, Erro: "Slug de projeto ambíguo neste escopo.");
+            if (!RegrasDeAcesso.PodeEditar(RegrasDeAcesso.Papel(e, encontrados[0]))) return new(403, Erro: "Alterar matrix exige editor ou dono.");
+            projetoId = encontrados[0].Id;
+        }
+        if ((anterior?.Versao ?? 0) != gesto.VersaoEsperadaDaMatriz) return new(409, Erro: "Conflito de versão matrix; releia antes de editar.");
+
+        // A matriz que usa o que o mapa fixado não tem e o candidato tem passa a fixar o candidato: o do gesto, ou a revisão atual do journal.
+        var fixado = LerMapa(matriz.Matriz!.RevisaoDoMapa)?.Documento.Mapa;
+        var candidato = mapa is not null ? mapa.Mapa : historiaDoMapa.LastOrDefault()?.Documento.Mapa;
+        var versaoDoCandidato = mapa is not null ? versaoDoMapaNovo : historiaDoMapa.LastOrDefault()?.Versao ?? 0;
+        if (fixado is not null && candidato is not null && matriz.Matriz.RevisaoDoMapa != versaoDoCandidato && FaltaNoFixado(matriz.Matriz, fixado, candidato))
+            matriz = matriz with { Matriz = matriz.Matriz with { RevisaoDoMapa = versaoDoCandidato } };
+        if (matriz.Matriz is { } matrizDoGesto && anterior is not null)
+            matriz = matriz with { Matriz = RegrasDaTransferenciaMatrix.PreservarOmissoes(matrizDoGesto with
+                { Coberturas = matrizDoGesto.Coberturas ?? anteriorDocumento?.Matriz?.Coberturas }, anteriorDocumento?.Matriz) };
+        try
+        {
+            RegrasMatrix.ValidarReferencia(matriz, (tipo, id, versao) => tipo == "mapa" && id == app ? LerMapa(versao) : null);
+            var historiaDaMatriz = await Stream(e, app, "matriz", matriz.Id).ToArrayAsync(ct);
+            RegrasMatrix.ValidarEstabilidade(historiaDaMatriz.Select(Ler), matriz);
+            if (mapa is not null) RegrasMatrix.ValidarEstabilidade(historiaDoMapa, mapa);
+        }
+        catch (ArgumentException ex) { return new(400, Erro: ex.Message); }
+        // Todo eixo da matriz existe na revisão do mapa que ela fixa (a do gesto inclusive): o que falta nasce no mapa no mesmo gesto.
+        var noMapaFixado = LerMapa(matriz.Matriz!.RevisaoDoMapa)?.Documento.Mapa;
+        bool NoMapa(string id) => noMapaFixado is null || !noMapaFixado.Componentes.Any(x => x.Id == id) && !noMapaFixado.Layers.Any(x => x.Id == id);
+        var fora = matriz.Matriz.Componentes.Select(c => c.Id).Concat(matriz.Matriz.Layers.Select(l => l.Id)).Where(NoMapa).ToArray();
+        if (fora.Length > 0) return new(400, Erro: $"Eixo da matriz ausente na revisão do mapa: {string.Join(", ", fora)}. Cadastre-o no mapa no mesmo gesto.");
+        var responsaveis = matriz.Matriz.Celulas.SelectMany(c => c.Responsaveis).ToArray();
+        if (responsaveis.Any(r => r.Item is not null))
+        {
+            var itens = projetoId is { } p ? await db.ItensDeProjetoCompartilhado.Where(i => i.ProjetoId == p).Select(i => i.Numero).ToArrayAsync(ct) : [];
+            if (responsaveis.Any(r => r.Item is { } i && !itens.Contains(i))) return new(400, Erro: "Item não pertence ao projeto.");
+        }
+        if (matriz.Matriz.Transferencias is { Length: > 0 })
+        {
+            var problema = await ConferirTransferenciasAsync(e, matriz, projetoId, ct);
+            if (problema is not null) return new(problema.Value.Status, Erro: problema.Value.Erro);
+        }
+
+        var revisaoDoMapa = mapa is null ? null : new RevisaoMatrix(versaoDoMapaNovo, quem, agora, mapa);
+        var revisaoDaMatriz = new RevisaoMatrix(gesto.VersaoEsperadaDaMatriz + 1, quem, agora, matriz);
+        var mudancas = RegrasMatrix.Comparar(anteriorDocumento, matriz);
+        if (!aplicar) return new(200, new(false, revisaoDoMapa, revisaoDaMatriz, mudancas));
+        if (mapa is not null)
+            db.Add(new RevisaoMatrixNoBanco { Espaco = Espaco(e), Aplicacao = app, Tipo = "mapa", DocumentoId = mapa.Id, Versao = revisaoDoMapa!.Versao,
+                DonoId = mapaAnterior?.DonoId ?? e.UsuarioId, ProjetoId = projetoIdDoMapa, AutorId = e.UsuarioId, EmUtc = agora.UtcDateTime,
+                Documento = JsonSerializer.Serialize(mapa, RegrasMatrix.Json) });
+        var linha = new RevisaoMatrixNoBanco { Espaco = Espaco(e), Aplicacao = app, Tipo = "matriz", DocumentoId = matriz.Id, Versao = revisaoDaMatriz.Versao,
+            DonoId = dono, ProjetoId = projetoId, AutorId = e.UsuarioId, EmUtc = agora.UtcDateTime, Documento = JsonSerializer.Serialize(matriz, RegrasMatrix.Json) };
+        db.Add(linha);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            db.Entry(linha).State = EntityState.Detached;
+            var vencida = await Stream(e, app, "matriz", matriz.Id).AnyAsync(r => r.Versao == revisaoDaMatriz.Versao, ct)
+                || mapa is not null && await Stream(e, app, "mapa", app).AnyAsync(r => r.Versao == revisaoDoMapa!.Versao, ct);
+            if (vencida) return new(409, Erro: "Outra edição venceu a concorrência matrix; releia.");
+            throw;
+        }
+        await transacao!.CommitAsync(ct);
+        return new(200, new(true, revisaoDoMapa, revisaoDaMatriz, mudancas));
+    }
+
+    /// <summary>
+    /// Se a matriz usa o que o mapa fixado não tem e o mapa candidato tem: eixo seu, relação entre dois componentes da matriz ou cobertura de
+    /// relação. É o que leva a matriz à revisão do candidato; o resto não muda a referência.
+    /// </summary>
+    private static bool FaltaNoFixado(MatrizMatrix m, MapaMatrix fixado, MapaMatrix candidato)
+    {
+        var eixo = m.Componentes.Concat(m.Layers).Any(e => !fixado.Componentes.Any(x => x.Id == e.Id) && !fixado.Layers.Any(x => x.Id == e.Id)
+            && (candidato.Componentes.Any(x => x.Id == e.Id) || candidato.Layers.Any(x => x.Id == e.Id)));
+        var relacao = candidato.Relacoes.Any(r => !fixado.Relacoes.Any(x => x.Id == r.Id) && m.Componentes.Any(c => c.Id == r.Origem) && m.Componentes.Any(c => c.Id == r.Destino));
+        var cobertura = (m.Coberturas ?? []).Any(c => !fixado.Relacoes.Any(r => r.Id == c.Relacao) && candidato.Relacoes.Any(r => r.Id == c.Relacao));
+        return eixo || relacao || cobertura;
+    }
+
+    /// <summary>
+    /// As transferências de validação da matriz contra o projeto: a fonte conferida e nenhuma execução de item transferido ainda no retrato de
+    /// uma máquina do projeto. Nulo quando tudo confere.
+    /// </summary>
+    private async Task<(int Status, string Erro)?> ConferirTransferenciasAsync(EscopoDoDesign e, DocumentoMatrix d, long? projetoId, CancellationToken ct)
+    {
+        var transferencias = d.Matriz!.Transferencias!;
+        var atual = projetoId is { } id ? await new ProjetosDaEmpresa(db, relogio).ObterAsync(e, id, ct) : null;
+        if (atual is null) return (404, "Projeto da transferência indisponível.");
+        var fonte = new EnvioDeProjetoV1(atual.Slug, atual.Nome, atual.Nivel, atual.Time, atual.Repositorios, atual.Branch,
+            atual.SemanaConvertida, atual.Definicao, atual.Anexos, atual.Autonomia, atual.Paralelismo, atual.DestinoDaPr, atual.Situacao, atual.Versao, atual.Itens);
+        try { FonteDaTransferenciaMatrix.Conferir(fonte, transferencias); }
+        catch (Exception ex) when (ex is ArgumentException or JsonException) { return (400, ex.Message); }
+        // A conferência interna considera os editores do projeto; não devolve seus retratos privados ao solicitante.
+        var donoDoProjeto = await db.ProjetosCompartilhados.AsNoTracking().Where(p => p.Id == projetoId).Select(p => p.DonoId).SingleAsync(ct);
+        var editoresDoProjeto = await db.AcessosAosProjetos.AsNoTracking().Where(a => a.ProjetoEmOndasId == projetoId && a.Papel == AcessoV1.PapelEditor)
+            .Select(a => a.UsuarioId).ToListAsync(ct);
+        editoresDoProjeto.Add(donoDoProjeto); editoresDoProjeto.Add(e.UsuarioId);
+        var retratosDaFonte = await db.MaquinasRemotas.AsNoTracking().Where(m => editoresDoProjeto.Contains(m.UsuarioId) && m.Retrato != "")
+            .Select(m => m.Retrato).ToArrayAsync(ct);
+        var itensAtivos = retratosDaFonte.Select(r => JsonSerializer.Deserialize<RetratoV1>(r, new JsonSerializerOptions(JsonSerializerDefaults.Web)))
+            .SelectMany(r => r?.Fluxos ?? []).Where(f => f.Projeto == d.Projeto && f.Item is not null).Select(f => f.Item).ToHashSet();
+        return transferencias.Any(t => t.Revogacao is null && itensAtivos.Contains(t.Item))
+            ? (400, "A execução do item ainda aparece no retrato de uma máquina do projeto; preserve a sessão antes de transferir.") : null;
     }
 
     private async Task<string> ConferirFinalAsync(EscopoDoDesign e, DocumentoMatrix d, long? projetoId, CancellationToken ct)
