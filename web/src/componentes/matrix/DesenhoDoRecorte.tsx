@@ -108,11 +108,6 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
         </div>
         {!cartoes.length && <p className="mx-desenho-vazio">Nenhuma célula atribuída a esta task: sem cartões no desenho do recorte.</p>}
       </div>
-      {/* No celular o quadro é oculto (como no editor): a lista dos cartões na ordem do Organizar, com as setas. */}
-      <ol className="mx-desenho-lista" aria-label="Cartões do recorte na ordem do Organizar">{ordemDoOrganizar(cartoes, setas).map(c => <li key={c.componente}>
-        {artigo(c, true)}
-        {setas.filter(s => s.origem === c.componente).map(s => <p key={s.relacao} className="mx-desenho-lista-seta"><span className="mx-seta-rotulo">impacta</span> → {cartaoDe(s.destino)?.nome}</p>)}
-      </li>)}</ol>
       <ul className="mx-sr" aria-label="Setas do recorte">{setas.map(s => <li key={s.relacao}>{cartaoDe(s.origem)?.nome} impacta {cartaoDe(s.destino)?.nome}</li>)}</ul>
       <div className="mx-desenho-rodape">
         <div className="mx-desenho-zoom" role="group" aria-label="Zoom do desenho">
@@ -124,6 +119,11 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
         <p className="mx-desenho-legenda" aria-label="Legenda do recorte"><span className="mx-legenda-sua">Sua célula</span><span className="mx-legenda-impacto">Impacto</span><span className="mx-legenda-vizinho">Vizinho do recorte</span></p>
       </div>
     </div>
+    {/* No celular o quadro é oculto (como no editor): a lista dos cartões na ordem do Organizar, com as setas. */}
+    <ol className="mx-desenho-lista" aria-label="Cartões do recorte na ordem do Organizar">{ordemDoOrganizar(cartoes, setas).map(c => <li key={c.componente}>
+      {artigo(c, true)}
+      {setas.filter(s => s.origem === c.componente).map(s => <p key={s.relacao} className="mx-desenho-lista-seta"><span className="mx-seta-rotulo">impacta</span> → {cartaoDe(s.destino)?.nome}</p>)}
+    </li>)}</ol>
     {recorte && <div className="mx-destaque" role="status"><p>Suas células: {celulas.length}, com a barra azul. As esmaecidas são vizinhos do recorte, de outras tasks, e servem só de consulta.</p>
       <button aria-pressed={!mostrarVizinhos} onClick={alternarVizinhos}>{mostrarVizinhos ? 'Ocultar esmaecidas' : 'Mostrar esmaecidas'}</button></div>}
   </section>;
