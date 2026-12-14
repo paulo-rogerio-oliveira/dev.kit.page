@@ -9,6 +9,41 @@ const api = `http://localhost:${process.env.DEVKIT_E2E_API_PORT ?? 5199}`;
 const porta = Number(process.env.DEVKIT_E2E_WEB_PORT ?? 4199);
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const falhasDoDetalhe = new Set();
+// (visual · item 8, proposta fixes-board-ondas v37) O projeto "visual" da proposta: a onda 1 com o 1 e o 2 integrados e o 5
+// rodando, a 2 com o 3 (depende do 2) pronto e a 3 com o 4 (do 2 e do 3); a matriz definida, para a prontidão passar.
+// (avaliação visual) No -adiantada, o 3 já roda (a onda 2 adiantada); no -bloqueado, o 4 está sem agente e modelo, e a
+// prontidão do site segura o Disparar onda com o motivo.
+async function semearVisual(headers, existentes, modelo, estado) {
+  const gitkit = [modelo.repositorios[0]];
+  const item = (numero, titulo, onda, situacao, dependencias, componentes, repositorios = [], fluxo = 'ref:basico:implementar-tela-de-projeto@4c6f0e5a') =>
+    ({ numero, titulo, descricao: 'Dados fictícios da demonstração do Disparar onda N.', fluxo, repositorios, componentes, dependencias, onda,
+      workItemId: 0, situacao, agente: 'claude', modelo: 'opus' });
+  const visual = { ...modelo, slug: 'visual', nome: 'visual', branch: 'feature/dev/projeto-visual', paralelismo: 2, agente: 'claude', modelo: 'opus',
+    modelos: [{ agente: 'claude', modelo: 'opus' }], fluxoPadrao: '', definicao: 'Disparar uma onda à mão (demonstração).',
+    versao: existentes.find(p => p.slug === 'visual')?.versao ?? null, itens: [
+      item(1, 'Skill de pacote por repositório', 1, 'integrado', [], ['artefatos-pacote']),
+      item(2, 'Com você: filtro e pesquisa consistentes', 1, 'integrado', [], ['com-voce'], gitkit),
+      item(5, 'Propostas rápidas', 1, 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
+      item(3, 'Cancelar encerra tasks e fluxos', 2, estado === 'ondas-disparar-adiantada' ? 'rodando' : 'planejado', [2], ['projetos-ciclo'], gitkit),
+      { ...item(4, 'Acompanhar no desktop, no Board e no devcli', 3, 'planejado', [2, 3], ['acompanhar-projeto']),
+        ...(estado === 'ondas-disparar-bloqueado' ? { agente: '', modelo: '' } : {}) },
+    ] };
+  const escrita = await fetch(`${api}/api/projetos`, { method: 'PUT', headers, body: JSON.stringify(visual) });
+  if (!escrita.ok) throw new Error(`Semente do visual recusada: ${escrita.status} ${await escrita.text()}`);
+  const componentes = [{ id: 'ondas', nome: 'Plano em ondas', orientacao: '' }];
+  const layers = [{ id: 'servico', nome: 'Serviço', orientacao: '' }];
+  const documentos = [
+    ['mapa', 'visual-demo', { contrato: 1, aplicacao: 'visual-demo', tipo: 'mapa', id: 'visual-demo', projeto: 'visual',
+      mapa: { nome: 'dev.kit · demonstração', repositorios: modelo.repositorios, componentes, layers, relacoes: [] } }],
+    ['matriz', 'visual', { contrato: 1, aplicacao: 'visual-demo', tipo: 'matriz', id: 'visual', projeto: 'visual', matriz: { revisaoDoMapa: 1, componentes, layers,
+      celulas: [{ id: 'ondas-servico', componente: 'ondas', layer: 'servico', obrigacao: 'alterar', aplicavel: true, justificativa: 'Demonstração do Disparar onda N.',
+        origem: 'Demonstração', responsaveis: [1, 2, 3, 4, 5].map(n => ({ id: `item-${n}`, item: n })), criterio: 'Conferir a onda pedida.',
+        evidenciaEsperada: 'Captura da demonstração.' }] } }],
+  ];
+  // Idempotente: a demonstração reabre o mesmo cenário, e a gravação repetida na versão 0 é recusada (já definida).
+  for (const [tipo, id, documento] of documentos)
+    await fetch(`${api}/api/matrix/visual-demo/${tipo}/${id}?aplicar=true`, { method: 'PUT', headers, body: JSON.stringify({ versaoEsperada: 0, documento }) });
+}
 async function demonstracao(res, url) {
   const estado = url.searchParams.get('estado') ?? 'plano';
   const principal = estado === 'sem-itens' ? 'fixes-sem-itens' : 'fixes';
@@ -31,11 +66,14 @@ async function demonstracao(res, url) {
     const escrita = await fetch(`${api}/api/projetos`, { method: 'PUT', headers, body: JSON.stringify(p) });
     if (!escrita.ok) throw new Error(`Semente temporária recusada: ${escrita.status} ${await escrita.text()}`);
   }
+  const ondasDoVisual = estado.startsWith('ondas-disparar');
+  if (ondasDoVisual) await semearVisual(headers, existentes, modelo, estado);
   const projetos = await (await fetch(`${api}/api/projetos/resumos`, { headers })).json();
   const alvo = projetos.find(p => p.slug === 'runners').id;
   falhasDoDetalhe.delete(alvo);
   const entrada = estado.startsWith('entrada-');
-  const destino = `/projetos?${entrada ? '' : `slug=${principal}&visao=${estado === 'plano' ? 'plano' : 'ondas'}&`}nivel=usuario&extra=contexto&demonstracao=${encodeURIComponent(estado)}&alvo=${alvo}`;
+  const destino = ondasDoVisual ? `/projetos?slug=visual&visao=ondas&nivel=usuario&demonstracao=${encodeURIComponent(estado)}`
+    : `/projetos?${entrada ? '' : `slug=${principal}&visao=${estado === 'plano' ? 'plano' : 'ondas'}&`}nivel=usuario&extra=contexto&demonstracao=${encodeURIComponent(estado)}&alvo=${alvo}`;
   res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
   res.end(`<script>sessionStorage.setItem('devkitpage.sessao',${JSON.stringify(JSON.stringify(sessao))});location.replace(${JSON.stringify(destino)});</script>`);
 }
@@ -62,6 +100,17 @@ createServer(async (req, res) => {
         res.writeHead(estado === 'erro' ? 503 : 200, { 'Content-Type': 'application/json' }); return res.end(estado === 'erro' ? '{"detail":"Rede temporariamente indisponível (demonstração isolada)."}' : '[]');
       }
       if (url.pathname === '/api/projetos/resumos' && estado === 'carregando') await new Promise(r => setTimeout(r, 15_000));
+      // (visual · item 8) A máquina e a fila fictícias do Disparar onda N: a lista com a máquina da proposta, e o pedido aceito
+      // "na-fila" sem host de verdade — o que o host faz com ele (as recusas, o recibo) é coberto no git.kit.
+      if (estado?.startsWith('ondas-disparar') && url.pathname === '/api/remoto/maquinas') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('[{"maquinaId":"desktop-paulo","nome":"DESKTOP-PAULO"}]');
+      }
+      if (estado?.startsWith('ondas-disparar') && url.pathname.startsWith('/api/remoto/comandos')) {
+        let corpo = ''; for await (const parte of req) corpo += parte;
+        const id = req.method === 'POST' ? JSON.parse(corpo || '{}').id : url.pathname.split('/').pop();
+        res.writeHead(req.method === 'POST' ? 202 : 200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ id, estado: 'na-fila', erro: '' }));
+      }
       const proxy = proxyRequest(new URL(req.url, api), { method: req.method, headers: req.headers }, resposta => {
         res.writeHead(resposta.statusCode, resposta.headers); resposta.pipe(res);
       });
@@ -116,6 +165,22 @@ createServer(async (req, res) => {
             if(reler){observerDaCaptura.disconnect();reler.click();}
           }
         });observerDaCaptura.observe(document.body,{childList:true,subtree:true});
+      </script>`;
+      bytes = Buffer.from(bytes.toString().replace('</body>', preparar + '</body>'));
+    }
+    if (arquivo.endsWith('index.html') && process.env.DEVKIT_DEMO_PROJETOS === '1' && ['ondas-disparar-pedido', 'ondas-disparar-enviado'].includes(estado)) {
+      // (visual · item 8) A captura com o pedido aberto: o clique no Disparar onda 2 assim que a prontidão o habilita. No -enviado,
+      // o Enviar pedido também, assim que a lista de máquinas o habilita: o cartão fecha e o estado do pedido aparece na aba.
+      const preparar = `<script>
+        const enviarDaOnda=${JSON.stringify(estado === 'ondas-disparar-enviado')};let abertoDaOnda=false;
+        const observerDaOnda=new MutationObserver(()=>{
+          if(!abertoDaOnda){
+            const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Disparar onda 2'&&!b.disabled);if(!b)return;
+            abertoDaOnda=true;b.click();if(!enviarDaOnda)observerDaOnda.disconnect();return;
+          }
+          const e=[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar pedido'&&!b.disabled);if(!e)return;
+          observerDaOnda.disconnect();e.click();
+        });observerDaOnda.observe(document.body,{childList:true,subtree:true,attributes:true});
       </script>`;
       bytes = Buffer.from(bytes.toString().replace('</body>', preparar + '</body>'));
     }
