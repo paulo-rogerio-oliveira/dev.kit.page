@@ -20,11 +20,16 @@ const ehWeb = i => i === 2;
 // Apps; no "-aberta", o painel já pediu ao app do dev para abri-la (o "Abrir no app do dev"). No previa-destino, a prévia do
 // dev.kit.page ficou local pelo destino incompleto (o Configurar aberto); no previa-registro, o destino está configurado e a
 // prévia do dev.kit.page ficou com o registro pendente (a retentativa) — as ações da prévia agrupada, como as da prévia sozinha.
+// No previa-registro-tentada, a retentativa já foi acionada (o pedido aceito na fila e o botão desabilitado: um pedido remoto
+// por vez); no previa-vencida, a prévia agrupada foi publicada no Static Web Apps e o link dela venceu.
 const comPrevia = estado => estado.startsWith('previa-');
-const previaNoSwa = estado => estado === 'previa-registro';
+const previaNoSwa = estado => ['previa-registro', 'previa-registro-tentada', 'previa-vencida'].includes(estado);
 const detalheDaPrevia = pasta => `O app serve ${pasta} numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”`;
 const previaDoFront = { produtor: { nome: 'Vite', tipo: 'previa', origem: 'nativo' }, motivo: 'web', formato: 'preview', aplicavel: true, local: true };
-const previaDoDevKitPage = estado => estado === 'previa-registro'
+const previaDoDevKitPage = estado => estado === 'previa-vencida'
+  ? { estado: 'publicado', etapa: 'concluido', detalhe: 'Prévia publicada no Static Web Apps (ambiente fixes-dev-kit-page).', idRemoto: 60,
+    link: `http://127.0.0.1:${porta}/resultado-demo/previa-dev-kit-page`, validoAte: new Date(Date.now() - 60_000).toISOString() }
+  : previaNoSwa(estado)
   ? { estado: 'registro-pendente', etapa: 'registro', detalhe: 'Publicada no Static Web Apps (ambiente fixes-dev-kit-page); o registro no dev.kit.page ficou pendente.' }
   : { estado: 'local-pronto', etapa: 'local-pronto', detalhe: (estado === 'previa-destino'
     ? 'Destino do Static Web Apps incompleto (app, grupo e assinatura): a prévia ficou local. ' : '') + detalheDaPrevia('web/dist') };
@@ -85,10 +90,10 @@ function cenario(estado) {
   if (comPrevia(estado)) {
     const pacote = pedidos[0].resultados[1];
     const previa = previaDoDevKitPage(estado);
-    pedidos[0].resultados.splice(2, 0, { ...pacote, id: 10, tipo: 'preview', link: '', validoAte: null, hash: '', tamanho: 0,
-      ambiente: previaNoSwa(estado) ? 'fixes-dev-kit-page' : '', detalhe: previa.detalhe, idRemoto: 0, estado: previa.estado, situacao: 'pronto',
-      produtor: previaDoFront.produtor, ciclo: { ...pacote.ciclo, estado: previa.estado, etapa: previa.etapa } });
-    if (previaNoSwa(estado)) pedidos[0].estado = 'publicacao-pendente';
+    pedidos[0].resultados.splice(2, 0, { ...pacote, id: 10, tipo: 'preview', link: previa.link ?? '', validoAte: previa.validoAte ?? null, hash: '',
+      tamanho: 0, ambiente: previaNoSwa(estado) ? 'fixes-dev-kit-page' : '', detalhe: previa.detalhe, idRemoto: previa.idRemoto ?? 0,
+      estado: previa.estado, situacao: 'pronto', produtor: previaDoFront.produtor, ciclo: { ...pacote.ciclo, estado: previa.estado, etapa: previa.etapa } });
+    if (previa.estado === 'registro-pendente') pedidos[0].estado = 'publicacao-pendente';
   }
   if (estado === 'anteriores') {
     pedidos[1].estado = 'em-andamento';
@@ -173,7 +178,8 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname === '/api/remoto/comandos' && req.method === 'POST') {
         let texto = ''; for await (const parte of req) texto += parte;
         const corpo = JSON.parse(texto), opcoes = JSON.parse(corpo.texto || '{}');
-        if (opcoes.retomar) {
+        // No previa-registro-tentada, a retentativa fica aceita na fila, ainda sem resultado: a captura mostra o pedido em curso.
+        if (opcoes.retomar && estado !== 'previa-registro-tentada') {
           const r = dados.pedidos[0].resultados.find(r => r.id === opcoes.retomar);
           if (r) { r.estado = 'publicado'; r.ciclo.estado = 'publicado'; r.idRemoto = 51; r.link = `http://127.0.0.1:${porta}/resultado-demo/pacote.zip`;
             r.validoAte = new Date(Date.now() + 23 * 3600_000).toISOString(); r.detalhe = 'Retomada concluída no mesmo ID pelo cenário isolado.'; }
@@ -205,6 +211,9 @@ export const servidor = createServer(async (req, res) => {
     const abrirAPrevia = demo === 'previa-local-aberta';
     // No previa-destino, o Configurar da prévia agrupada é acionado: a captura mostra a orientação do destino, como na prévia sozinha.
     const abrirODestino = demo === 'previa-destino';
+    // No previa-registro-tentada, a retentativa da prévia agrupada é acionada assim que fica habilitada: a captura mostra o pedido
+    // aceito na fila e o botão desabilitado (um pedido remoto por vez).
+    const tentarRegistro = demo === 'previa-registro-tentada';
     if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const abrirPacote=new MutationObserver(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Ver pacote do projeto');
       if(b){abrirPacote.disconnect();b.click();}});abrirPacote.observe(document.body,{childList:true,subtree:true});
@@ -212,6 +221,8 @@ export const servidor = createServer(async (req, res) => {
       if(b&&!b.disabled){abrirPrevia.disconnect();b.click();}});abrirPrevia.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});}
       if(${abrirODestino}){const abrirDestino=new MutationObserver(()=>{const b=[...document.querySelectorAll('[aria-label="Prévia do front de dev.kit.page"] button')].find(b=>b.textContent==='Configurar');
       if(b){abrirDestino.disconnect();b.click();}});abrirDestino.observe(document.body,{childList:true,subtree:true});}
+      if(${tentarRegistro}){const tentar=new MutationObserver(()=>{const b=[...document.querySelectorAll('[aria-label="Prévia do front de dev.kit.page"] button')].find(b=>b.textContent==='Tentar registro novamente');
+      if(b&&!b.disabled){tentar.disconnect();b.click();}});tentar.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});}
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
   } catch (e) { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }
