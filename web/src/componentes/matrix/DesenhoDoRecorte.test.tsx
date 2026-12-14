@@ -61,7 +61,13 @@ describe('desenho do recorte na aba Impactos da task', () => {
     // Mensagens não é ligado a nenhuma célula da task: fica fora do recorte.
     expect(quadro().querySelector('[data-componente="mensagens"]')).toBeNull();
     expect(quadro().querySelectorAll('article')).toHaveLength(3);
-    expect(secao.getAllByRole('listitem').map(li => li.textContent)).toEqual(['Chat da task impacta Contratos e sincronização de projetos', 'Chat da task impacta Campos e transição do work item']);
+    expect(within(secao.getByRole('list', { name: 'Setas do recorte' })).getAllByRole('listitem').map(li => li.textContent))
+      .toEqual(['Chat da task impacta Contratos e sincronização de projetos', 'Chat da task impacta Campos e transição do work item']);
+    // No celular (o quadro fica oculto pelo CSS, como no editor), a lista dos cartões na ordem do Organizar, com as setas: a origem primeiro.
+    const lista = within(secao.getByRole('list', { name: 'Cartões do recorte na ordem do Organizar' })).getAllByRole('listitem');
+    expect(lista.map(li => li.querySelector('article')?.getAttribute('aria-label'))).toEqual(expect.arrayContaining([
+      'Impacto Chat da task · célula desta task', 'Impacto Contratos e sincronização de projetos · vizinho do recorte', 'Impacto Campos e transição do work item · vizinho do recorte']));
+    expect(lista[0].querySelector('article')?.getAttribute('aria-label')).toBe('Impacto Chat da task · célula desta task');
     expect(quadro().querySelectorAll('.mx-desenho-setas path[data-relacao]')).toHaveLength(2);
     expect(secao.getByLabelText('Legenda do recorte')).toHaveTextContent('Sua célulaImpactoVizinho do recorte');
     expect(secao.getByText(/^Suas células: 5, com a barra azul\. As esmaecidas são vizinhos do recorte, de outras tasks, e servem só de consulta\./)).toBeInTheDocument();

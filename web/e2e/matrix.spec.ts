@@ -76,6 +76,14 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
     await page.goto('/board?aba=board');
     await page.getByRole('button', { name: 'Impactos', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Impactos da task · recorte' })).toBeVisible();
+    // (projeto visual · item 9) A task com células atribuídas abre no DESENHO DO RECORTE, só leitura; a Grade continua a um clique.
+    const visoesDaTask = page.getByRole('dialog').getByRole('navigation', { name: 'Visões de Impactos' });
+    await expect(visoesDaTask.getByRole('button', { name: 'Desenho', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('article', { name: /· célula desta task$/ }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Só leitura — sem paleta nem edição · o desenho se edita em Impactos do projeto')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Paleta' })).toHaveCount(0);
+    if (width === 1440) await page.screenshot({ path: info.outputPath(`impactos-da-task-desenho-${colorScheme}-1440.png`) });
+    await visoesDaTask.getByRole('button', { name: 'Grade', exact: true }).click();
     await abrirCelula(page, width);
     const cell = page.getByRole('dialog').last();
     await expect(cell.getByRole('textbox', { name: 'Como validar', exact: true })).toBeEnabled();

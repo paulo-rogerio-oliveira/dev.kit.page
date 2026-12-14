@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DocumentoMatrix, MapaMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
   ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
-  posicoesEfetivas, rotuloDaAvaliacao, rotuloSemDecisao, type CartaoDoRecorte,
+  ordemDoOrganizar, posicoesEfetivas, rotuloDaAvaliacao, rotuloSemDecisao, type CartaoDoRecorte,
 } from './desenho';
 import type { EdicaoDoDesenho } from './useDesenhoMatrix';
 // A ordem importa: o desenho refina a base da Matrix.
@@ -64,6 +64,28 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   // De quem é o recorte: o item das células da task, para o cabeçalho ("Recorte do item 2") e a nota das células suas.
   const itens = [...new Set(celulas.flatMap(id => documento.matriz?.celulas.find(c => c.id === id)?.responsaveis.flatMap(r => r.item ? [r.item] : []) ?? []))];
   const notaDasSuas = itens.length === 1 ? `suas células · item ${itens[0]}` : 'célula desta task';
+  // O cartão do recorte: o mesmo no quadro e na lista do celular (aí sem posição, como a lista do editor).
+  const artigo = (c: CartaoDoRecorte, naLista = false) => {
+    // A não aplicável não vira chip, como no desenho da matriz; as layers da task levam o fio azul.
+    const chips = c.layers.filter(l => l.estado !== 'nao-se-aplica');
+    return <article key={c.componente} ref={el => { if (el) cartoesRefs.current.set(c.componente, el); else cartoesRefs.current.delete(c.componente); }}
+      className={`mx-cartao ${naLista ? '' : 'mx-cartao-quadro '}${c.sua ? 'mx-cartao-sua' : 'mx-cartao-vizinho'}`} style={naLista ? undefined : { left: posicoes[c.componente].x, top: posicoes[c.componente].y }}
+      aria-label={`Impacto ${c.nome}${c.sua ? ' · célula desta task' : ' · vizinho do recorte'}`} data-componente={c.componente}>
+      {chips.length > 0 && <div className="mx-cartao-chips mx-cartao-topo">{chips.map(l =>
+        <span key={l.layer} className={`mx-chip ${l.estado === 'sem-decisao' ? 'mx-chip-sem-decisao' : c.sua && c.layersSua.has(l.layer) ? 'mx-chip-layer mx-chip-layer-sua' : 'mx-chip-layer'}`}>
+          <i aria-hidden="true" />{l.estado === 'sem-decisao' ? rotuloSemDecisao(l) : l.nome}</span>)}</div>}
+      <div className="mx-cartao-corpo">
+        <div className="mx-cartao-titulo"><span className="mx-cartao-icone" aria-hidden="true" /><strong>{c.nome}</strong></div>
+        {c.rotulo ? <p className="mx-cartao-rotulo">“{c.rotulo}”</p> : <p className="mx-cartao-sem-rotulo">Sem rótulo do impacto</p>}
+        <p className="mx-recorte-nota">{c.sua ? notaDasSuas : `vizinho do recorte${c.item ? ` · item ${c.item}` : ''}`}</p>
+      </div>
+      {c.sua && <div className="mx-cartao-chips mx-cartao-baixo">
+        {c.avaliacoes.map(a => <span key={a.obrigacoes.join()} className="mx-chip mx-chip-avaliacao" title={a.criterio}><i aria-hidden="true" />{rotuloDaAvaliacao(a, c.layers)}</span>)}
+        {chipsDeEvidencia(c).map(x => <span key={x.nome} className="mx-chip mx-chip-evidencia" title={x.texto}><i aria-hidden="true" />{x.nome}</span>)}
+        {!c.avaliacoes.length && !evidenciasDoCartao(c).length && <span className="mx-cartao-sem-avaliacao">Nenhuma avaliação ligada</span>}
+      </div>}
+    </article>;
+  };
 
   if (d.recurso === 'indisponivel') return <p role="status" className="mx-alerta">Desenho do recorte indisponível: a API deste servidor não serve o recurso matrix-desenho-v1. A Grade continua com as células da task.</p>;
   if (d.recurso === 'falha') return <p role="alert" className="mx-alerta">{d.erro} <button type="button" onClick={d.repetir}>Tentar novamente</button></p>;
@@ -81,31 +103,16 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
               {caminhos.map(c => <path key={c.s.relacao} d={c.d} markerEnd={`url(#${marcador})`} data-relacao={c.s.relacao} />)}
             </svg>
             {caminhos.map(c => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: c.rotulo.x, top: c.rotulo.y }}>impacta</span>)}
-            {cartoes.map(c => {
-              // A não aplicável não vira chip, como no desenho da matriz; as layers da task levam o fio azul.
-              const chips = c.layers.filter(l => l.estado !== 'nao-se-aplica');
-              return <article key={c.componente} ref={el => { if (el) cartoesRefs.current.set(c.componente, el); else cartoesRefs.current.delete(c.componente); }}
-                className={`mx-cartao mx-cartao-quadro ${c.sua ? 'mx-cartao-sua' : 'mx-cartao-vizinho'}`} style={{ left: posicoes[c.componente].x, top: posicoes[c.componente].y }}
-                aria-label={`Impacto ${c.nome}${c.sua ? ' · célula desta task' : ' · vizinho do recorte'}`} data-componente={c.componente}>
-                {chips.length > 0 && <div className="mx-cartao-chips mx-cartao-topo">{chips.map(l =>
-                  <span key={l.layer} className={`mx-chip ${l.estado === 'sem-decisao' ? 'mx-chip-sem-decisao' : c.sua && c.layersSua.has(l.layer) ? 'mx-chip-layer mx-chip-layer-sua' : 'mx-chip-layer'}`}>
-                    <i aria-hidden="true" />{l.estado === 'sem-decisao' ? rotuloSemDecisao(l) : l.nome}</span>)}</div>}
-                <div className="mx-cartao-corpo">
-                  <div className="mx-cartao-titulo"><span className="mx-cartao-icone" aria-hidden="true" /><strong>{c.nome}</strong></div>
-                  {c.rotulo ? <p className="mx-cartao-rotulo">“{c.rotulo}”</p> : <p className="mx-cartao-sem-rotulo">Sem rótulo do impacto</p>}
-                  <p className="mx-recorte-nota">{c.sua ? notaDasSuas : `vizinho do recorte${c.item ? ` · item ${c.item}` : ''}`}</p>
-                </div>
-                {c.sua && <div className="mx-cartao-chips mx-cartao-baixo">
-                  {c.avaliacoes.map(a => <span key={a.obrigacoes.join()} className="mx-chip mx-chip-avaliacao" title={a.criterio}><i aria-hidden="true" />{rotuloDaAvaliacao(a, c.layers)}</span>)}
-                  {chipsDeEvidencia(c).map(x => <span key={x.nome} className="mx-chip mx-chip-evidencia" title={x.texto}><i aria-hidden="true" />{x.nome}</span>)}
-                  {!c.avaliacoes.length && !evidenciasDoCartao(c).length && <span className="mx-cartao-sem-avaliacao">Nenhuma avaliação ligada</span>}
-                </div>}
-              </article>;
-            })}
+            {cartoes.map(c => artigo(c))}
           </div>
         </div>
         {!cartoes.length && <p className="mx-desenho-vazio">Nenhuma célula atribuída a esta task: sem cartões no desenho do recorte.</p>}
       </div>
+      {/* No celular o quadro é oculto (como no editor): a lista dos cartões na ordem do Organizar, com as setas. */}
+      <ol className="mx-desenho-lista" aria-label="Cartões do recorte na ordem do Organizar">{ordemDoOrganizar(cartoes, setas).map(c => <li key={c.componente}>
+        {artigo(c, true)}
+        {setas.filter(s => s.origem === c.componente).map(s => <p key={s.relacao} className="mx-desenho-lista-seta"><span className="mx-seta-rotulo">impacta</span> → {cartaoDe(s.destino)?.nome}</p>)}
+      </li>)}</ol>
       <ul className="mx-sr" aria-label="Setas do recorte">{setas.map(s => <li key={s.relacao}>{cartaoDe(s.origem)?.nome} impacta {cartaoDe(s.destino)?.nome}</li>)}</ul>
       <div className="mx-desenho-rodape">
         <div className="mx-desenho-zoom" role="group" aria-label="Zoom do desenho">
