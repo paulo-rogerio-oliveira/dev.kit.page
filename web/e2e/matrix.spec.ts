@@ -82,7 +82,12 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
     await expect(page.getByRole('article', { name: /· célula desta task$/ }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Só leitura — sem paleta nem edição · o desenho se edita em Impactos do projeto')).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Paleta' })).toHaveCount(0);
-    if (width === 1440) await page.screenshot({ path: info.outputPath(`impactos-da-task-desenho-${colorScheme}-1440.png`) });
+    // A recaptura da aba da task no tamanho da proposta projetos-abas-impactos v17 (1440×1100): o desenho inteiro, com a faixa das células suas.
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1440, height: 1100 });
+      await page.screenshot({ path: info.outputPath(`impactos-da-task-desenho-${colorScheme}-1440.png`) });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     await visoesDaTask.getByRole('button', { name: 'Grade', exact: true }).click();
     await abrirCelula(page, width);
     const cell = page.getByRole('dialog').last();

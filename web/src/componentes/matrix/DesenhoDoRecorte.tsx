@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DocumentoMatrix, MapaMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
-  ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
+  ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, espalharRotulos, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
   ordemDoOrganizar, posicoesEfetivas, rotuloDaAvaliacao, rotuloSemDecisao, type CartaoDoRecorte,
 } from './desenho';
 import type { EdicaoDoDesenho } from './useDesenhoMatrix';
@@ -59,6 +59,8 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
     return { s, ...caminhoDaSeta({ ...posicoes[s.origem], altura: alturaDe(o) }, { ...posicoes[s.destino], altura: alturaDe(dd) },
       { indice: so.indexOf(s), total: so.length }, { indice: sd.indexOf(s), total: sd.length }) };
   });
+  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro.
+  const rotulos = espalharRotulos(caminhos);
   const largura = Math.max(900, ...cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(560, ...cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   // De quem é o recorte: o item das células da task, para o cabeçalho ("Recorte do item 2") e a nota das células suas.
@@ -102,7 +104,7 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
               <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
               {caminhos.map(c => <path key={c.s.relacao} d={c.d} markerEnd={`url(#${marcador})`} data-relacao={c.s.relacao} />)}
             </svg>
-            {caminhos.map(c => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: c.rotulo.x, top: c.rotulo.y }}>impacta</span>)}
+            {caminhos.map((c, i) => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: rotulos[i].x, top: rotulos[i].y }}>impacta</span>)}
             {cartoes.map(c => artigo(c))}
           </div>
         </div>

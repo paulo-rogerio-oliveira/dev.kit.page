@@ -59,8 +59,10 @@
 .mx .mx-porta-layer.mx-alvo { top:-11px; background:var(--dz-layer-tinta); } .mx .mx-porta-avaliacao.mx-alvo { bottom:-11px; background:var(--dz-avaliacao-tinta); }
 
 /* Os chips: layer laranja, avaliação ciano, evidência cinza, "sem decisão" tracejado e o impacto em violeta. */
-.mx .mx-chip { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-height:0; border:1px solid; border-radius:11px; padding:1px 8px; font-size:11px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mx-chip > i { flex:none; width:6px; height:6px; border-radius:50%; background:currentColor; }
+/* O chip é inline-block (num contêiner flex vira item de qualquer jeito): as reticências só aparecem quando o texto cortado é conteúdo
+   inline do bloco — num flex o texto é um item anônimo e text-overflow não corta (o rótulo da célula mínima saía sem as reticências). */
+.mx .mx-chip { display:inline-block; vertical-align:middle; max-width:100%; min-height:0; border:1px solid; border-radius:11px; padding:1px 8px; font-size:11px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mx-chip > i { display:inline-block; vertical-align:1px; width:6px; height:6px; margin-right:5px; border-radius:50%; background:currentColor; }
 .mx .mx-chip-layer { background:var(--dz-layer-tinta); border-color:var(--dz-layer-borda); color:var(--dz-layer); } .mx-chip-layer > i { background:var(--dz-layer-ponto); }
 .mx .mx-chip-sem-decisao { background:transparent; border:1px dashed var(--dz-layer-ponto); color:var(--dz-layer); }
 .mx .mx-chip-avaliacao { background:var(--dz-avaliacao-tinta); border-color:var(--dz-avaliacao-borda); color:var(--dz-avaliacao); } .mx-chip-avaliacao > i { background:var(--dz-avaliacao-ponto); }

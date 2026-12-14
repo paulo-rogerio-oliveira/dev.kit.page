@@ -1,9 +1,9 @@
 import type { CelulaMatrix, DocumentoMatrix, RegistroMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
   adicionarAvaliacao, ajustar, AVALIACOES_PADRAO, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
-  desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
+  desligarLayerNova, documentoDoDesenho, editarImpacto, espalharRotulos, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
   lerDesenho, lerDesenhoDoRecorte, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
-  posicoesEfetivas, previaDoGesto, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, semDecisaoDoCartao, textoDaEvidencia, alturaEstimada,
+  posicoesEfetivas, previaDoGesto, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, ROTULO_DA_SETA, semDecisaoDoCartao, textoDaEvidencia, alturaEstimada,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
 import { celulasAlteradas, obrigacoesAlteradas, obrigacoesDa, registroVigente } from './modelo';
@@ -128,6 +128,20 @@ describe('posições, Organizar, Ajustar e setas', () => {
     expect(s.d).toBe('M 250 50 C 290 50 260 250 300 250');
     expect(s.rotulo).toEqual({ x: 275, y: 150 });
     expect(caminhoDaSeta({ x: 0, y: 0, altura: 90 }, { x: 300, y: 0, altura: 90 }, { indice: 1, total: 2 }).inicio.y).toBe(60);
+  });
+
+  it('os rótulos "impacta" de setas que saem do mesmo cartão para destinos empilhados se deslizam pela curva até não se cobrir', () => {
+    // Duas setas da mesma origem para dois cartões quase à frente (pouco espaço horizontal): os meios das curvas caem no mesmo ponto.
+    const a = caminhoDaSeta({ x: 0, y: 0, altura: 100 }, { x: 300, y: 300, altura: 100 }, { indice: 0, total: 2 }, { indice: 0, total: 1 });
+    const b = caminhoDaSeta({ x: 0, y: 0, altura: 100 }, { x: 300, y: 266, altura: 100 }, { indice: 1, total: 2 }, { indice: 0, total: 1 });
+    const cobre = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) < ROTULO_DA_SETA.largura + 6 && Math.abs(p.y - q.y) < ROTULO_DA_SETA.altura + 2;
+    expect(cobre(a.rotulo, b.rotulo)).toBe(true);
+    const [ra, rb] = espalharRotulos([a, b]);
+    expect(cobre(ra, rb)).toBe(false);
+    // Sozinha, a seta conserva o rótulo no meio; e o rótulo deslizado continua sobre a própria curva (entre as duas pontas).
+    expect(espalharRotulos([a])).toEqual([a.rotulo]);
+    expect(ra.x).toBeGreaterThanOrEqual(LARGURA_DO_CARTAO); expect(ra.x).toBeLessThanOrEqual(300);
+    expect(rb.x).toBeGreaterThanOrEqual(LARGURA_DO_CARTAO); expect(rb.x).toBeLessThanOrEqual(300);
   });
 
   it('Ajustar cabe os cartões na área entre 50% e 150%', () => {

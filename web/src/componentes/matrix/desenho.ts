@@ -226,10 +226,12 @@ export function ajustar(posicoes: Record<string, Posicao>, alturas: Record<strin
   return { zoom, x: Math.max(0, (x0 - MARGEM_DO_DESENHO) * zoom), y: Math.max(0, (y0 - MARGEM_DO_DESENHO) * zoom) };
 }
 
-export interface CaminhoDaSeta { d: string; rotulo: Posicao; inicio: Posicao; fim: Posicao }
+export interface CurvaDaSeta { inicio: Posicao; c1: Posicao; c2: Posicao; fim: Posicao }
+export interface CaminhoDaSeta { d: string; rotulo: Posicao; inicio: Posicao; fim: Posicao; curva: CurvaDaSeta }
 /**
  * A seta de um impacto a outro: sai da borda direita da origem e chega à esquerda do destino, em curva. Com várias setas no mesmo
- * lado do cartão, os pontos se repartem pela altura dele. O rótulo "impacta" fica no meio da curva.
+ * lado do cartão, os pontos se repartem pela altura dele. O rótulo "impacta" fica no meio da curva — salvo quando dois rótulos cairiam
+ * um sobre o outro (<see cref="espalharRotulos"/>).
  */
 export function caminhoDaSeta(origem: Posicao & { altura: number }, destino: Posicao & { altura: number },
   saida = { indice: 0, total: 1 }, chegada = { indice: 0, total: 1 }): CaminhoDaSeta {
@@ -237,9 +239,41 @@ export function caminhoDaSeta(origem: Posicao & { altura: number }, destino: Pos
   const fim = { x: destino.x, y: destino.y + destino.altura * (chegada.indice + 1) / (chegada.total + 1) };
   const dx = Math.max(40, Math.abs(fim.x - inicio.x) / 2);
   const c1 = { x: inicio.x + dx, y: inicio.y }, c2 = { x: fim.x - dx, y: fim.y };
-  const rotulo = { x: (inicio.x + 3 * c1.x + 3 * c2.x + fim.x) / 8, y: (inicio.y + 3 * c1.y + 3 * c2.y + fim.y) / 8 };
+  const curva = { inicio, c1, c2, fim };
+  const rotulo = pontoDaCurva(curva, 0.5);
   const n = (v: number) => Math.round(v * 10) / 10;
-  return { d: `M ${n(inicio.x)} ${n(inicio.y)} C ${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(fim.x)} ${n(fim.y)}`, rotulo, inicio, fim };
+  return { d: `M ${n(inicio.x)} ${n(inicio.y)} C ${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(fim.x)} ${n(fim.y)}`, rotulo, inicio, fim, curva };
+}
+
+/** O ponto da curva no parâmetro t (0: a origem; 1: o destino). */
+export function pontoDaCurva(c: CurvaDaSeta, t: number): Posicao {
+  const u = 1 - t;
+  return { x: u * u * u * c.inicio.x + 3 * u * u * t * c.c1.x + 3 * u * t * t * c.c2.x + t * t * t * c.fim.x,
+    y: u * u * u * c.inicio.y + 3 * u * u * t * c.c1.y + 3 * u * t * t * c.c2.y + t * t * t * c.fim.y };
+}
+
+/** A caixa do rótulo "impacta" (a pílula de 11 px com a folga), para saber quando dois se cobrem. */
+export const ROTULO_DA_SETA = { largura: 64, altura: 20 };
+/**
+ * A posição de cada rótulo "impacta": o meio da curva; quando dois caem na mesma caixa, o segundo desliza pela curva (um terço, dois
+ * terços e, se ainda assim, mais perto de uma ponta) até não cobrir nenhum já posto.
+ */
+export function espalharRotulos(caminhos: CaminhoDaSeta[]): Posicao[] {
+  const t = caminhos.map(() => 0.5);
+  const pontos = () => caminhos.map((c, i) => pontoDaCurva(c.curva, t[i]));
+  const cobre = (a: Posicao, b: Posicao) => Math.abs(a.x - b.x) < ROTULO_DA_SETA.largura + 6 && Math.abs(a.y - b.y) < ROTULO_DA_SETA.altura + 2;
+  for (let rodada = 0; rodada < caminhos.length * 4; rodada++) {
+    const p = pontos();
+    const sobreposto = p.some((a, i) => p.slice(i + 1).some(b => cobre(a, b)));
+    if (!sobreposto) break;
+    // Desliza o último rótulo que cobre outro, alternando o lado do meio.
+    for (let i = p.length - 1; i >= 0; i--) {
+      if (!p.some((b, j) => j !== i && cobre(p[i], b))) continue;
+      t[i] = t[i] === 0.5 ? 0.34 : t[i] === 0.34 ? 0.66 : Math.min(0.85, Math.max(0.15, t[i] + (t[i] > 0.5 ? 0.1 : -0.1)));
+      break;
+    }
+  }
+  return pontos();
 }
 
 /** O documento de desenho a gravar: as posições dos cartões da revisão atual da matriz, arredondadas. */

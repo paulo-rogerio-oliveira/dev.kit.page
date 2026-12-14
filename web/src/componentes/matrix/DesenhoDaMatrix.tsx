@@ -3,7 +3,7 @@ import type { DocumentoMatrix, EixoMatrix, RevisaoMatrix, ResponsavelMatrix } fr
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
   adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, caminhoDaSeta,
-  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, limitarZoom, linhaDoCartao, mapaDaRevisao,
+  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, espalharRotulos, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, limitarZoom, linhaDoCartao, mapaDaRevisao,
   marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, previaDoGesto, rotuloDaAvaliacao, rotuloSemDecisao, semDecisaoDoCartao,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
@@ -226,6 +226,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     return { s, ...caminhoDaSeta({ ...posicoes[s.origem], altura: alturaDe(o) }, { ...posicoes[s.destino], altura: alturaDe(dd) },
       { indice: so.indexOf(s), total: so.length }, { indice: sd.indexOf(s), total: sd.length }) };
   });
+  // Os rótulos "impacta" no meio de cada curva, sem um cobrir o outro.
+  const rotulos = espalharRotulos(caminhos);
   const largura = Math.max(900, ...lido.cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(640, ...lido.cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   const resolvidas = todasAvaliacoes.filter(a => resolvida(a.estado)).length;
@@ -287,7 +289,7 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
               <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
               {caminhos.map(c => <path key={c.s.relacao} d={c.d} markerEnd={`url(#${marcador})`} data-relacao={c.s.relacao} />)}
             </svg>
-            {caminhos.map(c => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: c.rotulo.x, top: c.rotulo.y }}>impacta</span>)}
+            {caminhos.map((c, i) => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: rotulos[i].x, top: rotulos[i].y }}>impacta</span>)}
             {lido.cartoes.map(c => cartaoVisto(c, 'quadro'))}
           </div>
         </div>
