@@ -11,7 +11,9 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const falhasDoDetalhe = new Set();
 // (visual · item 8, proposta fixes-board-ondas v37) O projeto "visual" da proposta: a onda 1 com o 1 e o 2 integrados e o 5
 // rodando, a 2 com o 3 (depende do 2) pronto e a 3 com o 4 (do 2 e do 3); a matriz definida, para a prontidão passar.
-async function semearVisual(headers, existentes, modelo) {
+// (avaliação visual) No -adiantada, o 3 já roda (a onda 2 adiantada); no -bloqueado, o 4 está sem agente e modelo, e a
+// prontidão do site segura o Disparar onda com o motivo.
+async function semearVisual(headers, existentes, modelo, estado) {
   const gitkit = [modelo.repositorios[0]];
   const item = (numero, titulo, onda, situacao, dependencias, componentes, repositorios = [], fluxo = 'ref:basico:implementar-tela-de-projeto@4c6f0e5a') =>
     ({ numero, titulo, descricao: 'Dados fictícios da demonstração do Disparar onda N.', fluxo, repositorios, componentes, dependencias, onda,
@@ -22,8 +24,9 @@ async function semearVisual(headers, existentes, modelo) {
       item(1, 'Skill de pacote por repositório', 1, 'integrado', [], ['artefatos-pacote']),
       item(2, 'Com você: filtro e pesquisa consistentes', 1, 'integrado', [], ['com-voce'], gitkit),
       item(5, 'Propostas rápidas', 1, 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
-      item(3, 'Cancelar encerra tasks e fluxos', 2, 'planejado', [2], ['projetos-ciclo'], gitkit),
-      item(4, 'Acompanhar no desktop, no Board e no devcli', 3, 'planejado', [2, 3], ['acompanhar-projeto']),
+      item(3, 'Cancelar encerra tasks e fluxos', 2, estado === 'ondas-disparar-adiantada' ? 'rodando' : 'planejado', [2], ['projetos-ciclo'], gitkit),
+      { ...item(4, 'Acompanhar no desktop, no Board e no devcli', 3, 'planejado', [2, 3], ['acompanhar-projeto']),
+        ...(estado === 'ondas-disparar-bloqueado' ? { agente: '', modelo: '' } : {}) },
     ] };
   const escrita = await fetch(`${api}/api/projetos`, { method: 'PUT', headers, body: JSON.stringify(visual) });
   if (!escrita.ok) throw new Error(`Semente do visual recusada: ${escrita.status} ${await escrita.text()}`);
@@ -64,12 +67,12 @@ async function demonstracao(res, url) {
     if (!escrita.ok) throw new Error(`Semente temporária recusada: ${escrita.status} ${await escrita.text()}`);
   }
   const ondasDoVisual = estado.startsWith('ondas-disparar');
-  if (ondasDoVisual) await semearVisual(headers, existentes, modelo);
+  if (ondasDoVisual) await semearVisual(headers, existentes, modelo, estado);
   const projetos = await (await fetch(`${api}/api/projetos/resumos`, { headers })).json();
   const alvo = projetos.find(p => p.slug === 'runners').id;
   falhasDoDetalhe.delete(alvo);
   const entrada = estado.startsWith('entrada-');
-  const destino = ondasDoVisual ? `/projetos?slug=visual&visao=ondas&demonstracao=${encodeURIComponent(estado)}`
+  const destino = ondasDoVisual ? `/projetos?slug=visual&visao=ondas&nivel=usuario&demonstracao=${encodeURIComponent(estado)}`
     : `/projetos?${entrada ? '' : `slug=${principal}&visao=${estado === 'plano' ? 'plano' : 'ondas'}&`}nivel=usuario&extra=contexto&demonstracao=${encodeURIComponent(estado)}&alvo=${alvo}`;
   res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
   res.end(`<script>sessionStorage.setItem('devkitpage.sessao',${JSON.stringify(JSON.stringify(sessao))});location.replace(${JSON.stringify(destino)});</script>`);
@@ -165,12 +168,18 @@ createServer(async (req, res) => {
       </script>`;
       bytes = Buffer.from(bytes.toString().replace('</body>', preparar + '</body>'));
     }
-    if (arquivo.endsWith('index.html') && process.env.DEVKIT_DEMO_PROJETOS === '1' && estado === 'ondas-disparar-pedido') {
-      // (visual · item 8) A captura com o pedido aberto: o clique no Disparar onda 2 assim que a prontidão o habilita.
+    if (arquivo.endsWith('index.html') && process.env.DEVKIT_DEMO_PROJETOS === '1' && ['ondas-disparar-pedido', 'ondas-disparar-enviado'].includes(estado)) {
+      // (visual · item 8) A captura com o pedido aberto: o clique no Disparar onda 2 assim que a prontidão o habilita. No -enviado,
+      // o Enviar pedido também, assim que a lista de máquinas o habilita: o cartão fecha e o estado do pedido aparece na aba.
       const preparar = `<script>
+        const enviarDaOnda=${JSON.stringify(estado === 'ondas-disparar-enviado')};let abertoDaOnda=false;
         const observerDaOnda=new MutationObserver(()=>{
-          const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Disparar onda 2'&&!b.disabled);if(!b)return;
-          observerDaOnda.disconnect();b.click();
+          if(!abertoDaOnda){
+            const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Disparar onda 2'&&!b.disabled);if(!b)return;
+            abertoDaOnda=true;b.click();if(!enviarDaOnda)observerDaOnda.disconnect();return;
+          }
+          const e=[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar pedido'&&!b.disabled);if(!e)return;
+          observerDaOnda.disconnect();e.click();
         });observerDaOnda.observe(document.body,{childList:true,subtree:true,attributes:true});
       </script>`;
       bytes = Buffer.from(bytes.toString().replace('</body>', preparar + '</body>'));

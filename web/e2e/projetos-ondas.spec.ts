@@ -156,6 +156,26 @@ test('Disparar onda N: botão na onda pronta, dica na que espera e o pedido ao h
   }
 });
 
+// (visual · item 8, avaliação visual) Os estados capturados ao lado da proposta: a onda adiantada, o Disparar onda bloqueado pela
+// prontidão (com o motivo no title) e o pedido enviado (o cartão fecha e o estado do pedido aparece na aba), no filtro "Meus projetos".
+test('Disparar onda N: a onda adiantada, o bloqueio da prontidão e o pedido enviado nos estados da demonstração', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/__demo?estado=ondas-disparar-adiantada');
+  const adiantada = page.getByRole('region', { name: 'Onda 2', exact: true });
+  await expect(adiantada.getByText('adiantada', { exact: true })).toBeVisible();
+  await expect(adiantada.getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/nivel=usuario/);
+
+  await page.goto('/__demo?estado=ondas-disparar-bloqueado');
+  const bloqueado = page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Disparar onda 2', exact: true });
+  await expect(bloqueado).toBeDisabled();
+  await expect(bloqueado).not.toHaveAttribute('title', /^Abre /);   // o title é o motivo do bloqueio, e não o que o botão abriria
+
+  await page.goto('/__demo?estado=ondas-disparar-enviado');
+  await expect(page.getByText(/Pedido .*na-fila/)).toContainText('A execução é confirmada pelo host');
+  await expect(page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Enviar pedido', exact: true })).toHaveCount(0);
+});
+
 test('Entrada móvel abre um ou vários projetos sem id e inclui item com título repetido pela API', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 980 });
   for (const estado of ['entrada-unica', 'entrada-varios']) {
