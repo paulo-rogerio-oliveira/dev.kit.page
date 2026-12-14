@@ -164,6 +164,47 @@ public sealed partial class ArtefatosApiTests
         Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync(rota, outroBranch)).StatusCode);
     }
 
+    /// <summary>
+    /// (projeto visual, item 7) A API e o front do MESMO repositório geram o pacote e a prévia no mesmo pedido: a API aceita os
+    /// dois resultados (a origem é o repositório e o tipo), guarda a prévia local sem link nenhum — nem o endereço 127.0.0.1 nem o
+    /// caminho local que um cliente mande — e continua recusando o mesmo tipo repetido no mesmo repositório.
+    /// </summary>
+    [Fact]
+    public async Task Pedido_aceita_o_pacote_e_a_previa_do_mesmo_repositorio_sem_link_local_e_recusa_o_tipo_repetido()
+    {
+        var (ana, bia, _, projeto) = await CenarioAsync();
+        var id = Guid.NewGuid().ToString("N");
+        var rota = $"https://localhost/api/projetos/{projeto}/artefatos/pedidos/{id}";
+        var pacote = new ResultadoDoPedidoDeArtefatosV1(201, projeto, "pacote", "https://github.com/acme/dev.kit.page", Sha, "gerando", "", null, "",
+            0, "", "Na fila do executor delegado.", DateTimeOffset.UtcNow,
+            Ciclo: new("enfileirado", "fila", "recibo-201", 1, "feature/dev/projeto-controle-v4", "pacote", id));
+        var previa = pacote with { Id = 202, Tipo = "preview", Situacao = "pronto", Link = "http://127.0.0.1:51234/",
+            Detalhe = "O app serve web/dist numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”",
+            Ciclo = new("local-pronto", "local-pronto", "recibo-202", 2, "feature/dev/projeto-controle-v4", "preview", id),
+            Produtor = new ProdutorDoArtefatoV1("Vite", "previa", "nativo") };
+        var pedido = new PedidoDeArtefatosV1(id, projeto, DateTimeOffset.UtcNow, [pacote, previa]);
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync(rota, pedido)).StatusCode);
+
+        var lido = (await bia.GetFromJsonAsync<PedidoDeArtefatosV1>(rota))!;
+        Assert.Equal(new[] { ("pacote", "enfileirado"), ("preview", "local-pronto") }, lido.Resultados.Select(a => (a.Tipo, a.Estado)));
+        Assert.All(lido.Resultados, a => Assert.Equal("https://github.com/acme/dev.kit.page", a.Repositorio));
+        Assert.Empty(lido.Resultados[1].Link);
+        Assert.Equal(("Vite", "previa"), (lido.Resultados[1].Produtor!.Nome, lido.Resultados[1].Produtor!.Tipo));
+        using (var escopo = _api.Services.CreateScope())
+        {
+            var db = escopo.ServiceProvider.GetRequiredService<DevKitPageDb>();
+            Assert.DoesNotContain("127.0.0.1", (await db.PedidosDeArtefatos.SingleAsync()).Conteudo, StringComparison.Ordinal);
+        }
+
+        var repetido = new PedidoDeArtefatosV1(Guid.NewGuid().ToString("N"), projeto, DateTimeOffset.UtcNow,
+            [pacote with { Id = 301 }, pacote with { Id = 302, Repositorio = "https://github.com/ACME/dev.kit.page" }]);
+        var recusa = await ana.PutAsJsonAsync($"https://localhost/api/projetos/{projeto}/artefatos/pedidos/{repetido.Id}", repetido);
+        Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+        Assert.Contains("o repositório e o tipo", (await recusa.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("detail").GetString(),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Pedido_antigo_individual_mantem_download_e_retencao_na_leitura_agrupada()
     {

@@ -15,17 +15,31 @@ function hora(data: string) { return new Date(data).toLocaleTimeString('pt-BR', 
 
 /** (controle-v4, item 2) O comando projeto com `acao` é o "Gerar artefato", e não a criação. */
 export function ehGerarArtefato(comando: Pick<ComandoRemoto, 'tipo' | 'texto'>) {
-  if (comando.tipo !== 'projeto') return false;
-  try { return (JSON.parse(comando.texto) as { acao?: string } | null)?.acao === 'artefato'; } catch { return false; }
+  return acaoDoComando(comando) === 'artefato';
+}
+/** (projeto visual, item 7) O comando projeto com `acao` "abrir-previa" é o "Abrir no app do dev" da prévia local. */
+export function ehAbrirPrevia(comando: Pick<ComandoRemoto, 'tipo' | 'texto'>) {
+  return acaoDoComando(comando) === 'abrir-previa';
+}
+function acaoDoComando(comando: Pick<ComandoRemoto, 'tipo' | 'texto'>) {
+  if (comando.tipo !== 'projeto') return '';
+  try { return (JSON.parse(comando.texto) as { acao?: string } | null)?.acao ?? ''; } catch { return ''; }
 }
 export function rotuloDaCriacao(tipo: string, texto = '') {
-  return ehGerarArtefato({ tipo, texto }) ? 'Gerar pacote' : tipo === 'projeto' ? 'Novo projeto' : 'Novo design';
+  return ehGerarArtefato({ tipo, texto }) ? 'Gerar pacote' : ehAbrirPrevia({ tipo, texto }) ? 'Abrir prévia local'
+    : tipo === 'projeto' ? 'Novo projeto' : 'Novo design';
 }
 
 /** Onde a criação está, com o texto do dev.kit quando ele já respondeu (o que criou, ou o motivo da recusa). */
 function situacao(comando: ComandoRemoto, conversa: ConversaRemota) {
   const resposta = conversa.respostas.filter(r => r.comandoId === comando.id).at(-1)?.texto ?? '';
   const artefato = ehGerarArtefato(comando);
+  // (projeto visual, item 7) O "Abrir no app do dev": quem abre é o app da máquina, no navegador dela; o endereço não vem ao site.
+  if (ehAbrirPrevia(comando) && ['pendente', 'na-fila', 'entregue', 'concluido', 'respondido'].includes(comando.estado))
+    return comando.estado === 'concluido' || comando.estado === 'respondido'
+      ? { classe: ' br-ok', titulo: 'prévia aberta', texto: resposta || 'O app do dev abriu a prévia local no navegador da máquina.' }
+      : { classe: '', titulo: comando.estado === 'entregue' ? 'em execução no dev.kit' : 'aguardando o dev.kit',
+        texto: 'O pedido está na fila: quem abre a prévia é o app do dev.kit da máquina, no navegador dela.' };
   switch (comando.estado) {
     case 'pendente': case 'na-fila': return { classe: '', titulo: 'aguardando o dev.kit', texto: artefato
       ? 'O pedido está na fila: quem gera é o dev.kit da máquina, no executor delegado, pelo mesmo caminho do devcli.'
@@ -70,11 +84,14 @@ export function origensDoPacote(texto: string): OrigensDoPacote | null {
       const origemDaSkill = (['especifica', 'global', 'legado', 'nativo'] as const).find(v => v === bruta) ?? (doHostAnterior ? 'legado' : '');
       // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel); ausente sem escolha e no host anterior.
       const legado = o.legadoAceito ?? o.LegadoAceito;
+      // (projeto visual, item 7) A prévia do front: a tecnologia e se ela fica local (sem Static Web Apps); ausentes no host anterior.
+      const tecnologia = String(o.tecnologia ?? o.Tecnologia ?? '');
       return {
         repositorio: String(o.repositorio ?? o.Repositorio ?? ''), formato, aplicavel, motivo: String(o.motivo ?? o.Motivo ?? ''),
         produtor, falhou: (o.falhou ?? o.Falhou) === true,
         origem: origemDaSkill, skill: ['especifica', 'global', 'legado'].includes(origemDaSkill) ? produtor : '',
         ...(typeof legado === 'boolean' ? { legadoAceito: legado } : {}),
+        ...(formato === 'preview' ? { tecnologia, local: (o.previaLocal ?? o.PreviaLocal) === true } : {}),
       };
     }) };
   } catch { return null; }
@@ -118,6 +135,8 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
       const id = crypto.randomUUID();
       return await criar('projeto', { acao: 'artefato', projeto, conferir: true }, id) ? id : null;
     },
+    /** (projeto visual, item 7) O "Abrir no app do dev": pede ao app da máquina a prévia local do artefato, pela mesma fila. */
+    abrirPrevia: (projeto: string, artefato: number) => criar('projeto', { acao: 'abrir-previa', projeto, artefato }),
     origemDoArtefato: ultima && ehGerarArtefato(ultima)
       ? origemConferida(conversa.conversa.respostas.filter(r => r.comandoId === ultima.id).at(-1)?.texto ?? '') : null,
     origensDoPacote: conversa.conversa.respostas.flatMap<OrigensDoPacote>(r => {

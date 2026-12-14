@@ -111,9 +111,11 @@ public sealed partial class ArtefatosDosProjetosNoBanco
             || !pedido.Id.All(char.IsAsciiLetterOrDigit) || pedido.Resultados is not { Count: > 0 and <= 100 }
             || pedido.Resultados.Any(a => a is null))
             return "Informe o pedido e seus resultados (até 100), com identidade válida.";
+        // (projeto visual, item 7) A origem é o repositório E o tipo: a API e o front do mesmo repositório geram o pacote e a
+        // prévia no mesmo pedido; o mesmo tipo repetido no mesmo repositório continua recusado.
         if (pedido.Resultados.Select(a => a.Id).Distinct().Count() != pedido.Resultados.Count
-            || pedido.Resultados.Select(a => a.Repositorio).Distinct(StringComparer.OrdinalIgnoreCase).Count() != pedido.Resultados.Count)
-            return "Os resultados e as origens não se repetem.";
+            || pedido.Resultados.Select(a => $"{a.Repositorio?.ToUpperInvariant()}|{a.Tipo}").Distinct(StringComparer.Ordinal).Count() != pedido.Resultados.Count)
+            return "Os resultados e as origens (o repositório e o tipo) não se repetem.";
         foreach (var a in pedido.Resultados)
         {
             if (a is null || a.Id <= 0 || a.ProjetoId != projeto || string.IsNullOrWhiteSpace(a.Repositorio) || a.Repositorio.Length > 300

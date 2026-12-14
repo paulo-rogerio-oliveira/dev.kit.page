@@ -54,14 +54,19 @@ export interface MetadadosDoProdutor {
 /**
  * A previsão de um repositório no retrato. `legadoAceito` (projeto visual, item 1): o filtro da escolha antiga do projeto aceita
  * o repositório — onde ela continua valendo como legado até ser retirada; ausente sem escolha antiga e no host anterior.
+ * `local` (projeto visual, item 7): a prévia do front fica local, sem Static Web Apps (a tecnologia vai no nome do produtor
+ * "previa"); ausente no pacote e no host anterior.
  */
 export interface PrevisaoRemotaDoPacote {
   repositorio: string; produtor: MetadadosDoProdutor; motivo: string; aplicavel: boolean; formato: string; legadoAceito?: boolean | null;
+  local?: boolean | null;
 }
 /** A previsão de um repositório no painel: o rótulo do produtor e, desde a skill por repositório, a skill, a origem e o legado. */
 export interface ProdutorDoPacote {
   repositorio: string; formato: string; aplicavel: boolean; motivo: string; produtor?: string; falhou?: boolean;
   skill?: string; origem?: OrigemDaSkillDoPacote | ''; legadoAceito?: boolean;
+  /** (projeto visual, item 7) A prévia do front: a tecnologia (Vite, Angular, React) e se ela fica local, sem Static Web Apps. */
+  tecnologia?: string; local?: boolean;
 }
 export interface OrigensDoPacote { tipo: 'origens-artefato'; projeto: string; resultados: ProdutorDoPacote[]; comandoId?: string }
 export interface ResultadoDoPacote {
@@ -84,8 +89,14 @@ export interface Artefato {
 /** Os últimos artefatos de um projeto, para o card do Board (`GET /api/projetos/artefatos`). */
 export interface ArtefatosDoProjeto { projetoId: number; slug: string; nome: string; artefatos: Artefato[] }
 
-/** A ação no projeto pelo site: o texto do comando `projeto` com `acao` (sem ela, o texto é o Novo projeto). */
-export interface AcaoNoProjetoRemoto { acao: 'artefato'; projeto: string; repositorio?: string; sha?: string; formato?: 'pacote' | 'preview'; retomar?: number; conferir?: boolean }
+/**
+ * A ação no projeto pelo site: o texto do comando `projeto` com `acao` (sem ela, o texto é o Novo projeto). (projeto visual, item
+ * 7) `abrir-previa` pede ao app do dev para abrir a prévia local do `artefato` (o id do host) no navegador da máquina.
+ */
+export interface AcaoNoProjetoRemoto {
+  acao: 'artefato' | 'abrir-previa'; projeto: string; repositorio?: string; sha?: string; formato?: 'pacote' | 'preview'; retomar?: number;
+  conferir?: boolean; artefato?: number;
+}
 
 export interface OrigemDoArtefato {
   tipo: 'origem-artefato'; projeto: string; repositorio: string; branch: string; sha: string; formato: string;

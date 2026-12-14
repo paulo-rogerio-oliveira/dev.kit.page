@@ -16,6 +16,11 @@ const pedidoAtual = 'a'.repeat(32), pedidoAnterior = 'b'.repeat(32);
 // (projeto visual, item 1) A skill do pacote de CADA repositório, como o host a resolve: a específica no git.kit, a global no
 // dev.kit.page — no estado skill-legado, sem a global, vale ali a escolha antiga do projeto — e a prévia nativa do front.
 const ehWeb = i => i === 2;
+// (projeto visual, item 7) A prévia LOCAL do front: o dev.kit.page gera o pacote da API e a prévia do front Vite, sem Static Web
+// Apps; no "-aberta", o painel já pediu ao app do dev para abri-la (o "Abrir no app do dev").
+const comPrevia = estado => estado === 'previa-local' || estado === 'previa-local-aberta';
+const detalheDaPrevia = 'O app serve web/dist numa porta local e abre no navegador · sem URL da API de teste, abre com o aviso “API não configurada”';
+const previaDoFront = { produtor: { nome: 'Vite', tipo: 'previa', origem: 'nativo' }, motivo: 'web', formato: 'preview', aplicavel: true, local: true };
 const skillDe = (estado, i) => ehWeb(i) ? null : i === 0 ? { nome: 'empacotar-gitkit', origem: 'especifica' }
   : estado === 'skill-legado' ? { nome: 'pacote-demo', origem: 'legado' } : { nome: 'empacotar-padrao', origem: 'global' };
 const rotuloCurto = { especifica: 'específica', global: 'global', legado: 'legado' };
@@ -27,9 +32,12 @@ const legadoAceitoEm = (estado, i) => estado === 'skill-legado' ? !ehWeb(i) : i 
 const previsaoDe = (estado, i) => {
   const skill = skillDe(estado, i);
   const base = skill ? { produtor: { nome: skill.nome, tipo: 'skill', origem: skill.origem }, motivo: `skill ${skill.nome} (${rotuloCurto[skill.origem]}): comando direto`, formato: 'pacote' }
+    : comPrevia(estado) ? { ...previaDoFront, motivo: '.' }
     : { produtor: { nome: '', tipo: 'previa', origem: 'nativo' }, motivo: 'Front Vite', formato: 'preview' };
   return { ...base, legadoAceito: legadoAceitoEm(estado, i) };
 };
+// A previsão de cada repositório como o host a manda: com a API e o front (o dev.kit.page), o pacote e a prévia do front.
+const previsoesDe = (estado, i) => [previsaoDe(estado, i), ...(comPrevia(estado) && i === 1 ? [{ ...previaDoFront, legadoAceito: false }] : [])];
 function cenario(estado) {
   if (cenarios.has(estado)) return cenarios.get(estado);
   const projeto = { id: 11, slug: 'fixes', nome: 'fixes', nivel: 'usuario', time: '', repositorios, branch: 'feature/dev/projeto-fixes',
@@ -41,7 +49,7 @@ function cenario(estado) {
     const web = ehWeb(i);
     const skill = skillDe(estado, i);
     const ciclo = antigo ? 'publicado' : estado === 'gerando' ? 'agente-pendente' : estado === 'falhou' ? 'falhou'
-      : estado === 'local' ? 'local-pronto' : web ? 'nao-aplicavel' : 'publicado';
+      : estado === 'local' || comPrevia(estado) && web ? 'local-pronto' : web ? 'nao-aplicavel' : 'publicado';
     return { id: (antigo ? 1 : 7) + i, projetoId: 11, tipo: web ? 'preview' : 'pacote', repositorio: repositorios[i],
       sha: (web ? '7' : i ? '9' : '8').repeat(40), situacao: ciclo === 'falhou' ? 'falhou' : ciclo === 'agente-pendente' ? 'gerando' : 'pronto',
       link: ciclo === 'publicado' ? `http://127.0.0.1:${porta}/resultado-demo/${web ? 'previa' : 'pacote.zip'}` : '',
@@ -49,6 +57,7 @@ function cenario(estado) {
       hash: web ? '' : 'a'.repeat(64), tamanho: web ? 0 : i ? 12_800_000 : 43_200_000, ambiente: web ? 'fixes' : '',
       detalhe: antigo ? 'Resultado anterior da demonstração.' : ciclo === 'agente-pendente' ? 'Agente resolvendo os parâmetros da skill.'
         : ciclo === 'falhou' ? 'SDK necessário ausente no host. Instale a capacidade indicada pelo serviço antes de gerar novamente.'
+          : ciclo === 'local-pronto' && comPrevia(estado) ? detalheDaPrevia
           : ciclo === 'local-pronto' ? 'Resultado local preservado. O registro remoto ainda não foi concluído.'
             : web ? 'Destino da prévia não configurado. Informe o Static Web App da prévia do projeto. Nada foi compilado nem publicado neste repositório.'
               : `Gerado pela skill ${skill.nome}: aplicativo, agendador, CLI e sandbox.`,
@@ -61,6 +70,14 @@ function cenario(estado) {
   const pedidos = [false, true].map(antigo => ({ id: antigo ? pedidoAnterior : pedidoAtual, projetoId: 11,
     criadoEm: resultado(0, antigo).criadoEm, estado: antigo ? 'publicado' : estado === 'gerando' ? 'em-andamento' : estado === 'falhou' ? 'falhou'
       : estado === 'local' ? 'local-pronto' : estado === 'vencido' ? 'expirado' : 'publicado', resultados: repositorios.map((_, i) => resultado(i, antigo)) }));
+  // (projeto visual, item 7) O dev.kit.page tem a API e o front: o pedido atual leva o pacote dele e, no mesmo pedido, a prévia
+  // local do front (sem link: o endereço local não sai da máquina do dev).
+  if (comPrevia(estado)) {
+    const pacote = pedidos[0].resultados[1];
+    pedidos[0].resultados.splice(2, 0, { ...pacote, id: 10, tipo: 'preview', link: '', validoAte: null, hash: '', tamanho: 0, ambiente: '',
+      detalhe: detalheDaPrevia, idRemoto: 0, estado: 'local-pronto', situacao: 'pronto', produtor: previaDoFront.produtor,
+      ciclo: { ...pacote.ciclo, estado: 'local-pronto', etapa: 'local-pronto' } });
+  }
   if (estado === 'anteriores') {
     pedidos[1].estado = 'em-andamento';
     pedidos[1].resultados[0].estado = 'agente-pendente';
@@ -72,11 +89,11 @@ function cenario(estado) {
     dispositivo: 'desktop', estado: 'concluido', criadoEm: pedidos[0].criadoEm, expiraEm: new Date(Date.now() + 3600_000).toISOString(),
     entregueEm: agora(), concluidoEm: agora(), erro: '' };
   // A conferência como o host a responde: o Produtor é o nome da skill ou, sem skill, o formato; a Origem diz de onde ela vem.
-  const origens = { tipo: 'origens-artefato', projeto: 'fixes', resultados: repositorios.map((r, i) => {
-    const p = previsaoDe(estado, i);
-    return { Repositorio: r, Sha: (ehWeb(i) ? '7' : i ? '9' : '8').repeat(40), Formato: p.formato, Aplicavel: true,
-      Produtor: p.produtor.nome || p.formato, Origem: p.produtor.origem, Motivo: p.motivo, LegadoAceito: p.legadoAceito };
-  }) };
+  // (projeto visual, item 7) Com a API e o front no mesmo repositório, as duas origens; a prévia diz a tecnologia e se fica local.
+  const origens = { tipo: 'origens-artefato', projeto: 'fixes', resultados: repositorios.flatMap((r, i) => previsoesDe(estado, i).map(p => ({
+    Repositorio: r, Sha: (ehWeb(i) ? '7' : i ? '9' : '8').repeat(40), Formato: p.formato, Aplicavel: true,
+    Produtor: p.produtor.nome || p.formato, Origem: p.produtor.origem, Motivo: p.motivo, LegadoAceito: p.legadoAceito,
+    ...(p.formato === 'preview' && p.produtor.nome ? { Tecnologia: p.produtor.nome, PreviaLocal: p.local === true } : {}) }))) };
   const comandos = [comando, { ...comando, id: 'c-anterior', criadoEm: pedidos[1].criadoEm },
     { ...comando, id: 'c-previsao', texto: JSON.stringify({ acao: 'artefato', projeto: 'fixes', conferir: true }) }];
   const respostas = [pedidoAtual, pedidoAnterior].map((id, i) => ({ id: `r-${i}`, comandoId: comandos[i].id, maquinaId: 'demo', tipo: 'concluido',
@@ -113,7 +130,7 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname === '/api/remoto/maquinas') return json(res, [maquina]);
       if (url.pathname.endsWith('/retrato')) return json(res, { maquina, recebidoEm: agora(), retrato: { contrato: 1, maquinaId: 'demo', geradoEm: agora(), pendencias: [], fluxos: [],
         projetos: [{ ...dados.projeto, repositorios: dados.projeto.repositorios.map(nomeNoRetrato), ondaAtual: 3, itens: [], podeGerarArtefato: estado !== 'leitor',
-          previsaoDoPacote: dados.projeto.repositorios.map((repo, i) => ({ repositorio: nomeNoRetrato(repo), ...previsaoDe(estado, i), aplicavel: true })),
+          previsaoDoPacote: dados.projeto.repositorios.flatMap((repo, i) => previsoesDe(estado, i).map(p => ({ repositorio: nomeNoRetrato(repo), ...p, aplicavel: true }))),
           artefatos: dados.pedidos.flatMap(p => p.resultados).map(r => ({ id: r.id, tipo: r.tipo,
           repositorio: nomeNoRetrato(r.repositorio), sha: r.sha, estado: r.estado, etapa: r.ciclo.etapa, detalhe: r.detalhe, idRemoto: r.idRemoto, criadoEm: r.criadoEm,
           pedidoId: r.ciclo.pedidoId, branch: r.ciclo.branch, produtor: r.produtor })) }] } });
@@ -151,8 +168,12 @@ export const servidor = createServer(async (req, res) => {
         }
         const comando = { ...dados.comandos[0], ...corpo, estado: 'concluido', criadoEm: agora() };
         const previsaoAtual = dados.origens;
+        // (projeto visual, item 7) O "Abrir no app do dev": o host abre a prévia local e responde sem o endereço local.
+        const previa = opcoes.acao === 'abrir-previa' ? dados.pedidos[0].resultados.find(r => r.id === opcoes.artefato) : undefined;
         const resposta = { ...dados.respostas[0], id: `r-${corpo.id}`, comandoId: corpo.id,
-          texto: opcoes.conferir ? JSON.stringify(previsaoAtual) : `Pedido ${pedidoAtual}: em-andamento. Demonstração isolada.` };
+          texto: opcoes.conferir ? JSON.stringify(previsaoAtual)
+            : previa ? `Prévia local do artefato nº ${previa.id} (front ${previa.produtor.nome}) de ${nomeNoRetrato(previa.repositorio)} aberta no navegador desta máquina: o app a serve numa porta local, e o endereço local não sai da máquina.`
+              : `Pedido ${pedidoAtual}: em-andamento. Demonstração isolada.` };
         dados.comandos.push(comando); dados.respostas.push(resposta);
         for (const par of [{ tipo: 'comando', comando, resposta: null }, { tipo: 'resposta', comando: null, resposta }])
           dados.eventos.push({ id: dados.eventos.length + 1, maquinaId: 'demo', em: agora(), ...par });
@@ -166,9 +187,14 @@ export const servidor = createServer(async (req, res) => {
     if (arquivo !== raiz && !arquivo.startsWith(raiz + '/') && !arquivo.startsWith(raiz + '\\')) { res.writeHead(403); return res.end(); }
     if (!extname(arquivo) || !(await stat(arquivo).catch(() => null))?.isFile()) arquivo = resolve(raiz, 'index.html');
     let bytes = await readFile(arquivo);
+    // (projeto visual, item 7) No previa-local-aberta, o painel aciona o "Abrir no app do dev" da prévia do dev.kit.page assim
+    // que ele fica habilitado: a captura mostra o pedido aceito pela fila.
+    const abrirAPrevia = (url.searchParams.get('demoPacote') ?? estado) === 'previa-local-aberta';
     if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const abrirPacote=new MutationObserver(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Ver pacote do projeto');
       if(b){abrirPacote.disconnect();b.click();}});abrirPacote.observe(document.body,{childList:true,subtree:true});
+      if(${abrirAPrevia}){const abrirPrevia=new MutationObserver(()=>{const b=document.querySelector('[aria-label="Prévia do front de dev.kit.page"] button');
+      if(b&&!b.disabled){abrirPrevia.disconnect();b.click();}});abrirPrevia.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});}
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
   } catch (e) { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }
