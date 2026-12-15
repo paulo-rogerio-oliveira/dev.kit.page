@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DocumentoMatrix, MapaMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
   ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, espalharRotulos, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
@@ -26,6 +26,7 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   const cartoesRefs = useRef(new Map<string, HTMLElement>());
   const area = useRef<HTMLDivElement>(null);
   const rodape = useRef<HTMLDivElement>(null);
+  const ajustouNaLeitura = useRef(false);
   const lido = useMemo(() => lerDesenho({ documento, versao, mapa, desenho: d.atual, registros, historico }), [documento, versao, mapa, d.atual, registros, historico]);
   const recorte = useMemo(() => lerDesenhoDoRecorte(lido, celulas), [lido, celulas]);
   const cartoes = (recorte?.cartoes ?? []).filter(c => c.sua || mostrarVizinhos);
@@ -34,27 +35,25 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
     const medidas: Record<string, number> = {};
     cartoesRefs.current.forEach((el, id) => { if (el.offsetHeight) medidas[id] = el.offsetHeight; });
     if (Object.entries(medidas).some(([id, h]) => alturas[id] !== h)) setAlturas(a => ({ ...a, ...medidas }));
+    // O Ajustar da primeira leitura, com todos os cartões medidos e antes de pintar: o recorte inteiro cabe na aba ao abrir (depois, o zoom é do dev).
+    if (!ajustouNaLeitura.current && cartoes.length && cartoes.every(c => alturas[c.componente])) ajustarAoQuadro(true);
   });
   // Só os cartões do recorte entram no Organizar: as colunas e a altura são as deste desenho, não as da matriz inteira.
   const posicoes = posicoesEfetivas({ ...lido, cartoes, setas }, {}, alturas);
   const alturaDe = (c: CartaoDoRecorte) => alturas[c.componente] || alturaEstimada(c);
   const cartaoDe = (id: string) => cartoes.find(c => c.componente === id);
-  function ajustarAoQuadro() {
+  /** O zoom que cabe o recorte no quadro; na primeira leitura (`soCabendo`) só diminui, sem passar de 100%. */
+  function ajustarAoQuadro(soCabendo = false) {
     const el = area.current;
     if (!el || !el.clientWidth || !el.clientHeight) return;
+    ajustouNaLeitura.current = true;
     // O rodapé (zoom e legenda) cobre o fim da área: o desenho para acima dele, com a margem do desenho.
     const coberto = rodape.current ? el.getBoundingClientRect().bottom - rodape.current.getBoundingClientRect().top : 0;
     const a = ajustar(posicoes, alturas, el.clientWidth, Math.max(0, el.clientHeight - coberto - MARGEM_DO_DESENHO));
-    setZoom(a.zoom);
-    requestAnimationFrame(() => el.scrollTo?.({ left: a.x, top: a.y }));
+    const aumenta = soCabendo && a.zoom > 1;
+    setZoom(aumenta ? 1 : a.zoom);
+    requestAnimationFrame(() => el.scrollTo?.(aumenta ? { left: 0, top: 0 } : { left: a.x, top: a.y }));
   }
-  // O Ajustar da primeira leitura, com as alturas já medidas: o recorte inteiro cabe na aba ao abrir (depois, o zoom é do dev).
-  const ajustouNaLeitura = useRef(false);
-  useEffect(() => {
-    if (ajustouNaLeitura.current) return;
-    const id = requestAnimationFrame(() => { ajustouNaLeitura.current = true; ajustarAoQuadro(); });
-    return () => cancelAnimationFrame(id);
-  }, [alturas]);
   // As setas: os pontos de saída e de chegada se repartem pela altura do cartão, na ordem vertical dos outros cartões.
   const lados = (lista: typeof setas, chave: 'origem' | 'destino', outro: 'origem' | 'destino') => {
     const grupos = new Map<string, typeof setas>();
@@ -127,7 +126,7 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
           <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= 0.5} onClick={() => setZoom(z => limitarZoom(z - 0.1))}>−</button>
           <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
           <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= 1.5} onClick={() => setZoom(z => limitarZoom(z + 0.1))}>+</button>
-          <button type="button" onClick={ajustarAoQuadro}>⛶ Ajustar</button>
+          <button type="button" onClick={() => ajustarAoQuadro()}>⛶ Ajustar</button>
         </div>
         <p className="mx-desenho-legenda" aria-label="Legenda do recorte"><span className="mx-legenda-sua">Sua célula</span><span className="mx-legenda-impacto">Impacto</span><span className="mx-legenda-vizinho">Vizinho do recorte</span></p>
       </div>

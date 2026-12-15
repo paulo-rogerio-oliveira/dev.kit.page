@@ -85,6 +85,8 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
     // A recaptura da aba da task no tamanho da proposta projetos-abas-impactos v17 (1440×1100): o desenho inteiro, com a faixa das células suas.
     if (width === 1440) {
       await page.setViewportSize({ width: 1440, height: 1100 });
+      // O recorte abre encaixado no quadro, sem rolar: até o último vizinho (Histórico) está inteiro dentro da área.
+      await expect(page.getByRole('article', { name: 'Impacto Histórico · vizinho do recorte' }).filter({ visible: true })).toBeInViewport({ ratio: 0.99 });
       await page.screenshot({ path: info.outputPath(`impactos-da-task-desenho-${colorScheme}-1440.png`) });
       await page.setViewportSize({ width: 1440, height: 900 });
     }
