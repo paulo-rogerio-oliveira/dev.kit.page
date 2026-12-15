@@ -188,9 +188,11 @@ tela entra inteira (zoom 1) antes de aproximar o que importa.
 | Chamada | 4,5 s | a chamada da landing, "Veja o dev.kit numa task do seu time" → **Quero uma demonstração** — `tela-chamada-claro.png` (a seção `#comecar` do site compilado) |
 
 As capturas são do projeto de design do git.kit, com **dados de demonstração** e sem caminho de usuário. As
-do plano e dos dois diálogos vêm das capturas de contexto do modal: o véu do diálogo foi tirado da tela do
-plano e cada recorte de diálogo foi composto sobre o seu contexto (a moldura da janela, da captura clara da
-mesma tela). Com quase um minuto, a vitrine usa um `-crf` maior que o das mídias da home (`crf` da mídia no
+do plano e dos dois diálogos são reconstruídas das capturas de contexto do modal pelo
+`node midia/reconstruir-capturas.mjs <pasta telas do design>`: o véu do diálogo sai da tela do plano (e o botão
+**Aprovar plano**, que aparece desabilitado com o diálogo aberto, volta ao vermelho primário) e cada recorte de
+diálogo é composto sobre o seu contexto, com a moldura da janela da captura clara da mesma tela. Com quase um
+minuto, a vitrine usa um `-crf` maior que o das mídias da home (`crf` da mídia no
 roteiro) para caber no orçamento. O `vitrine.test.ts` confere o tema na luminância média de cada captura, os
 capítulos e as telas de cada um, os destaques dentro da tela, o documento do gravador e o orçamento — e
 guarda a correção do gravador em que o quadro inicial de uma mídia com vários quadros esvaía ao longo do quadro
@@ -202,7 +204,9 @@ guarda a correção do gravador em que o quadro inicial de uma mídia com vário
    DEMONSTRAÇÃO — nunca o `gitkit.db` real, que o modo de capturas leria (configurações, usuário e
    ferramentas da máquina): `GitKit.exe --screenshots <pasta>`, com o `devcli --db <arquivo
    temporário>` para preparar os dados. Copie as telas para `web/public/capturas` e ajuste as
-   coordenadas dos destaques e o `largura`/`altura` úteis em `web/midia/roteiro.mjs`.
+   coordenadas dos destaques e o `largura`/`altura` úteis em `web/midia/roteiro.mjs`. As da vitrine que vêm
+   das capturas de contexto do modal (`tela-plano`, `tela-aprovar` e `tela-disparar`) são reconstruídas de
+   novo pelo `node midia/reconstruir-capturas.mjs <pasta telas do design>`.
 2. **Gerar:** com o Chromium do Playwright (`npx playwright install chromium`) e um ffmpeg com
    libx264 e libvpx-vp9 (no PATH ou em `FFMPEG`):
 

@@ -15,11 +15,10 @@ const capitulos = () => [...new Set(VITRINE.slides.map((s) => s.capitulo))];
 const telasPorCapitulo = () => Object.fromEntries(capitulos().map((nome) => [nome, VITRINE.slides.filter((s) => s.capitulo === nome).map((s) => s.tela?.arquivo)]));
 
 /**
- * A luminância MÉDIA de um PNG de 8 bits, RGB(A) e sem entrelaçamento: infla os pixels e desfaz o filtro de cada linha
- * (None, Sub, Up, Average e Paeth). A média da imagem inteira é o tema: uma captura escura não passa mesmo com a borda
- * branca de 1 px que as capturas de janela trazem, que bastaria para enganar a leitura do primeiro pixel.
+ * Os pixels de um PNG de 8 bits, RGB(A) e sem entrelaçamento: infla os dados e desfaz o filtro de cada linha (None, Sub,
+ * Up, Average e Paeth). `pixel(x, y)` devolve o [r, g, b] da coordenada.
  */
-function luminanciaMedia(png: Buffer): number {
+function decodificar(png: Buffer): { largura: number; altura: number; pixel: (x: number, y: number) => number[] } {
   const idat: Buffer[] = [];
   let largura = 0;
   let altura = 0;
@@ -41,7 +40,6 @@ function luminanciaMedia(png: Buffer): number {
   const bruto = inflateSync(Buffer.concat(idat));
   const linha = largura * bytesPorPixel;
   const pixels = Buffer.alloc(linha * altura);
-  let soma = 0;
   for (let y = 0; y < altura; y++) {
     const filtro = bruto[y * (linha + 1)];
     const origem = y * (linha + 1) + 1;
@@ -62,11 +60,25 @@ function luminanciaMedia(png: Buffer): number {
       } else if (filtro !== 0) throw new Error(`Filtro ${filtro} do PNG não é dos cinco do formato.`);
       pixels[y * linha + i] = valor & 255;
     }
-    for (let x = 0; x < largura; x++) {
-      const p = y * linha + x * bytesPorPixel;
-      soma += 0.2126 * pixels[p] + 0.7152 * pixels[p + 1] + 0.0722 * pixels[p + 2];
-    }
   }
+  return {
+    largura,
+    altura,
+    pixel: (x, y) => {
+      const p = y * linha + x * bytesPorPixel;
+      return [pixels[p], pixels[p + 1], pixels[p + 2]];
+    },
+  };
+}
+
+/**
+ * A luminância MÉDIA da imagem é o tema: uma captura escura não passa mesmo com a borda branca de 1 px que as capturas de
+ * janela trazem, que bastaria para enganar a leitura do primeiro pixel.
+ */
+function luminanciaMedia(png: Buffer): number {
+  const { largura, altura, pixel } = decodificar(png);
+  let soma = 0;
+  for (let y = 0; y < altura; y++) for (let x = 0; x < largura; x++) soma += 0.2126 * pixel(x, y)[0] + 0.7152 * pixel(x, y)[1] + 0.0722 * pixel(x, y)[2];
   return soma / (largura * altura);
 }
 
@@ -126,6 +138,15 @@ describe('a vitrine do tour em tema claro', () => {
         expect(dentro, `${nome}: destaque ${destaque} fora de ${largura}×${altura}`).toBe(true);
       }
     }
+  });
+
+  it('na tela do plano o Aprovar plano é o primário habilitado: a captura de contexto traz o botão desabilitado, com o diálogo aberto', () => {
+    const { pixel } = decodificar(readFileSync(arquivo('/capturas/tela-plano-claro.png')));
+    // Um pixel do fill do botão, acima do texto: o vermelho primário do cabeçalho (217, 58, 47), não o salmão desabilitado.
+    const [r, g, b] = pixel(1511, 74);
+    expect(r).toBeGreaterThan(200);
+    expect(g).toBeLessThan(90);
+    expect(b).toBeLessThan(80);
   });
 
   it('termina na chamada da landing, aproximando os botões, e dura 53 s', () => {
