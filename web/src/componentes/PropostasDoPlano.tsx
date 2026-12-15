@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { comRetorno } from '../navegacao';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ItemDoProjeto, ReferenciaDeProposta } from '../api/projetos';
 import type { ProjetoDeDesign, VersaoDeDesign } from '../api/tipos';
-import { ImagemDaVersao } from './DesignCompartilhado';
+import { ImagemDaVersao, ImagemDoDesign } from './DesignCompartilhado';
 
 /** Identidade portátil do cache, com a mesma chave normalizada devolvida pela API de Design. */
 export async function identidadeDoDesign(chave: string): Promise<string> {
@@ -29,7 +27,11 @@ function identidadeGuardada(chave: string): Promise<string> {
   return identidade;
 }
 
-interface PropostaResolvida { referencia: ReferenciaDeProposta; projeto?: number; versao?: VersaoDeDesign; erro?: string }
+/** O repositório do projeto de design pelo último trecho da chave (github.com/acme/git.kit → git.kit), como a linha da proposta o mostra. */
+const repositorioCurto = (chave: string) => chave.split('/').filter(Boolean).pop() ?? chave;
+
+/** A proposta resolvida: a versão conferida (com o projeto e o repositório dela) ou a pendência. */
+interface PropostaResolvida { referencia: ReferenciaDeProposta; projeto?: number; versao?: VersaoDeDesign; repositorio?: string; erro?: string }
 
 /** A mesma referência fixada em mais de um item é conferida (e mostrada) pela mesma chave. */
 const chaveDa = (r: ReferenciaDeProposta) => `${r.projeto}/${r.tela}/v${r.versao}/${r.hash.toLowerCase()}`;
@@ -76,7 +78,7 @@ export async function resolverPropostas(referencias: ReferenciaDeProposta[], pro
   return referencias.map(referencia => {
     const exatos = (porIdentidade.get(referencia.projeto) ?? []).flatMap(p => p.telas.filter(t => t.id === referencia.tela).flatMap(t => t.versoes
       .filter(v => v.numero === referencia.versao && v.tipo === 'proposta' && v.sha256.toLowerCase() === referencia.hash.toLowerCase())
-      .map(versao => ({ projeto: p.id, versao }))));
+      .map(versao => ({ projeto: p.id, versao, repositorio: repositorioCurto(p.chave) }))));
     if (exatos.length !== 1) return { referencia, erro: exatos.length > 1
       ? 'A proposta fixada está ambígua entre escopos de Design. Confira o vínculo do planejamento.'
       : 'Proposta fixada indisponível, sem acesso ou com hash divergente. Sincronize o Design; a referência será preservada.' };
@@ -89,11 +91,21 @@ export async function resolverProposta(referencia: ReferenciaDeProposta, projeto
   return (await resolverPropostas([referencia], projetos))[0];
 }
 
+/**
+ * (projeto visual · item 11, proposta projetos-abas-propostas v5) A aba Propostas visuais em painel e imagem, o mesmo desenho do
+ * desktop: à esquerda, os itens do plano com as suas propostas fixadas (a miniatura, a tela, a versão com o repositório e o selo da
+ * conferência); à direita, o container com a legenda e a imagem da proposta selecionada — só com o hash conferido; a pendência fica no
+ * lugar da imagem. A primeira proposta vem selecionada com o grupo dela aberto; clicar numa linha troca a imagem. A conferência é a de
+ * sempre ({@link resolverPropostas}): nenhuma imagem sem o hash fixado.
+ */
 export function PropostasDoPlano({ token, itens, tratar }: { token: string; itens: ItemDoProjeto[]; tratar: (erro: unknown) => void }) {
-  const local = useLocation();
   const [resolvidas, setResolvidas] = useState<Map<string, PropostaResolvida>>(new Map());
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
+  // (item 11) A linha selecionada (a chave da referência) e os itens abertos no painel.
+  const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [abertos, setAbertos] = useState<ReadonlySet<number>>(new Set());
+  const grupos = itens.map(item => ({ item, propostas: item.design?.propostas ?? [] })).filter(g => g.propostas.length > 0);
   useEffect(() => {
     let ativo = true;
     setErro(''); setCarregando(true); setResolvidas(new Map());
@@ -108,7 +120,12 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
         // projetos de novo, uma vez, antes de mostrar a pendência.
         if (primeira.guardados && resultado.some(r => r.erro))
           resultado = await resolverPropostas(referencias, await projetosGuardados(token, referencias, true).projetos);
-        if (ativo) setResolvidas(new Map(resultado.map(r => [chaveDa(r.referencia), r])));
+        if (!ativo) return;
+        setResolvidas(new Map(resultado.map(r => [chaveDa(r.referencia), r])));
+        // (item 11) A primeira proposta do plano vem selecionada, com o item dela aberto; uma seleção anterior é preservada.
+        const primeiroItem = grupos.find(g => g.propostas.some(r => chaveDa(r) === chaveDa(referencias[0])))?.item.numero;
+        setSelecionada(atual => atual ?? (referencias[0] ? chaveDa(referencias[0]) : null));
+        setAbertos(atual => atual.size > 0 || primeiroItem === undefined ? atual : new Set([primeiroItem]));
       } catch (falha) {
         if (ativo) { setErro(mensagemDaFalha(falha)); tratar(falha); }
       } finally {
@@ -117,29 +134,72 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
     })();
     return () => { ativo = false; };
   }, [itens, token, tratar]);
-  return <section aria-label="Propostas visuais do planejamento">
-    <h3>Propostas definidas no planejamento</h3>
-    <p>Implementador e avaliador recebem a mesma referência. A recaptura real da implementação é entregue separadamente, com o SHA enviado.</p>
-    {carregando && <p role="status">Conferindo as propostas fixadas…</p>}
+  // A linha selecionada — ou a primeira, quando a de antes saiu do plano: o container sempre tem o que mostrar.
+  const linhas = grupos.flatMap(g => g.propostas.map(ref => ({ item: g.item, ref })));
+  const linha = linhas.find(l => chaveDa(l.ref) === selecionada) ?? linhas[0];
+  const resultado = linha ? resolvidas.get(chaveDa(linha.ref)) : undefined;
+  function selecionar(item: number, ref: ReferenciaDeProposta) {
+    setSelecionada(chaveDa(ref));
+    setAbertos(atual => atual.has(item) ? atual : new Set([...atual, item]));
+  }
+  function alternar(item: number) {
+    setAbertos(atual => { const proximo = new Set(atual); if (proximo.has(item)) proximo.delete(item); else proximo.add(item); return proximo; });
+  }
+  return <section className="propostas" aria-label="Propostas visuais do planejamento">
     {erro && <p role="alert">Não foi possível conferir o Design. {erro}</p>}
-    {itens.map(item => <section key={item.numero} className="projeto-propostas-item" aria-label={`Propostas do item ${item.numero}`}>
-      <h4>{item.numero} · {item.titulo}</h4>
-      {!item.design ? <p>Este item não tem proposta visual vinculada.</p> : <>
-        <p>Revisão {item.design.revisao} · {item.design.alteraTela ? 'Altera tela' : 'Sem alteração de tela'}</p>
-        {item.design.alteraTela && item.design.propostas.length === 0 && <p role="alert">Proposta visual ausente. Complete o planejamento antes da aprovação ou execução.</p>}
-        {item.design.propostas.map(ref => {
-          const resultado = resolvidas.get(chaveDa(ref));
-          return <div className="projeto-proposta" key={`${ref.projeto}/${ref.tela}`}>
-            <code>{ref.projeto}/{ref.tela}/v{ref.versao}</code><code>SHA-256: {ref.hash}</code>
-            {resultado?.erro && <p role="alert">{resultado.erro}</p>}
-            {resultado?.versao && <>
-              {/* (projeto visual · item 5) A imagem é baixada quando chega perto da tela, e não todas ao abrir a aba. */}
-              <ImagemDaVersao token={token} versao={resultado.versao} tratar={tratar} sobDemanda />
-              <Link className="botao botao-fantasma" to={comRetorno(`/design/${resultado.projeto}/${encodeURIComponent(ref.tela)}/v${ref.versao}?hash=${encodeURIComponent(ref.hash)}`, local.pathname + local.search + local.hash)}>Ver proposta fixada · v{ref.versao}</Link>
-            </>}
-          </div>;
+    <div className="propostas-corpo">
+      {(carregando || grupos.length > 0) && <section className="cartao propostas-painel" aria-label="Itens com propostas fixadas">
+        {carregando && <p role="status" className="propostas-status">Conferindo as propostas fixadas…</p>}
+        {grupos.map(({ item, propostas }) => {
+          const aberto = abertos.has(item.numero);
+          return <section key={item.numero} className={`propostas-item${aberto ? ' aberto' : ''}`} aria-label={`Propostas do item ${item.numero}`}>
+            <button type="button" className="propostas-item-cabecalho" aria-expanded={aberto} onClick={() => alternar(item.numero)}>
+              <span className="propostas-chevron" aria-hidden="true">▸</span>
+              <strong>{item.numero} · {item.titulo}</strong>
+              <span className="propostas-item-resumo">{propostas.length} {propostas.length === 1 ? 'proposta' : 'propostas'}</span>
+            </button>
+            {aberto && <ul className="propostas-lista">
+              {propostas.map(ref => {
+                const chave = chaveDa(ref);
+                const daLinha = resolvidas.get(chave);
+                const ativa = linha !== undefined && chaveDa(linha.ref) === chave;
+                return <li key={chave}>
+                  <button type="button" className={`propostas-linha${ativa ? ' selecionada' : ''}`} aria-pressed={ativa}
+                          onClick={() => selecionar(item.numero, ref)} title={`${ref.tela} · v${ref.versao}`}>
+                    {/* (item 5) A miniatura é baixada quando chega perto da tela; só a versão conferida (o hash) tem imagem. */}
+                    <span className="propostas-miniatura">{daLinha?.versao
+                      && <ImagemDoDesign token={token} link={daLinha.versao.link} tratar={tratar} className="propostas-miniatura-imagem" sobDemanda
+                          alt={`${ref.tela} v${ref.versao}`} largura={daLinha.versao.largura} altura={daLinha.versao.altura} />}</span>
+                    <span className="propostas-linha-texto">
+                      <strong>{ref.tela}</strong>
+                      <span>v{ref.versao}{daLinha?.repositorio ? ` · ${daLinha.repositorio}` : ''}</span>
+                    </span>
+                    <span className={`propostas-selo${daLinha?.versao ? ' conferida' : carregando ? '' : ' nao-conferida'}`}>
+                      {daLinha?.versao ? '✓ conferida' : carregando ? '…' : '✗ não conferida'}
+                    </span>
+                  </button>
+                </li>;
+              })}
+            </ul>}
+          </section>;
         })}
-      </>}
-    </section>)}
+      </section>}
+      <section className="cartao propostas-imagem" aria-label="Proposta selecionada" aria-busy={carregando}>
+        {!erro && linha && <>
+          <h3 className="propostas-legenda">
+            <strong>{linha.ref.tela}</strong>
+            <span> · v{linha.ref.versao} · Item {linha.item.numero} · {linha.item.titulo}</span>
+          </h3>
+          {resultado?.versao
+            // A imagem da proposta selecionada, ajustada à área: só a versão cujo hash bate com o fixado chega aqui.
+            ? <ImagemDaVersao token={token} versao={resultado.versao} tratar={tratar} />
+            : resultado?.erro
+              // Hash divergente ou arquivo ausente: o aviso fica no lugar da imagem, nunca a imagem sem conferir.
+              ? <p role="alert" className="propostas-aviso"><strong>Proposta não conferida</strong>{resultado.erro}</p>
+              : <p role="status" className="propostas-status">Conferindo a proposta…</p>}
+        </>}
+        {!erro && !linha && <p className="propostas-status">{carregando ? 'Conferindo as propostas fixadas…' : 'Nenhuma proposta fixada no planejamento.'}</p>}
+      </section>
+    </div>
   </section>;
 }

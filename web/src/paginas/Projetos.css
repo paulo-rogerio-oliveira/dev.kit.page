@@ -133,10 +133,40 @@
 .projeto-item-detalhes[open] summary::after { content: "▾" / ""; }
 .projeto-item-detalhes[open] { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .projeto-item-detalhes p { margin: 0; }
-.projeto-propostas-item { margin: 20px 0; min-width: 0; }
-.projeto-proposta { border: 1px solid rgb(128 128 128 / .25); border-radius: 8px; padding: 14px; margin: 12px 0; min-width: 0; }
-.projeto-proposta code { display: block; overflow-wrap: anywhere; font-size: .75rem; margin-bottom: 8px; }
-.projeto-proposta img { max-width: 100%; max-height: 280px; object-fit: contain; }
+/* (visual · item 11, proposta projetos-abas-propostas v5) A aba Propostas visuais em painel e imagem: os itens com as suas propostas
+   à esquerda (cada proposta numa linha: a miniatura, a tela, a versão com o repositório e o selo da conferência) e o container com a
+   legenda e a imagem da selecionada à direita. A linha selecionada leva a faixa da marca, como o cartão escolhido da lista. */
+.propostas-corpo { display: grid; grid-template-columns: 298px minmax(0, 1fr); gap: 20px; align-items: stretch; }
+/* Os dois cartões com o padding e o canto da proposta: o .cartao do estilo.css entra depois no bundle, por isso a classe dupla. */
+.cartao.propostas-painel { padding: 8px; border-radius: 10px; min-width: 0; }
+.propostas-item-cabecalho { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+.propostas-item-cabecalho:hover { background: rgb(128 128 128 / .08); }
+.propostas-item-cabecalho strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.propostas-item-resumo { margin-left: auto; color: var(--texto-2); font-size: .75rem; white-space: nowrap; }
+.propostas-chevron { flex: none; width: 10px; color: var(--texto-2); font-size: .7rem; line-height: 1; }
+.propostas-item.aberto .propostas-chevron { transform: rotate(90deg); }
+.propostas-lista { list-style: none; margin: 0; padding: 0 0 4px; }
+.propostas-linha { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 4px; padding: 6px 8px 6px 5px; border: 0; border-left: 3px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.propostas-linha:hover { background: rgb(128 128 128 / .08); }
+.propostas-linha.selecionada { border-left-color: var(--marca); background: var(--marca-tinta); }
+.propostas-linha:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.propostas-miniatura { flex: none; width: 48px; height: 36px; border: 1px solid var(--borda); border-radius: 4px; background: #fff; overflow: hidden; }
+.propostas-miniatura-imagem { display: block; width: 100%; height: 100%; margin: 0; object-fit: contain; border-radius: 3px; background: #fff; }
+.propostas-miniatura .design-imagem-carregando, .propostas-miniatura .design-imagem-falhou { aspect-ratio: auto; width: 100%; height: 100%; margin: 0; font-size: 0; }
+.propostas-linha-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.propostas-linha-texto strong { font-size: .8rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.propostas-linha-texto span { font-size: .75rem; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.propostas-selo { flex: none; font-size: .75rem; white-space: nowrap; color: var(--texto-2); }
+.propostas-selo.conferida { color: var(--sucesso); }
+.propostas-selo.nao-conferida { color: var(--alerta); }
+.cartao.propostas-imagem { display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 10px; min-width: 0; }
+/* O h3 da legenda e os p do aviso e do estado sobrepõem o .cartao h3 e o .cartao p do estilo.css. */
+.propostas-imagem .propostas-legenda { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--borda); font-size: .875rem; font-weight: 400; color: var(--texto-2); line-height: 1.5; overflow-wrap: anywhere; }
+.propostas-legenda strong { color: var(--texto); font-weight: 700; }
+.propostas-imagem .design-imagem { width: calc(100% - 20px); margin: 10px; border-radius: 6px; }
+.propostas-imagem .propostas-aviso { display: flex; flex-direction: column; gap: 4px; margin: 16px; padding: 12px 14px; border-left: 3px solid var(--alerta); border-radius: 8px; background: var(--alerta-tinta); color: var(--texto); font-size: .8125rem; line-height: 1.5; }
+.propostas-aviso strong { font-weight: 700; }
+.propostas-painel .propostas-status, .propostas-imagem .propostas-status { padding: 16px; margin: 0; }
 .projetos-nota { color: var(--texto-2); font-size: .75rem; margin-top: 20px; }
 .projeto-selecionar { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .projeto-abrir { display: block; text-align: center; border-radius: 8px; padding: 12px; color: white; background: var(--primaria); font-weight: 700; text-decoration: none; }
@@ -221,6 +251,8 @@
   .projetos-pagina .projeto-filtros-itens { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .projetos-pagina .projeto-filtros-itens > * { flex: none; }
   .projetos-pagina .projeto-filtros-itens input { width: 180px; }
+  /* (visual · item 11) No celular, o painel de propostas em cima e o container da imagem embaixo. */
+  .propostas-corpo { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
   .projeto-detalhe .design-acesso-lista li { flex-wrap: wrap; }

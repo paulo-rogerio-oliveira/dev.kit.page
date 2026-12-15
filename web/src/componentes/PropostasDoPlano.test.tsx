@@ -1,5 +1,6 @@
 import { webcrypto } from 'node:crypto';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,6 +115,15 @@ function api(projetos: () => ProjetoDeDesign[], rotaLeve: (pedido: number) => Re
   return pedidos;
 }
 
+/** (projeto visual · item 11) As linhas do painel: um botão por proposta fixada, com o selo da conferência no nome acessível; o cabeçalho de cada item é um botão com aria-expanded. */
+const linhas = () => screen.queryAllByRole('button', { name: /conferida/ });
+const doItem = (numero: number) => within(screen.getByRole('region', { name: `Propostas do item ${numero}` }));
+const linha = (numero: number, tela: string, versao: number, selo: '✓ conferida' | '✗ não conferida') =>
+  doItem(numero).getByRole('button', { name: new RegExp(`^${tela} v${versao} .*${selo}`) });
+const cabecalho = (numero: number) => screen.getByRole('button', { name: new RegExp(`^${numero} · Item ${numero} `) });
+const clicar = (elemento: HTMLElement) => userEvent.click(elemento);
+const painel = () => screen.getByRole('region', { name: 'Itens com propostas fixadas' });
+
 describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
   it('pede só as referências do plano, sem baixar a lista inteira, e a segunda abertura não pede de novo', async () => {
     const a = projetoNovo('segunda-abertura', 5);
@@ -122,12 +132,16 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
 
     const primeira = aba('token-segunda-abertura', itens);
     await conferida();
-    expect(screen.getAllByRole('link', { name: 'Ver proposta fixada · v6' })).toHaveLength(2);
+    expect(cabecalho(1)).toBeInTheDocument();
+    expect(cabecalho(2)).toBeInTheDocument();   // os dois itens com a mesma proposta
+    expect(screen.queryByRole('link', { name: /Ver proposta fixada/ })).not.toBeInTheDocument();
     primeira.unmount();
     aba('token-segunda-abertura', itens);
     await conferida();
 
-    expect(screen.getAllByRole('link', { name: 'Ver proposta fixada · v6' })).toHaveLength(2);
+    expect(linha(1, 'plano', 6, '✓ conferida')).toBeInTheDocument();
+    await clicar(cabecalho(2));
+    expect(linha(2, 'plano', 6, '✓ conferida')).toBeInTheDocument();
     expect(pedidos).toEqual({ propostas: 1, lista: 0, referencias: [[a.ref()]] });   // a repetida foi uma vez só
     expect(digests).toBe(1);
   });
@@ -147,7 +161,8 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
     const segunda = aba('token-guardado-velho', itens);
     await conferida();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver proposta fixada · v6' })).toBeInTheDocument();
+    expect(linha(1, 'plano', 6, '✓ conferida')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
     expect(pedidos.propostas).toBe(2);
     segunda.unmount();
 
@@ -164,9 +179,15 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
     aba('token-textos', [item(1, [{ ...a.ref(), hash: 'f'.repeat(64) }]), item(2, [b.ref()])]);
     await conferida();
 
-    expect(screen.getAllByRole('alert').map(alerta => alerta.textContent)).toEqual([INDISPONIVEL, AMBIGUA]);
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    // A primeira linha (a divergente) vem selecionada: o aviso no lugar da imagem; o selo da linha diz que não foi conferida.
+    expect(linha(1, 'plano', 6, '✗ não conferida')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(INDISPONIVEL);
+    expect(screen.queryByRole('img', { name: /proposta \(/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Ver proposta fixada/ })).not.toBeInTheDocument();
+    await clicar(cabecalho(2));
+    await clicar(linha(2, 'plano', 6, '✗ não conferida'));
+    expect(screen.getByRole('alert')).toHaveTextContent(AMBIGUA);
+    expect(screen.queryByRole('img', { name: /proposta \(/ })).not.toBeInTheDocument();
   });
 
   it.each([404, 405, 400])('a API que responde %i na rota leve cai na lista inteira, com a mesma conferência', async (status) => {
@@ -178,12 +199,19 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
     await conferida();
 
     expect(pedidos).toMatchObject({ propostas: 1, lista: 1 });
-    expect(screen.getByRole('link', { name: 'Ver proposta fixada · v6' })).toBeInTheDocument();
-    expect(screen.getAllByRole('alert').map(alerta => alerta.textContent)).toEqual([INDISPONIVEL, AMBIGUA]);
+    expect(linha(1, 'plano', 6, '✓ conferida')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toBeInTheDocument();
+    await clicar(cabecalho(2));
+    await clicar(linha(2, 'plano', 6, '✗ não conferida'));
+    expect(screen.getByRole('alert')).toHaveTextContent(INDISPONIVEL);
+    await clicar(cabecalho(3));
+    await clicar(linha(3, 'plano', 6, '✗ não conferida'));
+    expect(screen.getByRole('alert')).toHaveTextContent(AMBIGUA);
   });
 
-  it('a imagem só é baixada quando a proposta chega à tela', async () => {
+  it('a imagem do container é baixada na hora e as miniaturas só quando chegam à tela', async () => {
     const a = projetoNovo('sob-demanda', 10, [versao, { ...versao, numero: 8, sha256: 'c'.repeat(64) }]);
+    const oito = a.ref({ ...versao, numero: 8, sha256: 'c'.repeat(64) });
     const imagens: string[] = [];
     api(() => [a.projeto]);
     servidor.use(http.get(`${API}/api/design/:projeto/:tela/:versao`, ({ params }) => {
@@ -191,15 +219,16 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
       return new HttpResponse(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } });
     }));
     navegador.visivelNaHora = false;
-    aba('token-sob-demanda', [item(1, [a.ref()]), item(2, [a.ref({ ...versao, numero: 8, sha256: 'c'.repeat(64) })])]);
+    aba('token-sob-demanda', [item(1, [a.ref(), oito])]);
     await conferida();
 
-    expect(screen.getAllByRole('img', { name: /carregando/ })).toHaveLength(2);
-    await act(() => new Promise(pronto => setTimeout(pronto, 50)));
-    expect(imagens).toEqual([]);
-    await act(async () => observadores[0].entrar());   // a primeira proposta rolou para a tela
+    expect(within(painel()).getAllByRole('img', { name: /carregando/ })).toHaveLength(2);   // as duas miniaturas, fora da tela
     expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
     expect(imagens).toEqual(['10/plano/v6']);
+    await act(async () => observadores[0].entrar());   // a primeira miniatura rolou para a tela
+    expect(imagens).toEqual(['10/plano/v6', '10/plano/v6']);
+    await act(async () => observadores[1].entrar());
+    expect(imagens).toEqual(['10/plano/v6', '10/plano/v6', '10/plano/v8']);
   });
 
   it('a falha não fica guardada: a próxima abertura pede de novo', async () => {
@@ -214,7 +243,59 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
     aba('token-falha', itens);
     await conferida();
 
-    expect(screen.getByRole('link', { name: 'Ver proposta fixada · v6' })).toBeInTheDocument();
+    expect(linha(1, 'plano', 6, '✓ conferida')).toBeInTheDocument();
     expect(pedidos).toMatchObject({ propostas: 2, lista: 0 });
+  });
+});
+
+describe('A aba Propostas visuais em painel e imagem (projeto visual · item 11, proposta projetos-abas-propostas v5)', () => {
+  it('a primeira proposta vem selecionada com o item dela aberto, e clicar noutra linha troca a imagem do container', async () => {
+    const a = projetoNovo('painel', 15, [versao, { ...versao, numero: 8, sha256: 'c'.repeat(64) }]);
+    const oito = a.ref({ ...versao, numero: 8, sha256: 'c'.repeat(64) });
+    const b = projetoNovo('painel-outro', 16);
+    const imagens: string[] = [];
+    api(() => [a.projeto, b.projeto]);
+    servidor.use(http.get(`${API}/api/design/:projeto/:tela/:versao`, ({ params }) => {
+      imagens.push(`${params.projeto}/${params.tela}/${params.versao}`);
+      return new HttpResponse(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } });
+    }));
+    aba('token-painel', [item(1, [a.ref(), oito]), item(2, []), item(3, [b.ref()])]);
+    await conferida();
+
+    // O painel: só os itens com propostas (o 2 não entra), o cabeçalho com a contagem, e o item da selecionada aberto — os demais, fechados.
+    expect(screen.getAllByRole('button', { expanded: true }).map(c => c.textContent)).toEqual(['▸1 · Item 12 propostas']);
+    expect(screen.getAllByRole('button', { expanded: false }).map(c => c.textContent)).toEqual(['▸3 · Item 31 proposta']);
+    expect(screen.queryByRole('region', { name: 'Propostas do item 2' })).not.toBeInTheDocument();
+    expect(linhas()).toHaveLength(2);   // só as do item 1: o item 3 está fechado
+    expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('img', { name: 'plano v6' })).toBeInTheDocument();   // a miniatura da conferida
+    expect(screen.getByText('v6 · painel')).toBeInTheDocument();   // a versão e o repositório do projeto de design
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 1 · Item 1');   // a legenda do container
+    expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
+    expect(imagens).toContain('15/plano/v6');
+
+    await clicar(linha(1, 'plano', 8, '✓ conferida'));   // a segunda linha do item 1 (v8): a imagem troca
+    expect(linha(1, 'plano', 8, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+    expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v8 · Item 1 · Item 1');
+    expect(await screen.findByRole('img', { name: 'v008 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
+
+    await clicar(cabecalho(3));   // abre o item 3
+    await clicar(linha(3, 'plano', 6, '✓ conferida'));
+    expect(linha(3, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 3 · Item 3');
+    await waitFor(() => expect(imagens).toContain('16/plano/v6'));
+    await clicar(cabecalho(1));   // fecha o item 1
+    expect(cabecalho(1)).toHaveAttribute('aria-expanded', 'false');
+    expect(linhas()).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 3 · Item 3');   // a seleção não muda ao fechar
+  });
+
+  it('sem propostas fixadas, o painel some e o container diz isso', async () => {
+    aba('token-vazio', [item(1, []), item(2, [])]);
+    await conferida();
+    expect(screen.getByText('Nenhuma proposta fixada no planejamento.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Itens com propostas fixadas' })).not.toBeInTheDocument();
+    expect(linhas()).toHaveLength(0);
   });
 });
