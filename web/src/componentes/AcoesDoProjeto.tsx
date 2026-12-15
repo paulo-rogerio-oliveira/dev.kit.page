@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import type { ItemDoProjeto, Projeto } from '../api/projetos';
-import type { ComandoRemoto, MaquinaRemota } from '../api/remoto';
 import { dispositivoAtual } from '../api/remoto';
 import { useSessao } from '../sessao';
+import { EstadoDoPedido, PedidoAoHost, useComandoRemoto } from './projetos/PedidoAoHost';
 import { acaoDoProjeto, espelhoNoResumo, estadosDoConjunto, type AcaoRemota } from './projetos/situacaoDoProjeto';
 
 /** O que a aprovação faz no Azure Boards, no texto do pedido: cria o pai (quando é para criar) e os itens, sem disparar. */
@@ -27,6 +27,7 @@ function efeitoDaAprovacao(p: Projeto) {
  * (boards-estados, item 5) Aprovar plano e Disparar projeto são ações distintas, pelo pedido tipado à máquina, só para dono
  * e editor (o leitor não vê a ação); Gerar pacote e Editar projeto seguem como antes. Os botões e o pedido vão para
  * <paramref name="destino"/> — o topo da página, antes dos filtros —; o aviso de bloqueio fica no detalhe.
+ * (visual · item 8) O cartão do pedido e o acompanhamento do comando são os mesmos do Disparar onda N da aba Ondas.
  */
 export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
   projeto: Projeto; itens: ItemDoProjeto[]; tratar: (e: unknown) => string; destino?: HTMLElement | null;
@@ -35,15 +36,12 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
   const token = sessao!.token;
   const [consulta, setConsulta] = useSearchParams();
   const envioAtual = useRef<AbortController | null>(null);
-  const idDoPedido = useRef('');
+  const idDoPacote = useRef('');
   const disponivel = acaoDoProjeto(p, itens);
   const tipo = disponivel?.acao ?? null;
   const [pendencia, setPendencia] = useState<string | null>(tipo ? 'Conferindo matriz de impacto…' : null);
   const [acao, setAcao] = useState<AcaoRemota | null>(null);
-  const [maquinas, setMaquinas] = useState<MaquinaRemota[]>([]);
-  const [maquina, setMaquina] = useState('');
-  const [comando, setComando] = useState<ComandoRemoto | null>(null);
-  const [erro, setErro] = useState('');
+  const { comando, setComando, erro, setErro } = useComandoRemoto(token, tratar);
   const [ocupado, setOcupado] = useState(false);
   const pacoteEmAndamento = !!comando && ['pendente', 'na-fila', 'entregue'].includes(comando.estado);
   const editar = ['dono', 'editor'].includes(p.papel ?? '');
@@ -59,34 +57,6 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
       .catch(e => { if (!c.signal.aborted) setPendencia(`Conferência indisponível. ${tratar(e)}`); });
     return () => c.abort();
   }, [token, p.id, p.versao, tipo, tratar]);
-  useEffect(() => {
-    if (!acao) return;
-    const c = new AbortController(); setErro(''); setMaquinas([]); setMaquina(''); idDoPedido.current = crypto.randomUUID().replaceAll('-', '');
-    void api.maquinasRemotas(token, c.signal).then(lista => {
-      if (!c.signal.aborted) { setMaquinas(lista); if (lista.length === 1) setMaquina(lista[0].maquinaId); }
-    }).catch(e => { if (!c.signal.aborted) setErro(tratar(e)); });
-    return () => c.abort();
-  }, [acao, token, tratar]);
-  useEffect(() => {
-    if (!comando || ['concluido', 'recusado', 'expirado', 'falhou'].includes(comando.estado)) return;
-    const c = new AbortController();
-    const timer = window.setTimeout(() => {
-      void api.comandoRemoto(token, comando.id, c.signal).then(r => { if (!c.signal.aborted) setComando(r); })
-        .catch(e => { if (!c.signal.aborted) setErro(tratar(e)); });
-    }, 1500);
-    return () => { c.abort(); window.clearTimeout(timer); };
-  }, [token, comando, tratar]);
-  async function enviar() {
-    if (!pedido) return;
-    const c = new AbortController(); envioAtual.current = c;
-    setOcupado(true); setErro('');
-    try {
-      const r = await api.enviarComandoRemoto(token, { id: idDoPedido.current, maquinaId: maquina,
-        tipo: 'projeto', texto: JSON.stringify({ acao: pedido.acao, projeto: p.slug }), dispositivo: dispositivoAtual() }, c.signal);
-      if (!c.signal.aborted) { setComando(r); setAcao(null); }
-    } catch (e) { if (!c.signal.aborted) setErro(tratar(e)); }
-    finally { if (!c.signal.aborted) setOcupado(false); }
-  }
   async function gerarPacote() {
     if (!editar || ocupado || pacoteEmAndamento) return;
     const c = new AbortController(); envioAtual.current = c;
@@ -95,10 +65,10 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
       const hosts = await api.maquinasRemotas(token, c.signal);
       const host = hosts.find(m => m.maquinaId === consulta.get('maquina')) ?? (hosts.length === 1 ? hosts[0] : undefined);
       if (!host) throw new Error('Abra o Board e use a máquina do projeto para gerar o pacote.');
-      idDoPedido.current ||= crypto.randomUUID().replaceAll('-', '');
-      const r = await api.enviarComandoRemoto(token, { id: idDoPedido.current, maquinaId: host.maquinaId, tipo: 'projeto',
+      idDoPacote.current ||= crypto.randomUUID().replaceAll('-', '');
+      const r = await api.enviarComandoRemoto(token, { id: idDoPacote.current, maquinaId: host.maquinaId, tipo: 'projeto',
         texto: JSON.stringify({ acao: 'artefato', projeto: p.slug }), dispositivo: dispositivoAtual() }, c.signal);
-      if (!c.signal.aborted) { setComando(r); idDoPedido.current = ''; }
+      if (!c.signal.aborted) { setComando(r); idDoPacote.current = ''; }
     } catch (e) { if (!c.signal.aborted) setErro(tratar(e)); }
     finally { if (!c.signal.aborted) setOcupado(false); }
   }
@@ -112,15 +82,12 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
         onClick={() => setAcao(disponivel.acao)}><span aria-hidden="true">{disponivel.acao === 'aprovar' ? '✓' : '▶'}</span> {disponivel.rotulo}</button>}
       <button className="botao botao-fantasma" disabled={!editar} title="Consultar e editar os itens na aba Ondas" onClick={() => { const q = new URLSearchParams(consulta); q.set('visao', 'ondas'); setConsulta(q); }}>Editar projeto</button>
     </div>
-    {pedido && <div className="cartao projeto-acao-remota" role="group" aria-label={`${pedido.rotulo} · ${p.nome}`}><strong>{pedido.rotulo} · {p.nome}</strong>
-      <label>Máquina<select value={maquina} onChange={e => setMaquina(e.target.value)}><option value="">Escolher máquina</option>{maquinas.map(m => <option key={m.maquinaId} value={m.maquinaId}>{m.nome}</option>)}</select></label>
-      <button className="botao botao-primario" disabled={!maquina || ocupado} onClick={() => void enviar()}>Enviar pedido</button>
-      <button className="botao botao-fantasma" disabled={ocupado} onClick={() => setAcao(null)}>Cancelar pedido</button>
-      <p className="projetos-nota">{pedido.acao === 'aprovar'
+    {pedido && <PedidoAoHost token={token} titulo={`${pedido.rotulo} · ${p.nome}`} pedido={{ acao: pedido.acao, projeto: p.slug }}
+      nota={pedido.acao === 'aprovar'
         ? `O host confere as permissões, a matriz e o plano antes de aprovar. ${efeitoDaAprovacao(p)} Enfileirar não confirma execução.`
-        : 'O host confere as permissões e o plano antes de executar. Enfileirar não confirma execução.'}</p>
-    </div>}
-    {comando && <p role="status" className="projeto-pedido">Pedido {comando.id}: {comando.estado}. {comando.erro || 'A execução é confirmada pelo host.'}</p>}
+        : 'O host confere as permissões e o plano antes de executar. Enfileirar não confirma execução.'}
+      enviado={r => { setComando(r); setAcao(null); }} cancelar={() => setAcao(null)} tratar={tratar} />}
+    <EstadoDoPedido comando={comando} />
     {erro && <p className="erro" role="alert">{erro}</p>}
   </>;
   return <>

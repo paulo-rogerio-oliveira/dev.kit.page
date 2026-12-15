@@ -163,6 +163,58 @@ test('Ondas: vazios, troca de detalhe em espera, erro e recuperação conservam 
   }
 });
 
+// (visual · item 8, proposta fixes-board-ondas v37) O Disparar onda N: a matriz definida na API real, o botão na onda pronta, a dica
+// na que espera, o pedido ao host com a onda (a máquina e a fila são as fictícias do servidor da demonstração).
+test('Disparar onda N: botão na onda pronta, dica na que espera e o pedido ao host com a onda, em 1440 e 390', async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 980 : 1100 });
+    await page.goto('/__demo?estado=ondas-disparar');
+    const onda2 = page.getByRole('region', { name: 'Onda 2', exact: true });
+    const disparar = onda2.getByRole('button', { name: 'Disparar onda 2', exact: true });
+    await expect(disparar).toBeEnabled();
+    await expect(page.getByRole('region', { name: 'Onda 3', exact: true }).getByText('aguarda o item 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Onda 3', exact: true }).getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Onda 1', exact: true }).getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
+    await expect(page.getByText(/Disparo bloqueado/)).toHaveCount(0);
+
+    await disparar.click();
+    await expect(onda2.getByText('Disparar onda 2 · visual', { exact: true })).toBeVisible();
+    await expect(onda2.getByLabel('Máquina')).toHaveValue('desktop-paulo');
+    await expect(onda2.getByText(/abre só o item 3 \(dependências integradas\), no paralelismo 2/)).toContainText('A onda 1 segue com o item 5 rodando.');
+    await expect(disparar).toHaveAttribute('aria-expanded', 'true');   // vermelho com o pedido aberto, como na proposta
+    const pedido = page.waitForRequest(r => r.url().endsWith('/api/remoto/comandos') && r.method() === 'POST');
+    await onda2.getByRole('button', { name: 'Enviar pedido', exact: true }).click();
+    expect(JSON.parse((await pedido).postDataJSON().texto)).toEqual({ acao: 'disparar', projeto: 'visual', onda: 2 });
+    await expect(page.getByText(/Pedido .*na-fila/)).toContainText('A execução é confirmada pelo host');
+    await expect(onda2.getByRole('button', { name: 'Enviar pedido', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+// (visual · item 8, avaliação visual) Os estados capturados ao lado da proposta: a onda adiantada, o Disparar onda bloqueado pela
+// prontidão (com o motivo no title) e o pedido enviado (o cartão fecha e o estado do pedido aparece na aba), no filtro "Meus projetos".
+test('Disparar onda N: a onda adiantada, o bloqueio da prontidão e o pedido enviado nos estados da demonstração', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/__demo?estado=ondas-disparar-adiantada');
+  const adiantada = page.getByRole('region', { name: 'Onda 2', exact: true });
+  await expect(adiantada.getByText('adiantada', { exact: true })).toBeVisible();
+  await expect(adiantada.getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/nivel=usuario/);
+
+  await page.goto('/__demo?estado=ondas-disparar-bloqueado');
+  const bloqueado = page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Disparar onda 2', exact: true });
+  await expect(bloqueado).toBeDisabled();
+  await expect(bloqueado).not.toHaveAttribute('title', /^Abre /);   // o title é o motivo do bloqueio, e não o que o botão abriria
+
+  await page.goto('/__demo?estado=ondas-disparar-enviado');
+  await expect(page.getByText(/Pedido .*na-fila/)).toContainText('A execução é confirmada pelo host');
+  await expect(page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Enviar pedido', exact: true })).toHaveCount(0);
+  // (avaliação do código) Enquanto o host não responde, outro Disparar onda espera, com o porquê no title.
+  const esperando = page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Disparar onda 2', exact: true });
+  await expect(esperando).toBeDisabled();
+  await expect(esperando).toHaveAttribute('title', /ainda está na-fila: espere a resposta do host antes de outro disparo\.$/);
+});
+
 test('Entrada móvel abre um ou vários projetos sem id e inclui item com título repetido pela API', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 980 });
   for (const estado of ['entrada-unica', 'entrada-varios']) {

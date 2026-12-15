@@ -36,6 +36,8 @@ public sealed class ProntidaoDoDisparoRemoto(DevKitPageDb db, TimeProvider relog
                 _ => "Projeto não está aprovado: aprove o plano antes de disparar.",
             });
             RegrasMatrix.Exigir(pedido.Item is null || projeto.Itens.Any(i => i.Numero == pedido.Item), "Item não pertence ao projeto.");
+            // (visual · item 8) O Disparar onda N: a onda tem de existir no plano sincronizado; o host confere de novo, com o resto.
+            RegrasMatrix.Exigir(pedido.Onda is null || projeto.Itens.Any(i => i.Onda == pedido.Onda), "Onda não pertence ao projeto.");
             RegrasMatrix.Exigir(string.IsNullOrEmpty(projeto.PendenciaDoGrafo), "Grafo do projeto indisponível.");
             var loja = new MatrizesNoBanco(db, relogio);
             var lista = await loja.ListarAsync(escopo, ct);
