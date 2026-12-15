@@ -24,7 +24,8 @@ public sealed record SkillDoCatalogo(
     string Name, string Description, string Content, IReadOnlyList<string> Arguments, IReadOnlyList<string> Repositories,
     bool IsCommand, bool IsBackground, bool IsPinned,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsCompilation = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsPackage = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsPackage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Purpose = null)
 {
     /// <summary>A skill está marcada (declarada <c>true</c>) como de compilação.</summary>
     [JsonIgnore]
@@ -105,16 +106,67 @@ public static class FormatosDoCatalogo
     /// <summary>(projeto visual, item 1) O campo da marcação de pacote (o <c>PacoteDaSkill.Campo</c> do git.kit).</summary>
     public const string CampoDoPacote = "isPackage";
 
+    public const string FinalidadeCompilacao = "compilation";
+
+    private static void ValidarFinalidade(string? finalidade, bool somenteComando)
+    {
+        if (finalidade is not null and not "" and not FinalidadeCompilacao)
+            throw new FormatException($"Finalidade de skill desconhecida: '{finalidade}' (campo \"purpose\").");
+        if (finalidade == FinalidadeCompilacao && !somenteComando)
+            throw new FormatException("A finalidade de compilação exige uma skill somente comando (isCommand).");
+    }
+
+    /// <summary>Omissão por cliente antigo preserva; texto vazio remove explicitamente.</summary>
+    public static SkillDoCatalogo AtualizarSkill(SkillDoCatalogo editada, SkillDoCatalogo anterior)
+    {
+        var finalidade = editada.Purpose ?? anterior.Purpose;
+        ValidarFinalidade(finalidade, editada.IsCommand);
+        return editada with { Purpose = string.IsNullOrEmpty(finalidade) ? null : finalidade };
+    }
+
+    /// <summary>Preserva a finalidade de clientes antigos sem alterar conteúdo legado livre.</summary>
+    public static string AtualizarFinalidadeSkill(string conteudo, string? anterior = null)
+    {
+        static JsonObject? ObjetoOpcional(string? texto)
+        {
+            try { return JsonNode.Parse(texto ?? "null", documentOptions: Tolerante) as JsonObject; }
+            catch (JsonException) { return null; }
+        }
+        var novo = ObjetoOpcional(conteudo);
+        var atual = ObjetoOpcional(anterior);
+        if (novo?.ContainsKey("purpose") != true && atual?.ContainsKey("purpose") != true)
+            return conteudo;
+        if (novo is null)
+            throw new FormatException("O JSON não descreve uma skill (era esperado um objeto).");
+        var finalidade = LerFinalidade(novo) ?? (atual is null ? null : LerFinalidade(atual));
+        ValidarFinalidade(finalidade, Flag(novo, "isCommand"));
+        if (finalidade == "") novo.Remove("purpose");
+        else if (finalidade is not null && !novo.ContainsKey("purpose")) novo["purpose"] = finalidade;
+        else return conteudo;
+        return novo.ToJsonString(Arquivo);
+    }
+
+    private static string? LerFinalidade(JsonObject raiz)
+    {
+        if (!raiz.TryGetPropertyValue("purpose", out var campo)) return null;
+        if (campo is not JsonValue value || !value.TryGetValue<string>(out var finalidade))
+            throw new FormatException("A finalidade da skill deve ser texto (campo \"purpose\").");
+        return finalidade;
+    }
+
     /// <summary>
     /// O JSON da skill, como o <c>SkillJson.Export</c>: as marcações de compilação e de pacote só vão ao arquivo quando são
     /// <c>true</c> — o <c>false</c> declarado e o não declarado escrevem o mesmo arquivo, o de antes da marcação.
     /// </summary>
     public static string ExportarSkill(SkillDoCatalogo skill)
-        => JsonSerializer.Serialize(skill with
+    {
+        ValidarFinalidade(skill.Purpose, skill.IsCommand);
+        return JsonSerializer.Serialize(skill with
         {
             IsCompilation = skill.MarcadaParaCompilacao ? true : null,
             IsPackage = skill.MarcadaParaPacote ? true : null,
         }, Arquivo);
+    }
 
     /// <summary>
     /// Lê a skill como o <c>SkillJson.Read</c>: tolerante (lista em array ou linhas, booleano como texto). A marcação de
@@ -140,10 +192,12 @@ public static class FormatosDoCatalogo
         if (pacote == true && compilacao == true)
             throw new FormatException(ExclusivaComACompilacao(nome));
 
+        var finalidade = LerFinalidade(raiz);
+        ValidarFinalidade(finalidade, Flag(raiz, "isCommand"));
         return new SkillDoCatalogo(
             nome, Texto(raiz, "description").Trim(), conteudo.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(),
             Linhas(raiz, "arguments"), Linhas(raiz, "repositories"), somenteComando, Flag(raiz, "isBackground"), Flag(raiz, "isPinned"),
-            compilacao, pacote);
+            compilacao, pacote, finalidade);
     }
 
     /// <summary>A recusa da skill marcada que não é somente comando — o texto do <c>CompilacaoDaSkill.SoSomenteComando</c> do app.</summary>
@@ -366,6 +420,7 @@ public static class FormatosDoCatalogo
             Content = Normalizar(skill.Content).TrimEnd(),
             Arguments = Lista(skill.Arguments),
             Repositories = Lista(skill.Repositories),
+            Purpose = string.IsNullOrEmpty(skill.Purpose) ? null : skill.Purpose,
         }));
 
     /// <summary>O hash do Tech Plan (com a chave fixa) e o conteúdo em LF.</summary>

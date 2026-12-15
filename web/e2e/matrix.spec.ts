@@ -15,7 +15,7 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
   let versao = 4;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await page.goto('/projetos?slug=matrix&visao=impactos');
+    await page.goto('/projetos?slug=matrix&visao=impactos&vista=grade');
     await expect(page.getByRole('heading', { name: 'Matriz deste projeto' })).toBeVisible();
     await page.getByRole('button', { name: 'Minha task', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Matriz de impacto × API · imp-0-2' }).filter({ visible: true })).toHaveCount(0);
@@ -76,6 +76,21 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
     await page.goto('/board?aba=board');
     await page.getByRole('button', { name: 'Impactos', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Impactos da task · recorte' })).toBeVisible();
+    // (projeto visual · item 9) A task com células atribuídas abre no DESENHO DO RECORTE, só leitura; a Grade continua a um clique.
+    const visoesDaTask = page.getByRole('dialog').getByRole('navigation', { name: 'Visões de Impactos' });
+    await expect(visoesDaTask.getByRole('button', { name: 'Desenho', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('article', { name: /· célula desta task$/ }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Só leitura — sem paleta nem edição · o desenho se edita em Impactos do projeto')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Paleta' })).toHaveCount(0);
+    // A recaptura da aba da task no tamanho da proposta projetos-abas-impactos v17 (1440×1100): o desenho inteiro, com a faixa das células suas.
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1440, height: 1100 });
+      // O recorte abre encaixado no quadro, sem rolar: até o último vizinho (Histórico) está inteiro dentro da área.
+      await expect(page.getByRole('article', { name: 'Impacto Histórico · vizinho do recorte' }).filter({ visible: true })).toBeInViewport({ ratio: 0.99 });
+      await page.screenshot({ path: info.outputPath(`impactos-da-task-desenho-${colorScheme}-1440.png`) });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    await visoesDaTask.getByRole('button', { name: 'Grade', exact: true }).click();
     await abrirCelula(page, width);
     const cell = page.getByRole('dialog').last();
     await expect(cell.getByRole('textbox', { name: 'Como validar', exact: true })).toBeEnabled();
@@ -94,7 +109,7 @@ test('Matrix: persistência, concorrência real, mapa e recorte nas duas largura
   await paginaLeitor.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), c.leitor);
   for (const width of [1440, 390]) {
     await paginaLeitor.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos', page.url()).href);
+    await paginaLeitor.goto(new URL('/projetos?slug=matrix&visao=impactos&vista=grade', page.url()).href);
     await expect(paginaLeitor.getByText('Somente leitura · edição exige editor ou dono.')).toBeVisible();
     await abrirCelula(paginaLeitor, width);
     await expect(paginaLeitor.getByRole('dialog').last().getByRole('textbox', { name: 'Como validar', exact: true })).toBeDisabled();

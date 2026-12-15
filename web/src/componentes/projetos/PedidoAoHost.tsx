@@ -5,18 +5,21 @@ import type { ComandoRemoto, MaquinaRemota } from '../../api/remoto';
 import { dispositivoAtual } from '../../api/remoto';
 
 /**
- * A prontidão do disparo do projeto (a matriz conferida pela API): a mesma para o Disparar projeto do topo e o Disparar onda N da
- * aba Ondas — uma consulta por versão do projeto. É informativa: a API e o host repetem os portões no comando real.
+ * A prontidão do disparo do projeto (a matriz conferida pela API, pelo <c>acao=disparar</c> do contrato): a do Disparar onda N
+ * da aba Ondas — uma consulta por versão do projeto, só enquanto <paramref name="ativo"/> (alguma onda oferece o botão), como no
+ * topo, que confere só a ação disponível. É informativa: a API e o host repetem os portões no comando real.
  */
-export function useProntidaoDoDisparo(token: string, projeto: Projeto, tratar: (e: unknown) => string) {
+export function useProntidaoDoDisparo(token: string, projeto: Projeto, tratar: (e: unknown) => string, ativo: boolean) {
   const [pendencia, setPendencia] = useState<string | null>('Conferindo matriz de impacto…');
   useEffect(() => {
+    // Sem botão de onda não há consulta; ao voltar a haver, confere de novo antes de liberar.
+    if (!ativo) { setPendencia('Conferindo matriz de impacto…'); return; }
     const c = new AbortController(); setPendencia('Conferindo matriz de impacto…');
-    void api.prontidaoDoProjeto(token, projeto.id, c.signal).then(r => { if (!c.signal.aborted) setPendencia(r.pendencia); })
+    void api.prontidaoDoProjeto(token, projeto.id, 'disparar', c.signal).then(r => { if (!c.signal.aborted) setPendencia(r.pendencia); })
       .catch(e => { if (!c.signal.aborted) setPendencia(`Conferência indisponível. ${tratar(e)}`); });
     return () => c.abort();
-  }, [token, projeto.id, projeto.versao, tratar]);
-  return pendencia;
+  }, [token, projeto.id, projeto.versao, tratar, ativo]);
+  return ativo ? pendencia : null;
 }
 
 /** Por que o disparo (do projeto ou da onda) fica bloqueado aqui: a prontidão pendente ou o item planejado sem agente/modelo. */
@@ -47,9 +50,10 @@ export function EstadoDoPedido({ comando }: { comando: ComandoRemoto | null }) {
 }
 
 /**
- * O cartão do PEDIDO AO HOST (o Disparar projeto do topo e o Disparar onda N da aba Ondas): a máquina, o Enviar pedido e o Cancelar
+ * O cartão do PEDIDO AO HOST (as ações do topo da página e o Disparar onda N da aba Ondas): a máquina, o Enviar pedido e o Cancelar
  * pedido. O <paramref name="pedido"/> vai como o comando "projeto" do controle remoto, com um id por abertura do cartão (o reenvio
- * da falha não duplica); quem confere os portões e executa é o host do dev — enfileirar não confirma execução.
+ * da falha não duplica); quem confere os portões e executa é o host do dev — enfileirar não confirma execução. É um grupo com o
+ * nome do pedido (<paramref name="titulo"/>), como o leitor de tela o anuncia.
  */
 export function PedidoAoHost({ token, titulo, pedido, nota, enviado, cancelar, tratar }: {
   token: string; titulo: string; pedido: Record<string, unknown>; nota: ReactNode;
@@ -79,7 +83,7 @@ export function PedidoAoHost({ token, titulo, pedido, nota, enviado, cancelar, t
     } catch (e) { if (!c.signal.aborted) setErro(tratar(e)); }
     finally { if (!c.signal.aborted) setOcupado(false); }
   }
-  return <div className="cartao projeto-acao-remota"><strong>{titulo}</strong>
+  return <div className="cartao projeto-acao-remota" role="group" aria-label={titulo}><strong>{titulo}</strong>
     <label>Máquina<select value={maquina} onChange={e => setMaquina(e.target.value)}><option value="">Escolher máquina</option>{maquinas.map(m => <option key={m.maquinaId} value={m.maquinaId}>{m.nome}</option>)}</select></label>
     <button className="botao" disabled={!maquina || ocupado} onClick={() => void enviar()}>Enviar pedido</button>
     <button className="botao botao-fantasma" disabled={ocupado} onClick={cancelar}>Cancelar pedido</button>

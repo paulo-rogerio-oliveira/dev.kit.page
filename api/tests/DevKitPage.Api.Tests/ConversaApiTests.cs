@@ -42,10 +42,10 @@ public sealed partial class ConversaApiTests : IDisposable
     /// Um dev com a fila PRONTA, pelo caminho de verdade: o admin libera (e a liberação pede a fila, remote-control-v3 item 5) e
     /// o motor do worker a conclui — e a máquina já mandou o heartbeat.
     /// </summary>
-    private async Task<(HttpClient Admin, HttpClient Dev)> DevComFilaAsync(string login = "ana", HttpClient? admin = null)
+    private async Task<(HttpClient Admin, HttpClient Dev)> DevComFilaAsync(string login = "ana", HttpClient? admin = null, int? empresa = null)
     {
         admin ??= await _api.AdminAsync();
-        var (dev, _) = await _api.UsuarioAsync(admin, login, Papeis.Dev);
+        var (dev, _) = await _api.UsuarioAsync(admin, login, Papeis.Dev, empresa);
         var id = (await admin.GetFromJsonAsync<UsuarioResumo[]>("/api/usuarios"))!.Single(u => u.Login == login).Id;
         var liberacao = await admin.PutAsJsonAsync($"/api/usuarios/{id}/recursos/{ProvisaoV1.RecursoProvisao}", new LiberacaoDeRecursoV1(true));
         liberacao.EnsureSuccessStatusCode();
@@ -143,6 +143,58 @@ public sealed partial class ConversaApiTests : IDisposable
         pendente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await _api.LoginAsync(pendente)).Token);
         Assert.Equal(HttpStatusCode.Forbidden, (await pendente.PostAsJsonAsync("/api/remoto/comandos", Mensagem("c-1"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await pendente.GetAsync("/api/remoto/conversa/eventos")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelamento_vincula_turno_e_conversa_e_so_confirma_com_desfecho_do_host(bool daTask)
+    {
+        var (_, dev) = await DevComFilaAsync();
+        var sessao = daTask ? "exec-task" : null;
+        var retrato = new RetratoV1(1, Maquina, DateTimeOffset.UtcNow, [],
+            [new("exec-task", "Task de teste", "Implementar", "rodando", Conversavel: true)], [],
+            [new("turno-atual", DateTimeOffset.UtcNow, sessao)]);
+        (await dev.PutAsJsonAsync("/api/remoto/retrato", retrato)).EnsureSuccessStatusCode();
+        var pedido = new ComandoNovoV1("cancelar-1", Maquina, ConversaV1.ComandoCancelarTurno, "turno-atual", Sessao: sessao);
+        var outroAlvo = pedido with { Id = "alvo-errado", Sessao = daTask ? null : "exec-task" };
+        Assert.Equal(HttpStatusCode.Conflict, (await dev.PostAsJsonAsync("/api/remoto/comandos", outroAlvo)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido with { Id = "turno-velho", Texto = "turno-anterior" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido with { Sessao = daTask ? null : "exec-task" })).StatusCode);
+        var (_, mensagem, _) = Assert.Single(_api.Fila.Enviadas);
+        var enfileirado = JsonSerializer.Deserialize<MensagemDaFilaV1>(mensagem, Json)!;
+        Assert.Equal((ConversaV1.ComandoCancelarTurno, "turno-atual", sessao), (enfileirado.Tipo, enfileirado.Texto, enfileirado.Sessao));
+        var antes = await dev.GetFromJsonAsync<ComandoRemotoV1>("/api/remoto/comandos/cancelar-1");
+        Assert.Equal(ConversaV1.EstadoNaFila, antes!.Estado);
+        (await dev.PostAsJsonAsync("/api/remoto/comandos/cancelar-1/recebido", new RecebimentoV1(1, Maquina))).EnsureSuccessStatusCode();
+        Assert.Equal(ConversaV1.EstadoEntregue, (await dev.GetFromJsonAsync<ComandoRemotoV1>("/api/remoto/comandos/cancelar-1"))!.Estado);
+        var fim = Resposta("fim-cancelar", "cancelar-1", ConversaV1.RespostaConcluido, "Turno finalizado; conversa preservada.");
+        (await dev.PostAsJsonAsync("/api/remoto/respostas", fim)).EnsureSuccessStatusCode();
+        (await dev.PostAsJsonAsync("/api/remoto/respostas", fim)).EnsureSuccessStatusCode();
+        Assert.Equal(ConversaV1.EstadoConcluido, (await dev.GetFromJsonAsync<ComandoRemotoV1>("/api/remoto/comandos/cancelar-1"))!.Estado);
+        var caminho = daTask ? $"/api/remoto/maquinas/{Maquina}/sessoes/{sessao}/conversa" : $"/api/remoto/maquinas/{Maquina}/conversa";
+        var conversa = await dev.GetFromJsonAsync<ConversaDaMaquinaV1>(caminho);
+        Assert.Single(conversa!.Comandos, c => c.Id == "cancelar-1");
+        Assert.Single(conversa.Respostas, r => r.Id == "fim-cancelar");
+    }
+
+    [Fact]
+    public async Task Cancelamento_recusa_host_sem_capacidade_desconectado_e_comando_de_outro_usuario()
+    {
+        var (admin, dev) = await DevComFilaAsync();
+        var pedido = new ComandoNovoV1("cancelar-1", Maquina, ConversaV1.ComandoCancelarTurno, "turno-atual");
+        Assert.Equal(HttpStatusCode.Conflict, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido)).StatusCode);
+        var (outro, _) = await _api.UsuarioAsync(admin, "outra", Papeis.Dev);
+        Assert.Equal(HttpStatusCode.NotFound, (await outro.PostAsJsonAsync("/api/remoto/comandos", pedido)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido with { Texto = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido with { Fluxo = 1 })).StatusCode);
+        var retrato = new RetratoV1(1, Maquina, DateTimeOffset.UtcNow, [], [], [], [new("turno-atual", DateTimeOffset.UtcNow)]);
+        (await dev.PutAsJsonAsync("/api/remoto/retrato", retrato)).EnsureSuccessStatusCode();
+        (await dev.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat() with { AppAberto = false })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await dev.PostAsJsonAsync("/api/remoto/comandos", pedido)).StatusCode);
+        Assert.Empty(_api.Fila.Enviadas);
     }
 
     [Fact]
@@ -550,7 +602,7 @@ public sealed partial class ConversaApiTests : IDisposable
         {
             Assert.Equal(60, json.RootElement.GetProperty("intervaloSegundos").GetInt32());
             // Recursos são aditivos: preserva o prefixo publicado e anuncia o novo contrato no fim.
-            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados],
+            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados, "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1", "retrato-artefatos-locais-v1", "preview-local-v1", RemotoV1.RecursoCancelarTurno, "matrix-gesto-v1"],
                  json.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()));
         }
 
@@ -759,6 +811,7 @@ public sealed partial class ConversaApiTests : IDisposable
         // A mensagem ao Orquestrador continua sem o campo: o dev.kit antigo a lê igual.
         Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Mensagem("c-orq"))).StatusCode);
         Assert.DoesNotContain("\"sessao\"", _api.Fila.Enviadas.Last().Mensagem, StringComparison.Ordinal);
+        (await ana.PostAsJsonAsync("/api/remoto/respostas", Resposta("r-task", "c-task"))).EnsureSuccessStatusCode();
 
         // O dev.kit publica as falas da task (o agente e o dev, com a sessão) e uma do Orquestrador.
         foreach (var fala in new[]
@@ -774,12 +827,14 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.All(daTask.Falas, f => Assert.Equal(sessao, f.Sessao));
         Assert.Equal(ConversaV1.AutorAgente, daTask.Falas[0].Autor);
         Assert.Equal(("c-task", sessao), (Assert.Single(daTask.Comandos).Id, daTask.Comandos[0].Sessao));
+        Assert.Equal(("r-task", sessao), (Assert.Single(daTask.Respostas).Id, daTask.Respostas[0].Sessao));
 
         // O chat do Orquestrador não mistura: nem a fala da task, nem a mensagem com destino.
         var doOrquestrador = (await ana.GetFromJsonAsync<ConversaDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/conversa"))!;
         Assert.Equal(["fo-1"], doOrquestrador.Falas.Select(f => f.Id));
         Assert.Equal(["c-orq"], doOrquestrador.Comandos.Select(c => c.Id));
         Assert.Null(doOrquestrador.Comandos[0].Sessao);
+        Assert.Empty(doOrquestrador.Respostas);
 
         // Outra task da mesma máquina tem a conversa dela, vazia.
         Assert.Empty((await ana.GetFromJsonAsync<ConversaDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/sessoes/exec-outra/conversa"))!.Falas);
@@ -808,6 +863,10 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.Contains("de qual task", await semTask.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var orquestradorNaTask = await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("fo-1", ConversaV1.AutorOrquestrador) with { Sessao = "exec-1" });
         Assert.Equal(HttpStatusCode.BadRequest, orquestradorNaTask.StatusCode);
+        (await ana.PostAsJsonAsync("/api/remoto/comandos", Mensagem("c-destino") with { Sessao = "exec-1" })).EnsureSuccessStatusCode();
+        var falaDeOutroDestino = Fala("ft-vinculada", ConversaV1.AutorAgente, comando: "c-destino") with { Sessao = "exec-2" };
+        Assert.Equal(HttpStatusCode.Conflict, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", falaDeOutroDestino)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", falaDeOutroDestino with { Sessao = "exec-1" })).StatusCode);
         // A mesma fala reenviada com outra task não é a mesma fala: 409, como o outro conteúdo.
         Assert.Equal(HttpStatusCode.Created, (await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("ft-2", ConversaV1.AutorAgente) with { Sessao = "exec-1" })).StatusCode);
         var outraTask = await ana.PostAsJsonAsync("/api/remoto/conversa/falas", Fala("ft-2", ConversaV1.AutorAgente) with { Sessao = "exec-2" });

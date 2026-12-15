@@ -40,7 +40,10 @@ public sealed record PreviewDoProjetoV1(string? Repositorio, string? Sha, string
 /// com <see cref="Acao"/> preenchida. Sem <c>acao</c>, o texto continua sendo o <see cref="NovoProjetoRemotoV1"/> (a criação):
 /// o contrato é opcional e o dev.kit antigo recusa a ação com o motivo, sem criar nada.
 /// </summary>
-/// <param name="Acao"><see cref="ArtefatosV1.AcaoArtefato"/> ou <see cref="ArtefatosV1.AcaoAbrirPrevia"/>.</param>
+/// <param name="Acao">
+/// <see cref="ArtefatosV1.AcaoArtefato"/>, <see cref="ArtefatosV1.AcaoAbrirPrevia"/> ou <see cref="ArtefatosV1.AcaoPreviewLocal"/>
+/// (operar preview local; campos de alvo são opcionais somente para o contrato antigo).
+/// </param>
 /// <param name="Projeto">O slug do projeto (o do retrato da máquina).</param>
 /// <param name="Repositorio">O repositório do projeto (opcional: sem ele, o primeiro do projeto).</param>
 /// <param name="Sha">O commit (opcional: sem ele, o HEAD do branch do projeto).</param>
@@ -50,7 +53,13 @@ public sealed record PreviewDoProjetoV1(string? Repositorio, string? Sha, string
 /// prévia local o app abre no navegador dela. Opcional: o site anterior não o manda.
 /// </param>
 public sealed record AcaoNoProjetoRemotoV1(string Acao, string Projeto, string? Repositorio = null, string? Sha = null,
-    string? Formato = null, long? Retomar = null, bool Conferir = false, long? Artefato = null);
+    string? Formato = null, long? Retomar = null, bool Conferir = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Artefato = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Receita = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Aplicacao = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Operacao = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Versao = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Conjunto = null);
 
 /// <summary>Os tipos e os tetos dos artefatos do projeto.</summary>
 public static class ArtefatosV1
@@ -70,6 +79,13 @@ public static class ArtefatosV1
     /// dev" do painel do pacote. O endereço local (127.0.0.1) nunca volta ao site.
     /// </summary>
     public const string AcaoAbrirPrevia = "abrir-previa";
+
+    /// <summary>
+    /// A ação do comando <see cref="ConversaV1.ComandoProjeto"/> que OPERA a prévia local de um artefato pela mesma fila
+    /// (<see cref="AcaoNoProjetoRemotoV1.Operacao"/>: iniciar, consultar, abrir ou parar), com a receita e o conjunto capturados
+    /// no retrato — o painel de preview local do card do projeto.
+    /// </summary>
+    public const string AcaoPreviewLocal = "preview-local";
 
     /// <summary>O ambiente que o artefato NUNCA usa: o preview não vira produção.</summary>
     public const string AmbienteDeProducao = "production";

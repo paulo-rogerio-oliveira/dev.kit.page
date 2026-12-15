@@ -18,12 +18,15 @@ async function semearVisual(headers, existentes, modelo, estado) {
   const item = (numero, titulo, onda, situacao, dependencias, componentes, repositorios = [], fluxo = 'ref:basico:implementar-tela-de-projeto@4c6f0e5a') =>
     ({ numero, titulo, descricao: 'Dados fictícios da demonstração do Disparar onda N.', fluxo, repositorios, componentes, dependencias, onda,
       workItemId: 0, situacao, agente: 'claude', modelo: 'opus' });
-  const visual = { ...modelo, slug: 'visual', nome: 'visual', branch: 'feature/dev/projeto-visual', paralelismo: 2, agente: 'claude', modelo: 'opus',
-    modelos: [{ agente: 'claude', modelo: 'opus' }], fluxoPadrao: '', definicao: 'Disparar uma onda à mão (demonstração).',
+  // (fechamento do item 9) O -manual: sem autonomia e com a onda 1 toda integrada, é a onda 2 que espera o disparo — a ação do
+  // topo (boards-estados, item 5) oferece o Disparar onda 2, e o título da onda não repete o botão.
+  const manual = estado === 'ondas-disparar-manual';
+  const visual = { ...modelo, slug: 'visual', nome: 'visual', branch: 'feature/dev/projeto-visual', paralelismo: 2, autonomia: !manual,
+    agente: 'claude', modelo: 'opus', modelos: [{ agente: 'claude', modelo: 'opus' }], fluxoPadrao: '', definicao: 'Disparar uma onda à mão (demonstração).',
     versao: existentes.find(p => p.slug === 'visual')?.versao ?? null, itens: [
       item(1, 'Skill de pacote por repositório', 1, 'integrado', [], ['artefatos-pacote']),
       item(2, 'Com você: filtro e pesquisa consistentes', 1, 'integrado', [], ['com-voce'], gitkit),
-      item(5, 'Propostas rápidas', 1, 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
+      item(5, 'Propostas rápidas', 1, manual ? 'integrado' : 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
       item(3, 'Cancelar encerra tasks e fluxos', 2, estado === 'ondas-disparar-adiantada' ? 'rodando' : 'planejado', [2], ['projetos-ciclo'], gitkit),
       { ...item(4, 'Acompanhar no desktop, no Board e no devcli', 3, 'planejado', [2, 3], ['acompanhar-projeto']),
         ...(estado === 'ondas-disparar-bloqueado' ? { agente: '', modelo: '' } : {}) },
@@ -46,7 +49,9 @@ async function semearVisual(headers, existentes, modelo, estado) {
 }
 async function demonstracao(res, url) {
   const estado = url.searchParams.get('estado') ?? 'plano';
-  const principal = estado === 'sem-itens' ? 'fixes-sem-itens' : 'fixes';
+  // (boards-estados, item 5) O disparado tem projeto próprio: a API preserva a marca quando o envio seguinte não a traz, e o
+  // fixes continua aguardando o disparo nos outros estados.
+  const principal = estado === 'sem-itens' ? 'fixes-sem-itens' : estado === 'disparado' ? 'fixes-disparado' : 'fixes';
   let login = await fetch(`${api}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'admin', senha: 'senhaNovaE2e2026' }) });
   if (!login.ok) {
     const inicial = await fetch(`${api}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'admin', senha: 'senhaInicialE2e2026' }) });
@@ -58,9 +63,10 @@ async function demonstracao(res, url) {
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${sessao.token}` };
   const existentes = await (await fetch(`${api}/api/projetos`, { headers })).json();
   const modelo = JSON.parse(await readFile(resolve(aqui, 'projetos-demo.json'), 'utf8'));
-  for (const [slug, nome] of [[principal, estado === 'sem-itens' ? 'fixes · plano vazio' : 'fixes'], ['runners', 'runners'], ['ajustes-2', 'ajustes_2']]) {
+  for (const [slug, nome] of [[principal, estado === 'sem-itens' ? 'fixes · plano vazio' : estado === 'disparado' ? 'fixes · disparado' : 'fixes'], ['runners', 'runners'], ['ajustes-2', 'ajustes_2']]) {
     const p = { ...modelo, slug, nome, versao: existentes.find(p => p.slug === slug)?.versao ?? null };
     if (estado === 'sem-itens' && slug === principal) p.itens = [];
+    if (estado === 'disparado' && slug === principal) p.disparadoEm = '2026-11-27T19:40:00Z';
     if (estado.startsWith('detalhe-') && slug === 'runners') p.itens = p.itens.map(i => ({ ...i, titulo: 'runners: ' + i.titulo }));
     if (url.searchParams.get('estado') === 'modelos') { p.agente = ''; p.modelo = ''; p.modelos = []; p.itens = p.itens.map(i => ({ ...i, agente: '', modelo: '' })); }
     const escrita = await fetch(`${api}/api/projetos`, { method: 'PUT', headers, body: JSON.stringify(p) });

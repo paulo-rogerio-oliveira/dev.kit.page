@@ -17,10 +17,12 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await expect(page.getByText(/Projeto sem matriz definida/)).toBeVisible();
     await page.getByRole('button', { name: 'Ondas', exact: true }).click();
     await expect(page.getByRole('heading', { name: '4 · Desktop: Ondas e modal' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Onda 1', exact: true })).toHaveAttribute('aria-current', 'step');
+    // (boards-estados, item 5) Aprovado e ainda não disparado: nenhuma onda está em andamento, então nenhuma é a atual (o
+    // destaque volta com o disparo, conferido no fim deste laço).
+    await expect(page.getByRole('region', { name: 'Onda 1', exact: true })).not.toHaveAttribute('aria-current');
     await expect(page.getByRole('region', { name: 'Onda 2', exact: true })).not.toHaveAttribute('aria-current');
     expect(await page.getByRole('region', { name: 'Onda 1', exact: true }).evaluate(e => getComputedStyle(e).borderColor))
-      .not.toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
+      .toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
     const card = page.getByRole('button', { name: 'Editar item 4', exact: true });
     await card.click();
     let modal = page.getByRole('dialog', { name: 'Editar item 4' });
@@ -68,6 +70,34 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await page.reload();
     await expect(page.getByRole('heading', { name: `4 · Edição persistida ${width}` })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    // (boards-estados, item 5) A linha das dependências e do work item é o summary do card: abre e fecha os detalhes (fluxo,
+    // modelo e repositórios) pelo clique e pelo teclado — Tab a partir do Editar, Enter e Espaço — sem tirar o foco dela.
+    const cartao = page.locator('.projeto-item', { has: page.getByRole('heading', { name: `4 · Edição persistida ${width}` }) });
+    const detalhes = cartao.locator('details');
+    const linha = detalhes.locator('summary');
+    const modelo = detalhes.getByText('codex · gpt-6.1-sol', { exact: true });
+    await expect(detalhes).not.toHaveAttribute('open');
+    await expect(modelo).toBeHidden();
+    const fechado = (await cartao.boundingBox())!.height;
+    await linha.click();
+    await expect(detalhes).toHaveAttribute('open', '');
+    await expect(modelo).toBeVisible();
+    expect((await cartao.boundingBox())!.height).toBeGreaterThan(fechado);
+    await linha.click();
+    await expect(modelo).toBeHidden();
+    await cartao.getByRole('button', { name: 'Editar item 4', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    // (boards-estados, item 5) O título do card é o seletor da decisão humana do item: recebe o foco antes da linha das dependências.
+    await expect(cartao.getByRole('button', { name: `4 · Edição persistida ${width}`, exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(linha).toBeFocused();
+    for (const tecla of ['Enter', 'Space']) {
+      await page.keyboard.press(tecla);
+      await expect(modelo).toBeVisible();
+      await page.keyboard.press(tecla);
+      await expect(modelo).toBeHidden();
+    }
+    await expect(linha).toBeFocused();
     await page.getByRole('button', { name: 'Editar item 4', exact: true }).click();
     modal = page.getByRole('dialog');
     await modal.getByLabel('Título', { exact: true }).fill(`Rascunho conservado ${width}`);
@@ -97,6 +127,14 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await expect(page.getByRole('button', { name: 'Ondas', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.goForward();
     await expect(page.getByRole('button', { name: 'Plano', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // Disparado (a marca gravada e devolvida pela API real): em execução, e a onda atual volta a ser destacada, com a borda própria.
+    await page.goto('/__demo?estado=disparado');
+    const atual = page.getByRole('region', { name: 'Onda 1', exact: true });
+    await expect(atual).toHaveAttribute('aria-current', 'step');
+    await expect(page.getByText('Em execução', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Onda 2', exact: true })).not.toHaveAttribute('aria-current');
+    expect(await atual.evaluate(e => getComputedStyle(e).borderColor))
+      .not.toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
     page.off('request', observar);
   }
 });
@@ -137,6 +175,9 @@ test('Disparar onda N: botão na onda pronta, dica na que espera e o pedido ao h
     const onda2 = page.getByRole('region', { name: 'Onda 2', exact: true });
     const disparar = onda2.getByRole('button', { name: 'Disparar onda 2', exact: true });
     await expect(disparar).toBeEnabled();
+    // (fechamento do item 9) O item 8 pôs o Disparar onda N no título da onda e o develop (boards-estados, item 5), na ação do
+    // topo: para a mesma onda há UMA entrada só — a do título enquanto o topo não oferece essa onda.
+    await expect(page.getByRole('button', { name: 'Disparar onda 2', exact: true })).toHaveCount(1);
     await expect(page.getByRole('region', { name: 'Onda 3', exact: true }).getByText('aguarda o item 3', { exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Onda 3', exact: true }).getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Onda 1', exact: true }).getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
@@ -178,6 +219,25 @@ test('Disparar onda N: a onda adiantada, o bloqueio da prontidão e o pedido env
   const esperando = page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: 'Disparar onda 2', exact: true });
   await expect(esperando).toBeDisabled();
   await expect(esperando).toHaveAttribute('title', /ainda está na-fila: espere a resposta do host antes de outro disparo\.$/);
+});
+
+// (fechamento do item 9) Em modo manual, a onda que espera é a primeira pendente: a ação do topo é o Disparar onda 2, com o pedido
+// sem a onda (como no boards-estados, item 5), e o título da onda não repete o botão — as duas entregas convivem sem duas entradas.
+test('Disparar onda N: em modo manual a onda que o topo oferece dispara só por lá, sem repetir o botão no título da onda', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/__demo?estado=ondas-disparar-manual');
+  const topo = page.getByRole('button', { name: 'Disparar onda 2', exact: true });
+  await expect(topo).toBeEnabled();
+  await expect(topo).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Onda 2', exact: true }).getByRole('button', { name: /Disparar onda/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Onda 3', exact: true }).getByText('aguarda o item 3', { exact: true })).toBeVisible();
+
+  await topo.click();
+  const pedido = page.getByRole('group', { name: 'Disparar onda 2 · visual' });
+  await expect(pedido).toBeVisible();
+  const enviado = page.waitForRequest(r => r.url().endsWith('/api/remoto/comandos') && r.method() === 'POST');
+  await pedido.getByRole('button', { name: 'Enviar pedido', exact: true }).click();
+  expect(JSON.parse((await enviado).postDataJSON().texto)).toEqual({ acao: 'disparar', projeto: 'visual' });
 });
 
 test('Entrada móvel abre um ou vários projetos sem id e inclui item com título repetido pela API', async ({ page, request }) => {

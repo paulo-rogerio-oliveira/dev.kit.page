@@ -42,6 +42,45 @@ public sealed class ConversaTests
     private const string Maquina = "3f2b9c0e5d7a";
     private const string OutraMaquina = "9a8b7c6d5e4f";
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Respostas_da_task_ficam_no_destino_inclusive_no_sse_antigo_sem_regravar_o_journal(bool eventoAntigo)
+    {
+        var (b, fila, ana, bia) = await BaseAsync();
+        await using var descarte = b;
+        const string sessao = "exec-task";
+        var pedido = Mensagem("task-msg") with { Sessao = sessao };
+        Assert.Equal(FalhaNaConversa.Nenhuma, (await EnviarAsync(b, ana, pedido)).Falha);
+        var transporte = JsonSerializer.Deserialize<MensagemDaFilaV1>(fila.Enviadas.Last().Mensagem,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal((ConversaV1.ComandoMensagem, sessao), (transporte.Tipo, transporte.Sessao));
+        Assert.False((await EnviarAsync(b, ana, pedido)).Valor!.Novo);
+        Assert.Equal(FalhaNaConversa.IdEmUso, (await EnviarAsync(b, ana, pedido with { Sessao = "exec-outra" })).Falha);
+        await ResponderAsync(b, ana, "r-task", pedido.Id);
+        var conteudoOriginal = await b.ComAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<DevKitPageDb>();
+            var evento = await db.EventosDaConversa.SingleAsync(e => e.UsuarioId == ana && e.Tipo == ConversaV1.EventoResposta);
+            if (eventoAntigo)
+            {
+                var json = System.Text.Json.Nodes.JsonNode.Parse(evento.Conteudo)!;
+                json["resposta"]!.AsObject().Remove("sessao");
+                evento.Conteudo = json.ToJsonString();
+                await db.SaveChangesAsync();
+            }
+            return evento.Conteudo;
+        });
+        var historico = (await b.ComAsync(sp => sp.GetRequiredService<IConversaRemota>().ConversaDaTaskAsync(ana, Maquina, sessao, default)))!;
+        Assert.Equal(("r-task", sessao), (Assert.Single(historico.Respostas).Id, historico.Respostas[0].Sessao));
+        Assert.Empty((await ConversaAsync(b, ana))!.Respostas);
+        Assert.Null(await b.ComAsync(sp => sp.GetRequiredService<IConversaRemota>().ConversaDaTaskAsync(bia, Maquina, sessao, default)));
+        var publicado = Assert.Single(await EventosAsync(b, ana), e => e.Tipo == ConversaV1.EventoResposta);
+        Assert.Equal(sessao, publicado.Resposta!.Sessao);
+        Assert.Equal(conteudoOriginal, await b.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().EventosDaConversa
+            .Where(e => e.UsuarioId == ana && e.Tipo == ConversaV1.EventoResposta).Select(e => e.Conteudo).SingleAsync()));
+    }
+
     private static async Task<(BaseDeTeste Base, FilaDeTeste Fila, int Ana, int Bia)> BaseAsync(int comandosPorHora = 30)
     {
         var fila = new FilaDeTeste();

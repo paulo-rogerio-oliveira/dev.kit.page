@@ -255,7 +255,8 @@ describe('Projetos sincronizados', () => {
 
     expect(await screen.findByRole('link', { name: 'Acompanhar Portal' })).toHaveAttribute('href', '/board?projeto=portal');
     expect(screen.getByRole('link', { name: 'Acompanhar Outro' })).toHaveAttribute('href', '/board?projeto=outro');
-    const detalhe = within(await screen.findByRole('article', { name: 'Detalhe do projeto' }));
-    expect(detalhe.getByRole('link', { name: '↗ Acompanhar' })).toHaveAttribute('href', '/board?projeto=portal');
+    await screen.findByRole('article', { name: 'Detalhe do projeto' });
+    // (boards-estados, trazido pelo develop) As ações do projeto aberto — com o Acompanhar — vão para o topo da página, antes dos filtros.
+    expect(screen.getByRole('link', { name: '↗ Acompanhar' })).toHaveAttribute('href', '/board?projeto=portal');
   });
 });

@@ -17,6 +17,46 @@ namespace DevKitPage.Api.Tests;
 /// </summary>
 public sealed class RemotoApiTests : IDisposable
 {
+    /// <summary>
+    /// (projeto visual, item 1) A previsão do pacote leva a ORIGEM da skill de cada repositório (especifica, global, legado ou
+    /// nativo) — o painel do Board mostra o selo com ela —, ida e volta pela API; a origem fora da lista branca é recusada, e o
+    /// host anterior, sem o campo, continua aceito.
+    /// </summary>
+    [Fact]
+    public async Task Retrato_aceita_a_origem_da_skill_do_pacote_em_lista_branca_e_o_host_anterior_sem_ela()
+    {
+        var (ana, _) = await DevAsync("pacote-origem");
+        await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat());
+        var origem = Retrato();
+        var projeto = origem.Projetos![0] with
+        {
+            SkillDoPacote = "pacote-demo",
+            PrevisaoDoPacote =
+            [
+                new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "especifica"), "skill empacotar-gitkit (específica): comando direto", true, "pacote",
+                    LegadoAceito: true),
+                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote",
+                    LegadoAceito: false),
+                new("github.com/acme/portal-web", new("", "previa", "nativo"), "Front Vite", true, "preview"),
+                new("github.com/acme/legado", new("pacote-demo", "skill"), "Comando direto", true, "pacote"),
+            ],
+        };
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/retrato", origem with { Projetos = [projeto] })).StatusCode);
+        var lido = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!.Retrato.Projetos![0];
+        Assert.Equal(projeto.PrevisaoDoPacote, lido.PrevisaoDoPacote);
+        Assert.Equal(new string?[] { "especifica", "global", "nativo", null }, lido.PrevisaoDoPacote!.Select(p => p.Produtor.Origem));
+        Assert.Equal("pacote-demo", lido.SkillDoPacote);
+        // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel): ida e volta; sem o campo, nulo e omitido.
+        Assert.Equal(new bool?[] { true, false, null, null }, lido.PrevisaoDoPacote!.Select(p => p.LegadoAceito));
+        Assert.DoesNotContain("legadoAceito", JsonSerializer.Serialize(projeto.PrevisaoDoPacote![2], new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            StringComparison.OrdinalIgnoreCase);
+
+        var invalida = projeto with { PrevisaoDoPacote = [new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "qualquer"), "x", true, "pacote")] };
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/retrato",
+            origem with { GeradoEm = Gerado.AddHours(1), Projetos = [invalida] })).StatusCode);
+    }
+
     private readonly ApiDeTeste _api = new();
 
     public void Dispose() => _api.Dispose();
@@ -79,43 +119,38 @@ public sealed class RemotoApiTests : IDisposable
     }
 
     /// <summary>
-    /// (projeto visual, item 1) A previsão do pacote leva a ORIGEM da skill de cada repositório (especifica, global, legado ou
-    /// nativo) — o painel do Board mostra o selo com ela —, ida e volta pela API; a origem fora da lista branca é recusada, e o
-    /// host anterior, sem o campo, continua aceito.
+    /// (boards-estados r3) A marca de disparo no retrato: volta sem perda para o card do Board; o dev.kit anterior, que não manda
+    /// o campo, continua valendo com a marca nula (o Board deriva como antes); e a data fora do contrato é 400, sem perder a foto.
     /// </summary>
     [Fact]
-    public async Task Retrato_aceita_a_origem_da_skill_do_pacote_em_lista_branca_e_o_host_anterior_sem_ela()
+    public async Task Retrato_leva_a_marca_de_disparo_sem_perda_e_o_dev_kit_anterior_sem_ela_continua_valendo()
     {
-        var (ana, _) = await DevAsync("pacote-origem");
+        var (ana, _) = await DevAsync("retrato-disparo");
         await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat());
         var origem = Retrato();
-        var projeto = origem.Projetos![0] with
-        {
-            SkillDoPacote = "pacote-demo",
-            PrevisaoDoPacote =
-            [
-                new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "especifica"), "skill empacotar-gitkit (específica): comando direto", true, "pacote",
-                    LegadoAceito: true),
-                new("github.com/acme/dev.kit.page", new("empacotar-padrao", "skill", "global"), "skill empacotar-padrao (global): comando direto", true, "pacote",
-                    LegadoAceito: false),
-                new("github.com/acme/portal-web", new("", "previa", "nativo"), "Front Vite", true, "preview"),
-                new("github.com/acme/legado", new("pacote-demo", "skill"), "Comando direto", true, "pacote"),
-            ],
-        };
+        var disparo = new DateTimeOffset(2026, 11, 27, 19, 40, 0, TimeSpan.FromHours(-3));
+        var disparado = origem with { Projetos = [origem.Projetos![0] with { DisparadoEm = disparo }] };
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/retrato", disparado)).StatusCode);
+        var lido = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!;
+        Assert.Equal(disparo, Assert.Single(lido.Retrato.Projetos!).DisparadoEm);
 
-        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/retrato", origem with { Projetos = [projeto] })).StatusCode);
-        var lido = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!.Retrato.Projetos![0];
-        Assert.Equal(projeto.PrevisaoDoPacote, lido.PrevisaoDoPacote);
-        Assert.Equal(new string?[] { "especifica", "global", "nativo", null }, lido.PrevisaoDoPacote!.Select(p => p.Produtor.Origem));
-        Assert.Equal("pacote-demo", lido.SkillDoPacote);
-        // Onde o filtro da escolha antiga aceita o repositório (o "válida em …" do painel): ida e volta; sem o campo, nulo e omitido.
-        Assert.Equal(new bool?[] { true, false, null, null }, lido.PrevisaoDoPacote!.Select(p => p.LegadoAceito));
-        Assert.DoesNotContain("legadoAceito", JsonSerializer.Serialize(projeto.PrevisaoDoPacote![2], new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            StringComparison.OrdinalIgnoreCase);
+        // O dev.kit anterior não conhece o campo: o retrato sem ele vale, e a marca volta nula.
+        var opcoes = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var antigo = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(origem with { GeradoEm = Gerado.AddMinutes(1) }, opcoes))!;
+        antigo["projetos"]![0]!.AsObject().Remove("disparadoEm");
+        Assert.DoesNotContain("disparadoEm", antigo.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsync("/api/remoto/retrato", Json(antigo.ToJsonString()))).StatusCode);
+        var semMarca = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!;
+        Assert.Equal(Gerado.AddMinutes(1), semMarca.Retrato.GeradoEm);
+        Assert.Null(Assert.Single(semMarca.Retrato.Projetos!).DisparadoEm);
 
-        var invalida = projeto with { PrevisaoDoPacote = [new("github.com/acme/git.kit", new("empacotar-gitkit", "skill", "qualquer"), "x", true, "pacote")] };
-        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/retrato",
-            origem with { GeradoEm = Gerado.AddHours(1), Projetos = [invalida] })).StatusCode);
+        // A data fora do formato do contrato é 400, e a última foto aceita fica.
+        var invalido = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(origem with { GeradoEm = Gerado.AddMinutes(2) }, opcoes))!;
+        invalido["projetos"]![0]!["disparadoEm"] = "ontem à tarde";
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsync("/api/remoto/retrato", Json(invalido.ToJsonString()))).StatusCode);
+        var preservado = (await ana.GetFromJsonAsync<RetratoDaMaquinaV1>("/api/remoto/maquinas/3f2b9c0e5d7a/retrato"))!;
+        Assert.Equal(Gerado.AddMinutes(1), preservado.Retrato.GeradoEm);
+        Assert.Null(Assert.Single(preservado.Retrato.Projetos!).DisparadoEm);
     }
 
     /// <summary>

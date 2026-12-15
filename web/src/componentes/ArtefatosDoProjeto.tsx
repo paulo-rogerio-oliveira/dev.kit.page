@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { AcaoNoProjetoRemoto, Artefato, PedidoDoPacote, ProdutorDoPacote, ResultadoDoPacote, MetadadosDoProdutor } from '../api/projetos';
 import type { EstadoDoArtefato } from '../api/remoto';
+import type { ArtefatosLocais } from '../api/artefatosLocais';
+import { ArtefatosLocaisDoCard, type AcoesDePreviewNoCard } from './ArtefatosLocaisDoCard';
 import './ArtefatosDoProjeto.css';
 
 const releituraMs = 15_000;
@@ -124,7 +126,7 @@ function linkValido(link: string) {
 }
 
 type Opcoes = Omit<AcaoNoProjetoRemoto, 'acao' | 'projeto'>;
-export interface PropsDoPacote {
+export interface PropsDoPacote extends AcoesDePreviewNoCard {
   nome: string; slug: string; artefatos: Artefato[]; gerar: (slug: string, opcoes?: Opcoes) => void | Promise<boolean>;
   desabilitado: boolean; motivo: string; agora: number; repositorios?: string[]; branch?: string;
   estados?: EstadoDoArtefato[]; capacidade?: boolean; erro?: string; erroDoPedido?: string;
@@ -140,12 +142,15 @@ export interface PropsDoPacote {
    * artefato no navegador dela. Ausente (sem máquina ou com outro pedido em curso), o botão fica desabilitado.
    */
   abrirPrevia?: (slug: string, artefato: number) => void | Promise<boolean>;
+  configuracaoDoPacote?: 'Debug' | 'Release'; salvarConfiguracao?: (valor: 'Debug' | 'Release') => Promise<void>;
+  locais?: ArtefatosLocais | null; previewDesabilitado?: boolean; mostrarLocais?: boolean;
 }
 
 /** Painel do projeto inteiro. As ações individuais existentes se limitam a retomar a etapa do mesmo resultado. */
 export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, motivo, agora, repositorios = [], branch = '',
   estados = [], capacidade = false, erro = '', erroDoPedido = '', atualizar, atualizando = false, linksAutorizados = true,
-  pedidos = [], produtores = [], skillDoPacote = '', abrirPrevia }: PropsDoPacote) {
+  pedidos = [], produtores = [], skillDoPacote = '', abrirPrevia, configuracaoDoPacote = 'Debug', salvarConfiguracao,
+  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado, mostrarLocais = true }: PropsDoPacote) {
   const [enviando, setEnviando] = useState(false);
   const [destinosAbertos, setDestinosAbertos] = useState<number[]>([]);
   const [aguardando, setAguardando] = useState(false);
@@ -200,6 +205,14 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     } catch (falha) { setMensagem(mensagemDaFalha(falha)); }
     finally { trava.current = false; setEnviando(false); }
   }
+
+  async function escolherConfiguracao(valor: 'Debug' | 'Release') {
+    if (bloqueado || !salvarConfiguracao || trava.current) return;
+    trava.current = true; setEnviando(true); setMensagem('');
+    try { await salvarConfiguracao(valor); setMensagem(`Configuração do pacote salva: ${valor}.`); }
+    catch (falha) { setMensagem(mensagemDaFalha(falha)); }
+    finally { trava.current = false; setEnviando(false); }
+  }
   const ordenados = [...pedidos].sort((a, b) => Date.parse(b.criadoEm) - Date.parse(a.criadoEm));
   const ultimo = ordenados[0];
   function linha(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato, previa?: ResultadoDoPacote | EstadoDoArtefato) {
@@ -211,19 +224,23 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     const valido = r.estado === 'publicado' && linksAutorizados && retido && !vencido && linkValido(url);
     const tipo = link?.tipo ?? r.tipo;
     const produtor = rotuloDoProdutor(r.produtor);
+    const configuracao = completo?.ciclo?.configuracaoDoPacote ?? ('configuracaoDoPacote' in r ? r.configuracaoDoPacote : null);
     const branchDaOrigem = completo?.ciclo?.branch ?? ('branch' in r ? r.branch : '') ?? branch;
     const destinoAusente = tipo === 'preview' && ['falhou', 'nao-aplicavel', 'local-pronto'].includes(r.estado)
       && /destino|--swa-app/i.test(r.detalhe);
     // (projeto visual, item 7) O front sozinho no repositório com a prévia local pronta: o app do dev a abre, sem link no site.
     const previaLocal = tipo === 'preview' && r.estado === 'local-pronto';
+    const geracao = link ? geracaoDoPublicado(link, locais) : null;
     return <div className="pacote-resultado" key={`${r.id}-${r.repositorio}`}>
       <div className="pacote-resultado-acoes"><span className={`br-chip ${corDoSelo(vencido ? 'expirado' : r.estado)}`}>{vencido ? 'Link vencido' : previaLocal ? 'Prévia local' : seloCurto(rotuloDoEstado(r.estado))}</span>
         {destinoAusente && <button className="br-btn" onClick={() => setDestinosAbertos(ids => ids.includes(r.id) ? ids : [...ids, r.id])}>Configurar</button>}
         {previaLocal && botaoDaPrevia(r.id)}
-        {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
+        {valido && <a className="br-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${tipo === 'preview' ? 'Abrir a prévia' : 'Baixar o pacote'} de ${repositorioCurto(r.repositorio)} · ${r.sha.slice(0, 7)}${geracao !== null ? `, geração ${geracao}` : ''}`}>{tipo === 'preview' ? 'Abrir prévia' : 'Baixar'}</a>}
       </div>
       <strong>{repositorioCurto(r.repositorio)}</strong>
+      {geracao !== null && <span>Geração nº {geracao}</span>}
       <small><code>{r.sha.slice(0, 7)}</code>{branchDaOrigem && ` · ${branchDaOrigem}`} · {produtor || tipo || 'produtor a detectar'}
+        {tipo === 'pacote' && configuracao && ` · ${configuracao}`}
         {tipo !== 'preview' && ` · ${tamanhoDoArtefato(link?.tamanho ?? completo?.tamanho ?? 0)}`}{expira && ` · ${prazo(expira, agora)}`}</small>
       <p className={['nao-aplicavel', 'falhou'].includes(r.estado) ? 'pacote-motivo-erro' : undefined}>{r.detalhe}</p>
       {destinoAusente && destinosAbertos.includes(r.id) && <div role="note" className="pacote-orientacao-destino">
@@ -254,8 +271,15 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     <div className="br-artefatos-titulo"><span>Pacote do projeto · {nome}</span>
       <button className="br-btn br-gerar" disabled={bloqueado} title={razao} onClick={() => void pedir()}>Gerar pacote</button></div>
     {bloqueado && razao && <p>{razao}</p>}
+    {locais && mostrarLocais && <ArtefatosLocaisDoCard locais={locais} slug={slug} maquina={maquina} atualizado={atualizado}
+      operarPreview={operarPreview} consultar={consultar} desabilitado={previewDesabilitado} />}
     <div className="pacote-card"><h3>Pacote do projeto</h3>
       <p>Um clique gera o projeto integrado: o estado atual de {branch || 'cada branch do projeto'} em todos os repositórios. Sem perguntas.</p>
+      <label>Configuração<select aria-label="Configuração do pacote" value={configuracaoDoPacote}
+        disabled={bloqueado || !salvarConfiguracao} onChange={e => void escolherConfiguracao(e.target.value as 'Debug' | 'Release')}>
+        <option value="Debug">Debug · padrão</option><option value="Release">Release</option>
+      </select></label>
+      <p>Debug abre ao lado do dev.kit instalado. Release é a distribuição: uma instância por máquina.</p>
       {/* (projeto visual, item 1, proposta artefato-geracao-board v70) A skill do pacote é de CADA repositório: o seletor do
           projeto saiu; a previsão do host diz a skill que vale em cada um e de onde ela vem (específica, global, legado ou
           nativo). Só metadados: o comando da skill nunca chega ao site. */}
@@ -303,9 +327,23 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
       {ordenados.slice(1).map(p => <details key={p.id}><summary><span className={`br-chip ${corDoSelo(p.estado)}`}>{seloCurto(rotuloDoPedido(p))}</span>{rotuloDoPedido(p).includes('agente resolvendo') && <span> · agente resolvendo os parâmetros da skill</span>}<span className="pacote-anterior-origem">{new Date(p.criadoEm).toLocaleString('pt-BR')} · {p.resultados.map(r => repositorioCurto(r.repositorio)).join(' · ')}</span></summary>
         {blocos(p.resultados)}</details>)}
       {(ultimo ? semPedido : semPedido.filter(e => estados.find(a => normalizarRepo(a.repositorio) === normalizarRepo(e.repositorio))?.id !== e.id)).map(e => <details key={`local-${e.id}`}><summary>{rotuloDoEstado(e.estado)} · {repositorioCurto(e.repositorio)}</summary>{linha(e)}</details>)}
-      {semEstado.filter(a => ultimo || artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
+      {semEstado.filter(a => ultimo || repositorios.length > 0 && artefatos.find(e => normalizarRepo(e.repositorio) === normalizarRepo(a.repositorio))?.id !== a.id).map(a => <details key={`remoto-${a.id}`}><summary>Gerado · {repositorioCurto(a.repositorio)} · {a.sha.slice(0, 7)}</summary>{linha(estadoDe(a), a)}</details>)}
     </div>
   </section>;
+}
+
+/** O retrato identifica; somente a lista autorizada da API fornece o link e o prazo atuais. Ambiguidade não cria vínculo. */
+function geracaoDoPublicado(a: Artefato, locais?: ArtefatosLocais | null): number | null {
+  if (locais?.contrato !== 1) return null;
+  function corresponde(p: { idRemoto: number; tipo: string; sha: string; hash: string; tamanho: number }) {
+    return Number.isSafeInteger(p.idRemoto) && p.idRemoto > 0 && p.idRemoto === a.id && p.tipo === a.tipo
+      && /^[a-f0-9]{40}([a-f0-9]{24})?$/i.test(p.sha) && p.sha.toLowerCase() === a.sha.toLowerCase()
+      && p.hash.toLowerCase() === a.hash.toLowerCase() && p.tamanho === a.tamanho;
+  }
+  const geracoes = locais.artefatos.filter(g =>
+    (g.publicacao && corresponde(g.publicacao))
+    || (g.pacote && corresponde({ ...g.pacote, tipo: 'pacote' })));
+  return geracoes.length === 1 ? geracoes[0].id : null;
 }
 
 /**

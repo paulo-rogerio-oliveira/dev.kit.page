@@ -2,14 +2,21 @@ import { Link } from 'react-router-dom';
 import { useSessao } from '../../sessao';
 import type { EdicaoDaMatrix } from './useEdicaoMatrix';
 import type { CelulaMatrix, DocumentoMatrix } from '../../api/matrix';
-import { celulasAlteradas, exportarRascunho, igual, lerDefinicao } from './modelo';
+import { celulasAlteradas, contextoDa, criterioDa, evidenciaEsperadaDa, exportarRascunho, igual, obrigacoesDa, textoDa } from './modelo';
+import { impactosComCadastroAlterado } from './desenho';
 
+/** Os campos da célula para comparar revisões: os da ".1" como antes, e cada obrigação a mais com os seus. */
 function campos(c: CelulaMatrix | undefined): Record<string, string> {
   if (!c) return { Situação: 'Célula ausente nesta revisão' };
-  const d = lerDefinicao(c.justificativa);
-  return { Obrigação: d.obrigacao, Motivo: d.motivo, Ação: c.obrigacao, Aplicabilidade: c.aplicavel ? 'Obrigatório' : 'Não se aplica',
+  const [primeira, ...demais] = obrigacoesDa(c);
+  const base: Record<string, string> = { Obrigação: textoDa(primeira), Motivo: contextoDa(c), Ação: c.obrigacao, Aplicabilidade: c.aplicavel ? 'Obrigatório' : 'Não se aplica',
     Responsáveis: c.responsaveis.map(r => r.item ? `Item ${r.item} (${r.id})` : r.id).join(', ') || 'A definir',
-    'Como validar': c.criterio, 'Evidência esperada': c.evidenciaEsperada, Origem: c.origem };
+    'Como validar': criterioDa(c), 'Evidência esperada': evidenciaEsperadaDa(c), Origem: c.origem };
+  for (const o of demais) {
+    base[`Obrigação ${o.id}`] = o.desativacao ? `Desativada · ${o.desativacao.motivo} (${o.desativacao.origem}, ${o.desativacao.em.slice(0, 10)})` : textoDa(o);
+    base[`Como validar ${o.id}`] = o.criterio; base[`Evidência esperada ${o.id}`] = o.evidenciaEsperada; base[`Origem ${o.id}`] = o.origem;
+  }
+  return base;
 }
 
 export function ResumoDoDocumento({ documento: d }: { documento: DocumentoMatrix }) {
@@ -65,11 +72,13 @@ export function ConflitoDaMatrix({ edicao: e, acoesNoRodape = false }: { edicao:
 export function PreviaDaMatrix({ edicao: e, voltar, cabecalho = true }: { edicao: EdicaoDaMatrix; voltar?: () => void; cabecalho?: boolean }) {
   if (!e.previa) return null;
   const m = e.previa.mudancas;
+  const cadastro = impactosComCadastroAlterado(e.rascunho.base, e.documento);
   return <section className={cabecalho ? '' : 'mx-card'} aria-label="Revisar alterações antes de salvar"><h3>{cabecalho ? 'Revisar alterações antes de salvar' : 'Resumo da revisão'}</h3>
     {cabecalho && <p>Revisão r{e.versao} → r{e.previa.revisao.versao}</p>}
     <div className={cabecalho ? 'mx-card' : ''}>{cabecalho && <h4>Resumo da revisão</h4>}<p>{m.celulas.length} célula(s) alterada(s): {m.celulas.join(', ') || 'nenhuma obrigação do projeto'}</p>
       <p>Tasks afetadas: {m.responsaveis.join(', ') || 'nenhuma'}</p>
-      <p className="mx-nota">Ao salvar, a revisão fica disponível às tasks afetadas pela mesma API. Definições e avaliações anteriores permanecem no histórico; somente células alteradas precisam de nova avaliação.</p>
+      {cadastro.length > 0 && <p>Cadastro e rótulo do impacto alterados em {cadastro.join(', ')}: não derrubam as avaliações já feitas.</p>}
+      <p className="mx-nota">Ao salvar, a revisão fica disponível às tasks afetadas pela mesma API. Definições e avaliações anteriores permanecem no histórico; somente as obrigações alteradas precisam de nova avaliação.</p>
       {m.celulas.map(id => {
         const antes = e.rascunho.base.matriz?.celulas.find(c => c.id === id), depois = e.documento.matriz?.celulas.find(c => c.id === id);
         const a = campos(antes), b = campos(depois);

@@ -1,3 +1,5 @@
+import type { DecisaoHumanaDoItem, ImportacaoDaDecisao, ReservasDoCicloDoItem } from './cicloDosItens';
+
 export interface ReferenciaDeProposta { projeto: string; tela: string; versao: number; hash: string }
 export interface DesignDoItem { alteraTela: boolean; revisao: number; propostas: ReferenciaDeProposta[] }
 export interface ModeloDoProjeto { agente: string; modelo: string }
@@ -6,7 +8,14 @@ export interface ResumoDoProjeto {
   id: number; slug: string; nome: string; nivel: string; time: string; situacao: string; versao: number;
   atualizadoEm: string; papel: string; totalDeItens: number; itensConcluidos: number;
   itensEmExecucao: number; itensComPergunta: number; itensFalhos: number; progresso: number; temPendencias: boolean;
+  /** (boards-estados, item 5) A marca de disparo do host; ausente na API antiga e nula no aprovado que aguarda o disparo. */
+  disparadoEm?: string | null;
 }
+
+/** (boards-estados) Os três estados de um conjunto do espelho no Azure Boards; vazio é o padrão pela categoria do tipo. */
+export interface EstadosDoWorkItem { inicial?: string | null; execucao?: string | null; finalizacao?: string | null }
+/** (boards-estados) Os estados configurados no dev.kit para o work item pai e para os itens. O site só os mostra. */
+export interface EstadosNoBoard { pai?: EstadosDoWorkItem | null; itens?: EstadosDoWorkItem | null }
 export interface EdicaoDoItem {
   versaoEsperada: number; titulo: string; descricao: string; fluxo: string; agente: string; modelo: string;
   dependencias: number[]; componentes: string[]; prioridade: number;
@@ -17,6 +26,9 @@ export interface ItemDoProjeto {
   repositorios: string[]; componentes: string[]; dependencias: number[];
   onda: number; workItemId: number; situacao: string; tipo: string;
   prioridade: number; horas: number; branch: string; atualizadoEm?: string;
+  decisaoHumana?: DecisaoHumanaDoItem | null;
+  importacaoDaDecisao?: ImportacaoDaDecisao | null;
+  reservasDeEscrita?: ReservasDoCicloDoItem | null;
   design?: DesignDoItem | null;
   agente?: string | null; modelo?: string | null;
 }
@@ -37,10 +49,18 @@ export interface Projeto {
   branchesDasTasks?: string[];
   baseDoBranch?: string | null; fluxoPadrao?: string | null;
   agente?: string | null; modelo?: string | null; modelos?: ModeloDoProjeto[] | null; politicaDeFinalizacao?: PoliticaDoProjeto | null;
-  alteradoEm?: string | null; papel?: string;
+  alteradoEm?: string | null;
+  papel?: 'dono' | 'editor' | 'leitor' | '';
   /** Projecao operacional; itens conserva o cadastro historico. */
   itensDoGrafo?: number[] | null; pendenciaDoGrafo?: string | null;
   skillDoPacote?: string | null; skillsDoPacote?: OpcaoDeSkillDoPacote[] | null;
+  configuracaoDoPacote?: 'Debug' | 'Release' | null;
+  /**
+   * (boards-estados, item 5) Campos opcionais do host, ausentes na API e no dev.kit antigos: o nível do work item pai
+   * (`epic`, `feature` ou `requisito`; vazio é feature, e o `featureId` é o id do pai em qualquer nível), os estados do
+   * espelho e a marca de disparo (nula no aprovado que aguarda o disparo).
+   */
+  nivelNoBoard?: string | null; estadosNoBoard?: EstadosNoBoard | null; disparadoEm?: string | null;
 }
 
 /** A tela recebe somente metadados; conteúdo, comando e argumentos ficam no host. */
@@ -72,7 +92,7 @@ export interface OrigensDoPacote { tipo: 'origens-artefato'; projeto: string; re
 export interface ResultadoDoPacote {
   id: number; projetoId: number; tipo: string; repositorio: string; sha: string; situacao: string; link: string;
   validoAte: string | null; hash: string; tamanho: number; ambiente: string; detalhe: string; criadoEm: string; idRemoto: number;
-  estado: string; ciclo?: { estado: string; etapa: string; branch: string; pedidoId: string } | null;
+  estado: string; ciclo?: { estado: string; etapa: string; branch: string; pedidoId: string; configuracaoDoPacote?: 'Debug' | 'Release' | null } | null;
   produtor?: MetadadosDoProdutor | null;
 }
 export interface PedidoDoPacote { id: string; projetoId: number; criadoEm: string; estado: string; resultados: ResultadoDoPacote[] }
@@ -92,10 +112,11 @@ export interface ArtefatosDoProjeto { projetoId: number; slug: string; nome: str
 /**
  * A ação no projeto pelo site: o texto do comando `projeto` com `acao` (sem ela, o texto é o Novo projeto). (projeto visual, item
  * 7) `abrir-previa` pede ao app do dev para abrir a prévia local do `artefato` (o id do host) no navegador da máquina.
+ * `preview-local` opera a prévia local pela mesma fila (iniciar, consultar, abrir ou parar), com a receita e o conjunto do retrato.
  */
 export interface AcaoNoProjetoRemoto {
-  acao: 'artefato' | 'abrir-previa'; projeto: string; repositorio?: string; sha?: string; formato?: 'pacote' | 'preview'; retomar?: number;
-  conferir?: boolean; artefato?: number;
+  acao: 'artefato' | 'abrir-previa' | 'preview-local'; projeto: string; repositorio?: string; sha?: string; formato?: 'pacote' | 'preview'; retomar?: number;
+  conferir?: boolean; artefato?: number; receita?: string; aplicacao?: string; operacao?: string; versao?: number; conjunto?: string;
 }
 
 export interface OrigemDoArtefato {

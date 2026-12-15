@@ -218,6 +218,7 @@ public static class EndpointsDaConversa
             FalhaNaConversa.SemFila => (StatusCodes.Status409Conflict, ConversaV1.CodigoSemFila),
             FalhaNaConversa.MatrixPendente => (StatusCodes.Status409Conflict, "matrix-pendente"),
             FalhaNaConversa.TurnoEmAndamento => (StatusCodes.Status409Conflict, ConversaV1.CodigoTurnoEmAndamento),
+            FalhaNaConversa.TurnoIndisponivel => (StatusCodes.Status409Conflict, "turno-indisponivel"),
             FalhaNaConversa.IdEmUso => (StatusCodes.Status409Conflict, ConversaV1.CodigoIdEmUso),
             FalhaNaConversa.OutraMaquina => (StatusCodes.Status409Conflict, ConversaV1.CodigoOutraMaquina),
             FalhaNaConversa.Limite => (StatusCodes.Status429TooManyRequests, ConversaV1.CodigoLimiteDeEnvio),
