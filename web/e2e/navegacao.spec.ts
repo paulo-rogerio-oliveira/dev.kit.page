@@ -89,7 +89,8 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   const contexto = page.url();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Propostas visuais', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: 'Ver proposta fixada · v1' }).click();
+  // (projeto visual · item 11) A aba em painel e imagem: a tela e a versão da legenda do container levam à versão no Design.
+  await page.getByRole('link', { name: 'navegacao · v1', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Navegação de demonstração · v001' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Navegação de demonstração · v001' })).toBeVisible();

@@ -184,6 +184,7 @@ describe('A aba Propostas visuais do Board (projeto visual · item 5)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(INDISPONIVEL);
     expect(screen.queryByRole('img', { name: /proposta \(/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Ver proposta fixada/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('heading', { level: 3 })).queryByRole('link')).not.toBeInTheDocument();   // sem o hash conferido, sem link para o Design
     await clicar(cabecalho(2));
     await clicar(linha(2, 'plano', 6, '✗ não conferida'));
     expect(screen.getByRole('alert')).toHaveTextContent(AMBIGUA);
@@ -273,6 +274,9 @@ describe('A aba Propostas visuais em painel e imagem (projeto visual · item 11,
     // A legenda do container, como a proposta: a tela e a versão em negrito, o item em cinza.
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 1 · Item 1');
     expect(within(screen.getByRole('heading', { level: 3 })).getByText('plano · v6').tagName).toBe('STRONG');
+    // Conferida, a tela e a versão da legenda levam à versão no Design, com o hash fixado e a volta para a aba.
+    expect(within(screen.getByRole('heading', { level: 3 })).getByRole('link', { name: 'plano · v6' }))
+      .toHaveAttribute('href', `/design/15/plano/v6?hash=${versao.sha256}&retorno=%2F`);
     expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
     expect(imagens).toContain('15/plano/v6');
 

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { comRetorno } from '../navegacao';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ItemDoProjeto, ReferenciaDeProposta } from '../api/projetos';
 import type { ProjetoDeDesign, VersaoDeDesign } from '../api/tipos';
@@ -99,6 +101,7 @@ export async function resolverProposta(referencia: ReferenciaDeProposta, projeto
  * sempre ({@link resolverPropostas}): nenhuma imagem sem o hash fixado.
  */
 export function PropostasDoPlano({ token, itens, tratar }: { token: string; itens: ItemDoProjeto[]; tratar: (erro: unknown) => void }) {
+  const local = useLocation();
   const [resolvidas, setResolvidas] = useState<Map<string, PropostaResolvida>>(new Map());
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
@@ -185,9 +188,13 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
         })}
       </section>}
       <section className="cartao propostas-imagem" aria-label="Proposta selecionada" aria-busy={carregando}>
-        {/* A legenda, como a proposta: a tela e a versão em negrito, o item em cinza. */}
+        {/* A legenda, como a proposta: a tela e a versão em negrito, o item em cinza. Conferida, a tela e a versão levam à versão no
+            Design (com o hash fixado e a volta para cá): a entrada que o antigo "Ver proposta fixada" dava, sem botão no desenho. */}
         {!erro && linha && <h3 className="propostas-legenda">
-          <strong>{linha.ref.tela} · v{linha.ref.versao}</strong>{' '}<span>Item {linha.item.numero} · {linha.item.titulo}</span>
+          {resultado?.versao && resultado.projeto !== undefined
+            ? <Link className="propostas-legenda-link" to={comRetorno(`/design/${resultado.projeto}/${encodeURIComponent(linha.ref.tela)}/v${linha.ref.versao}?hash=${encodeURIComponent(linha.ref.hash)}`,
+                local.pathname + local.search + local.hash)}><strong>{linha.ref.tela} · v{linha.ref.versao}</strong></Link>
+            : <strong>{linha.ref.tela} · v{linha.ref.versao}</strong>}{' '}<span>Item {linha.item.numero} · {linha.item.titulo}</span>
         </h3>}
         <div className="propostas-imagem-area">
           {!erro && linha && (resultado?.versao

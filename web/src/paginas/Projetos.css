@@ -168,6 +168,9 @@
    a versão em negrito, o item em cinza. */
 .propostas-imagem .propostas-legenda { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--borda); font-size: .875rem; font-weight: 400; color: var(--texto-2); line-height: 1.5; overflow-wrap: anywhere; }
 .propostas-legenda strong { margin-right: 6px; color: var(--texto); font-weight: 700; }
+/* A tela e a versão conferidas levam à versão no Design: o texto da proposta, sublinhado só sob o mouse e no foco. */
+.propostas-legenda-link { color: inherit; text-decoration: none; }
+.propostas-legenda-link:hover strong, .propostas-legenda-link:focus-visible strong { text-decoration: underline; }
 /* O corpo no tom da página, como a proposta: a imagem ajustada à área, o aviso no lugar dela ou o estado. */
 .propostas-imagem-area { flex: 1; padding: 14px; background: var(--pagina); }
 .propostas-imagem-area .design-imagem { width: 100%; margin: 0; border-radius: 6px; }

@@ -99,8 +99,13 @@ describe('Projetos sincronizados', () => {
     expect(await acesso.findByText(/Seu papel:/)).toHaveTextContent('Leitor');
     expect(acesso.queryByRole('button', { name: 'Dar acesso' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Propostas visuais' }));
-    expect(await screen.findByText('repo-fixado/plano/v6')).toBeInTheDocument();
-    expect(screen.getByText(`SHA-256: ${referencia.hash}`)).toBeInTheDocument();
+    // (projeto visual · item 11) A referência fixada segue a mesma no painel e na legenda do container (tela e versão); o Design do
+    // leitor não a tem, então o aviso fica no lugar da imagem — e os textos da aba antiga (o hash por extenso) saíram.
+    const container = within(await screen.findByRole('region', { name: 'Proposta selecionada' }));
+    expect(await container.findByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 1 · Contratos');
+    expect(await container.findByRole('alert')).toHaveTextContent('Proposta fixada indisponível');
+    expect(within(screen.getByRole('region', { name: 'Propostas do item 1' })).getByRole('button', { pressed: true })).toHaveTextContent('✗ não conferida');
+    expect(screen.queryByText(/SHA-256/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Ondas$/ }));
     expect(await screen.findByText('Depende de: 1')).toBeInTheDocument();
     expect(envios).toBe(0);
@@ -115,11 +120,17 @@ describe('Projetos sincronizados', () => {
       http.get(`${API}/api/design/projetos`, () => HttpResponse.json([])),
     );
     renderizar('/projetos?visao=propostas', tokenDoDev());
-    expect(await screen.findByText('repo-congelado/plano/v6')).toBeInTheDocument();
-    expect(screen.getByText(`SHA-256: ${ref.hash}`)).toBeInTheDocument();
-    expect(screen.getByText('Revisão 2 · Altera tela')).toBeInTheDocument();
-    expect(await screen.findByText(/Proposta fixada indisponível/)).toBeInTheDocument();
+    // (projeto visual · item 11) Sem o Design, a referência fixada segue a mesma (tela e versão) no painel e na legenda, sem outra
+    // versão no lugar: o aviso fica no lugar da imagem, sem imagem nenhuma, sem o "Ver proposta fixada" e sem os textos da aba antiga.
+    const container = within(await screen.findByRole('region', { name: 'Proposta selecionada' }));
+    expect(await container.findByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 1 · Contratos');
+    expect(await container.findByRole('alert')).toHaveTextContent('Proposta fixada indisponível');
+    expect(container.queryByRole('img')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Propostas do item 1' })).getByRole('button', { pressed: true })).toHaveTextContent('✗ não conferida');
+    expect(screen.queryByText(/SHA-256/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Revisão 2 · Altera tela')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Ver proposta fixada/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ver proposta fixada/ })).not.toBeInTheDocument();
   });
 
   it('onda e andamento usam o grafo formal e preservam a fonte histórica recebida', async () => {
