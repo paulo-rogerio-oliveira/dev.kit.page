@@ -2,7 +2,7 @@ import type { CelulaMatrix, DocumentoMatrix, RegistroMatrix, RevisaoMatrix } fro
 import {
   adicionarAvaliacao, ajustar, AVALIACOES_PADRAO, caminhoDaSeta, chipsDeEvidencia, colunas, definirEvidencia, definirResponsavel,
   desligarLayerNova, documentoDoDesenho, editarImpacto, espalharRotulos, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
-  lerDesenho, lerDesenhoDoRecorte, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
+  lerDesenho, lerDesenhoDoRecorte, linhaDoCartao, linhasDosChips, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
   posicoesEfetivas, previaDoGesto, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, ROTULO_DA_SETA, semDecisaoDoCartao, textoDaEvidencia, alturaEstimada,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
@@ -150,6 +150,17 @@ describe('posições, Organizar, Ajustar e setas', () => {
     const [rv] = espalharRotulos([volta], cartoes);
     expect(dentroDe(rv)).toBe(false);
     expect(rv.x).toBeGreaterThan(LARGURA_DO_CARTAO + 400);
+  });
+
+  it('a altura estimada conta as linhas que os chips ocupam de verdade: rótulos longos ficam um ou dois por linha, não três', () => {
+    expect(linhasDosChips(['Serviço', 'Desktop', 'Board'])).toBe(1);
+    expect(linhasDosChips(['Resultado por célula · Desktop', 'Vincular versão · Page', 'Entregar recorte · Serviço'])).toBe(3);
+    const chat = ler().cartoes.find(c => c.componente === 'chat-da-task')!;
+    const curto = { ...chat, avaliacoes: chat.avaliacoes.map((a, i) => ({ ...a, texto: i === 0 ? 'Código' : 'Visual', layers: [] })) };
+    const longo = { ...chat, avaliacoes: chat.avaliacoes.map(a => ({ ...a, texto: 'Resultado por célula da matriz de impacto na largura inteira do cartão', layers: [] })) };
+    // Dois chips curtos cabem na mesma linha; dois longos, um por linha: o cartão fica mais alto.
+    expect(alturaEstimada(longo) - alturaEstimada(curto)).toBe(24);
+    expect(alturaEstimada(chat)).toBeGreaterThan(96);
   });
 
   it('Ajustar cabe os cartões na área entre 50% e 150%', () => {

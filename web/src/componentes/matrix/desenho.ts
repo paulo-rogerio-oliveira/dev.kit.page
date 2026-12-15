@@ -149,11 +149,23 @@ export const LARGURA_DO_CARTAO = 250;
 export const ESPACO_ENTRE_COLUNAS = 40;
 export const ESPACO_ENTRE_CARTOES = 40;
 export const MARGEM_DO_DESENHO = 16;
-/** A altura que o cartão ocupa antes de medido (os chips em linhas de três). */
+/**
+ * As linhas que os chips ocupam na largura útil do cartão: cada chip mede o texto (11 px, ~6,2 px por letra) mais o molde e o ponto, e
+ * a linha quebra quando o próximo não cabe. Os rótulos longos ("Resultado por célula · Desktop") ficam um ou dois por linha, não três.
+ */
+export function linhasDosChips(textos: string[], largura = LARGURA_DO_CARTAO - 24): number {
+  if (!textos.length) return 0;
+  let linhas = 1, usado = 0;
+  for (const t of textos) {
+    const w = 26 + t.length * 6.2;
+    if (usado > 0 && usado + 6 + w > largura) { linhas++; usado = w; } else usado += (usado > 0 ? 6 : 0) + w;
+  }
+  return linhas;
+}
+/** A altura que o cartão ocupa antes de medido: os chips de cima e os de baixo pelas linhas que realmente ocupam. */
 export function alturaEstimada(c: CartaoDoDesenho): number {
-  const linhas = (n: number) => Math.ceil(n / 3);
-  const topo = linhas(layersLigadas(c).length + layersSemDecisao(c).length);
-  const baixo = linhas(c.avaliacoes.length) + linhas(evidenciasDoCartao(c).length);
+  const topo = linhasDosChips([...layersLigadas(c).map(l => l.nome), ...layersSemDecisao(c).map(rotuloSemDecisao)]);
+  const baixo = linhasDosChips([...c.avaliacoes.map(a => rotuloDaAvaliacao(a, c.layers)), ...chipsDeEvidencia(c).map(x => x.nome)]);
   return 96 + (topo ? 12 + topo * 24 : 0) + (baixo ? 12 + baixo * 24 : 22) + (c.rotulo ? 18 : 0);
 }
 

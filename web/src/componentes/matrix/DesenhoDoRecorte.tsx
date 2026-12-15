@@ -70,7 +70,8 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   const artigo = (c: CartaoDoRecorte, naLista = false) => {
     // A não aplicável não vira chip, como no desenho da matriz; as layers da task levam o fio azul.
     const chips = c.layers.filter(l => l.estado !== 'nao-se-aplica');
-    return <article key={c.componente} ref={el => { if (el) cartoesRefs.current.set(c.componente, el); else cartoesRefs.current.delete(c.componente); }}
+    // Só o cartão do quadro é medido: o da lista (oculto no desktop) não tem altura e não pode tomar a medida dele.
+    return <article key={c.componente} ref={naLista ? undefined : el => { if (el) cartoesRefs.current.set(c.componente, el); else cartoesRefs.current.delete(c.componente); }}
       className={`mx-cartao ${naLista ? '' : 'mx-cartao-quadro '}${c.sua ? 'mx-cartao-sua' : 'mx-cartao-vizinho'}`} style={naLista ? undefined : { left: posicoes[c.componente].x, top: posicoes[c.componente].y }}
       aria-label={`Impacto ${c.nome}${c.sua ? ' · célula desta task' : ' · vizinho do recorte'}`} data-componente={c.componente}>
       {chips.length > 0 && <div className="mx-cartao-chips mx-cartao-topo">{chips.map(l =>
