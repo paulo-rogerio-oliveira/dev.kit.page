@@ -88,6 +88,10 @@ export const servidor = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       return res.end(`<script>sessionStorage.setItem('devkitpage.sessao',${JSON.stringify(JSON.stringify(sessao))});location.replace('/projetos?slug=visual&visao=propostas');</script>`);
     }
+    if (url.pathname === '/__espera') {
+      await new Promise(pronto => setTimeout(pronto, 100));
+      res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
+    }
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/projetos/resumos') return json(res, [resumo]);
       if (url.pathname === '/api/projetos/1') return json(res, projeto);
@@ -130,6 +134,11 @@ export const servidor = createServer(async (req, res) => {
         const linha=()=>[...document.querySelectorAll('button.propostas-linha')].find(b=>b.textContent.includes('fixes-board-ondas'));
         if(!await esperar(linha))return;
         linha().click();
+        // A captura do devcli fotografa quando acaba o tempo virtual do Edge headless, que corre sem esperar as miniaturas (baixadas
+        // quando o observador as vê): um pedido pendente segura o relógio virtual até a imagem e as miniaturas da lista aberta chegarem.
+        const pronto=()=>!document.querySelector('.propostas-corpo .design-imagem-carregando')
+          &&[...document.querySelectorAll('.propostas-corpo img')].every(i=>i.complete&&i.naturalWidth>0);
+        for(let n=0;n<60&&!pronto();n++)await fetch('/__espera',{cache:'no-store'});
       })();
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
