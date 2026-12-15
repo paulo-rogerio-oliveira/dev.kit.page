@@ -11,17 +11,25 @@ const arquivo = (url: string) => join(PUBLICO, ...url.split('/').filter(Boolean)
 /** Os capítulos do roteiro da vitrine, na ordem em que aparecem, sem repetir. */
 const capitulos = () => [...new Set(VITRINE.slides.map((s) => s.capitulo))];
 
+/** As capturas de cada capítulo, na ordem dos quadros. */
+const telasPorCapitulo = () => Object.fromEntries(capitulos().map((nome) => [nome, VITRINE.slides.filter((s) => s.capitulo === nome).map((s) => s.tela?.arquivo)]));
+
 /**
- * A luminância do primeiro pixel de um PNG de 8 bits, RGB(A) e sem entrelaçamento. O primeiro pixel da primeira
- * linha não tem vizinho: qualquer filtro do PNG o deixa igual ao byte lido — dá para sabê-lo sem decodificar a imagem.
+ * A luminância MÉDIA de um PNG de 8 bits, RGB(A) e sem entrelaçamento: infla os pixels e desfaz o filtro de cada linha
+ * (None, Sub, Up, Average e Paeth). A média da imagem inteira é o tema: uma captura escura não passa mesmo com a borda
+ * branca de 1 px que as capturas de janela trazem, que bastaria para enganar a leitura do primeiro pixel.
  */
-function luminanciaDoPrimeiroPixel(png: Buffer): number {
+function luminanciaMedia(png: Buffer): number {
   const idat: Buffer[] = [];
+  let largura = 0;
+  let altura = 0;
   let bytesPorPixel = 0;
   for (let deslocamento = 8; deslocamento < png.length; ) {
     const tamanho = png.readUInt32BE(deslocamento);
     const tipo = png.toString('ascii', deslocamento + 4, deslocamento + 8);
     if (tipo === 'IHDR') {
+      largura = png.readUInt32BE(deslocamento + 8);
+      altura = png.readUInt32BE(deslocamento + 12);
       const [profundidade, cor, , , entrelacado] = png.subarray(deslocamento + 16, deslocamento + 21);
       const valido = profundidade === 8 && entrelacado === 0 && (cor === 2 || cor === 6);
       if (!valido) throw new Error(`PNG esperado de 8 bits, RGB(A) e sem entrelaçamento (veio ${profundidade} bits, cor ${cor}, entrelaçado ${entrelacado}).`);
@@ -30,32 +38,84 @@ function luminanciaDoPrimeiroPixel(png: Buffer): number {
     if (tipo === 'IDAT') idat.push(png.subarray(deslocamento + 8, deslocamento + 8 + tamanho));
     deslocamento += 12 + tamanho;
   }
-  const [r, g, b] = inflateSync(Buffer.concat(idat)).subarray(1, 1 + bytesPorPixel);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const bruto = inflateSync(Buffer.concat(idat));
+  const linha = largura * bytesPorPixel;
+  const pixels = Buffer.alloc(linha * altura);
+  let soma = 0;
+  for (let y = 0; y < altura; y++) {
+    const filtro = bruto[y * (linha + 1)];
+    const origem = y * (linha + 1) + 1;
+    for (let i = 0; i < linha; i++) {
+      const a = i >= bytesPorPixel ? pixels[y * linha + i - bytesPorPixel] : 0;
+      const b = y > 0 ? pixels[(y - 1) * linha + i] : 0;
+      const c = i >= bytesPorPixel && y > 0 ? pixels[(y - 1) * linha + i - bytesPorPixel] : 0;
+      let valor = bruto[origem + i];
+      if (filtro === 1) valor += a;
+      else if (filtro === 2) valor += b;
+      else if (filtro === 3) valor += (a + b) >> 1;
+      else if (filtro === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        valor += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else if (filtro !== 0) throw new Error(`Filtro ${filtro} do PNG não é dos cinco do formato.`);
+      pixels[y * linha + i] = valor & 255;
+    }
+    for (let x = 0; x < largura; x++) {
+      const p = y * linha + x * bytesPorPixel;
+      soma += 0.2126 * pixels[p] + 0.7152 * pixels[p + 1] + 0.0722 * pixels[p + 2];
+    }
+  }
+  return soma / (largura * altura);
 }
 
 describe('a vitrine do tour em tema claro', () => {
-  it('tem os quatro capítulos do roteiro, na ordem, e todo quadro pertence a um deles', () => {
+  it('tem os nove capítulos do caminho de um projeto, na ordem, e todo quadro pertence a um deles', () => {
     expect(VITRINE.nome).toBe('vitrine');
     expect(VITRINE.fundo).toBe('claro');
-    expect(capitulos()).toEqual(['Orquestrador', 'Acessar os fluxos', 'Ajustar um requisito', 'Conclusão do projeto']);
+    expect(capitulos()).toEqual([
+      'Tela principal', 'Iniciar um projeto', 'Propostas visuais', 'Orquestrador iterando', 'Aprovar o projeto',
+      'Disparar o projeto', 'Fluxos básicos rodando', 'Projeto finalizado', 'Chamada',
+    ]);
     for (const slide of VITRINE.slides) expect(slide.capitulo, slide.tipo).toBeTruthy();
   });
 
-  it('o capítulo do Orquestrador vem da tela de projeto e mostra também a matriz de impacto', () => {
-    const telas = VITRINE.slides.filter((s) => s.capitulo === 'Orquestrador').map((s) => s.tela?.arquivo);
-    expect(telas).toEqual(['tela-projeto-claro.png', 'tela-matriz-claro.png']);
+  it('cada capítulo usa as telas do caminho: o formulário e o pedido do plano, as propostas, o plano e os dois diálogos, a execução', () => {
+    expect(telasPorCapitulo()).toEqual({
+      'Tela principal': ['tela-principal-claro.png'],
+      'Iniciar um projeto': ['tela-novo-projeto-claro.png', 'tela-pedir-plano-claro.png'],
+      'Propostas visuais': ['tela-propostas-claro.png'],
+      'Orquestrador iterando': ['tela-principal-claro.png'],
+      'Aprovar o projeto': ['tela-plano-claro.png', 'tela-aprovar-claro.png'],
+      'Disparar o projeto': ['tela-disparo-claro.png', 'tela-disparar-claro.png'],
+      'Fluxos básicos rodando': ['tela-execucao-claro.png', 'tela-fluxos-claro.png'],
+      'Projeto finalizado': ['tela-principal-claro.png'],
+      'Chamada': ['tela-chamada-claro.png'],
+    });
   });
 
-  it('cada capítulo abre por uma captura em tema claro que existe em public/capturas, com os destaques dentro dela', () => {
+  it('abre com a tela principal inteira, e cada quadro começa no enquadramento mais aberto e só se aproxima', () => {
+    const [primeiro] = VITRINE.slides;
+    expect(primeiro?.capitulo).toBe('Tela principal');
+    expect(primeiro?.passos?.[0].zoom).toBe(1);
+    // Com zoom 1 a captura tem a altura do vídeo: a largura escalada não pode passar da do vídeo, senão a janela é cortada.
+    expect((primeiro!.tela!.largura * 720) / primeiro!.tela!.altura).toBeLessThanOrEqual(1280);
+    for (const slide of VITRINE.slides) {
+      const zooms = slide.passos!.map((passo) => passo.zoom);
+      expect(zooms[0], slide.tela?.arquivo).toBe(Math.min(...zooms));
+    }
+  });
+
+  it('usa só capturas em tema claro que existem em public/capturas, com os destaques dentro delas', () => {
     for (const slide of VITRINE.slides) {
       if (slide.tipo !== 'tela') continue;
       const { arquivo: nome, largura, altura } = slide.tela!;
       expect(nome).toMatch(/-claro\.png$/);
       const caminho = arquivo(`/capturas/${nome}`);
       expect(existsSync(caminho), caminho).toBe(true);
-      // O tema claro conferido no pixel: uma captura escura (a da home dá ~28) não passaria.
-      expect(luminanciaDoPrimeiroPixel(readFileSync(caminho)), nome).toBeGreaterThan(200);
+      // O tema claro conferido na imagem inteira: uma captura escura (a da home dá ~28 de média) não passaria.
+      expect(luminanciaMedia(readFileSync(caminho)), nome).toBeGreaterThan(150);
       const passos = slide.passos!;
       expect(passos.length).toBeGreaterThan(0);
       for (const { em, destaque } of passos) {
@@ -68,17 +128,18 @@ describe('a vitrine do tour em tema claro', () => {
     }
   });
 
-  it('termina no quadro composto da conclusão, com o título e os itens, e dura 44 s', () => {
+  it('termina na chamada da landing, aproximando os botões, e dura 53 s', () => {
     const ultimo = VITRINE.slides.at(-1)!;
-    expect(ultimo.tipo).toBe('cartao');
-    expect(ultimo.capitulo).toBe('Conclusão do projeto');
-    expect(ultimo.titulo).toBe('Projeto concluído');
-    expect(ultimo.itens).toEqual([
-      'Entrega avaliada com a nota mínima de cada avaliador',
-      'Itens integrados no branch do projeto',
-      'A Pull Request do projeto aguarda a sua revisão',
-    ]);
-    expect(VITRINE.slides.reduce((soma, slide) => soma + slide.duracao, 0)).toBe(44);
+    expect(ultimo.tipo).toBe('tela');
+    expect(ultimo.capitulo).toBe('Chamada');
+    expect(ultimo.tela?.arquivo).toBe('tela-chamada-claro.png');
+    const [x, y, largura, altura] = ultimo.passos!.at(-1)!.destaque;
+    // Os botões "Quero uma demonstração" e "Entrar", no canto direito do cartão da chamada.
+    expect(x).toBeGreaterThan(800);
+    expect(x + largura).toBeLessThanOrEqual(ultimo.tela!.largura);
+    expect(y).toBeGreaterThan(375);
+    expect(y + altura).toBeLessThanOrEqual(547);
+    expect(VITRINE.slides.reduce((soma, slide) => soma + slide.duracao, 0)).toBe(53);
   });
 
   it('não tem legenda por cima do vídeo, como as mídias da home (US #467)', () => {
@@ -91,10 +152,9 @@ describe('a vitrine do tour em tema claro', () => {
   it('o documento do gravador empilha os quadros no palco claro, com as capturas e sem legenda', () => {
     const { total, documento } = html(VITRINE);
 
-    expect(total).toBe(44);
+    expect(total).toBe(53);
     expect(documento.match(/<section class="slide slide-claro s\d+-slide">/g)).toHaveLength(VITRINE.slides.length);
     expect(documento).not.toContain('class="legenda');
-    expect(documento).toContain('<h1>Projeto concluído</h1>');
     for (const slide of VITRINE.slides) {
       if (slide.tipo !== 'tela') continue;
       const png = readFileSync(arquivo(`/capturas/${slide.tela!.arquivo}`)).toString('base64');
@@ -102,7 +162,7 @@ describe('a vitrine do tour em tema claro', () => {
     }
   });
 
-  it('nenhuma animação repete um instante: com o quadro inicial sem fade, ele esvaía ao longo do quadro inteiro', () => {
+  it('nenhuma animação repete um instante: com o quadro inicial sem fade, ele esvaia ao longo do quadro inteiro', () => {
     // As mídias da home usam a mesma janela(): a correção não pode ter mudado o documento delas.
     for (const midia of [...MIDIAS, VITRINE]) {
       const { documento } = html(midia);

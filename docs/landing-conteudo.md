@@ -169,23 +169,30 @@ campo `legenda` do recurso.
 
 ### A vitrine do tour em tema claro (`vitrine`)
 
-Além das mídias da home, o roteiro grava a **vitrine**: o tour do dev.kit em TEMA CLARO, num palco claro
-(`fundo: 'claro'`), em quatro capítulos na ordem do roteiro — e que a home **ainda não usa** (fica em
-`public/midia` para a entrada na landing que vier depois; o `landing.test.ts` a separa das mídias da home e o
-`vitrine.test.ts` a confere). Dura 44 s e, como as da home, não tem legenda por cima do vídeo.
+Além das mídias da home, o roteiro grava a **vitrine**: o caminho de um projeto no dev.kit, em TEMA CLARO e num
+palco claro (`fundo: 'claro'`), da tela principal inteira até a chamada da landing — e que a home **ainda não usa**
+(fica em `public/midia` para a entrada na landing que vier depois; o `landing.test.ts` a separa das mídias da
+home e o `vitrine.test.ts` a confere). Dura 53 s e, como as da home, não tem legenda por cima do vídeo. Cada
+tela entra inteira (zoom 1) antes de aproximar o que importa.
 
 | Capítulo | Quadros | O que aparece (captura em `public/capturas`) |
 |---|---|---|
-| Orquestrador | 6 s | o projeto no Orquestrador: "Chat com work item como recurso · aprovado, aguardando disparo" → as abas Plano · Ondas · Impactos · **Propostas visuais** · Entregas · Histórico — `tela-projeto-claro.png` (projeto-impactos-desenho v007) |
-| Orquestrador | 6 s | a matriz de impacto: "Preencher com Orquestrador" → a grade de componentes × aplicações, com as obrigações de cada célula — `tela-matriz-claro.png` (matrix-task-grade v009) |
-| Acessar os fluxos | 9 s | o fluxo "Exemplo: planejar e executar" inteiro → os avaliadores do planejamento e da implementação, que devolvem a nota → "ao cumprir o objetivo", o fechamento no destino — `tela-fluxos-claro.png` (fluxos-aba v009) |
-| Ajustar um requisito | 9 s | o desenvolvedor escreve o ajuste na conversa da task → o agente responde com a correção e a tela → a evidência (o print, o log e o csv) — `tela-task-claro.png` (chat-task v006) |
-| Conclusão do projeto | 14 s | o fechamento do item → "OBJETIVO CUMPRIDO — conferido pelo dev.kit com as notas dos avaliadores" (`tela-fechamento-claro.png`, fechamento-reaproveitado v001) → a onda integrada no branch do projeto (`tela-projetos-claro.png`, executando-projetos v001) → o quadro final composto, "Projeto concluído" (o `tipo: 'cartao'` do gravador) |
+| Tela principal | 3,5 s | a janela inteira, com o chat do Orquestrador no centro e o painel "Com você" à direita — `tela-principal-claro.png` (visual-board-principal v001, 1920×1080) |
+| Iniciar um projeto | 9 s | o formulário **Novo projeto** (repositório, branch próprio e nome) → a autonomia "O Orquestrador dispara" e **Pedir o plano ao Orquestrador** — `tela-novo-projeto-claro.png` (projetos-criacao v018) e `tela-pedir-plano-claro.png` (boards-estados-novo-light v011) |
+| Propostas visuais | 4,5 s | a galeria do Design com as telas enviadas ao Orquestrador → as propostas gravadas como versões novas ("Abrir no painel Design") — `tela-propostas-claro.png` (chat-orquestrador v004) |
+| Orquestrador iterando | 4,5 s | o pedido no chat e a resposta do Orquestrador → "Agente · está trabalhando…", com o contexto da mensagem — `tela-principal-claro.png` |
+| Aprovar o projeto | 7,5 s | o plano do Orquestrador, "aguardando a sua aprovação" → **Aprovar plano** → a confirmação (cria os itens no Azure Boards; nada é disparado ainda) — `tela-plano-claro.png` e `tela-aprovar-claro.png` |
+| Disparar o projeto | 7,5 s | "Aprovado · aguardando disparo" → **Disparar projeto** → a confirmação (a onda 1 começa agora; as seguintes o Orquestrador abre sozinho) — `tela-disparo-claro.png` (boards-estados-plano-light v011) e `tela-disparar-claro.png` |
+| Fluxos básicos rodando | 7,5 s | o projeto "Em execução": 2 rodando, 3 planejados → a onda 1 com os itens rodando → o fluxo "Exemplo: planejar e executar" com 3 execuções em andamento — `tela-execucao-claro.png` (boards-estados-plano-execucao-light v008) e `tela-fluxos-claro.png` (fluxos-aba v009) |
+| Projeto finalizado | 4,5 s | o painel lateral: um projeto rodando e **deploy-azure v2 · 9 de 9 itens**, com a PR aberta e verde — `tela-principal-claro.png` |
+| Chamada | 4,5 s | a chamada da landing, "Veja o dev.kit numa task do seu time" → **Quero uma demonstração** — `tela-chamada-claro.png` (a seção `#comecar` do site compilado) |
 
-As capturas são do projeto de design do git.kit, com **dados de demonstração** e sem caminho de usuário
-(a `chat-task` v001 trazia um e ficou de fora). O quadro final é composto na identidade do tema claro porque
-nenhuma captura em tema claro mostra um projeto concluído. O `vitrine.test.ts` confere o tema no primeiro
-pixel de cada captura, os capítulos, os destaques dentro da tela, o documento do gravador e o orçamento — e
+As capturas são do projeto de design do git.kit, com **dados de demonstração** e sem caminho de usuário. As
+do plano e dos dois diálogos vêm das capturas de contexto do modal: o véu do diálogo foi tirado da tela do
+plano e cada recorte de diálogo foi composto sobre o seu contexto (a moldura da janela, da captura clara da
+mesma tela). Com quase um minuto, a vitrine usa um `-crf` maior que o das mídias da home (`crf` da mídia no
+roteiro) para caber no orçamento. O `vitrine.test.ts` confere o tema na luminância média de cada captura, os
+capítulos e as telas de cada um, os destaques dentro da tela, o documento do gravador e o orçamento — e
 guarda a correção do gravador em que o quadro inicial de uma mídia com vários quadros esvaía ao longo do quadro
 (dois pontos da animação no mesmo instante).
 

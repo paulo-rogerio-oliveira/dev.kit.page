@@ -134,24 +134,6 @@ function slideDeTerminal(slide, id, inicio, total) {
   };
 }
 
-/** O quadro composto (o "cartão" do roteiro): a marca, o título e os itens na identidade do tema claro, entrando um a um. */
-function slideDeCartao(slide, id, inicio, total) {
-  const assentar = 'translate(-50%, -50%)';
-  let css = keyframes(`${id}-cartao`, [
-    [inicio, `opacity: 0; transform: translate(-50%, calc(-50% + 18px)); animation-timing-function: ease-out`],
-    [inicio + 0.8, `opacity: 1; transform: ${assentar}`],
-    [total, `opacity: 1; transform: ${assentar}`],
-  ], total);
-  const itens = slide.itens.map((item, i) => {
-    css += janela(`${id}-n${i}`, inicio + 0.9 + i * 0.35, total, total, 0.35);
-    return `<li class="${id}-n${i}">${escapar(item)}</li>`;
-  }).join('');
-  return {
-    css,
-    html: `<div class="cartao ${id}-cartao"><div class="cartao-marca">dev<b>.</b>kit</div><h1>${escapar(slide.titulo)}</h1><ul>${itens}</ul></div>`,
-  };
-}
-
 const ESTILO = `
 * { box-sizing: border-box; }
 html, body { margin: 0; width: ${LARGURA}px; height: ${ALTURA}px; overflow: hidden; background: #0d0d0d; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -175,13 +157,6 @@ html, body { margin: 0; width: ${LARGURA}px; height: ${ALTURA}px; overflow: hidd
 /* O palco claro da vitrine (fundo: 'claro'): a identidade do tema claro do app, para as capturas claras. */
 .slide-claro { background: radial-gradient(circle at 30% 20%, #ffffff, #f1f1ef 70%); }
 .slide-claro .recorte { box-shadow: 0 0 0 1px rgba(32, 37, 46, 0.06), 0 24px 70px rgba(32, 37, 46, 0.18); }
-.cartao { position: absolute; left: 50%; top: 50%; width: 840px; padding: 58px 66px 54px; border-radius: 20px; background: #ffffff;
-  border: 1px solid #dce1e8; box-shadow: 0 30px 80px rgba(32, 37, 46, 0.14); }
-.cartao-marca { font-size: 28px; font-weight: 700; color: #20252e; } .cartao-marca b { color: #e2261c; }
-.cartao h1 { margin: 14px 0 0; font-size: 64px; line-height: 1.08; color: #20252e; }
-.cartao ul { list-style: none; margin: 32px 0 0; padding: 0; }
-.cartao li { position: relative; padding-left: 44px; font-size: 26px; line-height: 1.5; color: #20252e; }
-.cartao li::before { content: '✓'; position: absolute; left: 0; top: 0; font-weight: 700; color: #246a3b; }
 `;
 
 /** O HTML da mídia inteira: os slides empilhados, cada um visível na sua janela de tempo. */
@@ -192,8 +167,7 @@ export function html(midia) {
   let inicio = 0;
   midia.slides.forEach((slide, i) => {
     const id = `s${i}`;
-    const parte = slide.tipo === 'tela' ? slideDeTela(slide, id, inicio, total)
-      : slide.tipo === 'cartao' ? slideDeCartao(slide, id, inicio, total) : slideDeTerminal(slide, id, inicio, total);
+    const parte = slide.tipo === 'tela' ? slideDeTela(slide, id, inicio, total) : slideDeTerminal(slide, id, inicio, total);
     css += janela(`${id}-slide`, inicio, i === midia.slides.length - 1 ? total : inicio + slide.duracao + 0.4, total, inicio === 0 ? 0 : 0.4) + parte.css;
     corpo += `<section class="slide${midia.fundo === 'claro' ? ' slide-claro' : ''} ${id}-slide">${parte.html}</section>`;
     inicio += slide.duracao;
@@ -221,8 +195,9 @@ async function gravar(pagina, midia) {
     }
     const entrada = ['-framerate', String(FPS), '-i', join(quadros, '%04d.png')];
     const destino = (ext) => join(SAIDA, `${midia.nome}.${ext}`);
-    ffmpeg(...entrada, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', destino('mp4'));
-    ffmpeg(...entrada, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', destino('webm'));
+    // O -crf padrão é o das mídias da home; uma mídia com o orçamento apertado pede outro em `crf: { mp4, webm }`.
+    ffmpeg(...entrada, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(midia.crf?.mp4 ?? 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', destino('mp4'));
+    ffmpeg(...entrada, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(midia.crf?.webm ?? 40), '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', destino('webm'));
     ffmpeg('-i', join(quadros, '0000.png'), '-q:v', '4', destino('jpg'));
     if (PASTA_DOS_GIFS) {
       // O GIF: metade dos quadros e 800px de largura, com a paleta tirada do próprio vídeo (128 cores).

@@ -17,22 +17,21 @@ export interface Passo {
 }
 
 export interface Slide {
-  tipo: 'tela' | 'terminal' | 'cartao';
+  tipo: 'tela' | 'terminal';
   duracao: number;
   /** O capítulo do roteiro a que o quadro pertence (os da vitrine). */
   capitulo?: string;
   tela?: Tela;
   passos?: Passo[];
   legenda?: string;
-  /** Do quadro composto (cartao): o título e os itens, na identidade do tema claro. */
-  titulo?: string;
-  itens?: string[];
 }
 
 export interface MidiaDoRoteiro {
   nome: string;
   /** O palco atrás da captura: o escuro da marca (padrão) ou o claro do app (a vitrine). */
   fundo?: 'escuro' | 'claro';
+  /** O -crf de cada formato quando a mídia pede outro (orçamento apertado); sem ele, o padrão das mídias da home. */
+  crf?: { mp4?: number; webm?: number };
   slides: Slide[];
 }
 
