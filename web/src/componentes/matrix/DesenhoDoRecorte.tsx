@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DocumentoMatrix, MapaMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
   ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, espalharRotulos, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
@@ -40,11 +40,18 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   const cartaoDe = (id: string) => cartoes.find(c => c.componente === id);
   function ajustarAoQuadro() {
     const el = area.current;
-    if (!el) return;
+    if (!el || !el.clientWidth || !el.clientHeight) return;
     const a = ajustar(posicoes, alturas, el.clientWidth, el.clientHeight);
     setZoom(a.zoom);
     requestAnimationFrame(() => el.scrollTo?.({ left: a.x, top: a.y }));
   }
+  // O Ajustar da primeira leitura, com as alturas já medidas: o recorte inteiro cabe na aba ao abrir (depois, o zoom é do dev).
+  const ajustouNaLeitura = useRef(false);
+  useEffect(() => {
+    if (ajustouNaLeitura.current) return;
+    const id = requestAnimationFrame(() => { ajustouNaLeitura.current = true; ajustarAoQuadro(); });
+    return () => cancelAnimationFrame(id);
+  }, [alturas]);
   // As setas: os pontos de saída e de chegada se repartem pela altura do cartão, na ordem vertical dos outros cartões.
   const lados = (lista: typeof setas, chave: 'origem' | 'destino', outro: 'origem' | 'destino') => {
     const grupos = new Map<string, typeof setas>();
