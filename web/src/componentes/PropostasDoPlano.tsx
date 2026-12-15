@@ -185,20 +185,20 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
         })}
       </section>}
       <section className="cartao propostas-imagem" aria-label="Proposta selecionada" aria-busy={carregando}>
-        {!erro && linha && <>
-          <h3 className="propostas-legenda">
-            <strong>{linha.ref.tela}</strong>
-            <span> · v{linha.ref.versao} · Item {linha.item.numero} · {linha.item.titulo}</span>
-          </h3>
-          {resultado?.versao
+        {/* A legenda, como a proposta: a tela e a versão em negrito, o item em cinza. */}
+        {!erro && linha && <h3 className="propostas-legenda">
+          <strong>{linha.ref.tela} · v{linha.ref.versao}</strong>{' '}<span>Item {linha.item.numero} · {linha.item.titulo}</span>
+        </h3>}
+        <div className="propostas-imagem-area">
+          {!erro && linha && (resultado?.versao
             // A imagem da proposta selecionada, ajustada à área: só a versão cujo hash bate com o fixado chega aqui.
             ? <ImagemDaVersao token={token} versao={resultado.versao} tratar={tratar} />
             : resultado?.erro
               // Hash divergente ou arquivo ausente: o aviso fica no lugar da imagem, nunca a imagem sem conferir.
               ? <p role="alert" className="propostas-aviso"><strong>Proposta não conferida</strong>{resultado.erro}</p>
-              : <p role="status" className="propostas-status">Conferindo a proposta…</p>}
-        </>}
-        {!erro && !linha && <p className="propostas-status">{carregando ? 'Conferindo as propostas fixadas…' : 'Nenhuma proposta fixada no planejamento.'}</p>}
+              : <p role="status" className="propostas-status">Conferindo a proposta…</p>)}
+          {!erro && !linha && <p className="propostas-status">{carregando ? 'Conferindo as propostas fixadas…' : 'Nenhuma proposta fixada no planejamento.'}</p>}
+        </div>
       </section>
     </div>
   </section>;

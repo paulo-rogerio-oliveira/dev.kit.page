@@ -270,25 +270,27 @@ describe('A aba Propostas visuais em painel e imagem (projeto visual · item 11,
     expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByRole('img', { name: 'plano v6' })).toBeInTheDocument();   // a miniatura da conferida
     expect(screen.getByText('v6 · painel')).toBeInTheDocument();   // a versão e o repositório do projeto de design
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 1 · Item 1');   // a legenda do container
+    // A legenda do container, como a proposta: a tela e a versão em negrito, o item em cinza.
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 1 · Item 1');
+    expect(within(screen.getByRole('heading', { level: 3 })).getByText('plano · v6').tagName).toBe('STRONG');
     expect(await screen.findByRole('img', { name: 'v006 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
     expect(imagens).toContain('15/plano/v6');
 
     await clicar(linha(1, 'plano', 8, '✓ conferida'));   // a segunda linha do item 1 (v8): a imagem troca
     expect(linha(1, 'plano', 8, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
     expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v8 · Item 1 · Item 1');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v8 Item 1 · Item 1');
     expect(await screen.findByRole('img', { name: 'v008 proposta (1440x900)' })).toHaveAttribute('src', 'blob:teste');
 
     await clicar(cabecalho(3));   // abre o item 3
     await clicar(linha(3, 'plano', 6, '✓ conferida'));
     expect(linha(3, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 3 · Item 3');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 3 · Item 3');
     await waitFor(() => expect(imagens).toContain('16/plano/v6'));
     await clicar(cabecalho(1));   // fecha o item 1
     expect(cabecalho(1)).toHaveAttribute('aria-expanded', 'false');
     expect(linhas()).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 · Item 3 · Item 3');   // a seleção não muda ao fechar
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 3 · Item 3');   // a seleção não muda ao fechar
   });
 
   it('sem propostas fixadas, o painel some e o container diz isso', async () => {

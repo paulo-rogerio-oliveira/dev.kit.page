@@ -135,38 +135,46 @@
 .projeto-item-detalhes p { margin: 0; }
 /* (visual · item 11, proposta projetos-abas-propostas v5) A aba Propostas visuais em painel e imagem: os itens com as suas propostas
    à esquerda (cada proposta numa linha: a miniatura, a tela, a versão com o repositório e o selo da conferência) e o container com a
-   legenda e a imagem da selecionada à direita. A linha selecionada leva a faixa da marca, como o cartão escolhido da lista. */
+   legenda e a imagem da selecionada à direita. O painel não tem recuo: os cabeçalhos e as linhas ocupam a largura dele, com o filete
+   entre eles, e a linha selecionada leva a faixa da marca colada à borda. */
 .propostas-corpo { display: grid; grid-template-columns: 298px minmax(0, 1fr); gap: 20px; align-items: stretch; }
-/* Os dois cartões com o padding e o canto da proposta: o .cartao do estilo.css entra depois no bundle, por isso a classe dupla. */
-.cartao.propostas-painel { padding: 8px; border-radius: 10px; min-width: 0; }
-.propostas-item-cabecalho { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+/* Os dois cartões com o padding e o canto da proposta: o .cartao do estilo.css entra depois no bundle, por isso a classe dupla. O
+   overflow faz o fundo do grupo aberto e o véu da seleção respeitarem o canto. */
+.cartao.propostas-painel { padding: 0; border-radius: 10px; min-width: 0; overflow: hidden; }
+.propostas-item-cabecalho { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 39px; padding: 9px 12px 9px 16px; border: 0; border-bottom: 1px solid var(--borda); border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
 .propostas-item-cabecalho:hover { background: rgb(128 128 128 / .08); }
+.propostas-item.aberto > .propostas-item-cabecalho { background: var(--pagina); }
 .propostas-item-cabecalho strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .propostas-item-resumo { margin-left: auto; color: var(--texto-2); font-size: .75rem; white-space: nowrap; }
 .propostas-chevron { flex: none; width: 10px; color: var(--texto-2); font-size: .7rem; line-height: 1; }
 .propostas-item.aberto .propostas-chevron { transform: rotate(90deg); }
-.propostas-lista { list-style: none; margin: 0; padding: 0 0 4px; }
-.propostas-linha { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 4px; padding: 6px 8px 6px 5px; border: 0; border-left: 3px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.propostas-lista { list-style: none; margin: 0; padding: 0; }
+.propostas-linha { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; margin: 0; padding: 9px 11px 9px 10px; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--borda); border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .propostas-linha:hover { background: rgb(128 128 128 / .08); }
 .propostas-linha.selecionada { border-left-color: var(--marca); background: var(--marca-tinta); }
-.propostas-linha:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
-.propostas-miniatura { flex: none; width: 48px; height: 36px; border: 1px solid var(--borda); border-radius: 4px; background: #fff; overflow: hidden; }
+/* O contorno do foco por dentro: o overflow do painel cortaria o de fora. */
+.propostas-item-cabecalho:focus-visible, .propostas-linha:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.propostas-miniatura { flex: none; width: 50px; height: 30px; border: 1px solid var(--borda); border-radius: 4px; background: #fff; overflow: hidden; }
 .propostas-miniatura-imagem { display: block; width: 100%; height: 100%; margin: 0; object-fit: contain; border-radius: 3px; background: #fff; }
 .propostas-miniatura .design-imagem-carregando, .propostas-miniatura .design-imagem-falhou { aspect-ratio: auto; width: 100%; height: 100%; margin: 0; font-size: 0; }
 .propostas-linha-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .propostas-linha-texto strong { font-size: .8rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .propostas-linha-texto span { font-size: .75rem; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.propostas-selo { flex: none; font-size: .75rem; white-space: nowrap; color: var(--texto-2); }
+.propostas-selo { flex: none; font-size: .75rem; font-weight: 600; white-space: nowrap; color: var(--texto-2); }
 .propostas-selo.conferida { color: var(--sucesso); }
 .propostas-selo.nao-conferida { color: var(--alerta); }
 .cartao.propostas-imagem { display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 10px; min-width: 0; }
-/* O h3 da legenda e os p do aviso e do estado sobrepõem o .cartao h3 e o .cartao p do estilo.css. */
-.propostas-imagem .propostas-legenda { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--borda); font-size: .875rem; font-weight: 400; color: var(--texto-2); line-height: 1.5; overflow-wrap: anywhere; }
-.propostas-legenda strong { color: var(--texto); font-weight: 700; }
-.propostas-imagem .design-imagem { width: calc(100% - 20px); margin: 10px; border-radius: 6px; }
-.propostas-imagem .propostas-aviso { display: flex; flex-direction: column; gap: 4px; margin: 16px; padding: 12px 14px; border-left: 3px solid var(--alerta); border-radius: 8px; background: var(--alerta-tinta); color: var(--texto); font-size: .8125rem; line-height: 1.5; }
+/* O h3 da legenda e os p do aviso e do estado sobrepõem o .cartao h3 e o .cartao p do estilo.css. A legenda, como a proposta: a tela e
+   a versão em negrito, o item em cinza. */
+.propostas-imagem .propostas-legenda { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--borda); font-size: .875rem; font-weight: 400; color: var(--texto-2); line-height: 1.5; overflow-wrap: anywhere; }
+.propostas-legenda strong { margin-right: 6px; color: var(--texto); font-weight: 700; }
+/* O corpo no tom da página, como a proposta: a imagem ajustada à área, o aviso no lugar dela ou o estado. */
+.propostas-imagem-area { flex: 1; padding: 14px; background: var(--pagina); }
+.propostas-imagem-area .design-imagem { width: 100%; margin: 0; border-radius: 6px; }
+.propostas-imagem .propostas-aviso { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 12px 14px; border-left: 3px solid var(--alerta); border-radius: 8px; background: var(--alerta-tinta); color: var(--texto); font-size: .8125rem; line-height: 1.5; }
 .propostas-aviso strong { font-weight: 700; }
-.propostas-painel .propostas-status, .propostas-imagem .propostas-status { padding: 16px; margin: 0; }
+.propostas-painel .propostas-status { padding: 12px 16px; margin: 0; border-bottom: 1px solid var(--borda); }
+.propostas-imagem .propostas-status { padding: 2px; margin: 0; }
 .projetos-nota { color: var(--texto-2); font-size: .75rem; margin-top: 20px; }
 .projeto-selecionar { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .projeto-abrir { display: block; text-align: center; border-radius: 8px; padding: 12px; color: white; background: var(--primaria); font-weight: 700; text-decoration: none; }
