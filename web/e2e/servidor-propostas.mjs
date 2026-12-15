@@ -2,7 +2,7 @@
 // projetos-abas-propostas v5): o dist real do Board e DTOs fictícios em memória — o projeto "visual" da proposta com os itens 4, 7, 8
 // e 9 e as propostas fixadas DE VERDADE (os mesmos projeto/tela/versão do plano; o hash, do manifesto do Design). As imagens são as
 // propostas reais, lidas do cache do Design desta máquina (DEVKIT_DEMO_DESIGN, padrão C:\ProjetosGIT\design): nada é gravado e
-// nenhuma credencial entra — a sessão é a da demonstração.
+// nenhuma credencial entra — a sessão é a da demonstração. Com DEVKIT_DEMO_PROPOSTAS_RECUSA=1, o estado da recusa (abaixo).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, dirname, extname, join } from 'node:path';
@@ -12,6 +12,9 @@ const aqui = dirname(fileURLToPath(import.meta.url));
 const raiz = resolve(aqui, '../dist');
 const design = resolve(process.env.DEVKIT_DEMO_DESIGN ?? 'C:/ProjetosGIT/design');
 const porta = Number(process.env.DEVKIT_DEMO_PROPOSTAS_PORTA ?? process.argv[2] ?? 4189);
+// O estado da recusa (DEVKIT_DEMO_PROPOSTAS_RECUSA=1): a fixes-board-ondas v37, a que a demonstração seleciona, fixada com um hash que
+// não é o da versão — a conferência de sempre a recusa, e o aviso fica no lugar da imagem.
+const recusa = process.env.DEVKIT_DEMO_PROPOSTAS_RECUSA === '1';
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const agora = () => new Date().toISOString();
 const ha = minutos => new Date(Date.now() - minutos * 60_000).toISOString();
@@ -51,7 +54,8 @@ function montarProjeto() {
   const item = (numero, titulo, situacao, onda, design) => ({ numero, titulo, descricao: 'Dados fictícios da demonstração da aba Propostas visuais.', fluxo: '',
     repositorios: [], componentes: [], dependencias: [], onda, workItemId: 0, situacao, tipo: 'requisito', prioridade: 0, horas: 0, branch: '',
     agente: 'claude', modelo: 'opus', ...(design ? { design } : {}) });
-  const referencia = ([identidade, tela, versao]) => ({ projeto: identidade, tela, versao, hash: versoesDoDesign.get(`${identidade}/${tela}/v${versao}`)?.sha256 ?? '' });
+  const referencia = ([identidade, tela, versao]) => ({ projeto: identidade, tela, versao,
+    hash: recusa && tela === 'fixes-board-ondas' ? '0'.repeat(64) : versoesDoDesign.get(`${identidade}/${tela}/v${versao}`)?.sha256 ?? '' });
   const atualizadoEm = agora();
   const projeto = {
     id: 1, slug: 'visual', nome: 'visual', nivel: 'usuario', time: '',
