@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { DocumentoMatrix, MapaMatrix, RevisaoMatrix } from '../../api/matrix';
 import {
   ajustar, alturaEstimada, caminhoDaSeta, chipsDeEvidencia, espalharRotulos, evidenciasDoCartao, LARGURA_DO_CARTAO, lerDesenho, lerDesenhoDoRecorte, limitarZoom,
-  ordemDoOrganizar, posicoesEfetivas, rotuloDaAvaliacao, rotuloSemDecisao, type CartaoDoRecorte,
+  MARGEM_DO_DESENHO, ordemDoOrganizar, posicoesEfetivas, rotuloDaAvaliacao, rotuloSemDecisao, type CartaoDoRecorte,
 } from './desenho';
 import type { EdicaoDoDesenho } from './useDesenhoMatrix';
 // A ordem importa: o desenho refina a base da Matrix.
@@ -25,6 +25,7 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   const [zoom, setZoom] = useState(1);
   const cartoesRefs = useRef(new Map<string, HTMLElement>());
   const area = useRef<HTMLDivElement>(null);
+  const rodape = useRef<HTMLDivElement>(null);
   const lido = useMemo(() => lerDesenho({ documento, versao, mapa, desenho: d.atual, registros, historico }), [documento, versao, mapa, d.atual, registros, historico]);
   const recorte = useMemo(() => lerDesenhoDoRecorte(lido, celulas), [lido, celulas]);
   const cartoes = (recorte?.cartoes ?? []).filter(c => c.sua || mostrarVizinhos);
@@ -41,7 +42,9 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
   function ajustarAoQuadro() {
     const el = area.current;
     if (!el || !el.clientWidth || !el.clientHeight) return;
-    const a = ajustar(posicoes, alturas, el.clientWidth, el.clientHeight);
+    // O rodapé (zoom e legenda) cobre o fim da área: o desenho para acima dele, com a margem do desenho.
+    const coberto = rodape.current ? el.getBoundingClientRect().bottom - rodape.current.getBoundingClientRect().top : 0;
+    const a = ajustar(posicoes, alturas, el.clientWidth, Math.max(0, el.clientHeight - coberto - MARGEM_DO_DESENHO));
     setZoom(a.zoom);
     requestAnimationFrame(() => el.scrollTo?.({ left: a.x, top: a.y }));
   }
@@ -119,7 +122,7 @@ export function DesenhoDoRecorte({ desenho: d, documento, versao, mapa, registro
         {!cartoes.length && <p className="mx-desenho-vazio">Nenhuma célula atribuída a esta task: sem cartões no desenho do recorte.</p>}
       </div>
       <ul className="mx-sr" aria-label="Setas do recorte">{setas.map(s => <li key={s.relacao}>{cartaoDe(s.origem)?.nome} impacta {cartaoDe(s.destino)?.nome}</li>)}</ul>
-      <div className="mx-desenho-rodape">
+      <div className="mx-desenho-rodape" ref={rodape}>
         <div className="mx-desenho-zoom" role="group" aria-label="Zoom do desenho">
           <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= 0.5} onClick={() => setZoom(z => limitarZoom(z - 0.1))}>−</button>
           <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
