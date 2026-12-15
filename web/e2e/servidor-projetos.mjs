@@ -18,12 +18,15 @@ async function semearVisual(headers, existentes, modelo, estado) {
   const item = (numero, titulo, onda, situacao, dependencias, componentes, repositorios = [], fluxo = 'ref:basico:implementar-tela-de-projeto@4c6f0e5a') =>
     ({ numero, titulo, descricao: 'Dados fictícios da demonstração do Disparar onda N.', fluxo, repositorios, componentes, dependencias, onda,
       workItemId: 0, situacao, agente: 'claude', modelo: 'opus' });
-  const visual = { ...modelo, slug: 'visual', nome: 'visual', branch: 'feature/dev/projeto-visual', paralelismo: 2, agente: 'claude', modelo: 'opus',
-    modelos: [{ agente: 'claude', modelo: 'opus' }], fluxoPadrao: '', definicao: 'Disparar uma onda à mão (demonstração).',
+  // (fechamento do item 9) O -manual: sem autonomia e com a onda 1 toda integrada, é a onda 2 que espera o disparo — a ação do
+  // topo (boards-estados, item 5) oferece o Disparar onda 2, e o título da onda não repete o botão.
+  const manual = estado === 'ondas-disparar-manual';
+  const visual = { ...modelo, slug: 'visual', nome: 'visual', branch: 'feature/dev/projeto-visual', paralelismo: 2, autonomia: !manual,
+    agente: 'claude', modelo: 'opus', modelos: [{ agente: 'claude', modelo: 'opus' }], fluxoPadrao: '', definicao: 'Disparar uma onda à mão (demonstração).',
     versao: existentes.find(p => p.slug === 'visual')?.versao ?? null, itens: [
       item(1, 'Skill de pacote por repositório', 1, 'integrado', [], ['artefatos-pacote']),
       item(2, 'Com você: filtro e pesquisa consistentes', 1, 'integrado', [], ['com-voce'], gitkit),
-      item(5, 'Propostas rápidas', 1, 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
+      item(5, 'Propostas rápidas', 1, manual ? 'integrado' : 'rodando', [], ['design'], [], 'ref:basico:implementar-item-de-projeto@4c6f0e5a'),
       item(3, 'Cancelar encerra tasks e fluxos', 2, estado === 'ondas-disparar-adiantada' ? 'rodando' : 'planejado', [2], ['projetos-ciclo'], gitkit),
       { ...item(4, 'Acompanhar no desktop, no Board e no devcli', 3, 'planejado', [2, 3], ['acompanhar-projeto']),
         ...(estado === 'ondas-disparar-bloqueado' ? { agente: '', modelo: '' } : {}) },
