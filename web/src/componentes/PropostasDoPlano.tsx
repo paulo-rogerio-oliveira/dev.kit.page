@@ -38,6 +38,15 @@ interface PropostaResolvida { referencia: ReferenciaDeProposta; projeto?: number
 /** A mesma referência fixada em mais de um item é conferida (e mostrada) pela mesma chave. */
 const chaveDa = (r: ReferenciaDeProposta) => `${r.projeto}/${r.tela}/v${r.versao}/${r.hash.toLowerCase()}`;
 
+/** (item 11) A linha do painel: a referência fixada em dois itens aparece nos dois, e a seleção é a da linha (o item e a referência). */
+const chaveDaLinha = (item: number, r: ReferenciaDeProposta) => `${item}|${chaveDa(r)}`;
+
+/**
+ * (item 11) Como a proposta: a captura da janela inteira cobre a miniatura, ancorada no canto de cima à esquerda (o título e a
+ * trilha legíveis); o recorte pequeno, como um modal, aparece inteiro.
+ */
+const LARGURA_DA_JANELA_INTEIRA = 1000;
+
 /**
  * Os projetos de design que as referências do plano pedem: a rota leve da API traz só as telas e as versões fixadas, em vez
  * da lista inteira (todas as telas e versões de todos os projetos — perto de 1 MB com os designs do git.kit e do
@@ -105,7 +114,7 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
   const [resolvidas, setResolvidas] = useState<Map<string, PropostaResolvida>>(new Map());
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
-  // (item 11) A linha selecionada (a chave da referência) e os itens abertos no painel.
+  // (item 11) A linha selecionada (o item e a chave da referência) e os itens abertos no painel.
   const [selecionada, setSelecionada] = useState<string | null>(null);
   const [abertos, setAbertos] = useState<ReadonlySet<number>>(new Set());
   const grupos = itens.map(item => ({ item, propostas: item.design?.propostas ?? [] })).filter(g => g.propostas.length > 0);
@@ -126,9 +135,9 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
         if (!ativo) return;
         setResolvidas(new Map(resultado.map(r => [chaveDa(r.referencia), r])));
         // (item 11) A primeira proposta do plano vem selecionada, com o item dela aberto; uma seleção anterior é preservada.
-        const primeiroItem = grupos.find(g => g.propostas.some(r => chaveDa(r) === chaveDa(referencias[0])))?.item.numero;
-        setSelecionada(atual => atual ?? (referencias[0] ? chaveDa(referencias[0]) : null));
-        setAbertos(atual => atual.size > 0 || primeiroItem === undefined ? atual : new Set([primeiroItem]));
+        const primeiro = grupos[0];
+        setSelecionada(atual => atual ?? (primeiro ? chaveDaLinha(primeiro.item.numero, primeiro.propostas[0]) : null));
+        setAbertos(atual => atual.size > 0 || primeiro === undefined ? atual : new Set([primeiro.item.numero]));
       } catch (falha) {
         if (ativo) { setErro(mensagemDaFalha(falha)); tratar(falha); }
       } finally {
@@ -139,10 +148,10 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
   }, [itens, token, tratar]);
   // A linha selecionada — ou a primeira, quando a de antes saiu do plano: o container sempre tem o que mostrar.
   const linhas = grupos.flatMap(g => g.propostas.map(ref => ({ item: g.item, ref })));
-  const linha = linhas.find(l => chaveDa(l.ref) === selecionada) ?? linhas[0];
+  const linha = linhas.find(l => chaveDaLinha(l.item.numero, l.ref) === selecionada) ?? linhas[0];
   const resultado = linha ? resolvidas.get(chaveDa(linha.ref)) : undefined;
   function selecionar(item: number, ref: ReferenciaDeProposta) {
-    setSelecionada(chaveDa(ref));
+    setSelecionada(chaveDaLinha(item, ref));
     setAbertos(atual => atual.has(item) ? atual : new Set([...atual, item]));
   }
   function alternar(item: number) {
@@ -150,7 +159,8 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
   }
   return <section className="propostas" aria-label="Propostas visuais do planejamento">
     {erro && <p role="alert">Não foi possível conferir o Design. {erro}</p>}
-    <div className="propostas-corpo">
+    {/* Sem proposta fixada, o painel sai e o container ocupa a aba, como no desktop. */}
+    <div className={`propostas-corpo${carregando || grupos.length > 0 ? '' : ' sem-painel'}`}>
       {(carregando || grupos.length > 0) && <section className="cartao propostas-painel" aria-label="Itens com propostas fixadas">
         {carregando && <p role="status" className="propostas-status">Conferindo as propostas fixadas…</p>}
         {grupos.map(({ item, propostas }) => {
@@ -165,13 +175,14 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
               {propostas.map(ref => {
                 const chave = chaveDa(ref);
                 const daLinha = resolvidas.get(chave);
-                const ativa = linha !== undefined && chaveDa(linha.ref) === chave;
+                const ativa = linha !== undefined && linha.item.numero === item.numero && chaveDa(linha.ref) === chave;
                 return <li key={chave}>
                   <button type="button" className={`propostas-linha${ativa ? ' selecionada' : ''}`} aria-pressed={ativa}
                           onClick={() => selecionar(item.numero, ref)} title={`${ref.tela} · v${ref.versao}`}>
                     {/* (item 5) A miniatura é baixada quando chega perto da tela; só a versão conferida (o hash) tem imagem. */}
                     <span className="propostas-miniatura">{daLinha?.versao
-                      && <ImagemDoDesign token={token} link={daLinha.versao.link} tratar={tratar} className="propostas-miniatura-imagem" sobDemanda
+                      && <ImagemDoDesign token={token} link={daLinha.versao.link} tratar={tratar} sobDemanda
+                          className={`propostas-miniatura-imagem${daLinha.versao.largura >= LARGURA_DA_JANELA_INTEIRA ? ' cobre' : ''}`}
                           alt={`${ref.tela} v${ref.versao}`} largura={daLinha.versao.largura} altura={daLinha.versao.altura} />}</span>
                     <span className="propostas-linha-texto">
                       <strong>{ref.tela}</strong>

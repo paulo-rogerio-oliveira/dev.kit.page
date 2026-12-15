@@ -303,5 +303,33 @@ describe('A aba Propostas visuais em painel e imagem (projeto visual · item 11,
     expect(screen.getByText('Nenhuma proposta fixada no planejamento.')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Itens com propostas fixadas' })).not.toBeInTheDocument();
     expect(linhas()).toHaveLength(0);
+    // Sem o painel, o container ocupa a aba (a grade de uma coluna), como o desktop.
+    expect(screen.getByText('Nenhuma proposta fixada no planejamento.').closest('.propostas-corpo')).toHaveClass('sem-painel');
+  });
+
+  it('a proposta que dois itens fixaram aparece nos dois, e a seleção é a da linha clicada', async () => {
+    const a = projetoNovo('repetida', 17);
+    api(() => [a.projeto]);
+    aba('token-repetida', [item(1, [a.ref()]), item(2, [a.ref()])]);
+    await conferida();
+
+    expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+    await clicar(cabecalho(2));
+    expect(linha(2, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'false');   // a mesma proposta no outro item não vem marcada
+    await clicar(linha(2, 'plano', 6, '✓ conferida'));
+    expect(linha(2, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+    expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 2 · Item 2');   // a legenda diz o item da linha
+  });
+
+  it('a miniatura da tela inteira cobre a caixa a partir do canto, e o recorte pequeno aparece inteiro', async () => {
+    const modal: VersaoDeDesign = { ...versao, numero: 9, largura: 600, altura: 480, sha256: '9'.repeat(64) };
+    const a = projetoNovo('miniaturas', 18, [versao, modal]);
+    api(() => [a.projeto]);
+    aba('token-miniaturas', [item(1, [a.ref(), a.ref(modal)])]);
+    await conferida();
+
+    expect(await screen.findByRole('img', { name: 'plano v6' })).toHaveClass('propostas-miniatura-imagem', 'cobre');   // 1440 px: a página inteira
+    expect(await screen.findByRole('img', { name: 'plano v9' })).not.toHaveClass('cobre');   // 600 px: o modal recortado
   });
 });
