@@ -3,7 +3,8 @@
 // e 9 e as propostas fixadas DE VERDADE (os mesmos projeto/tela/versão do plano; o hash, do manifesto do Design). As imagens são as
 // propostas reais, lidas do cache do Design desta máquina (DEVKIT_DEMO_DESIGN, padrão C:\ProjetosGIT\design): nada é gravado e
 // nenhuma credencial entra — a sessão é a da demonstração. Com DEVKIT_DEMO_PROPOSTAS_RECUSA=1, o estado da recusa (abaixo); com
-// DEVKIT_DEMO_PROPOSTAS_VAZIO=1, o vazio: os mesmos itens sem nenhuma proposta fixada.
+// DEVKIT_DEMO_PROPOSTAS_VAZIO=1, o vazio: os mesmos itens sem nenhuma proposta fixada; com DEVKIT_DEMO_PROPOSTAS_CARREGANDO=1, a
+// primeira conferência segurada (o "Conferindo as propostas fixadas…" no painel e no container).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, dirname, extname, join } from 'node:path';
@@ -17,6 +18,9 @@ const porta = Number(process.env.DEVKIT_DEMO_PROPOSTAS_PORTA ?? process.argv[2] 
 // não é o da versão — a conferência de sempre a recusa, e o aviso fica no lugar da imagem.
 const recusa = process.env.DEVKIT_DEMO_PROPOSTAS_RECUSA === '1';
 const vazio = process.env.DEVKIT_DEMO_PROPOSTAS_VAZIO === '1';
+// A conferência segurada (DEVKIT_DEMO_PROPOSTAS_CARREGANDO=1): a identidade de cada projeto de design (o SHA-256 da chave, no navegador)
+// nunca termina, e a aba fica na primeira conferência. Sem pedido pendente: o relógio virtual do Edge headless segue e a captura sai.
+const carregando = process.env.DEVKIT_DEMO_PROPOSTAS_CARREGANDO === '1';
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const agora = () => new Date().toISOString();
 const ha = minutos => new Date(Date.now() - minutos * 60_000).toISOString();
@@ -126,7 +130,9 @@ export const servidor = createServer(async (req, res) => {
     let bytes = await readFile(arquivo);
     // Como a proposta: o item 8 aberto e a fixes-board-ondas v37 selecionada. A aba abre com a conferência em curso, o item 4 aberto e a
     // primeira proposta dele selecionada: espera os selos de conferência (a lista chegou) para então fechar o 4, abrir o 8 e clicar a linha.
-    if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
+    if (arquivo.endsWith('index.html') && carregando)
+      bytes = Buffer.from(bytes.toString().replace('</body>', '<script>crypto.subtle.digest=()=>new Promise(()=>{});</script></body>'));
+    else if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       (async()=>{
         const esperar=async tem=>{for(let n=0;n<400&&!tem();n++)await new Promise(r=>setTimeout(r,50));return tem();};
         const cabecalho=t=>[...document.querySelectorAll('.propostas-item-cabecalho')].find(c=>c.textContent.includes(t));

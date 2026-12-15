@@ -307,6 +307,31 @@ describe('A aba Propostas visuais em painel e imagem (projeto visual · item 11,
     expect(screen.getByText('Nenhuma proposta fixada no planejamento.').closest('.propostas-corpo')).toHaveClass('sem-painel');
   });
 
+  it('na primeira conferência nada está selecionado: o painel e o container dizem que a lista é conferida, sem legenda nem imagem', async () => {
+    const a = projetoNovo('primeira-conferencia', 21);
+    let liberar: () => void = () => {};
+    const segura = new Promise<void>(pronto => { liberar = () => pronto(); });
+    servidor.use(http.post(`${API}/api/design/propostas`, async ({ request }) => {
+      const { referencias } = (await request.json()) as { referencias: ReferenciaDeProposta[] };
+      await segura;   // a conferência ainda não chegou
+      return HttpResponse.json(propostasDoDesign([a.projeto], referencias));
+    }));
+    aba('token-primeira-conferencia', [item(1, [a.ref()])]);
+    const container = screen.getByRole('region', { name: 'Proposta selecionada' });
+
+    expect(within(painel()).getByRole('status')).toHaveTextContent('Conferindo as propostas fixadas…');
+    expect(within(container).getByText('Conferindo as propostas fixadas…')).toBeInTheDocument();
+    expect(container).toHaveAttribute('aria-busy', 'true');
+    expect(within(container).queryByRole('heading')).not.toBeInTheDocument();   // sem legenda: nada selecionado ainda
+    expect(within(container).queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+
+    liberar();
+    await conferida();
+    expect(within(container).getByRole('heading', { level: 3 })).toHaveTextContent('plano · v6 Item 1 · Item 1');
+    expect(linha(1, 'plano', 6, '✓ conferida')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('a proposta que dois itens fixaram aparece nos dois, e a seleção é a da linha clicada', async () => {
     const a = projetoNovo('repetida', 17);
     api(() => [a.projeto]);

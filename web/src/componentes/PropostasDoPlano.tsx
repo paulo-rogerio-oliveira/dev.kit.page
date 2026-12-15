@@ -146,9 +146,11 @@ export function PropostasDoPlano({ token, itens, tratar }: { token: string; iten
     })();
     return () => { ativo = false; };
   }, [itens, token, tratar]);
-  // A linha selecionada — ou a primeira, quando a de antes saiu do plano: o container sempre tem o que mostrar.
+  // A linha selecionada — ou a primeira, quando a de antes saiu do plano: o container sempre tem o que mostrar. Na primeira
+  // conferência nada está selecionado ainda: o painel e o container dizem que a lista é conferida, sem legenda, como no desktop.
   const linhas = grupos.flatMap(g => g.propostas.map(ref => ({ item: g.item, ref })));
-  const linha = linhas.find(l => chaveDaLinha(l.item.numero, l.ref) === selecionada) ?? linhas[0];
+  const linha = carregando && selecionada === null ? undefined
+    : linhas.find(l => chaveDaLinha(l.item.numero, l.ref) === selecionada) ?? linhas[0];
   const resultado = linha ? resolvidas.get(chaveDa(linha.ref)) : undefined;
   function selecionar(item: number, ref: ReferenciaDeProposta) {
     setSelecionada(chaveDaLinha(item, ref));
