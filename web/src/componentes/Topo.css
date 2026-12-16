@@ -16,7 +16,7 @@
 .navegacao-perfil { display: none; }
 /* O avatar da gaveta na tinta da marca, como o do topo (proposta navegacao-mobile v002). */
 .navegacao-perfil .avatar { background: var(--marca-tinta); color: var(--marca-texto); border: 1px solid rgba(226, 38, 28, 0.55); font-weight: 800; }
-.navegacao-lateral nav { display: flex; flex-direction: column; gap: 14px; }
+.navegacao-lateral nav { display: flex; flex-direction: column; gap: 18px; }
 .navegacao-grupo-titulo { display: block; margin: 0 16px 6px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
 .navegacao-grupo-links { display: flex; flex-direction: column; gap: 2px; }
 .navegacao-link { display: block; padding: 9px 16px; border-radius: 8px; color: var(--texto); text-decoration: none; overflow-wrap: anywhere; }
