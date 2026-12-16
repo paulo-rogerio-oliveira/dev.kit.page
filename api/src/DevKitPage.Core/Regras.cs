@@ -322,9 +322,35 @@ public static class ValidadorDeUsuario
 }
 
 /// <summary>
+/// O número COMPLETO de uma versão do dev.kit (projeto versoes-e-novidades): o maior e o menor — <c>9.1</c> é
+/// (9, 1), <c>136</c> é (136, 0). A ordem é por (maior, menor): 9 &lt; 9.1 &lt; 9.2 &lt; 10. O texto omite o
+/// menor zero (<c>136</c>, e não <c>136.0</c>), para a tag inteira continuar escrita como sempre foi.
+/// </summary>
+public readonly record struct NumeroDaVersao(int Maior, int Menor) : IComparable<NumeroDaVersao>
+{
+    public int CompareTo(NumeroDaVersao outra)
+        => Maior != outra.Maior ? Maior.CompareTo(outra.Maior) : Menor.CompareTo(outra.Menor);
+
+    public static bool operator <(NumeroDaVersao a, NumeroDaVersao b) => a.CompareTo(b) < 0;
+
+    public static bool operator >(NumeroDaVersao a, NumeroDaVersao b) => a.CompareTo(b) > 0;
+
+    public static bool operator <=(NumeroDaVersao a, NumeroDaVersao b) => a.CompareTo(b) <= 0;
+
+    public static bool operator >=(NumeroDaVersao a, NumeroDaVersao b) => a.CompareTo(b) >= 0;
+
+    /// <summary><c>9.1</c>, ou só <c>9</c> quando o menor é zero.</summary>
+    public override string ToString()
+        => Menor == 0
+            ? Maior.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Maior}.{Menor}");
+}
+
+/// <summary>
 /// A versão do dev.kit a partir das GitHub Releases (US #405) — regra pura, sem HTTP. A tag <c>vNNN</c> é o
-/// número do dev.kit; a legada <c>vX.Y.Z</c> vale X; prerelease, rascunho e tag ilegível ficam de fora. Os
-/// destaques são os itens de lista do corpo da release, sem markdown.
+/// número do dev.kit; a partir da 9 também <c>v{maior}.{menor}</c> (<c>v9.1</c>); a legada <c>vX.Y.Z</c>, só
+/// abaixo da 9, vale X; prerelease, rascunho e tag ilegível ficam de fora. Os destaques são os itens de lista do
+/// corpo da release, sem markdown; as novidades, o corpo inteiro.
 /// </summary>
 public static partial class RegrasDeVersao
 {
@@ -334,40 +360,91 @@ public static partial class RegrasDeVersao
     /// <summary>O tamanho máximo de um destaque.</summary>
     public const int TamanhoMaximoDoDestaque = 200;
 
+    /// <summary>A primeira versão que entende o formato maior.menor: antes dela, <c>v8.1</c> não é versão.</summary>
+    public const int PrimeiraComMenor = 9;
+
+    /// <summary>O tamanho máximo das novidades (o corpo da release) servidas com a versão.</summary>
+    public const int TamanhoMaximoDasNovidades = 20_000;
+
     /// <summary>
-    /// A versão do dev.kit da tag: <c>v136</c> é 136, a legada <c>v1.2.3</c> é 1. Nula para a tag ilegível
-    /// (<c>latest</c>, <c>v1.2.3-beta</c>, <c>v0</c>) — que fica fora da lista, em vez de virar a "última". A tag
-    /// do catálogo básico (<c>catalogo-vN</c>, US #425) é recusada EXPLICITAMENTE: o catálogo publica no mesmo
+    /// O número INTEIRO do dev.kit da tag — o maior, que os clientes 8 leem: <c>v136</c> é 136, <c>v9.1</c> é 9, a
+    /// legada <c>v1.2.3</c> é 1. Nula para a tag ilegível (<see cref="Completa"/>).
+    /// </summary>
+    public static int? Versao(string? tag) => Completa(tag)?.Maior;
+
+    /// <summary>
+    /// O número completo da tag: <c>v136</c> é (136, 0), <c>v9.1</c> é (9, 1), a legada <c>v1.2.3</c> é (1, 0).
+    /// Nulo para a tag ilegível (<c>latest</c>, <c>v1.2.3-beta</c>, <c>v0</c>, <c>v9.01</c>), para o maior.menor
+    /// antes da 9 (<c>v8.1</c> — a 9 é a primeira que entende o formato; <c>v8.0</c> é a 8) e para a legada de três
+    /// partes a partir da 9 (<c>v9.1.0</c>, que seria ambígua) — que fica fora da lista, em vez de virar a "última". A
+    /// tag do catálogo básico (<c>catalogo-vN</c>, US #425) é recusada EXPLICITAMENTE: o catálogo publica no mesmo
     /// repositório, e uma regex mais frouxa amanhã não pode transformá-lo na versão do app.
     /// </summary>
-    public static int? Versao(string? tag)
+    public static NumeroDaVersao? Completa(string? tag)
     {
         if (RegrasDoCatalogoBase.EhDoCatalogo(tag))
             return null;
         var lido = Tag().Match((tag ?? string.Empty).Trim());
-        return lido.Success && int.TryParse(lido.Groups[1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var versao) && versao > 0
-            ? versao
-            : null;
+        if (!lido.Success || Numero(lido.Groups[1].Value) is not { } maior || maior <= 0)
+            return null;
+        if (!lido.Groups[2].Success)
+            return new NumeroDaVersao(maior, 0);
+        if (lido.Groups[3].Success) // a legada vX.Y.Z: só antes do maior.menor
+            return maior < PrimeiraComMenor ? new NumeroDaVersao(maior, 0) : null;
+        var textoDoMenor = lido.Groups[2].Value;
+        if ((textoDoMenor.Length > 1 && textoDoMenor[0] == '0') || Numero(textoDoMenor) is not { } menor)
+            return null;
+        if (maior < PrimeiraComMenor)
+            return menor == 0 ? new NumeroDaVersao(maior, 0) : null;
+        return new NumeroDaVersao(maior, menor);
     }
+
+    /// <summary>
+    /// A versão pedida na rota do download, sem o <c>v</c>: <c>9.1</c> é a exata (9, 1); <c>9</c>, só o maior — a
+    /// mais nova da linha 9 (o que um cliente 8, que só conhece o inteiro, espera). Nula quando não é versão.
+    /// </summary>
+    public static (int Maior, int? Menor)? Pedida(string? texto)
+    {
+        var limpo = (texto ?? string.Empty).Trim();
+        if (limpo.Length == 0 || limpo.Count(c => c == '.') > 1 || Completa("v" + limpo) is not { } numero)
+            return null;
+        return limpo.Contains('.', StringComparison.Ordinal) ? (numero.Maior, numero.Menor) : (numero.Maior, null);
+    }
+
+    private static int? Numero(string texto)
+        => int.TryParse(texto, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>O que a regra lê de uma release do GitHub.</summary>
     public sealed record Candidata(string? Tag, bool Prerelease, bool Rascunho, DateTimeOffset? PublicadaEm);
 
     /// <summary>
     /// As releases ESTÁVEIS com a versão de cada uma, da mais nova para a mais velha — pela versão NUMÉRICA
-    /// (v136 vem antes de v99, que a ordem de texto inverteria). Duas tags da mesma versão (a legada v1.2.3
-    /// e a v1.5.0) ficam uma só: a publicada por último.
+    /// (maior, menor): v136 vem antes de v99, que a ordem de texto inverteria, e v10 antes de v9.2, que vem antes de
+    /// v9.1 e da v9. Duas tags do mesmo número (a legada v1.2.3 e a v1.5.0; a v12 e a v12.0) ficam uma só: a
+    /// publicada por último. <c>Versao</c> é o inteiro (o maior); <c>Completa</c>, o número inteiro e o menor.
     /// </summary>
-    public static IReadOnlyList<(T Release, int Versao)> Estaveis<T>(IEnumerable<T> releases, Func<T, Candidata> ler)
+    public static IReadOnlyList<(T Release, int Versao, NumeroDaVersao Completa)> Estaveis<T>(IEnumerable<T> releases, Func<T, Candidata> ler)
         => releases
             .Select(r => (Release: r, Lida: ler(r)))
             .Where(x => !x.Lida.Prerelease && !x.Lida.Rascunho)
-            .Select(x => (x.Release, x.Lida, Versao: Versao(x.Lida.Tag)))
-            .Where(x => x.Versao is not null)
-            .OrderByDescending(x => x.Versao).ThenByDescending(x => x.Lida.PublicadaEm ?? DateTimeOffset.MinValue)
-            .GroupBy(x => x.Versao!.Value)
-            .Select(g => (g.First().Release, g.Key))
+            .Select(x => (x.Release, x.Lida, Numero: Completa(x.Lida.Tag)))
+            .Where(x => x.Numero is not null)
+            .OrderByDescending(x => x.Numero!.Value).ThenByDescending(x => x.Lida.PublicadaEm ?? DateTimeOffset.MinValue)
+            .GroupBy(x => x.Numero!.Value)
+            .Select(g => (g.First().Release, g.Key.Maior, g.Key))
             .ToArray();
+
+    /// <summary>
+    /// As novidades da versão: o corpo da release em markdown, com as quebras normalizadas e no máximo
+    /// <see cref="TamanhoMaximoDasNovidades"/> caracteres; vazio sem corpo. Como nos destaques, a imagem e o HTML saem
+    /// e o link fica só o texto: nada da versão aponta para fora (nem para o GitHub) — títulos, listas e ênfase ficam.
+    /// </summary>
+    public static string Novidades(string? corpo)
+    {
+        var texto = Html().Replace(Link().Replace(Imagem().Replace(corpo ?? string.Empty, string.Empty), "$1"), string.Empty);
+        texto = texto.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        return texto.Length <= TamanhoMaximoDasNovidades ? texto : texto[..TamanhoMaximoDasNovidades].TrimEnd() + "…";
+    }
 
     /// <summary>Os itens de lista (<c>- </c>, <c>* </c>, <c>+ </c>) do corpo da release, sem markdown, no máximo <see cref="MaximoDeDestaques"/>.</summary>
     public static IReadOnlyList<string> Destaques(string? corpo)
@@ -410,7 +487,7 @@ public static partial class RegrasDeVersao
         return achado.Success ? achado.Value.ToLowerInvariant() : null;
     }
 
-    [GeneratedRegex(@"^[vV](\d{1,9})(?:\.\d{1,9}){0,3}$")]
+    [GeneratedRegex(@"^[vV](\d{1,9})(?:\.(\d{1,9})((?:\.\d{1,9}){1,2})?)?$")]
     private static partial Regex Tag();
 
     [GeneratedRegex(@"^\[[ xX]\]\s*")]

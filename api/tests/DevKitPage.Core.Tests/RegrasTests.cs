@@ -380,6 +380,102 @@ public sealed class RegrasTests
         Assert.Empty(RegrasDeVersao.Estaveis(new[] { new RegrasDeVersao.Candidata("v2", true, false, dia) }, r => r));
     }
 
+    // ----- projeto versoes-e-novidades (item 2): maior.menor a partir da 9 -----
+
+    [Theory]
+    [InlineData("v9", 9, 0)]
+    [InlineData("v9.1", 9, 1)]
+    [InlineData("v9.12", 9, 12)]
+    [InlineData("V10.3", 10, 3)]
+    [InlineData("v9.0", 9, 0)]      // o menor zero é o próprio inteiro
+    [InlineData("v136", 136, 0)]
+    [InlineData("v8", 8, 0)]
+    [InlineData("v8.0", 8, 0)]      // antes da 9 só o menor zero vale (é a 8)
+    [InlineData("v1.2.3", 1, 0)]    // a legada de três partes, antes da 9, vale o maior
+    [InlineData("v8.1", null, null)] // maior.menor antes da 9: ignorado
+    [InlineData("v1.2", null, null)]
+    [InlineData("v9.01", null, null)] // menor com zero à esquerda: ilegível
+    [InlineData("v9.1.0", null, null)] // três partes a partir da 9: ambígua
+    [InlineData("v9.", null, null)]
+    [InlineData("v9.1-beta", null, null)]
+    [InlineData("v.1", null, null)]
+    [InlineData("v0.1", null, null)]
+    [InlineData("catalogo-v9.1", null, null)]
+    public void Tag_vira_o_numero_completo_maior_menor_so_a_partir_da_9(string tag, int? maior, int? menor)
+    {
+        var completa = RegrasDeVersao.Completa(tag);
+
+        Assert.Equal(maior, completa?.Maior);
+        Assert.Equal(menor, completa?.Menor);
+        Assert.Equal(maior, RegrasDeVersao.Versao(tag)); // o inteiro dos clientes 8 é o maior
+    }
+
+    [Fact]
+    public void Numero_ordena_por_maior_e_menor_e_escreve_sem_o_menor_zero()
+    {
+        var nove = new NumeroDaVersao(9, 0);
+        var noveUm = new NumeroDaVersao(9, 1);
+        var noveDois = new NumeroDaVersao(9, 2);
+        var dez = new NumeroDaVersao(10, 0);
+
+        Assert.True(nove < noveUm && noveUm < noveDois && noveDois < dez);
+        Assert.True(new NumeroDaVersao(9, 10) > noveDois); // numérico: 9.10 depois de 9.2
+        Assert.Equal(new[] { "9", "9.1", "9.2", "10", "9.10" }, new[] { nove, noveUm, noveDois, dez, new NumeroDaVersao(9, 10) }.Select(n => n.ToString()));
+    }
+
+    [Fact]
+    public void Estaveis_ordena_9_antes_de_9_1_antes_de_9_2_antes_de_10_e_ignora_8_1()
+    {
+        var dia = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var releases = new[]
+        {
+            new RegrasDeVersao.Candidata("v9.1", false, false, dia.AddDays(1)),
+            new RegrasDeVersao.Candidata("v10", false, false, dia.AddDays(3)),
+            new RegrasDeVersao.Candidata("v9", false, false, dia),
+            new RegrasDeVersao.Candidata("v8.1", false, false, dia.AddDays(9)),   // ignorada, mesmo a mais recente
+            new RegrasDeVersao.Candidata("v9.2", false, false, dia.AddDays(2)),
+            new RegrasDeVersao.Candidata("v9.3", true, false, dia.AddDays(4)),    // prerelease
+            new RegrasDeVersao.Candidata("v8", false, false, dia.AddDays(-9)),
+            new RegrasDeVersao.Candidata("v10.0", false, false, dia.AddDays(5)),  // o mesmo número da v10: fica a mais recente
+        };
+
+        var estaveis = RegrasDeVersao.Estaveis(releases, r => r);
+
+        Assert.Equal(new[] { "10", "9.2", "9.1", "9", "8" }, estaveis.Select(e => e.Completa.ToString()));
+        Assert.Equal(new[] { 10, 9, 9, 9, 8 }, estaveis.Select(e => e.Versao));
+        Assert.Equal("v10.0", estaveis[0].Release.Tag);
+    }
+
+    [Theory]
+    [InlineData("9.1", 9, 1)]
+    [InlineData("9.0", 9, 0)]
+    [InlineData("9", 9, null)]
+    [InlineData("136", 136, null)]
+    [InlineData("8.1", null, null)]
+    [InlineData("9.1.0", null, null)]
+    [InlineData("v9", null, null)]
+    [InlineData("", null, null)]
+    [InlineData("abc", null, null)]
+    public void Versao_pedida_na_rota_e_a_exata_ou_so_o_maior(string texto, int? maior, int? menor)
+    {
+        var pedida = RegrasDeVersao.Pedida(texto);
+
+        Assert.Equal(maior, pedida?.Maior);
+        Assert.Equal(menor, pedida?.Menor);
+    }
+
+    [Fact]
+    public void Novidades_sao_o_corpo_normalizado_e_limitado()
+    {
+        Assert.Equal("# dev.kit 9.1\n- a", RegrasDeVersao.Novidades("\r\n# dev.kit 9.1\r\n- a\r\n"));
+        Assert.Equal(string.Empty, RegrasDeVersao.Novidades(null));
+        Assert.Equal("## Novidades\n- **Aviso** de nova versão no app",
+            RegrasDeVersao.Novidades("## Novidades\r\n- **Aviso** de [nova versão](https://github.com/x) no app![tela](https://x/y.png)<br>"));
+        var longa = RegrasDeVersao.Novidades(new string('a', RegrasDeVersao.TamanhoMaximoDasNovidades + 10));
+        Assert.Equal(RegrasDeVersao.TamanhoMaximoDasNovidades + 1, longa.Length);
+        Assert.EndsWith("…", longa);
+    }
+
     [Fact]
     public void Destaques_sao_os_itens_de_lista_sem_markdown_no_maximo_cinco()
     {

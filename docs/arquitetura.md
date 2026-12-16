@@ -315,6 +315,15 @@ cliente:
   o mesmo streaming e a mesma cota por IP (503 sem versão estável). É o `href` do "Baixar o dev.kit" da
   landing — a URL que o visitante copia continua valendo na próxima versão, o que o `/{versao}/download`
   não faz.
+- **Versão maior.menor (projeto versoes-e-novidades, item 2).** A `RegrasDeVersao` lê a tag `v{maior}` e, a partir
+  da 9, `v{maior}.{menor}` (`v9.1`) no `NumeroDaVersao`, ordenado por (maior, menor): 9 < 9.1 < 9.2 < 10. O
+  maior.menor antes da 9 (`v8.1`), o menor com zero à esquerda (`v9.01`) e as três partes a partir da 9 (`v9.1.0`)
+  ficam de fora; a legada `vX.Y.Z` abaixo da 9 continua valendo X. A `VersaoV1` mantém `versao` INTEIRO (o maior,
+  que os clientes 8 leem e comparam) e ganha `versaoCompleta` (`"9.1"`; `"136"` sem menor) e `novidades` (o corpo
+  da release em markdown, sem links/imagens/HTML, até 20 mil caracteres). A `urlDownload` aponta para a versão
+  completa (`/api/versoes/9.1/download`): um cliente 8 vê 9 e baixa o pacote da 9.1. A rota aceita a completa
+  (a exata) e o inteiro (`/9/download`: a mais nova da linha 9; `/136/download` como sempre); o resto é 404. A
+  landing (`BaixarDevKit`) mostra a `versaoCompleta`.
 - **A regra de versão é pura, no Core** (`RegrasDeVersao`): a tag `vNNN` é o número; a legada `vX.Y.Z`
   vale X; prerelease, rascunho e tag ilegível ficam de fora; a ordem é numérica (v136 antes de v99), e duas
   tags da mesma versão ficam uma só (a publicada por último).

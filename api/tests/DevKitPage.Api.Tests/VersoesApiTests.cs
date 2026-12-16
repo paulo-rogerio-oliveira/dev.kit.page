@@ -29,6 +29,9 @@ public sealed class VersoesApiTests : IDisposable
         Assert.Equal(new[] { "\"Precisa de você\" no Board", "Aviso de nova versão no app" }, versao.Destaques);
         Assert.Equal((200_000L, GitHubDeMentira.Sha256), (versao.TamanhoBytes, versao.Sha256));
         Assert.Equal(("/api/versoes/136/download", false), (versao.UrlDownload, versao.LoginObrigatorio));
+        // A tag inteira: a versão completa é o próprio inteiro; as novidades são o corpo da release.
+        Assert.Equal("136", versao.VersaoCompleta);
+        Assert.Equal("## Novidades\n- **\"Precisa de você\"** no Board\n- Aviso de nova versão no app\n\nObrigado!", versao.Novidades); // o link fica só o texto
         // O token foi ao GitHub, e nada dele (nem o endereço do GitHub) volta ao cliente.
         Assert.All(_api.GitHub.Pedidos.Where(p => p.Endereco.Host == "api.github.com"),
             p => Assert.Equal($"Bearer {ApiDeTeste.TokenDoGitHub}", p.Authorization));
@@ -155,6 +158,106 @@ public sealed class VersoesApiTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, await antiga.Content.ReadAsByteArrayAsync());
         Assert.Equal(HttpStatusCode.NotFound, inexistente.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, prerelease.StatusCode);
+    }
+
+    // ----- projeto versoes-e-novidades (item 2): maior.menor a partir da 9, compatível com os clientes 8 -----
+
+    /// <summary>
+    /// As releases da linha 9: a v9 (o zip de 4 bytes), a v9.1 (o zip grande, com o .sha256) — e o que fica de fora: a
+    /// v8.1 (maior.menor antes da 9), a v9.01 (menor com zero à esquerda) e a v9.1.0 (três partes a partir da 9), todas
+    /// estáveis e publicadas DEPOIS, para provar que não viram a "última".
+    /// </summary>
+    private const string ReleasesDaLinha9 = """
+        [
+          { "tag_name": "v8.1", "name": "8.1 não existe", "draft": false, "prerelease": false, "published_at": "2026-12-20T12:00:00Z",
+            "body": "", "assets": [ { "id": 13, "name": "devkit-8.1.zip", "size": 4, "digest": null } ] },
+          { "tag_name": "v9.01", "name": "ilegível", "draft": false, "prerelease": false, "published_at": "2026-12-20T12:00:00Z",
+            "body": "", "assets": [ { "id": 13, "name": "devkit-9.01.zip", "size": 4, "digest": null } ] },
+          { "tag_name": "v9.1.0", "name": "ambígua", "draft": false, "prerelease": false, "published_at": "2026-12-20T12:00:00Z",
+            "body": "", "assets": [ { "id": 13, "name": "devkit-9.1.0.zip", "size": 4, "digest": null } ] },
+          { "tag_name": "v9.1", "name": "dev.kit 9.1", "draft": false, "prerelease": false, "published_at": "2026-12-16T18:00:00Z",
+            "body": "# dev.kit 9.1\r\n- Versões maior.menor\r\n- Novidades no repositório\r\n",
+            "assets": [ { "id": 11, "name": "devkit-9.1.zip", "size": 200000, "digest": null }, { "id": 12, "name": "devkit-9.1.zip.sha256", "size": 80, "digest": null } ] },
+          { "tag_name": "v9", "name": "dev.kit 9", "draft": false, "prerelease": false, "published_at": "2026-12-01T18:00:00Z",
+            "body": "- A 9", "assets": [ { "id": 13, "name": "devkit-9.zip", "size": 4, "digest": "sha256:{{SHA}}" } ] }
+        ]
+        """;
+
+    private void UsarLinha9() => _api.GitHub.Releases = ReleasesDaLinha9.Replace("{{SHA}}", new string('a', 64), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Ultima_com_maior_menor_mantem_o_inteiro_e_serve_a_versao_completa_e_as_novidades()
+    {
+        UsarLinha9();
+
+        var versao = (await _api.CreateClient().GetFromJsonAsync<VersaoV1>("/api/versoes/ultima"))!;
+
+        Assert.Equal((9, "9.1", "v9.1"), (versao.Versao, versao.VersaoCompleta, versao.Tag)); // a 8.1, a 9.01 e a 9.1.0 ficam de fora
+        Assert.Equal("/api/versoes/9.1/download", versao.UrlDownload);
+        Assert.Equal(new[] { "Versões maior.menor", "Novidades no repositório" }, versao.Destaques);
+        Assert.Equal("# dev.kit 9.1\n- Versões maior.menor\n- Novidades no repositório", versao.Novidades);
+    }
+
+    /// <summary>
+    /// O CONTRATO ANTIGO intacto: o JSON que um cliente 8 lê continua com <c>versao</c> NÚMERO inteiro (9, nunca "9.1"
+    /// nem 9.1) e o <c>urlDownload</c> que ele segue entrega o pacote da 9.1 — e os campos novos só se acrescentam.
+    /// </summary>
+    [Fact]
+    public async Task Cliente_8_le_versao_inteira_e_baixa_o_pacote_da_9_1_pela_url_que_recebe()
+    {
+        UsarLinha9();
+        var cliente = _api.CreateClient();
+
+        using var json = System.Text.Json.JsonDocument.Parse(await cliente.GetStringAsync("/api/versoes/ultima"));
+        var raiz = json.RootElement;
+        Assert.Equal(System.Text.Json.JsonValueKind.Number, raiz.GetProperty("versao").ValueKind);
+        Assert.True(raiz.GetProperty("versao").TryGetInt32(out var inteiro));
+        Assert.Equal(9, inteiro);
+        foreach (var campo in new[] { "tag", "nome", "publicadaEm", "destaques", "tamanhoBytes", "sha256", "urlDownload", "loginObrigatorio" })
+            Assert.True(raiz.TryGetProperty(campo, out _), $"o campo {campo} do contrato antigo sumiu");
+        Assert.Equal("9.1", raiz.GetProperty("versaoCompleta").GetString());
+
+        var download = await cliente.GetAsync(raiz.GetProperty("urlDownload").GetString());
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Equal("devkit-9.1.zip", download.Content.Headers.ContentDisposition!.FileName);
+        Assert.Equal(_api.GitHub.Zip, await download.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task Download_pela_versao_completa_e_exato_e_pelo_inteiro_e_a_mais_nova_da_linha()
+    {
+        UsarLinha9();
+        var cliente = _api.CreateClient();
+
+        var completa = await cliente.GetAsync("/api/versoes/9.1/download");
+        var inteira = await cliente.GetAsync("/api/versoes/9/download");   // a rota inteira de sempre: a mais nova da 9
+        var exataDa9 = await cliente.GetAsync("/api/versoes/9.0/download"); // a 9 exata
+
+        Assert.Equal(HttpStatusCode.OK, completa.StatusCode);
+        Assert.Equal(_api.GitHub.Zip, await completa.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, inteira.StatusCode);
+        Assert.Equal("devkit-9.1.zip", inteira.Content.Headers.ContentDisposition!.FileName);
+        Assert.Equal(_api.GitHub.Zip, await inteira.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, exataDa9.StatusCode);
+        Assert.Equal("devkit-9.zip", exataDa9.Content.Headers.ContentDisposition!.FileName);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await exataDa9.Content.ReadAsByteArrayAsync());
+    }
+
+    [Theory]
+    [InlineData("8.1")]    // maior.menor antes da 9: não é versão
+    [InlineData("9.2")]    // não publicada
+    [InlineData("9.01")]   // menor com zero à esquerda
+    [InlineData("9.1.0")]  // três partes: não casa com a rota
+    [InlineData("v9.1")]   // a rota não leva o v
+    [InlineData("abc")]
+    [InlineData("10")]
+    public async Task Download_de_versao_inexistente_ou_invalida_e_404(string pedida)
+    {
+        UsarLinha9();
+
+        var resposta = await _api.CreateClient().GetAsync($"/api/versoes/{pedida}/download");
+
+        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
 
     [Fact]

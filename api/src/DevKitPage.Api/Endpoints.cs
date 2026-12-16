@@ -376,12 +376,17 @@ public static class Endpoints
         {
             if (await releases.EstaveisAsync(ct) is not [var ultima, ..])
                 return Indisponivel();
+            // O download aponta para a versão COMPLETA (/9.1/download): um cliente 8 segue esta URL e recebe o pacote da 9.1.
             return Results.Ok(new VersaoV1(
                 ultima.Versao, ultima.Tag, ultima.Nome, ultima.PublicadaEm, ultima.Destaques, ultima.TamanhoBytes, ultima.Sha256,
-                $"/api/versoes/{ultima.Versao}/download", await EndpointsDaUs425.LoginObrigatorioAsync(http, quem, maquinas, contas, ct)));
+                $"/api/versoes/{ultima.Completa}/download", await EndpointsDaUs425.LoginObrigatorioAsync(http, quem, maquinas, contas, ct),
+                ultima.Completa.ToString(), ultima.Novidades));
         }).AllowAnonymous();
 
-        grupo.MapGet("/{versao:int}/download", (int versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
+        // A versão pedida é o inteiro (/136/download, /9/download — a mais nova da linha) ou a completa (/9.1/download —
+        // a exata): a rota inteira de sempre continua respondendo. O que não é versão (RegrasDeVersao.Pedida) é 404, como
+        // era quando a rota só casava com o inteiro; o literal /ultima/download tem precedência sobre o parâmetro.
+        grupo.MapGet("/{versao}/download",(string versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
             => BaixarVersaoAsync(versao, http, releases, ct)).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
 
         // O ALIAS PERMANENTE da última versão (US #467 · task #471): é o endereço que a landing põe no href do
@@ -393,13 +398,21 @@ public static class Endpoints
 
     /// <summary>
     /// Transmite o zip de uma versão estável — a pedida, ou a última quando <paramref name="versao"/> é nulo (o alias
-    /// <c>/api/versoes/ultima/download</c>). 503 sem versão estável ou sem o pacote; 404 para a versão que não existe.
+    /// <c>/api/versoes/ultima/download</c>). A pedida pelo inteiro é a mais nova daquele maior (a lista vem ordenada por
+    /// maior.menor); pela completa, a exata (<see cref="RegrasDeVersao.Pedida"/>). 503 sem versão estável ou sem o
+    /// pacote; 404 para a versão que não existe (inclusive o maior.menor antes da 9).
     /// </summary>
-    private static async Task<IResult> BaixarVersaoAsync(int? versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
+    private static async Task<IResult> BaixarVersaoAsync(string? versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
     {
         if (await releases.EstaveisAsync(ct) is not { Count: > 0 } estaveis)
             return Indisponivel();
-        var release = versao is null ? estaveis[0] : estaveis.FirstOrDefault(r => r.Versao == versao);
+        ReleaseDoDevKit? release;
+        if (versao is null)
+            release = estaveis[0];
+        else if (RegrasDeVersao.Pedida(versao) is { } pedida)
+            release = estaveis.FirstOrDefault(r => r.Completa.Maior == pedida.Maior && (pedida.Menor is null || r.Completa.Menor == pedida.Menor));
+        else
+            release = null;
         if (release is null)
             return Results.Problem($"A versão {versao} do dev.kit não existe (ou não é estável).", statusCode: StatusCodes.Status404NotFound);
 
@@ -409,7 +422,7 @@ public static class Endpoints
 
         // Os cabeçalhos são NOSSOS (nada do GitHub passa adiante) e o corpo é copiado em streaming:
         // o zip nunca é bufferizado na API.
-        await EndpointsDaUs425.Transmitir(http, pacote, $"devkit-{release.Versao}.zip", ct);
+        await EndpointsDaUs425.Transmitir(http, pacote, $"devkit-{release.Completa}.zip", ct);
         return Results.Empty;
     }
 

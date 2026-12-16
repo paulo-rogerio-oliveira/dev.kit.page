@@ -178,7 +178,7 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
                 .ToList();
 
             var lista = new List<ReleaseDoDevKit>(estaveis.Count);
-            foreach (var (r, versao) in estaveis)
+            foreach (var (r, versao, completa) in estaveis)
             {
                 var zip = Pacote(r)!;
                 // O hash da ÚLTIMA (a que o app instala) vale uma chamada a mais quando o GitHub não tem o digest.
@@ -186,7 +186,7 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
                     ?? (lista.Count == 0 ? await Sha256DoArquivoAsync(cfg, r, zip, ct) : null);
                 lista.Add(new ReleaseDoDevKit(
                     versao, r.TagName!, string.IsNullOrWhiteSpace(r.Name) ? r.TagName! : r.Name.Trim(), r.PublishedAt ?? DateTimeOffset.MinValue,
-                    RegrasDeVersao.Destaques(r.Body), zip.Id, zip.Name!, zip.Size, sha));
+                    RegrasDeVersao.Destaques(r.Body), zip.Id, zip.Name!, zip.Size, sha, completa, RegrasDeVersao.Novidades(r.Body)));
             }
 
             return new Lidas(lista, []);
