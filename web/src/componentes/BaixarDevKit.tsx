@@ -47,14 +47,16 @@ export function BaixarDevKit({ rotulo, texto, discreto = false }: { rotulo?: str
   }
 
   const { versao } = estado;
+  // A versão COMPLETA (9.1) do projeto versoes-e-novidades; uma API anterior a ele só manda o inteiro.
+  const numero = versao.versaoCompleta || versao.versao;
   const endereco = api.enderecoDoDownload();
   return (
     <div className={`baixar${discreto ? ' baixar-discreto' : ''}`} role="group" aria-label={grupo}>
       <a className={classe} href={endereco}>
-        {texto ?? rotulo ?? `Baixar o ${formatar.versaoDoDevKit(versao.versao)}`}
+        {texto ?? rotulo ?? `Baixar o ${formatar.versaoDoDevKit(numero)}`}
       </a>
       <span className="baixar-nota">
-        versão {versao.versao} · {formatar.data(versao.publicadaEm)} · {formatar.megabytes(versao.tamanhoBytes)} · 14 dias grátis, sem login
+        versão {numero} · {formatar.data(versao.publicadaEm)} · {formatar.megabytes(versao.tamanhoBytes)} · 14 dias grátis, sem login
       </span>
       <span className="baixar-endereco">
         Ou copie o endereço: <code>{endereco}</code>

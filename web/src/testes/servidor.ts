@@ -112,6 +112,7 @@ export const qualidadeVazia: QualidadeResposta = {
 export const versao: VersaoDoDevKit = {
   versao: 136, tag: 'v136', nome: 'dev.kit 136', publicadaEm: '2026-10-09T18:00:00Z', destaques: ['"Precisa de você" no Board'],
   tamanhoBytes: 52_428_800, sha256: 'ab'.repeat(32), urlDownload: '/api/versoes/136/download', loginObrigatorio: false,
+  versaoCompleta: '136', novidades: '- "Precisa de você" no Board',
 };
 
 /** O dev da gestão de usuários (US #405): entra no app, mas não no painel. */

@@ -8,6 +8,7 @@ const MAQUINA = 'e2e0maquina0000000000000000000405';
 const VERSAO = {
   versao: 136, tag: 'v136', nome: 'dev.kit 136', publicadaEm: '2026-10-09T18:00:00Z', destaques: ['"Precisa de você" no Board'],
   tamanhoBytes: 52_428_800, sha256: 'ab'.repeat(32), urlDownload: '/api/versoes/136/download', loginObrigatorio: false,
+  versaoCompleta: '136', novidades: '- "Precisa de você" no Board',
 };
 
 /**

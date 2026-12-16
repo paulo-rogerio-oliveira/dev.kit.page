@@ -124,6 +124,13 @@ export interface VersaoDoDevKit {
    */
   urlDownload: string;
   loginObrigatorio: boolean;
+  /**
+   * A versão completa, maior.menor (`"9.1"`; sem menor, só o maior — `"136"`). O `versao` continua o inteiro (o maior),
+   * que os clientes 8 leem; a tela mostra esta (projeto versoes-e-novidades).
+   */
+  versaoCompleta: string;
+  /** As novidades da versão: o corpo da release em markdown (vazio sem corpo). */
+  novidades: string;
 }
 
 /** Um usuário na lista do admin (US #405). A senha nunca vem aqui. */
