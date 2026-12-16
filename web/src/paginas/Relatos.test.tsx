@@ -152,9 +152,9 @@ describe('Relatos (US #602)', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('o dev que abre /relatos vai à conta dele', async () => {
+  it('o dev que abre /relatos vai ao início dele, o Board', async () => {
     renderizar('/relatos', tokenDoDev());
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sua conta');
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
   });
 
   it('o admin chega aos relatos pelo menu, e o gestor pelo dashboard', async () => {
