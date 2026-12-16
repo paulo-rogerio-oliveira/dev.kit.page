@@ -502,7 +502,7 @@ describe('Dashboard', () => {
     expect(arbitro.getByTestId('kpi-Taxa de correção')).toHaveTextContent('—');
   });
 
-  it('o dev não entra no painel: o dashboard leva à conta dele (US #405, US #425)', async () => {
+  it('o dev não entra no painel: o dashboard leva ao início dele, o Board (US #405, navegação por perfil)', async () => {
     // Só as chamadas COM O TOKEN DO DEV: a lista global também recebe a chamada que o teste anterior (o do admin) ainda
     // tinha em voo quando a limpeza rodou — e o teste falhava às vezes no CI por isso, sem o dev ter chamado nada.
     const doDev: string[] = [];
@@ -513,7 +513,7 @@ describe('Dashboard', () => {
     try {
       renderizar('/dashboard', tokenDoDev());
 
-      expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sua conta');
+      expect(await screen.findByText('início do usuário')).toBeInTheDocument();
       expect(doDev.filter((caminho) => caminho.startsWith('/api/dashboard'))).toEqual([]);
     } finally {
       servidor.events.removeListener('request:start', ouvir);

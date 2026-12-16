@@ -148,13 +148,13 @@ describe('Releases do catálogo (US #425, a antiga /catalogo-base; aba da US #46
     expect(await screen.findByText('Nenhuma release deste catálogo publicada ainda.')).toBeInTheDocument();
   });
 
-  it('o gestor que abre a rota antiga vai ao dashboard; o dev, à conta', async () => {
+  it('o gestor que abre a rota antiga vai ao dashboard; o dev, ao Board', async () => {
     const { unmount } = renderizar('/catalogo-base', tokenDoGestor());
     expect(await screen.findByRole('heading', { name: 'Saúde agora' })).toBeInTheDocument();
     unmount();
     sessionStorage.clear();
 
     renderizar('/catalogo-base', tokenDoDev());
-    expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
   });
 });

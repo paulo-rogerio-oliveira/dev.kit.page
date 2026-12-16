@@ -1,15 +1,32 @@
 .pagina:has(> .navegacao-lateral) { display: grid; grid-template-columns: 224px minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
-.topo.topo-unificado { grid-column: 1 / -1; padding: 17px 40px; background: var(--superficie); }
-.navegacao-lateral { grid-column: 1; grid-row: 2 / 4; background: var(--superficie); border-right: 1px solid var(--borda); padding: 30px 18px; }
-.navegacao-lateral nav { display: flex; flex-direction: column; gap: 6px; }
-.navegacao-link { padding: 13px 16px; border-radius: 8px; color: var(--texto); text-decoration: none; overflow-wrap: anywhere; }
+.topo.topo-unificado { grid-column: 1 / -1; padding: 17px 40px; background: var(--superficie); flex-wrap: nowrap; }
+.topo.topo-unificado nav { flex-wrap: nowrap; min-width: 0; }
+/* Quem está logado: o nome trunca, o selo do perfil e o Sair nunca encolhem. */
+.topo .usuario, .navegacao-perfil { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.usuario-nome { min-width: 0; max-width: min(360px, 32vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo .usuario > .perfil-selo { max-width: none; overflow: visible; }
+.topo .sair-da-sessao, .topo .usuario .avatar, .navegacao-perfil .avatar { flex: none; }
+.perfil-selo { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.perfil-ponto { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.perfil-dev { color: var(--info); background: var(--info-tinta); border-color: var(--info-borda); }
+.perfil-gestor { color: var(--sucesso); background: var(--sucesso-tinta); border-color: var(--sucesso-borda); }
+.perfil-admin { color: var(--marca-texto); background: var(--marca-tinta); border-color: rgba(226, 38, 28, 0.35); }
+.navegacao-lateral { grid-column: 1; grid-row: 2 / 4; background: var(--superficie); border-right: 1px solid var(--borda); padding: 26px 18px; }
+.navegacao-perfil { display: none; }
+.navegacao-lateral nav { display: flex; flex-direction: column; gap: 18px; }
+.navegacao-grupo-titulo { display: block; margin: 0 16px 6px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
+.navegacao-grupo-links { display: flex; flex-direction: column; gap: 4px; }
+.navegacao-link { display: block; padding: 11px 16px; border-radius: 8px; color: var(--texto); text-decoration: none; overflow-wrap: anywhere; }
 .navegacao-link:hover { background: var(--superficie-2); }
 .navegacao-link.ativo { color: var(--marca-texto); background: var(--marca-tinta); font-weight: 700; }
-.navegacao-link[href='/conta'] { margin-top: 28px; }
-.navegacao-lateral > p { margin: 24px 16px; font-size: 0.8rem; color: var(--texto-2); }
+.navegacao-link-inicio { display: block; font-size: 0.75rem; font-weight: 500; color: var(--marca-texto); }
+.navegacao-frase { margin: 24px 16px; font-size: 0.8rem; color: var(--texto-2); }
 .navegacao-localizacao { grid-column: 2; padding: 30px 36px 0; min-width: 0; font-size: 0.85rem; }
-.navegacao-localizacao nav { display: flex; flex-wrap: wrap; gap: 4px; color: var(--texto-2); }
+.navegacao-localizacao nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--texto-2); }
 .navegacao-localizacao nav a { color: var(--texto-2); text-decoration: none; }
+.navegacao-localizacao [aria-current='page'] { color: var(--texto); font-weight: 600; }
+.navegacao-inicio-marca { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--superficie-2); color: var(--texto-2); font-size: 0.75rem; }
 .navegacao-voltar { margin-top: 20px; }
 .pagina-do-board > .board-remoto { grid-column: 2; grid-row: 3; min-width: 0; height: max(500px, calc(100dvh - 230px)); }
 .pagina:has(> .navegacao-lateral) > main { grid-column: 2; grid-row: 3; padding: 24px 36px 56px; min-width: 0; }
@@ -21,11 +38,22 @@
   .pagina:has(> .navegacao-lateral) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; }
   .topo.topo-unificado { padding: 12px 18px; gap: 8px; }
   .topo.topo-unificado .usuario, .topo.topo-unificado .sair-da-sessao { display: none; }
-  .topo-unificado .navegacao-menu-botao { display: inline-flex; }
-  .navegacao-lateral { display: none; grid-column: 1; grid-row: 2; border-right: 0; border-bottom: 1px solid var(--borda); padding: 12px 18px; }
+  .topo-unificado .navegacao-menu-botao { display: inline-flex; gap: 6px; }
+  .navegacao-lateral { display: none; grid-column: 1; grid-row: 2; border-right: 0; border-bottom: 1px solid var(--borda); padding: 14px 18px 18px; }
   .navegacao-lateral.aberta { display: block; }
-  .navegacao-lateral .navegacao-sair { display: inline-flex; margin: 0 16px 12px; }
-  .navegacao-localizacao { grid-column: 1; grid-row: 3; padding: 24px 18px 0; }
+  .navegacao-perfil { display: flex; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--borda); color: var(--texto-2); font-size: 0.9rem; }
+  .navegacao-perfil .avatar { width: 30px; height: 30px; border-radius: 50%; font-size: 0.65rem; }
+  /* A gaveta em duas colunas: o grupo principal do perfil por inteiro; os demais lado a lado. */
+  .navegacao-lateral nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .navegacao-grupo:first-child { grid-column: 1 / -1; }
+  .navegacao-grupo:first-child .navegacao-grupo-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+  .navegacao-grupo-titulo { margin: 0 10px 4px; }
+  .navegacao-link { padding: 9px 10px; }
+  .navegacao-link-inicio, .navegacao-frase { display: none; }
+  .navegacao-lateral .navegacao-sair { display: inline-flex; align-self: flex-start; margin: 6px 0 0; }
+  .navegacao-localizacao { grid-column: 1; grid-row: 3; padding: 20px 18px 0; }
+  .navegacao-inicio-marca { margin-left: 0; padding: 0; background: none; }
+  .navegacao-inicio-marca::before { content: '· '; }
   .pagina:has(> .navegacao-lateral) > main { grid-column: 1; grid-row: 4; padding: 24px 18px 48px; }
   .navegacao-voltar { margin-top: 16px; }
   .pagina-do-board > .board-remoto { grid-column: 1; grid-row: 4; height: max(500px, calc(100dvh - 200px)); }
