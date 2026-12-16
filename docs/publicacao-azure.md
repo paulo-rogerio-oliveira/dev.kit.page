@@ -879,5 +879,5 @@ o item 6 somente prepara e testa em bancos temporários.
    (o usuário desliga em *Configurações → Telemetria de uso*). O `Telemetria__CodigoDeRegistro` da
    API tem de ser o mesmo do build do dev.kit.
 3. `devcli telemetria --enviar` numa máquina e confira o dashboard.
-4. Envie um pedido pelo formulário *Quero uma demonstração* da landing e confira-o em *Pedidos de
+4. Envie um pedido pelo formulário do *Fale com a gente* da landing (o botão *Quero uma demonstração*) e confira-o em *Pedidos de
    demonstração* no dashboard (exclua-o depois).

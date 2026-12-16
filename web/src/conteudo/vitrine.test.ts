@@ -1,12 +1,16 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { ORCAMENTO, html } from '../../midia/gravar.mjs';
-import { MIDIAS, VITRINE } from '../../midia/roteiro.mjs';
+import { COMPARTILHAR, ORCAMENTO, html, htmlDeCompartilhar } from '../../midia/gravar.mjs';
+import { VITRINE } from '../../midia/roteiro.mjs';
+import { CABECALHOS, CHAMADAS, VIDEO_DO_HERO } from './landing';
 
 // Relativo a este arquivo (src/conteudo), e não à pasta de onde o Vitest foi chamado.
 const PUBLICO = join(__dirname, '..', '..', 'public');
 const arquivo = (url: string) => join(PUBLICO, ...url.split('/').filter(Boolean));
+
+/** Um pixel do fill do botão primário "Testar grátis por 14 dias" na captura da chamada (tela-chamada-claro.png, 1280×720). */
+const CHAMADA = { botao: [790, 402] as const };
 
 /** Os capítulos do roteiro da vitrine, na ordem em que aparecem, sem repetir. */
 const capitulos = () => [...new Set(VITRINE.slides.map((s) => s.capitulo))];
@@ -82,34 +86,30 @@ function luminanciaMedia(png: Buffer): number {
   return soma / (largura * altura);
 }
 
-describe('a vitrine do tour em tema claro', () => {
-  it('tem os nove capítulos do caminho de um projeto, na ordem, e todo quadro pertence a um deles', () => {
+describe('o vídeo do hero (a vitrine em tema claro, landing-2)', () => {
+  it('tem os seis capítulos da página, na mesma ordem, e todo quadro pertence a um deles', () => {
     expect(VITRINE.nome).toBe('vitrine');
     expect(VITRINE.fundo).toBe('claro');
-    expect(capitulos()).toEqual([
-      'Tela principal', 'Iniciar um projeto', 'Propostas visuais', 'Orquestrador iterando', 'Aprovar o projeto',
-      'Disparar o projeto', 'Fluxos básicos rodando', 'Projeto finalizado', 'Chamada',
-    ]);
+    // Os capítulos em texto da página (VIDEO_DO_HERO) são os do vídeo: mudar um sem o outro quebra aqui.
+    expect(capitulos()).toEqual(VIDEO_DO_HERO.capitulos);
+    expect(capitulos()).toEqual(['Criar o projeto', 'Plano em ondas', 'Propostas visuais', 'Aprovar e disparar', 'Avaliadores', 'Projeto entregue']);
     for (const slide of VITRINE.slides) expect(slide.capitulo, slide.tipo).toBeTruthy();
   });
 
-  it('cada capítulo usa as telas do caminho: o formulário e o pedido do plano, as propostas, o plano e os dois diálogos, a execução', () => {
+  it('cada capítulo usa as telas da história: criar e pedir o plano, as ondas, as propostas, aprovar e disparar, os avaliadores e a entrega', () => {
     expect(telasPorCapitulo()).toEqual({
-      'Tela principal': ['tela-principal-claro.png'],
-      'Iniciar um projeto': ['tela-novo-projeto-claro.png', 'tela-pedir-plano-claro.png'],
-      'Propostas visuais': ['tela-propostas-claro.png'],
-      'Orquestrador iterando': ['tela-principal-claro.png'],
-      'Aprovar o projeto': ['tela-plano-claro.png', 'tela-aprovar-claro.png'],
-      'Disparar o projeto': ['tela-disparo-claro.png', 'tela-disparar-claro.png'],
-      'Fluxos básicos rodando': ['tela-execucao-claro.png', 'tela-fluxos-claro.png'],
-      'Projeto finalizado': ['tela-principal-claro.png'],
-      'Chamada': ['tela-chamada-claro.png'],
+      'Criar o projeto': ['tela-principal-claro.png', 'tela-novo-projeto-claro.png', 'tela-pedir-plano-claro.png'],
+      'Plano em ondas': ['tela-plano-claro.png'],
+      'Propostas visuais': ['tela-propostas-claro.png', 'tela-principal-claro.png'],
+      'Aprovar e disparar': ['tela-aprovar-claro.png', 'tela-disparo-claro.png', 'tela-disparar-claro.png', 'tela-execucao-claro.png'],
+      'Avaliadores': ['tela-fluxos-claro.png'],
+      'Projeto entregue': ['tela-principal-claro.png', 'tela-chamada-claro.png'],
     });
   });
 
   it('abre com a tela principal inteira, e cada quadro começa no enquadramento mais aberto e só se aproxima', () => {
     const [primeiro] = VITRINE.slides;
-    expect(primeiro?.capitulo).toBe('Tela principal');
+    expect(primeiro?.tela?.arquivo).toBe('tela-principal-claro.png');
     expect(primeiro?.passos?.[0].zoom).toBe(1);
     // Com zoom 1 a captura tem a altura do vídeo: a largura escalada não pode passar da do vídeo, senão a janela é cortada.
     expect((primeiro!.tela!.largura * 720) / primeiro!.tela!.altura).toBeLessThanOrEqual(1280);
@@ -149,18 +149,31 @@ describe('a vitrine do tour em tema claro', () => {
     expect(b).toBeLessThan(80);
   });
 
-  it('termina na chamada da landing, aproximando os botões, e dura 53 s', () => {
+  it('termina na chamada NOVA da landing, aproximando o Testar grátis por 14 dias, e dura cerca de 55 s (até 60)', () => {
     const ultimo = VITRINE.slides.at(-1)!;
     expect(ultimo.tipo).toBe('tela');
-    expect(ultimo.capitulo).toBe('Chamada');
+    expect(ultimo.capitulo).toBe('Projeto entregue');
     expect(ultimo.tela?.arquivo).toBe('tela-chamada-claro.png');
+    // A captura é a chamada de hoje (#comecar recapturada no landing-2): o último destaque cobre o botão primário vermelho
+    // "Testar grátis por 14 dias", à direita do título — a chamada antiga ("Quero uma demonstração") tinha outra disposição.
     const [x, y, largura, altura] = ultimo.passos!.at(-1)!.destaque;
-    // Os botões "Quero uma demonstração" e "Entrar", no canto direito do cartão da chamada.
-    expect(x).toBeGreaterThan(800);
     expect(x + largura).toBeLessThanOrEqual(ultimo.tela!.largura);
-    expect(y).toBeGreaterThan(375);
-    expect(y + altura).toBeLessThanOrEqual(547);
-    expect(VITRINE.slides.reduce((soma, slide) => soma + slide.duracao, 0)).toBe(53);
+    expect(y + altura).toBeLessThanOrEqual(ultimo.tela!.altura);
+    const { pixel } = decodificar(readFileSync(arquivo(`/capturas/${ultimo.tela!.arquivo}`)));
+    const [r, g, b] = pixel(CHAMADA.botao[0], CHAMADA.botao[1]);
+    expect(r, 'o fill do botão primário').toBeGreaterThan(180);
+    expect(g).toBeLessThan(80);
+    expect(b).toBeLessThan(80);
+    expect(CHAMADA.botao[0]).toBeGreaterThanOrEqual(x);
+    expect(CHAMADA.botao[0]).toBeLessThanOrEqual(x + largura);
+    expect(CHAMADA.botao[1]).toBeGreaterThanOrEqual(y);
+    expect(CHAMADA.botao[1]).toBeLessThanOrEqual(y + altura);
+    // O que a captura mostra é o texto atual da página.
+    expect(CABECALHOS.ctaFinal.titulo).toBe('Comece com uma pergunta ao Orquestrador. Termine com o projeto entregue.');
+    expect(CHAMADAS.testar).toBe('Testar grátis por 14 dias');
+    const total = VITRINE.slides.reduce((soma, slide) => soma + slide.duracao, 0);
+    expect(total).toBeGreaterThanOrEqual(50);
+    expect(total).toBeLessThanOrEqual(60);
   });
 
   it('não tem legenda por cima do vídeo, como as mídias da home (US #467)', () => {
@@ -173,7 +186,7 @@ describe('a vitrine do tour em tema claro', () => {
   it('o documento do gravador empilha os quadros no palco claro, com as capturas e sem legenda', () => {
     const { total, documento } = html(VITRINE);
 
-    expect(total).toBe(53);
+    expect(total).toBe(VITRINE.slides.reduce((soma, slide) => soma + slide.duracao, 0));
     expect(documento.match(/<section class="slide slide-claro s\d+-slide">/g)).toHaveLength(VITRINE.slides.length);
     expect(documento).not.toContain('class="legenda');
     for (const slide of VITRINE.slides) {
@@ -184,8 +197,7 @@ describe('a vitrine do tour em tema claro', () => {
   });
 
   it('nenhuma animação repete um instante: com o quadro inicial sem fade, ele esvaia ao longo do quadro inteiro', () => {
-    // As mídias da home usam a mesma janela(): a correção não pode ter mudado o documento delas.
-    for (const midia of [...MIDIAS, VITRINE]) {
+    for (const midia of [VITRINE]) {
       const { documento } = html(midia);
       const blocos = [...documento.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
 
@@ -209,5 +221,24 @@ describe('a vitrine do tour em tema claro', () => {
     for (const tamanho of tamanhos) expect(tamanho).toBeLessThanOrEqual(ORCAMENTO.porArquivo);
     const total = readdirSync(arquivo('/midia')).reduce((soma, nome) => soma + statSync(arquivo(`/midia/${nome}`)).size, 0);
     expect(total).toBeLessThanOrEqual(ORCAMENTO.total);
+  });
+
+  it('o pôster (o quadro parado com menos movimento) é claro: luminância média acima de 150', () => {
+    // O pôster é JPEG: a luminância é conferida na captura do primeiro quadro, a tela principal clara, e o pôster existe.
+    expect(existsSync(arquivo(VIDEO_DO_HERO.midia.poster))).toBe(true);
+    expect(luminanciaMedia(readFileSync(arquivo(`/capturas/${VITRINE.slides[0].tela!.arquivo}`)))).toBeGreaterThan(150);
+  });
+});
+
+describe('a imagem de compartilhamento (compartilhar.jpg)', () => {
+  it('é clara, com o título e o subtítulo do argumento novo e a tela principal clara', () => {
+    const documento = htmlDeCompartilhar();
+    expect(COMPARTILHAR.titulo).toBe('Autonomia de agente, controle de desenvolvedor.');
+    expect(documento).toContain('Autonomia de agente, <span>controle de desenvolvedor.</span>');
+    expect(documento).toContain(COMPARTILHAR.texto);
+    expect(documento).not.toMatch(/#0d0d0d|#3a1b18|work item à Pull Request/);
+    expect(COMPARTILHAR.tela).toMatch(/-claro\.png$/);
+    expect(luminanciaMedia(readFileSync(arquivo(`/capturas/${COMPARTILHAR.tela}`)))).toBeGreaterThan(150);
+    expect(existsSync(arquivo('/compartilhar.jpg'))).toBe(true);
   });
 });

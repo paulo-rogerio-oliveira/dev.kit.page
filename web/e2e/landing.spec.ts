@@ -1,31 +1,74 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { garantirSenhaDefinitiva } from './admin';
 import { NOVA_SENHA } from './ambiente';
 
-/** As seções da landing, na ordem da lista SECOES de conteudo/landing.ts (a proposta ajustes-2-landing v1). */
+/** As seções da landing, na ordem da lista SECOES de conteudo/landing.ts (landing-2, item 1). */
 const ORDEM = [
-  'inicio', 'plataforma', 'board-web', 'como-funciona', 'recursos', 'beneficios', 'conceitos', 'fabrica', 'catalogo', 'comparativo', 'integracoes',
-  'seguranca', 'empresas', 'planos', 'contato', 'faq', 'comecar',
+  'inicio', 'por-que-fabrica', 'o-que-recebe', 'beneficios', 'modos', 'como-ajuda', 'plataforma', 'board-web', 'como-funciona', 'recursos',
+  'conceitos', 'fabrica', 'catalogo', 'comparativo', 'integracoes', 'seguranca', 'empresas', 'planos', 'contato', 'faq', 'comecar',
 ];
+const TITULO = 'Autonomia de agente, controle de desenvolvedor.';
+
+/** O retângulo de um elemento na viewport (para conferir o primeiro enquadramento). */
+const caixa = async (page: Page, seletor: string) => (await page.locator(seletor).first().boundingBox())!;
 
 /**
- * A hierarquia da proposta ajustes-2-landing v1 (ajustes-2, item 9) no navegador: o topo com o menu de quatro itens, o hero
- * com a amostra do projeto e os três cartões dos recursos do dev.kit.page — cada link chega ao destino —, em desktop (o
- * tamanho da proposta, 1440×1000) e no celular, com o menu pelo botão.
+ * O primeiro enquadramento do landing-2 (propostas home v010 e home-mobile v008): a 1440×900, o vídeo inteiro e o
+ * Pausar dentro da tela; a 390×844, o vídeo logo depois do subtítulo e antes dos botões, ainda dentro da tela. Sem
+ * transbordo lateral, com o vídeo tocando (sem menos movimento) e o Pausar funcionando.
  */
-test('a landing da proposta ajustes-2 em desktop e celular, com os links dos cartões chegando ao destino', async ({ page }) => {
+test('o primeiro enquadramento com o vídeo a 1440×900 e a 390×844, e o Pausar/Reproduzir', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
+  const video = page.locator('#inicio video');
+  await expect(video).toHaveCount(1);
+  await expect(page.locator('main video')).toHaveCount(1);
+  for (const seletor of ['#inicio .video-do-hero .janela', '#inicio .botao-do-video', '#inicio .capitulos-do-video']) {
+    const r = await caixa(page, seletor);
+    expect(r.y + r.height, seletor).toBeLessThanOrEqual(900);
+    expect(r.x + r.width, seletor).toBeLessThanOrEqual(1440);
+  }
+  await expect(page.locator('#inicio video source[type="video/webm"]')).toHaveAttribute('src', '/midia/vitrine.webm');
+  await page.getByRole('button', { name: 'Pausar' }).click();
+  await expect(page.getByRole('button', { name: 'Reproduzir' })).toBeVisible();
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await page.getByRole('button', { name: 'Reproduzir' }).click();
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const subtitulo = await caixa(page, '#inicio .hero-subtitulo');
+  const moldura = await caixa(page, '#inicio .video-do-hero .janela');
+  const botao = await caixa(page, '#inicio .hero-acoes .cta');
+  expect(moldura.y).toBeGreaterThanOrEqual(subtitulo.y + subtitulo.height);
+  expect(botao.y).toBeGreaterThanOrEqual(moldura.y + moldura.height);
+  expect(moldura.y + moldura.height).toBeLessThanOrEqual(844);
+  expect(botao.y + botao.height).toBeLessThanOrEqual(844);
+});
+
+/**
+ * A landing do landing-2 no navegador: o topo com o menu novo, o Testar grátis no lugar do Pedir demonstração, as seções
+ * novas e os links dos cartões chegando ao destino, em desktop (1440×1000) e no celular, com o menu pelo botão.
+ */
+test('a landing do landing-2 em desktop e celular, com os links chegando ao destino', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   const menu = page.getByRole('navigation', { name: 'Seções' });
-  await expect(menu.getByRole('listitem')).toHaveText(['Como funciona', 'Recursos', 'Catálogo', 'Planos']);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Planeje, acompanhe e entregue com agentes de código.');
-  await expect(page.getByRole('complementary', { name: 'Do pedido à entrega' })).toBeVisible();
+  await expect(menu.getByRole('listitem')).toHaveText(['Por que o dev.kit', 'Modos de uso', 'Recursos', 'Planos']);
+  await expect(menu).not.toContainText('demonstração');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
+  await expect(page.locator('#beneficios .motivos > li')).toHaveCount(7);
+  await expect(page.locator('#modos table tbody tr')).toHaveCount(5);
+  await expect(page.locator('#recursos li[id^="recurso-"]')).toHaveCount(7);
   const plataforma = page.locator('#plataforma');
   await expect(plataforma.locator('h3')).toContainText(['Projetos e Board web', 'Design e avaliação', 'Catálogo e contexto']);
-  await page.screenshot({ path: 'test-results/capturas/80-landing-ajustes2-desktop.png' });
-  await page.screenshot({ path: 'test-results/capturas/81-landing-ajustes2-desktop-inteira.png', fullPage: true });
-  await page.locator('#board-web').screenshot({ path: 'test-results/capturas/82-board-web.png' });
+  await page.locator('#inicio').getByRole('link', { name: 'Por que o dev.kit' }).click();
+  await expect(page).toHaveURL(/#beneficios$/);
+  await expect(page.getByRole('heading', { level: 2, name: 'Por que o dev.kit' })).toBeInViewport();
 
   // Cada link dos cartões chega a um destino que existe: as duas âncoras da página e a vitrine pública do catálogo.
   await plataforma.getByRole('link', { name: 'Conhecer os recursos' }).click();
@@ -38,7 +81,7 @@ test('a landing da proposta ajustes-2 em desktop e celular, com os links dos car
   await expect(page).toHaveURL(/\/catalogo$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Catálogo do dev.kit');
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Planeje, acompanhe e entregue com agentes de código.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
   // O Board web pede login: o Entrar dele cai no login, sem prometer o Board sem a conta.
   await page.locator('#board-web').getByRole('link', { name: 'Entrar no Board web' }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -48,62 +91,46 @@ test('a landing da proposta ajustes-2 em desktop e celular, com os links dos car
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: 'test-results/capturas/83-landing-ajustes2-celular.png' });
-  await page.screenshot({ path: 'test-results/capturas/84-landing-ajustes2-celular-inteira.png', fullPage: true });
   await page.getByRole('button', { name: 'Abrir o menu' }).click();
   await expect(menu.getByRole('link', { name: 'Planos' })).toBeVisible();
-  await page.screenshot({ path: 'test-results/capturas/85-landing-ajustes2-celular-menu.png' });
   await menu.getByRole('link', { name: 'Planos' }).click();
   await expect(page).toHaveURL(/#planos$/);
 });
 
-/** A home inteira nas quatro combinações da entrega (US #467): desktop e celular, com a preferência clara e a escura do sistema. */
-test('a home da proposta (US #467) em desktop e celular, nos temas claro e escuro', async ({ page }) => {
+/** A home inteira nas quatro combinações da entrega: desktop e celular, com a preferência clara e a escura do sistema. */
+test('a home do landing-2 em desktop e celular, nas preferências clara e escura, só com o vídeo do hero', async ({ page }) => {
   for (const [tela, largura, altura] of [['desktop', 1440, 900], ['celular', 390, 844]] as const) {
     for (const tema of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: largura, height: altura });
       await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' });
       await page.goto('/');
-      // Os sete recursos desde a versão 5 (o Orquestrador, o provedor cognitivo e o Design entraram). O site é só claro desde o
-      // ajustes-2 (item 7): a preferência escura do sistema dá a mesma página.
-      await expect(page.locator('#recursos article')).toHaveCount(7);
-      // Com menos movimento entra o poster (o primeiro quadro, também o do GIF do Orquestrador): a captura não depende do vídeo carregar.
-      await expect(page.locator('#recursos .janela img')).toHaveCount(7);
+      // Os sete recursos em cartões, sem mídia; com menos movimento, o vídeo do hero é o pôster parado.
+      await expect(page.locator('#recursos li[id^="recurso-"]')).toHaveCount(7);
+      await expect(page.locator('#recursos video, #recursos img, #recursos .janela')).toHaveCount(0);
+      await expect(page.locator('#inicio img[src="/midia/vitrine.jpg"]')).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
       await page.screenshot({ path: `test-results/capturas/16-home-${tela}-${tema === 'light' ? 'claro' : 'escuro'}.png`, fullPage: true });
     }
   }
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.goto('/');
-  await page.locator('#recursos').screenshot({ path: 'test-results/capturas/17-recursos.png' });
 });
 
-test('landing → seções e recursos da proposta → pedido de demonstração → o admin vê e exclui no dashboard', async ({ page, request }) => {
+test('landing → seções da proposta → Fale com a gente → o admin vê e exclui no dashboard', async ({ page, request }) => {
   const nome = `Visitante E2E ${Date.now()}`;
 
-  // 1. A landing de venda, na ordem da proposta ajustes-2-landing v1.
+  // 1. A landing de venda, na ordem do landing-2.
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('agentes de código');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
   await expect(page.locator('main > section')).toHaveCount(ORDEM.length);
   expect(await page.locator('main > section').evaluateAll((secoes) => secoes.map((s) => s.id))).toEqual(ORDEM);
-  // O hero da proposta: o rótulo e a amostra do projeto. "Como funciona" ficou só com as sete etapas.
-  await expect(page.locator('#inicio')).toContainText('Seu trabalho, do plano à entrega');
-  await expect(page.getByRole('complementary', { name: 'Do pedido à entrega' })).toBeVisible();
+  await expect(page.locator('#inicio')).toContainText('Fábrica de software agêntica · .NET e React/Angular');
   await expect(page.locator('#como-funciona ol > li')).toHaveCount(7);
   await expect(page.locator('#como-funciona video')).toHaveCount(0);
-  // Os sete recursos, com as abas 01–07: a aba leva ao bloco, e a mídia toca dentro da moldura de janela (seis vídeos e o
-  // GIF do Orquestrador).
-  await expect(page.locator('#recursos video')).toHaveCount(6);
-  await expect(page.locator('#recurso-orquestrador img')).toHaveAttribute('src', '/midia/orquestrador.gif');
-  await page.getByRole('navigation', { name: 'Recursos em destaque' }).getByRole('link', { name: '06 Cherry-pick' }).click();
-  await expect(page).toHaveURL(/#recurso-replicacao$/);
-  const cherryPick = page.locator('#recurso-replicacao');
-  await expect(cherryPick.locator('.janela-barra')).toHaveText('dev.kit - Cherry-pick');
-  await expect(cherryPick.locator('figcaption')).toHaveText('Marque os commits a replicar');
-  await expect(cherryPick.locator('video source[type="video/webm"]')).toHaveAttribute('src', '/midia/replicacao.webm');
+  // NEGATIVO: a demonstração saiu do topo, do hero e da chamada final.
+  for (const parte of ['header.topo', '#inicio', '#comecar']) await expect(page.locator(parte)).not.toContainText(/demonstração/i);
   await expect(page.locator('body')).not.toContainText(/dashboard/i);
-  // A API do e2e não tem REPO_KEY: o botão de download diz que está indisponível, sem quebrar a página.
-  await expect(page.getByRole('group', { name: 'Download do dev.kit', exact: true })).toContainText('Download indisponível no momento.');
+  // A API do e2e não tem REPO_KEY: o Testar grátis fica desabilitado e o hero diz por quê, sem quebrar a página.
+  await expect(page.locator('#inicio')).toContainText('Download indisponível no momento.');
+  await expect(page.locator('#inicio').getByRole('button', { name: 'Testar grátis por 14 dias' })).toBeDisabled();
   await page.screenshot({ path: 'test-results/capturas/10-landing.png', fullPage: true });
 
   // 1b. (US #381) O rodapé chega ao comparativo e às empresas.
@@ -115,6 +142,7 @@ test('landing → seções e recursos da proposta → pedido de demonstração �
   await expect(page).toHaveURL(/#empresas$/);
   await page.locator('#empresas').screenshot({ path: 'test-results/capturas/14-para-empresas.png' });
   await page.locator('#como-funciona').screenshot({ path: 'test-results/capturas/15-como-funciona.png' });
+  await page.locator('#recursos').screenshot({ path: 'test-results/capturas/17-recursos.png' });
 
   // 1c. Os conceitos (agente, skill e rule, cada um com o exemplo) e a fábrica agêntica com o time agêntico — pelo rodapé
   // desde a proposta ajustes-2-landing v1, que deixou o topo com quatro itens.
@@ -129,9 +157,10 @@ test('landing → seções e recursos da proposta → pedido de demonstração �
   await page.locator('#fabrica').screenshot({ path: 'test-results/capturas/19-fabrica-agentica.png' });
   await page.goto('/');
 
-  // 2. O CTA leva ao contato e o formulário valida antes de enviar.
-  await page.locator('#inicio').getByRole('link', { name: 'Quero uma demonstração' }).click();
+  // 2. O plano para empresas leva ao Fale com a gente, e o formulário (o mesmo) valida antes de enviar.
+  await page.locator('#planos').getByRole('link', { name: 'Fale com a gente' }).click();
   await expect(page).toHaveURL(/#contato$/);
+  await expect(page.getByRole('heading', { level: 2, name: 'Fale com a gente' })).toBeInViewport();
   const formulario = page.getByRole('form', { name: 'Pedido de demonstração' });
   await formulario.getByRole('button', { name: 'Quero uma demonstração' }).click();
   await expect(formulario.getByText('Informe o seu nome.')).toBeVisible();

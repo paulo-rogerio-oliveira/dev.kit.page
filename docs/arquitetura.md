@@ -43,7 +43,13 @@ O SQL Server tem os seus scripts em `api/scripts/sqlserver` (ver *Base embarcada
 
 ## A landing (US #283)
 
-A landing é a página de venda. Desde o ajustes-2 (item 9) a hierarquia segue a proposta `ajustes-2-landing` v1:
+A landing é a página de venda. **Desde o landing-2 (item 1)** ela abre pelo argumento *Autonomia de agente, controle de
+desenvolvedor.*: o menu Por que o dev.kit · Modos de uso · Recursos · Planos com Entrar e **Testar grátis** (o download),
+o hero com o **vídeo de uso** no primeiro enquadramento (`VideoDoHero`: a moldura clara, a legenda e o Pausar abaixo
+dele, os capítulos em texto), as seções novas (por que uma fábrica, o que você recebe, os sete motivos, os modos de uso
+e como ajuda), as preservadas — com os recursos em cartões, sem mídia —, o **Fale com a gente, para empresas** (o mesmo
+formulário de demonstração) e a chamada final com o teste grátis; o vídeo é o único de `public/midia`. A ordem e as
+promessas estão em [landing-conteudo.md](landing-conteudo.md). Antes dele, desde o ajustes-2 (item 9), a hierarquia seguia a proposta `ajustes-2-landing` v1:
 topo com o menu Como funciona · Recursos · Catálogo · Planos (as demais seções no rodapé) → hero (o rótulo "Seu
 trabalho, do plano à entrega", o título com "agentes de código." em destaque, os dois botões, o link discreto
 "Baixar o dev.kit para Windows" e o cartão "dev.kit · projetos", uma demonstração em HTML) → recursos do
