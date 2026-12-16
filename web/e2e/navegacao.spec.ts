@@ -223,6 +223,8 @@ for (const largura of [1440, 390]) test(`perfis usuário, gestor e admin: iníci
       await expect(principal.getByRole('link').first()).toBeFocused();
       await expect(page.locator('.navegacao-perfil').getByText(perfil.papel, { exact: true })).toBeVisible();
       await expect(principal.getByRole('button', { name: 'Sair' })).toBeVisible();
+      // O Fechar em repouso, como na proposta: o ponteiro sai de cima do botão que abriu a gaveta.
+      await page.mouse.move(195, 830);
       await semTransbordo(page);
       await page.screenshot({ path: `test-results/navegacao-capturas/menu-aberto-${perfil.chave}-390.png` });
     }
