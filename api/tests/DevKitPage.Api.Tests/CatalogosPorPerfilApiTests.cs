@@ -38,6 +38,7 @@ public sealed class CatalogosPorPerfilApiTests : IDisposable
                  {
                      "/api/catalogo/base?desde=0", "/api/catalogo/base/vitrine", "/api/catalogo/base/download",
                      "/api/catalogos/basico?desde=0", "/api/catalogos/basico/vitrine", "/api/catalogos/basico/download",
+                     "/api/catalogos/basico/releases/2/manifesto", "/api/catalogos/basico/releases/2/download",
                  })
         {
             var doAnonimo = await LerAsync(anonimo, rota);
