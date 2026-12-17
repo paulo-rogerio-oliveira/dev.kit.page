@@ -155,7 +155,8 @@ public sealed class PlanosApiTests : IDisposable
         Assert.Equal(("ana.dev", Papeis.Dev), (contaAntiga.Login, contaAntiga.Papel));
         var heartbeat = await cliente.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat("m-antiga"));
         var recebidoAntigo = JsonSerializer.Deserialize<HeartbeatRecebidoAntigo>(await heartbeat.Content.ReadAsStringAsync(), Web)!;
-        Assert.Equal(("m-antiga", RemotoV1.IntervaloDoHeartbeatSegundos, 0), (recebidoAntigo.MaquinaId, recebidoAntigo.IntervaloSegundos, recebidoAntigo.Recursos!.Count));
+        Assert.Equal(("m-antiga", RemotoV1.IntervaloDoHeartbeatSegundos), (recebidoAntigo.MaquinaId, recebidoAntigo.IntervaloSegundos));
+        Assert.Equal(RemotoV1.RecursosForaDoPro, recebidoAntigo.Recursos!);
     }
 
     [Fact]
@@ -239,7 +240,13 @@ public sealed class PlanosApiTests : IDisposable
         var (ana, _) = await _api.UsuarioAsync(admin, "ana.dev", Papeis.Dev);
 
         var basico = (await (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat("m-ana"))).Content.ReadFromJsonAsync<HeartbeatRecebidoV1>())!;
-        Assert.Equal((PlanosV1.Basico, 0), (basico.Plano, basico.Recursos!.Count));
+        // No Básico: sem o controle remoto e sem os recursos das rotas do Pro; ficam os da matriz, que segue aberta.
+        Assert.Equal(PlanosV1.Basico, basico.Plano);
+        Assert.Equal(RemotoV1.RecursosForaDoPro, basico.Recursos!);
+        Assert.DoesNotContain(PlanosV1.RecursoControleRemoto, basico.Recursos!);
+        Assert.DoesNotContain(RemotoV1.RecursoFalasDoDesktop, basico.Recursos!);
+        Assert.DoesNotContain(CicloDosItensV1.Recurso, basico.Recursos!);
+        Assert.Contains(DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, basico.Recursos!);
 
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, (await ResumoAsync(admin, "ana.dev")).Id, PlanosV1.Pro)).StatusCode);
         var pro = (await (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat("m-ana"))).Content.ReadFromJsonAsync<HeartbeatRecebidoV1>())!;
@@ -275,7 +282,8 @@ public sealed class PlanosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, id, PlanosV1.Basico)).StatusCode);
         await RecusadoPeloPlanoAsync(await maquina.PutAsJsonAsync("/api/remoto/retrato", Retrato("m-ana")), PlanosV1.RecursoControleRemoto, "retrato pela máquina");
         var heartbeat = (await (await maquina.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat("m-ana"))).Content.ReadFromJsonAsync<HeartbeatRecebidoV1>())!;
-        Assert.Equal((PlanosV1.Basico, 0), (heartbeat.Plano, heartbeat.Recursos!.Count));
+        Assert.Equal(PlanosV1.Basico, heartbeat.Plano);
+        Assert.Equal(RemotoV1.RecursosForaDoPro, heartbeat.Recursos!);
 
         // De volta ao Pro, o token abre de novo.
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, id, PlanosV1.Pro)).StatusCode);
@@ -450,6 +458,38 @@ public sealed class PlanosApiTests : IDisposable
             .Content.ReadFromJsonAsync<CheckoutCriadoV1>())!;
         Assert.Equal(1090m, depois.Valor);
         Assert.Equal(new[] { 99.90m, 1090m }, (await anonimo.GetFromJsonAsync<PrecosDosPlanosV1>("/api/planos/precos"))!.Precos.Select(p => p.Valor));
+    }
+
+    /// <summary>
+    /// A recompra pelo gateway nunca rebaixa quem o admin passou ao Pro: o aviso com o valor antigo do site (individual-*), o aviso
+    /// sem plano e o aviso "basico" deixam o Pro; só o admin rebaixa. O Básico que compra o Pro sobe, com a auditoria "pagamento".
+    /// </summary>
+    [Fact]
+    public async Task O_aviso_de_pagamento_nao_rebaixa_quem_o_admin_passou_ao_pro()
+    {
+        var admin = await _api.AdminAsync();
+        Assert.Equal(HttpStatusCode.OK, (await AvisarAsync(new AvisoDoGatewayV1("evt-a", TiposDeAviso.PagamentoAprovado,
+            new DadosDoAvisoV1("rui@solo.com", "Rui", "sub-1", "individual-mensal")))).StatusCode);
+        UsuarioDoPlanoV1 Rui(UsuarioDoPlanoV1[] lista) => lista.Single(u => u.Login == "rui@solo.com");
+        var rui = Rui((await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!);
+        Assert.Equal(PlanosV1.Basico, rui.Plano);
+
+        Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, rui.Id, PlanosV1.Pro)).StatusCode);
+        var n = 0;
+        foreach (var plano in new string?[] { "individual-mensal", "individual-anual", null, PlanosV1.Basico })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await AvisarAsync(new AvisoDoGatewayV1($"evt-renova-{n++}", TiposDeAviso.PagamentoAprovado,
+                new DadosDoAvisoV1("rui@solo.com", "Rui", "sub-1", plano)))).StatusCode);
+            var depois = Rui((await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!);
+            Assert.Equal((plano, PlanosV1.Pro, "admin"), (plano, depois.Plano, depois.AlteradoPor));
+        }
+
+        // O admin rebaixa; a recompra do Pro sobe de novo, com a auditoria do pagamento.
+        Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, rui.Id, PlanosV1.Basico)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await AvisarAsync(new AvisoDoGatewayV1("evt-pro", TiposDeAviso.PagamentoAprovado,
+            new DadosDoAvisoV1("rui@solo.com", "Rui", "sub-1", PlanosV1.Pro)))).StatusCode);
+        var comprado = Rui((await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!);
+        Assert.Equal((PlanosV1.Pro, "pagamento"), (comprado.Plano, comprado.AlteradoPor));
     }
 
     private (int Eventos, int Empresas, string? Assinatura) Eventos()

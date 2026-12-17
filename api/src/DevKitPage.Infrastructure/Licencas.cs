@@ -203,10 +203,11 @@ public sealed class Pagamentos(
             {
                 propria.AssinaturaCanceladaEmUtc = null;
                 propria.AssinaturaExterna = Cortar(dados?.Assinatura, 100);
-                // A recompra que diz o plano (basico, pro) o aplica; o aviso sem plano conhecido não mexe no atual.
-                if (RegrasDosPlanos.DoCheckout(dados?.Plano, null) is { } comprado && existente.Plano != comprado.Plano)
+                // A recompra só SOBE o plano, e só quando o aviso o nomeia (basico, pro): o valor antigo individual-* e o aviso sem
+                // plano não mexem no atual, e o pagamento nunca rebaixa quem o admin passou ao Pro (rebaixar é do admin).
+                if (RegrasDosPlanos.DaRecompra(dados?.Plano, existente.Plano) is { } comprado && existente.Plano != comprado)
                 {
-                    existente.Plano = comprado.Plano;
+                    existente.Plano = comprado;
                     existente.PlanoAlteradoEmUtc = agora;
                     existente.PlanoAlteradoPor = AutorDaCompra;
                 }

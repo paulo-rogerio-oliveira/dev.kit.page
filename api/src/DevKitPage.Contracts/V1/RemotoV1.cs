@@ -114,7 +114,7 @@ public sealed record PendenciaNoRetratoV1(
 /// antes de usar a rota dele: a API antiga não manda a lista, e ele não envia.
 /// <para>
 /// (projeto sync) O controle remoto é do plano Pro: para o dono no Pro (ou admin) a lista traz também
-/// <see cref="PlanosV1.RecursoControleRemoto"/>; para o dono no Básico ela vem VAZIA — nenhuma rota do controle remoto o aceita
+/// <see cref="PlanosV1.RecursoControleRemoto"/>; para o dono no Básico ela traz só os da matriz (<see cref="RemotoV1.RecursosForaDoPro"/>) — nenhuma rota do controle remoto o aceita
 /// (403 com <c>codigo</c> <see cref="PlanosV1.CodigoPlanoBasico"/>) — e o <see cref="Plano"/> diz por quê: o dev.kit para de publicar.
 /// </para>
 /// </summary>
@@ -222,10 +222,20 @@ public static class RemotoV1
 
     /// <summary>
     /// (projeto sync) Os recursos da resposta do heartbeat para o dono da máquina: com o controle remoto liberado (o Pro, ou o
-    /// admin), os da API e mais <see cref="PlanosV1.RecursoControleRemoto"/>; no Básico, nenhum — todas as rotas deles são do Pro.
+    /// admin), os da API e mais <see cref="PlanosV1.RecursoControleRemoto"/>; no Básico, só os <see cref="RecursosForaDoPro"/> — os
+    /// da matriz, cujas rotas (<c>/api/matrix</c>) seguem abertas —, sem os do controle remoto e dos Projetos, que são do Pro.
     /// </summary>
     public static IReadOnlyList<string> RecursosDoHeartbeat(string? plano, bool admin)
-        => PlanosV1.Recursos(plano, admin).Contains(PlanosV1.RecursoControleRemoto) ? [.. RecursosDaApi, PlanosV1.RecursoControleRemoto] : [];
+        => PlanosV1.Recursos(plano, admin).Contains(PlanosV1.RecursoControleRemoto)
+            ? [.. RecursosDaApi, PlanosV1.RecursoControleRemoto]
+            : RecursosDaApi.Where(RecursosForaDoPro.Contains).ToArray();
+
+    /// <summary>
+    /// (projeto sync) Os recursos da lista cujas rotas NÃO exigem o Pro: os da matriz (<c>/api/matrix</c>). Todos os outros são de
+    /// rotas do controle remoto (<c>/api/remoto</c>) ou dos Projetos (<c>/api/projetos</c>, o ciclo dos itens), que o Básico não abre.
+    /// </summary>
+    public static IReadOnlyList<string> RecursosForaDoPro { get; } =
+        ["matrix-v1", "matrix-avaliacao-v1", DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho];
 
     /// <summary>Retrato de artefatos locais; não concede acesso ao loopback do host.</summary>
     public const string RecursoArtefatosLocais = "retrato-artefatos-locais-v1";

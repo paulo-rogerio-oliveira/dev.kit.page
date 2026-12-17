@@ -86,4 +86,16 @@ public static class RegrasDosPlanos
     /// <summary>O plano que a compra aprovada dá ao usuário novo: o do aviso do gateway quando conhecido; senão, o Básico.</summary>
     public static string DaCompra(string? planoDoAviso)
         => DoCheckout(planoDoAviso, null)?.Plano ?? PlanosV1.Basico;
+
+    /// <summary>
+    /// O plano que a RECOMPRA aprovada dá a quem já tem conta: só o plano NOMEADO no aviso (<c>basico</c>, <c>pro</c>) — o valor
+    /// antigo <c>individual-*</c> e o aviso sem plano não mexem no atual —, e nunca um rebaixamento: quem está no Pro (dado pelo
+    /// admin ou comprado) continua no Pro; rebaixar é só do admin. Nulo quando o plano atual fica.
+    /// </summary>
+    public static string? DaRecompra(string? planoDoAviso, string planoAtual)
+    {
+        if (PlanosV1.Normalizar(planoDoAviso) is not { } nomeado)
+            return null;
+        return nomeado == PlanosV1.Pro || planoAtual != PlanosV1.Pro ? nomeado : null;
+    }
 }

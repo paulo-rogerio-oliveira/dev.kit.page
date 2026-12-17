@@ -100,6 +100,29 @@ public sealed class RotasDoAdminApiTests : IDisposable
             Assert.Contains(esperada, doAdmin.Select(r => r.Chave));
     }
 
+    /// <summary>
+    /// (projeto sync) A política do Pro cobre o controle remoto (menos o heartbeat, que diz o plano), os Projetos e o Design, e
+    /// NÃO cobre a matriz — por isso o heartbeat do Básico ainda anuncia os recursos dela (<see cref="RemotoV1.RecursosForaDoPro"/>).
+    /// </summary>
+    [Fact]
+    public void A_politica_do_pro_cobre_remoto_projetos_e_design_e_deixa_a_matriz_e_o_heartbeat_abertos()
+    {
+        var rotas = Rotas();
+        string? Recurso(Rota r) => r.Endpoint.Metadata.GetMetadata<ExigePlanoPro>()?.Recurso;
+
+        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/remoto", StringComparison.Ordinal) && r.Padrao != "/api/remoto/heartbeat"),
+            r => Assert.Equal((r.Chave, PlanosV1.RecursoControleRemoto), (r.Chave, Recurso(r))));
+        Assert.Equal(PlanosV1.RecursoControleRemoto, Recurso(rotas.Single(r => r.Chave == "POST /api/auth/cliente-da-maquina")));
+        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/projetos", StringComparison.Ordinal)),
+            r => Assert.Equal((r.Chave, PlanosV1.RecursoProjetos), (r.Chave, Recurso(r))));
+        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/design", StringComparison.Ordinal)),
+            r => Assert.Equal((r.Chave, PlanosV1.RecursoDesign), (r.Chave, Recurso(r))));
+        Assert.Null(Recurso(rotas.Single(r => r.Chave == "POST /api/remoto/heartbeat")));
+        var daMatriz = rotas.Where(r => r.Padrao.StartsWith("/api/matrix", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(daMatriz);
+        Assert.All(daMatriz, r => Assert.Null(Recurso(r)));
+    }
+
     [Fact]
     public void O_painel_e_do_admin_e_do_gestor_e_o_openapi_nao_e_publicado_fora_de_development()
     {
