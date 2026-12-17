@@ -1480,6 +1480,42 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("PermissoesDeUsuario", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.PrecoDePlano", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AlteradoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlteradoPor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Periodicidade")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plano")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Plano", "Periodicidade")
+                        .IsUnique();
+
+                    b.ToTable("PrecosDosPlanos", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ProjetoCompartilhado", b =>
                 {
                     b.Property<long>("Id")
@@ -2227,6 +2263,19 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.Property<string>("Papel")
                         .IsRequired()
                         .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plano")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PlanoAlteradoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlanoAlteradoPor")
+                        .IsRequired()
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SenhaHash")

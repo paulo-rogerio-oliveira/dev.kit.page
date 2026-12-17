@@ -27,7 +27,7 @@ public static class EndpointsDaUs669
 {
     public static void MapearDesign(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/design").WithTags("Design");
+        var grupo = app.MapGroup("/api/design").WithTags("Design").ExigirPlanoPro(PlanosV1.RecursoDesign);
 
         grupo.MapGet("/projetos", (string? time, DateTimeOffset? desde, ClaimsPrincipal quem, IDesignDaEmpresa design, CancellationToken ct)
             => ComEscopo(quem, async escopo => Results.Ok(await design.ProjetosAsync(escopo, time, desde, ct))));

@@ -112,8 +112,15 @@ public sealed record PendenciaNoRetratoV1(
 /// A resposta do heartbeat: quando a API o recebeu, de quanto em quanto tempo o próximo é esperado e os
 /// <see cref="Recursos"/> que esta API aceita (<see cref="RemotoV1.RecursosDaApi"/>, campo novo). O dev.kit confere o recurso
 /// antes de usar a rota dele: a API antiga não manda a lista, e ele não envia.
+/// <para>
+/// (projeto sync) O controle remoto é do plano Pro: para o dono no Pro (ou admin) a lista traz também
+/// <see cref="PlanosV1.RecursoControleRemoto"/>; para o dono no Básico ela vem VAZIA — nenhuma rota do controle remoto o aceita
+/// (403 com <c>codigo</c> <see cref="PlanosV1.CodigoPlanoBasico"/>) — e o <see cref="Plano"/> diz por quê: o dev.kit para de publicar.
+/// </para>
 /// </summary>
-public sealed record HeartbeatRecebidoV1(string MaquinaId, DateTimeOffset RecebidoEm, int IntervaloSegundos, IReadOnlyList<string>? Recursos = null);
+/// <param name="Plano">(campo novo, projeto sync) O plano do dono da máquina; ausente numa API anterior aos planos.</param>
+public sealed record HeartbeatRecebidoV1(
+    string MaquinaId, DateTimeOffset RecebidoEm, int IntervaloSegundos, IReadOnlyList<string>? Recursos = null, string? Plano = null);
 
 /// <summary>A resposta do retrato. <see cref="Aplicado"/> falso é o retrato mais antigo que o gravado: aceito, mas descartado.</summary>
 public sealed record RetratoRecebidoV1(string MaquinaId, DateTimeOffset RecebidoEm, bool Aplicado);
@@ -212,6 +219,13 @@ public static class RemotoV1
         [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask,
             RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,
             RecursoArtefatosLocais, RecursoOperacoesDePreview, RecursoCancelarTurno];
+
+    /// <summary>
+    /// (projeto sync) Os recursos da resposta do heartbeat para o dono da máquina: com o controle remoto liberado (o Pro, ou o
+    /// admin), os da API e mais <see cref="PlanosV1.RecursoControleRemoto"/>; no Básico, nenhum — todas as rotas deles são do Pro.
+    /// </summary>
+    public static IReadOnlyList<string> RecursosDoHeartbeat(string? plano, bool admin)
+        => PlanosV1.Recursos(plano, admin).Contains(PlanosV1.RecursoControleRemoto) ? [.. RecursosDaApi, PlanosV1.RecursoControleRemoto] : [];
 
     /// <summary>Retrato de artefatos locais; não concede acesso ao loopback do host.</summary>
     public const string RecursoArtefatosLocais = "retrato-artefatos-locais-v1";

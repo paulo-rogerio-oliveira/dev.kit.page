@@ -51,6 +51,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly int _duracaoDoSse;
     private readonly int _falasPorMinuto;
     private readonly Action<IServiceCollection>? _configurarServicos;
+    private readonly string _planoDosUsuarios;
 
     /// <summary>A pasta das imagens do design (US #669) desta API: temporária, apagada no fim.</summary>
     public string PastaDoDesign { get; } = Path.Combine(Path.GetTempPath(), $"devkitpage-design-{Guid.NewGuid():N}");
@@ -69,12 +70,18 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     /// <param name="comandosPorHora">O limite de comandos remotos por usuário por hora (a conversa, fase 2).</param>
     /// <param name="duracaoDoSse">Quanto tempo o SSE da conversa fica aberto antes de fechar sozinho.</param>
     /// <param name="falasPorMinuto">O limite de falas do chat do dev.kit por usuário por minuto (item 13 do controle-remoto-v2).</param>
+    /// <param name="planoDosUsuarios">
+    /// (projeto sync) O plano em que <see cref="UsuarioAsync"/>, <see cref="GestorAsync"/> e <see cref="DevPorAdesaoAsync"/> deixam o
+    /// usuário criado, ANTES do login: o Pro nas suítes do controle remoto, dos Projetos e do Design (que testam o recurso, e não o
+    /// plano); os testes do plano pedem o Básico — o padrão real do cadastro, que a API aplica sem este ajuste.
+    /// </param>
     public ApiDeTeste(
         string ambiente = "Testing", bool comSegredo = true, string? ipDaConexao = null, string? redeConfiavel = null,
         string? repoKey = TokenDoGitHub, bool loginObrigatorio = false, bool comLicenca = true, int downloadsPorHora = 100,
         int relatosPorHora = 100, int? tetoDoDesign = null, int comandosPorHora = 100, int duracaoDoSse = 300,
-        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null)
+        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro)
     {
+        _planoDosUsuarios = planoDosUsuarios;
         _configurarServicos = configurarServicos;
         _falasPorMinuto = falasPorMinuto;
         _comandosPorHora = comandosPorHora;
@@ -207,6 +214,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var convite = await admin.PostAsJsonAsync($"/api/empresas/{empresa}/gestores", new GestorNovo(login));
         convite.EnsureSuccessStatusCode();
         var criado = (await convite.Content.ReadFromJsonAsync<GestorCriado>())!;
+        await DefinirPlanoAsync(login, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var primeiro = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(login, criado.SenhaInicial));
@@ -227,6 +235,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var criacao = await admin.PostAsJsonAsync("/api/usuarios", new UsuarioNovo(login, $"Nome de {login}", papel, empresa));
         criacao.EnsureSuccessStatusCode();
         var criado = (await criacao.Content.ReadFromJsonAsync<UsuarioComSenha>())!;
+        await DefinirPlanoAsync(login, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var primeiro = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(login, criado.SenhaTemporaria));
@@ -248,6 +257,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var anonimo = CreateClient();
         (await anonimo.PostAsJsonAsync("/api/conta/adesao", new AdesaoV1(codigo, email, $"Nome de {email}"))).EnsureSuccessStatusCode();
         (await anonimo.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(Emails.TokenPara(email), NovaSenha))).EnsureSuccessStatusCode();
+        await DefinirPlanoAsync(email, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var login = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, NovaSenha));
@@ -255,6 +265,19 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var resposta = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resposta.Token);
         return (cliente, resposta);
+    }
+
+    /// <summary>
+    /// Deixa o usuário (pelo login) no plano pedido direto no banco — a preparação das suítes que testam o recurso do Pro; a troca
+    /// pelo admin, com a auditoria, é testada pela rota <c>PUT /api/usuarios/{id}/plano</c>.
+    /// </summary>
+    public async Task DefinirPlanoAsync(string login, string plano)
+    {
+        using var escopo = Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<DevKitPageDb>();
+        var usuario = db.Usuarios.Single(u => u.Login == login);
+        usuario.Plano = plano;
+        await db.SaveChangesAsync();
     }
 
     protected override void Dispose(bool disposing)

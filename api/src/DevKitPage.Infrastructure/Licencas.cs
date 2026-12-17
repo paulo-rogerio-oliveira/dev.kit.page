@@ -122,7 +122,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 /// </summary>
 public sealed class Pagamentos(
     DevKitPageDb db, IContas contas, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
-    ILogger<Pagamentos> log)
+    ILogger<Pagamentos> log, IPlanos planos)
     : IPagamentos
 {
     public async Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -163,15 +163,24 @@ public sealed class Pagamentos(
         return true;
     }
 
-    public CheckoutCriadoV1 Checkout(CheckoutV1 pedido)
+    public async Task<CheckoutCriadoV1?> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct)
     {
+        // O preço é SEMPRE o gravado pelo admin agora (projeto sync): a compra nova e a próxima renovação pagam o de hoje, e a
+        // cobrança já feita (o aviso do gateway, EventosDePagamento) não é tocada.
+        if (await planos.PrecoAsync(plano, periodicidade, ct) is not { } preco)
+            return null;
+        var valor = preco.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         var url = opcoes.Value.UrlDoCheckout;
         if (string.IsNullOrWhiteSpace(url))
-            return new CheckoutCriadoV1($"/compra-concluida?simulado=1&plano={Uri.EscapeDataString(pedido.Plano)}", Simulado: true);
+            return new CheckoutCriadoV1(
+                $"/compra-concluida?simulado=1&plano={Uri.EscapeDataString(plano)}&periodicidade={Uri.EscapeDataString(periodicidade)}",
+                Simulado: true, plano, periodicidade, preco.Valor);
         return new CheckoutCriadoV1(
             url.Replace("{email}", Uri.EscapeDataString(RegrasDaConta.Email(pedido.Email)), StringComparison.Ordinal)
-               .Replace("{plano}", Uri.EscapeDataString(pedido.Plano), StringComparison.Ordinal),
-            Simulado: false);
+               .Replace("{plano}", Uri.EscapeDataString(plano), StringComparison.Ordinal)
+               .Replace("{periodicidade}", Uri.EscapeDataString(periodicidade), StringComparison.Ordinal)
+               .Replace("{valor}", valor, StringComparison.Ordinal),
+            Simulado: false, plano, periodicidade, preco.Valor);
     }
 
     /// <summary>
@@ -194,6 +203,13 @@ public sealed class Pagamentos(
             {
                 propria.AssinaturaCanceladaEmUtc = null;
                 propria.AssinaturaExterna = Cortar(dados?.Assinatura, 100);
+                // A recompra que diz o plano (basico, pro) o aplica; o aviso sem plano conhecido não mexe no atual.
+                if (RegrasDosPlanos.DoCheckout(dados?.Plano, null) is { } comprado && existente.Plano != comprado.Plano)
+                {
+                    existente.Plano = comprado.Plano;
+                    existente.PlanoAlteradoEmUtc = agora;
+                    existente.PlanoAlteradoPor = AutorDaCompra;
+                }
             }
             else
             {
@@ -220,6 +236,8 @@ public sealed class Pagamentos(
         var usuario = new Usuario
         {
             Login = email, Email = email, Nome = Cortar(nome, ValidadorDeUsuario.TamanhoMaximoDoNome), Papel = Papeis.Dev, Empresa = empresa, CriadoEmUtc = agora,
+            // O plano comprado (projeto sync): o do aviso quando é um conhecido (basico, pro); senão, o Básico, o padrão.
+            Plano = RegrasDosPlanos.DaCompra(dados?.Plano),
         };
         // Uma senha que ninguém conhece: a conta abre pelo link do e-mail.
         usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
@@ -236,6 +254,9 @@ public sealed class Pagamentos(
         foreach (var empresa in await db.Empresas.Where(e => e.AssinaturaExterna == assinatura).ToListAsync(ct))
             empresa.AssinaturaCanceladaEmUtc ??= agora;
     }
+
+    /// <summary>O autor da troca de plano feita pelo aviso de pagamento (a auditoria do <c>PlanoAlteradoPor</c>).</summary>
+    public const string AutorDaCompra = "pagamento";
 
     private static string Cortar(string? texto, int tamanho)
     {

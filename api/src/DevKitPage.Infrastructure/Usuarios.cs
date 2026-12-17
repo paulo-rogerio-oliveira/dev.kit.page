@@ -323,7 +323,7 @@ public sealed class GestaoDeUsuarios(
         => new(u.Id, u.Login, u.Nome, PapelDe(u), u.EmpresaId, u.Empresa?.Nome, u.BloqueadoPeloAdmin,
             u.BloqueadoAteUtc is { } ate && ate > agora.UtcDateTime ? DevKitPageDb.Utc(ate) : null, u.DeveTrocarSenha, DevKitPageDb.Utc(u.CriadoEmUtc),
             Licenca(u, agora, ultimoUso, licencas.Value.TrialDias), u.UltimoLoginEmUtc is { } login ? DevKitPageDb.Utc(login) : null,
-            liberados ?? [], fila);
+            liberados ?? [], fila, u.Plano, PlanosV1.Recursos(u.Plano, u.EhAdmin));
 }
 
 /// <summary>

@@ -60,6 +60,7 @@ public static class Composicao
         servicos.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
         servicos.AddScoped<IUsuarios, Usuarios>();
         servicos.AddScoped<IGestaoDeUsuarios, GestaoDeUsuarios>();
+        servicos.AddScoped<IPlanos, Planos>();
         servicos.AddMemoryCache();
         // O HttpClient tipado das releases, com nome fixo: o teste troca o handler do GitHub por este nome.
         // Sem redirecionamento automático: o download segue o 302 do GitHub à mão, SEM o Authorization (o
