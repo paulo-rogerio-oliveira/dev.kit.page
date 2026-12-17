@@ -24,11 +24,10 @@ import { inicioDaSessao, podeAbrir } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
- * pendente, só a troca é acessível — a mesma regra que a API aplica (403). `soAdmin` (US #381)
- * leva o gestor de volta ao dashboard da empresa dele; `doPainel` (US #405) leva o dev — que não
- * entra no painel — à conta dele (US #425); `soGestor` (US #425) é a administração da empresa: o admin
- * (que não é de empresa nenhuma) volta ao dashboard, e o dev à conta. `daEmpresa` (US #491) é de quem é DA empresa —
- * o gestor e o dev —: o admin volta ao dashboard.
+ * pendente, só a troca é acessível — a mesma regra que a API aplica (403). Quem não pode abrir a rota volta ao
+ * INÍCIO DO PERFIL (inicioDaSessao): o usuário (papel dev) ao Board; o gestor e o admin ao Uso (/dashboard).
+ * `soAdmin` (US #381) é do admin; `doPainel` (US #405) é do painel, onde o dev não entra; `soGestor` (US #425) é a
+ * administração da empresa; `daEmpresa` (US #491) é de quem é DA empresa — o gestor e o dev —, e não do admin.
  */
 export function RotaProtegida({ children, permiteTrocaPendente = false, soAdmin = false, doPainel = false, soGestor = false, daEmpresa = false }: {
   children: ReactNode;
@@ -44,10 +43,12 @@ export function RotaProtegida({ children, permiteTrocaPendente = false, soAdmin 
   if (!sessao) return <Navigate to="/login" replace state={{ de: local.pathname + local.search + local.hash }} />;
   if (sessao.deveTrocarSenha && !permiteTrocaPendente) return <Navigate to="/trocar-senha" replace state={{ de: local.pathname + local.search + local.hash }} />;
   if (!permiteTrocaPendente && !podeAbrir(sessao, local.pathname)) return <Navigate to={inicioDaSessao(sessao)} replace state={{ acessoNegado: true }} />;
-  if ((doPainel || soAdmin || soGestor) && !entraNoPainel(sessao)) return <Navigate to="/conta" replace />;
-  if (soAdmin && papelDa(sessao) !== 'admin') return <Navigate to="/dashboard" replace />;
-  if (soGestor && papelDa(sessao) !== 'gestor') return <Navigate to="/dashboard" replace />;
-  if (daEmpresa && papelDa(sessao) === 'admin') return <Navigate to="/dashboard" replace />;
+  // As salvaguardas por papel também levam ao início do perfil (o dev ia à conta antes da navegação por perfil).
+  const inicio = inicioDaSessao(sessao);
+  if ((doPainel || soAdmin || soGestor) && !entraNoPainel(sessao)) return <Navigate to={inicio} replace />;
+  if (soAdmin && papelDa(sessao) !== 'admin') return <Navigate to={inicio} replace />;
+  if (soGestor && papelDa(sessao) !== 'gestor') return <Navigate to={inicio} replace />;
+  if (daEmpresa && papelDa(sessao) === 'admin') return <Navigate to={inicio} replace />;
   return <>{children}</>;
 }
 

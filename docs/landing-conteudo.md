@@ -5,7 +5,69 @@ dev.kit faz, como ele trabalha, por que confiar nele e como vê-lo funcionando**
 [`web/src/conteudo/landing.ts`](../web/src/conteudo/landing.ts) (dados tipados, separados dos
 componentes) e as mídias em [`web/public/midia`](../web/public/midia).
 
+## Desde o landing-2 (item 1): o argumento novo, um vídeo no primeiro enquadramento e sem os GIFs
+
+O projeto *landing_2* trouxe o argumento de venda novo — **Autonomia de agente, controle de desenvolvedor.** — e o pedido
+do desenvolvedor (16/12/2026): "Vamos remover os gifs e deixar um vídeo que deve estar no primeiro enquadro". As propostas
+fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) são **home v010** (o topo com o vídeo),
+**home-motivos-e-modos v002** (a sequência), **home-mobile v008** (390 px) e **home-recursos v003** (Recursos sem mídia).
+
+- **Topo:** o menu Por que o dev.kit · Modos de uso · Recursos · Planos, com **Entrar** e **Testar grátis** (o download)
+  no lugar do Pedir demonstração. TODAS as outras seções estão no rodapé (o `landing.test.ts` confere: só o início e a
+  chamada final ficam fora).
+- **Hero:** o rótulo *Fábrica de software agêntica · .NET e React/Angular*, o título com *controle de desenvolvedor.* em
+  destaque, o subtítulo da definição, **Testar grátis por 14 dias →** (o mesmo download do `BaixarDevKit`) e **Por que o
+  dev.kit**, e a nota *App para Windows. Comece com uma pergunta ao Orquestrador.* No lugar da amostra, o **vídeo**
+  (`VIDEO_DO_HERO`): a moldura clara, a legenda *Do projeto criado ao projeto entregue · cerca de 55 s, sem som* abaixo dele,
+  o botão **Pausar/Reproduzir** e os seis capítulos em texto. A 1440×900 o vídeo e o controle cabem no primeiro
+  enquadramento; a 390×844 o vídeo, a legenda com o Pausar e os botões ficam no primeiro enquadramento, e — como na
+  home-mobile v008 — a nota e os capítulos não aparecem no hero do celular (o texto alternativo do vídeo descreve a
+  história; o aviso "Download indisponível no momento." continua visível).
+- **Seções novas, na ordem:** Por que uma fábrica (o pitch, O que é e Para quem) → O que você recebe (8 itens) → Por que
+  o dev.kit (7 motivos, no lugar dos 3 cartões) → Um modo para cada duração de trabalho (a tabela e a régua de 0% a 100%)
+  → Como ajuda (Harnesses suportados e dev.kit e backlog). A chamada final é *Comece com uma pergunta ao Orquestrador.
+  Termine com o projeto entregue.*, com Testar grátis por 14 dias e Ver os planos.
+- **Recursos em cartões:** número, título, texto e marcadores — sem moldura, sem mídia, sem abas e sem o selo "novo".
+- **Seções preservadas, revisadas:** Como funciona vai *do pedido* à Pull Request (o work item aparece só "quando
+  houver"); Recursos, Integrações e FAQ citam os harnesses **Codex, Claude e o desenvolvedor** (Kiro, Kimi e GLM saíram
+  da página) e o **Azure Boards como opcional**. O Contato virou **Fale com a gente, para empresas** — o MESMO formulário
+  (`POST /api/demonstracoes`, sem mudar a API) —, alcançado pelo plano para empresas, pela seção Empresas e pelo rodapé; o
+  FAQ fala dos dados do contato.
+- **Meta tags** (`index.html`): o título e o subtítulo novos em title, description, og e twitter; a `compartilhar.jpg`
+  é refeita pelo gravador em tema claro, com o título novo e a tela principal clara.
+
+**Decisões (e por quê):**
+- *Demonstração:* o argumento novo é de uso direto (comece com uma pergunta ao Orquestrador), então a chamada principal é
+  o teste grátis; pedir demonstração saiu do topo, do hero e da chamada final e ficou só como o contato para empresas.
+- *Testar grátis = download:* o topo, o hero, os planos e a chamada final levam ao mesmo alias permanente
+  `/api/versoes/ultima/download`; a página lê `/api/versoes/ultima` UMA vez (`useUltimaVersao`) e reparte a resposta. Sem
+  versão (503), todos viram botões desabilitados e a nota do hero diz *Download indisponível no momento.*; a versão, a
+  data, o tamanho e o endereço para copiar ficam no cartão do teste grátis, em Planos.
+- *Rodapé completo:* "sem seção sem caminho" — o rodapé lista toda seção fora do menu, inclusive Fale com a gente,
+  Catálogo e Empresas, que a proposta home-motivos-e-modos v002 não mostrava no recorte dela; a disposição é a da
+  proposta (a marca à esquerda e os links na mesma faixa, quebrando à direita).
+- *Orçamento do vídeo:* o mp4 da vitrine usa `-crf 34` (com 33 ficava a menos de 1 KB do teto de 1,5 MiB).
+
+### Promessas do argumento novo e onde elas moram
+
+| Promessa na landing | Onde mora no produto | Como se usa |
+|---|---|---|
+| Um projeto planejado e entregue do zero aos 100%; o projeto avança em ondas paralelas | Projetos do dev.kit (Orquestrador → Novo projeto → plano em ondas → Aprovar e Disparar) e `/projetos` no Board web | o chat do Orquestrador ou a tela de projetos; `devcli projeto` |
+| Artefatos para conferir durante o desenvolvimento; pacotes e previews | Gerar artefato do projeto (o pacote .NET ou o preview da página) e `ArtefatosDoProjeto` no Board web | o botão Gerar artefato; pela conversa remota, com a fila liberada |
+| Propostas visuais antes de implementar telas | O Design (captura, proposta e recaptura comparada na avaliação) e `/design` | o chat do Orquestrador; `devcli design` |
+| Execução sem supervisão até o projeto terminar, inclusive numa máquina virtual | A autonomia do projeto (o Orquestrador dispara as ondas) e o serviço do Windows, que roda em qualquer máquina Windows com o dev.kit | o modo de autonomia na criação do projeto |
+| Retomada automática de onde parou quando os tokens acabam; não para quando os tokens acabam | A retomada do turno pelo dev.kit depois do limite de uso do harness (o reinício automático da task) | automático |
+| Controle remoto | O Board web com a fila do controle remoto (`/board`): conversa, ligar e reiniciar | com login e a fila liberada pelo administrador |
+| Qualquer recurso pelo chat ou pelo agente; telas que não gastam tokens | O `devcli` (as mesmas ações e permissões das telas), o chat do Orquestrador e as telas do app | `devcli <comando>`; as telas não chamam o harness |
+| Um catálogo para a sua pilha, com skills, regras e agentes | O catálogo básico (skills, Rules e fluxos para .NET Framework, .NET e React/Angular) e `/catalogo` | atualiza sozinho; `devcli catalogo` |
+| Fluxos de trabalho criados por você; fluxos próprios quando o catálogo não bastar | O editor de fluxos (agentes, gatilhos, avaliadores e objetivo), exportar e importar | a aba Fluxos do app |
+| Avaliadores com nota mínima; a regressão roda antes da integração | Os fluxos básicos dos projetos (avaliador do código, avaliador visual, integração do item com as catracas e a regressão na finalização) | automático no fluxo do item |
+| Você também é um harness: a tarefa passa entre Claude, Codex e você, mesmo com 0 tokens | A task do dev.kit: o desenvolvedor assume a pasta, o branch e a entrega, e o agente continua dela | assumir a tarefa na janela da task |
+| Do seu jeito: chat, app desktop, board na web, devcli e controle remoto; o Azure Boards é opcional | O app, o Board web, o `devcli`; o espelho no Azure Boards (work items, sprints, horas) só quando o time usa | Configurações do board |
+
 ## Desde o ajustes-2 (item 9): a hierarquia da proposta ajustes-2-landing v1
+
+*(Histórico: o landing-2 trocou o hero, o menu, os recursos e a chamada final; o resto desta seção continua valendo.)*
 
 O pedido do projeto *ajustes_2* — "ajustar a landing page para refletir os recursos que estão no dev.kit.page" — trouxe a
 proposta `ajustes-2-landing` v1 do projeto de design do dev.kit.page. Ela orienta o topo da página, e os mesmos tokens do
@@ -140,6 +202,9 @@ destaque — é o que aparece com *prefers-reduced-motion*). As telas são as ca
 `--screenshots` do git.kit, com **dados de demonstração** (nenhum dado de cliente). O roteiro executável
 é [`web/midia/roteiro.mjs`](../web/midia/roteiro.mjs).
 
+*(Histórico até o landing-2: as mídias dos recursos abaixo saíram da página e de `public/`; hoje o único vídeo é o do
+hero, na seção seguinte.)*
+
 **Desde a US #467 (a proposta da home)** a home tem só os QUATRO recursos da proposta, cada um com a
 mídia numa moldura de janela do app ("dev.kit - Agente") e a **legenda abaixo dela, na página** — o
 vídeo não tem mais legenda sobreposta: fica só a tela do app, o destaque e o cursor. O vídeo do fluxo
@@ -167,24 +232,63 @@ fala do Orquestrador no topo da amostra do Board.
 O texto alternativo completo de cada uma está no campo `alt` da mídia em `landing.ts`, e a legenda no
 campo `legenda` do recurso.
 
+### O vídeo do hero (`vitrine`) — desde o landing-2, o único vídeo da página
+
+Desde o landing-2 a home tem **um vídeo só**, no primeiro enquadramento: a **vitrine**, o uso do dev.kit num projeto,
+da criação à entrega, em TEMA CLARO e num palco claro (`fundo: 'claro'`), terminando na chamada nova da landing. As
+mídias dos recursos (o `orquestrador.gif` e os vídeos `agente`, `codex`, `design`, `fluxos`, `replicacao` e `board`, com
+os pôsteres e as capturas base) saíram da página, do roteiro e de `public/`; o `landing.test.ts` confere que
+`public/midia` só tem `vitrine.mp4`, `vitrine.webm` e `vitrine.jpg`, e `public/capturas` só as telas do roteiro. Cerca
+de 55 s, sem som e sem legenda por cima: a legenda e os capítulos são os da página (`VIDEO_DO_HERO`), e o
+`vitrine.test.ts` confere que os capítulos do roteiro são os mesmos, na mesma ordem. Cada tela entra no enquadramento
+mais aberto antes de aproximar o que importa.
+
+| Capítulo | Quadros | O que aparece (captura em `public/capturas`) |
+|---|---|---|
+| Criar o projeto | 12,5 s | a janela inteira, com o chat do Orquestrador no centro → o formulário **Novo projeto** (repositório, branch próprio e nome) → a autonomia "O Orquestrador dispara" e **Pedir o plano ao Orquestrador** — `tela-principal-claro.png` (visual-board-principal v001), `tela-novo-projeto-claro.png` (projetos-criacao v018) e `tela-pedir-plano-claro.png` (boards-estados-novo-light v011) |
+| Plano em ondas | 5 s | o plano: 5 itens em 3 ondas, até 2 em paralelo → as ondas 1, 2 e 3, cada item com o fluxo e o agente — `tela-plano-claro.png` |
+| Propostas visuais | 9 s | a galeria do Design com as telas enviadas ao Orquestrador → as propostas gravadas como versões novas → o pedido no chat e a resposta do Orquestrador — `tela-propostas-claro.png` (chat-orquestrador v004) e `tela-principal-claro.png` |
+| Aprovar e disparar | 15 s | a confirmação de **Aprovar plano** → "Aprovado · aguardando disparo" → **Disparar projeto** → a onda 1 rodando — `tela-aprovar-claro.png`, `tela-disparo-claro.png` (boards-estados-plano-light v011), `tela-disparar-claro.png` e `tela-execucao-claro.png` (boards-estados-plano-execucao-light v008) |
+| Avaliadores | 5,5 s | o fluxo "Exemplo: planejar e executar" com 3 execuções → o **Avaliador do planejamento** e o **Avaliador da implementação**, que devolvem a nota — `tela-fluxos-claro.png` (fluxos-aba v009) |
+| Projeto entregue | 8,5 s | o painel lateral: **deploy-azure v2 · 9 de 9 itens**, com a PR aberta e verde → a chamada nova, *Comece com uma pergunta ao Orquestrador. Termine com o projeto entregue.*, com **Testar grátis por 14 dias** — `tela-principal-claro.png` e `tela-chamada-claro.png` (a seção `#comecar` do site compilado, recapturada no landing-2 a 1280×720) |
+
+A captura da chamada é a da página implementada: depois de mudar a chamada final, recapture `#comecar` do site compilado
+(1280×720, centralizada) em `tela-chamada-claro.png`, ajuste o destaque do último passo e o pixel do botão no
+`vitrine.test.ts` (`CHAMADA.botao`) e regrave o vídeo.
+
+As capturas são do projeto de design do git.kit, com **dados de demonstração** e sem caminho de usuário. As
+do plano e dos dois diálogos são reconstruídas das capturas de contexto do modal pelo
+`node midia/reconstruir-capturas.mjs <pasta telas do design>`: o véu do diálogo sai da tela do plano (e o botão
+**Aprovar plano**, que aparece desabilitado com o diálogo aberto, volta ao vermelho primário) e cada recorte de
+diálogo é composto sobre o seu contexto, com a moldura da janela da captura clara da mesma tela. Com quase um
+minuto, a vitrine usa um `-crf` maior que o das mídias da home (`crf` da mídia no
+roteiro) para caber no orçamento. O `vitrine.test.ts` confere o tema na luminância média de cada captura, os
+capítulos e as telas de cada um, os destaques dentro da tela, o documento do gravador e o orçamento — e
+guarda a correção do gravador em que o quadro inicial de uma mídia com vários quadros esvaía ao longo do quadro
+(dois pontos da animação no mesmo instante).
+
 ## Regravar as mídias (a cada versão do produto)
 
 1. **Telas novas** (quando a interface mudar): no git.kit, gere as capturas com um banco de
    DEMONSTRAÇÃO — nunca o `gitkit.db` real, que o modo de capturas leria (configurações, usuário e
    ferramentas da máquina): `GitKit.exe --screenshots <pasta>`, com o `devcli --db <arquivo
    temporário>` para preparar os dados. Copie as telas para `web/public/capturas` e ajuste as
-   coordenadas dos destaques e o `largura`/`altura` úteis em `web/midia/roteiro.mjs`.
+   coordenadas dos destaques e o `largura`/`altura` úteis em `web/midia/roteiro.mjs`. As da vitrine que vêm
+   das capturas de contexto do modal (`tela-plano`, `tela-aprovar` e `tela-disparar`) são reconstruídas de
+   novo pelo `node midia/reconstruir-capturas.mjs <pasta telas do design>`.
 2. **Gerar:** com o Chromium do Playwright (`npx playwright install chromium`) e um ffmpeg com
    libx264 e libvpx-vp9 (no PATH ou em `FFMPEG`):
 
    ```bash
    cd web
-   npm run midia                  # todas as mídias e a imagem de compartilhamento
-   npm run midia -- agente board  # só estas
+   npm run midia                  # o vídeo do hero e a imagem de compartilhamento (clara)
+   npm run midia -- vitrine       # só o vídeo
+   npm run midia -- compartilhar  # só a compartilhar.jpg
    ```
 
-   Com `--gif=<pasta>` (ex.: `npm run midia -- codex design --gif=../saida/gifs`), ele grava também um
-   GIF curto de cada mídia (12 fps, 800px), fora de `public` — para as notas da versão e a entrega.
+   No Windows desta equipe o ffmpeg fica fora do PATH: rode com `FFMPEG=C:\ffmpeg\bin\ffmpeg.exe` (libx264 e
+   libvpx-vp9). Com `--gif=<pasta>` (ex.: `npm run midia -- vitrine --gif=../saida/gifs`), ele grava também um GIF
+   curto (12 fps, 800px), fora de `public` — para as notas da versão e a entrega.
 
    O gravador pausa as animações CSS de cada cena e fotografa quadro a quadro (o resultado não
    depende da velocidade da máquina). Os comandos de conversão que ele roda, por mídia:

@@ -50,9 +50,9 @@ describe('Usuários da empresa (US #425)', () => {
     expect(screen.getByLabelText('Login no dev.kit')).toHaveValue('sim');
   });
 
-  it('o dev vai para a conta; o admin, que não é de empresa, para o dashboard', async () => {
+  it('o dev vai ao Board; o admin, que não é de empresa, para o dashboard', async () => {
     const { unmount } = renderizar('/empresa/usuarios', tokenDoDev());
-    expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
     unmount();
     sessionStorage.clear();
 
@@ -167,7 +167,7 @@ describe('Assinantes da skill (US #753)', () => {
 
   it('não oferece a consulta para dev nem para admin', async () => {
     const { unmount } = renderizar('/empresa/catalogo', tokenDoDev());
-    expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Ver assinantes/ })).not.toBeInTheDocument();
     unmount();
     sessionStorage.clear();
