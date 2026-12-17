@@ -1,26 +1,64 @@
 import type { LoginResponse, Papel } from './api/tipos';
 
-/** Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. */
+/**
+ * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
+ * `gestao` vira Administração para o admin e Empresa para o gestor e o usuário; `nomes` troca o rótulo por papel.
+ */
 export const destinos = [
-  { caminho: '/board', nome: 'Board' },
-  { caminho: '/projetos', nome: 'Projetos' },
-  { caminho: '/design', nome: 'Design' },
-  { caminho: '/catalogo', nome: 'Catálogo' },
-  { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor', 'dev'] },
-  { caminho: '/dashboard', nome: 'Uso', papeis: ['admin', 'gestor'] },
-  { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'] },
-  { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'] },
-  { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'] },
-  { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'] },
-  { caminho: '/relatos', nome: 'Relatos', papeis: ['admin', 'gestor'] },
-  { caminho: '/conta', nome: 'Minha conta' },
+  { caminho: '/board', nome: 'Board', grupo: 'trabalho' },
+  { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho' },
+  { caminho: '/design', nome: 'Design', grupo: 'trabalho' },
+  { caminho: '/catalogo', nome: 'Catálogo', grupo: 'trabalho' },
+  { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
+  { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'], grupo: 'gestao' },
+  { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'], grupo: 'gestao' },
+  { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor', 'dev'], grupo: 'gestao' },
+  { caminho: '/relatos', nome: 'Relatos', papeis: ['admin', 'gestor'], grupo: 'gestao' },
+  { caminho: '/conta', nome: 'Minha conta', grupo: 'conta' },
 ] as const;
+
+export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
+
+/** O perfil que o topo mostra: o papel dev é o Usuário. */
+export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string }> = {
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/board' },
+  gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
+  admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
+};
 
 export function papelDaNavegacao(sessao: LoginResponse): Papel {
   return sessao.papel ?? (sessao.ehAdmin ? 'admin' : 'gestor');
 }
+/** O início do perfil: o usuário no Board; o gestor e o admin no Uso (/dashboard). */
 export function inicioDaSessao(sessao: LoginResponse): string {
-  return papelDaNavegacao(sessao) === 'dev' ? '/conta' : '/dashboard';
+  return (PERFIS[papelDaNavegacao(sessao)] ?? PERFIS.dev).inicio;
+}
+export function perfilDaSessao(sessao: LoginResponse) {
+  const papel = papelDaNavegacao(sessao);
+  return { papel, ...(PERFIS[papel] ?? PERFIS.dev) };
+}
+/** O rótulo do destino para o papel da sessão (o Uso vira Uso da empresa ou Uso do dev.kit). */
+export function nomeDoDestino(sessao: LoginResponse, caminho: string): string | undefined {
+  const destino = destinoDoCaminho(caminho);
+  if (!destino) return undefined;
+  const nomes = 'nomes' in destino ? destino.nomes as Partial<Record<Papel, string>> : undefined;
+  return nomes?.[papelDaNavegacao(sessao)] ?? destino.nome;
+}
+export function tituloDoGrupo(sessao: LoginResponse, grupo: GrupoDoMenu): string {
+  if (grupo === 'trabalho') return 'Trabalho';
+  if (grupo === 'conta') return 'Conta';
+  return papelDaNavegacao(sessao) === 'admin' ? 'Administração' : 'Empresa';
+}
+/** O menu agrupado na ordem do perfil, só com os destinos que a sessão pode abrir (podeAbrir). */
+export function menuDaSessao(sessao: LoginResponse) {
+  return perfilDaSessao(sessao).grupos.map(grupo => ({
+    grupo,
+    titulo: tituloDoGrupo(sessao, grupo),
+    destinos: destinos.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
+      .map(d => ({ caminho: d.caminho, nome: nomeDoDestino(sessao, d.caminho)! })),
+  })).filter(g => g.destinos.length > 0);
 }
 export function destinoDoCaminho(caminho: string) {
   return destinos.find(d => d.caminho === caminho || (d.caminho === '/design' && /^\/design\/[^/]+\/[^/]+\/v?\d+$/i.test(caminho)));

@@ -145,6 +145,33 @@ Nada de biblioteca de componentes: os compartilhados novos ficam em `web/src/com
 O `Topo` é o cabeçalho de TODA página logada (Empresas e Usuários deixaram de montar o próprio), com o avatar de
 quem está logado; o `MenuDoAdmin` (Uso, Empresas, Usuários, Catálogo) marca a página atual.
 
+**A navegação por perfil (projeto landing-2, item 2; propostas navegacao-usuario/gestor/admin/mobile v002).** O
+site logado tem três perfis, derivados do papel da sessão (`papelDaNavegacao`): **Usuário** (papel `dev`),
+**Gestor** e **Admin**. Tudo mora em `web/src/navegacao.ts` e é a ÚNICA fonte do menu, das rotas e do retorno:
+
+| Perfil | Início (`inicioDaSessao`) | Grupos do menu, nesta ordem (`menuDaSessao`) |
+|---|---|---|
+| Usuário | `/board` (Board) | Trabalho (Board, Projetos, Design, Catálogo) · Empresa (Repositórios e convenções) · Conta (Minha conta) |
+| Gestor | `/dashboard` (Uso da empresa) | Empresa (Uso da empresa, Usuários da empresa, Catálogo da empresa, Repositórios e convenções, Relatos) · Trabalho · Conta |
+| Admin | `/dashboard` (Uso do dev.kit) | Administração (Uso do dev.kit, Empresas, Usuários, Relatos) · Trabalho · Conta |
+
+- `destinos` traz o `grupo` de cada rota (`gestao` vira Administração para o admin e Empresa para os demais) e os
+  `nomes` por papel (o `/dashboard` é "Uso da empresa" para o gestor e "Uso do dev.kit" para o admin);
+  `nomeDoDestino`, `tituloDoGrupo` e `perfilDaSessao` (`PERFIS`: rótulo, ordem dos grupos e início) são os leitores.
+- **O acesso não mudou**: o menu só lista o que `podeAbrir` autoriza, e a API segue autorizando por papel. Quem abre
+  uma rota que não pode vai ao INÍCIO DO PERFIL com o aviso de acesso negado (`RotaProtegida`); as salvaguardas
+  `doPainel`/`soAdmin`/`soGestor`/`daEmpresa` também levam ao início do perfil (antes o dev ia a `/conta`).
+- O destino depois do login (`destinoDa`) é o `de` quando `destinoSeguro` o aceita; senão, o início do perfil. A
+  `Marca` do topo leva ao início do perfil.
+- **Topo**: o login e a empresa (truncados com reticências, o texto inteiro no `title`), o selo do perfil e o Sair,
+  que não encolhem. **Trilha**: na página de início, só a página com a marca "início do <perfil>" e SEM o voltar;
+  nas demais, `início › página` (Design › Versão e Projetos › Projeto nos trajetos com contexto) e o `← início` —
+  ou o `retorno` da query quando `retornoSeguro` o aceita. A frase "Você entra como <perfil>: o início é o …"
+  fecha o menu lateral.
+- **Celular** (≤ 900px): o "☰ Menu" vira "✕ Fechar" e abre a gaveta com o perfil no topo, os mesmos grupos em
+  duas colunas (o primeiro grupo do perfil por inteiro) e o Sair no grupo Conta; abre com o foco no primeiro link e
+  fecha com Esc, devolvendo o foco ao botão. O foco no título ao trocar de página segue com o `FocoDaRota` (App.tsx).
+
 - **Empresas**: a tabela traz o plano (selo), os assentos em uso (`assentosEmUso` do `EmpresaResumo` — os devs
   ativos, a mesma conta do login), o código de adesão com o copiar e o gestor (`gestor`, ou o selo "Sem gestor") com
   o Convidar, que abre o login na própria linha. O cadastro fica no painel lateral.

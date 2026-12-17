@@ -217,7 +217,7 @@ describe('Board remoto', () => {
 
   it('preserva a notificação após login e recusa destino externo', () => {
     expect(destinoDa(tokenDoDev(), '/board?notificacao=' + 'a'.repeat(32))).toBe('/board?notificacao=' + 'a'.repeat(32));
-    expect(destinoDa(tokenDoDev(), '//evil.test/board')).toBe('/conta');
+    expect(destinoDa(tokenDoDev(), '//evil.test/board')).toBe('/board');
   });
 
   it('abre diretamente a revisão da aprovação indicada pelo push sem autorizar nenhum ato', async () => {

@@ -22,7 +22,7 @@ async function entrar(browser: Browser, login: string): Promise<Page> {
   await page.getByLabel('Login').fill(login);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.waitForURL(/\/(dashboard|conta)$/);
+  await page.waitForURL(/\/(dashboard|conta|board)$/); // o início do perfil: Board para o usuário, Uso para gestor e admin
   return page;
 }
 
@@ -68,6 +68,8 @@ test('o agente sugere → o site mostra a sugestão → o gestor promove → val
 
   // 4. O dev vê em /conta a regra dele e, à parte, a sugestão do agente dele.
   const paginaDoDev = await entrar(browser, dev);
+  // O início do usuário é o Board (navegação por perfil): a conta abre pela URL.
+  await paginaDoDev.goto(`${WEB}/conta`);
   const meuContexto = paginaDoDev.getByRole('region', { name: 'Meu contexto' });
   await expect(meuContexto.getByRole('list', { name: 'Seu contexto', exact: true }).getByText('Respostas curtas.')).toBeVisible();
   await expect(meuContexto.getByRole('list', { name: 'Seu contexto — sugestões do agente' }).getByText(/Windows-1252/)).toBeVisible();
