@@ -20,32 +20,35 @@ const VITRINE = {
 };
 
 /**
- * A revisão de conceitos: a landing fala em Rules e na escolha do provedor cognitivo (o Codex é um dos provedores), e o
- * catálogo — a vitrine pública e a aba Catálogos do admin — mostra o plan como Rule, sem mudar o contrato (`plan`).
+ * A revisão de conceitos: a landing fala em Rules e, desde o landing-2 (item 1), na escolha do HARNESS de cada papel —
+ * Codex, Claude e o próprio desenvolvedor —, e o catálogo — a vitrine pública e a aba Catálogos do admin — mostra o plan
+ * como Rule, sem mudar o contrato (`plan`).
  */
-test('landing e catálogo com os nomes do produto: Rules no lugar de Tech Plans e a escolha do provedor cognitivo', async ({ page }) => {
+test('landing e catálogo com os nomes do produto: Rules no lugar de Tech Plans e a escolha do harness', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route(`${API}/api/catalogo/base/vitrine`, (rota) => rota.fulfill({ json: VITRINE, headers: { 'Access-Control-Allow-Origin': '*' } }));
 
-  // 1. A landing: o recurso 03 é o provedor cognitivo, e nenhum texto fala em Tech Plan.
+  // 1. A landing: o recurso 03 é a escolha do harness (Codex, Claude e você), e nenhum texto fala em Tech Plan nem nos
+  // harnesses que a página deixou de citar.
   await page.goto('/');
   await expect(page.locator('body')).not.toContainText(/tech ?plans?/i);
-  await page.getByRole('navigation', { name: 'Recursos em destaque' }).getByRole('link', { name: '03 Provedor cognitivo' }).click();
-  const provedor = page.locator('#recurso-provedor');
-  await expect(provedor.getByRole('heading', { name: 'Você escolhe o melhor provedor cognitivo' })).toBeVisible();
-  for (const nome of ['Claude Code', 'Codex (OpenAI)', 'Kiro', 'Kimi', 'GLM']) await expect(provedor).toContainText(nome);
-  await page.locator('#recursos').screenshot({ path: 'test-results/capturas/70-recursos-provedor-cognitivo.png' });
-  await provedor.screenshot({ path: 'test-results/capturas/71-recurso-provedor-cognitivo.png' });
+  await expect(page.locator('body')).not.toContainText(/\b(Kiro|Kimi|GLM)\b|provedor(es)? cognitivo/i);
+  const harness = page.locator('#recurso-harness');
+  await expect(harness.getByRole('heading', { name: 'Você escolhe o harness de cada papel' })).toBeVisible();
+  await expect(page.locator('#recurso-agente')).toContainText('Roda com Claude ou Codex, e você pode assumir a tarefa');
+  await page.locator('#recursos').screenshot({ path: 'test-results/capturas/70-recursos-harness.png' });
+  await harness.screenshot({ path: 'test-results/capturas/71-recurso-harness.png' });
   await page.locator('#como-funciona').screenshot({ path: 'test-results/capturas/72-como-funciona.png' });
   await expect(page.locator('#conceito-rule')).toContainText('As Rules do catálogo somam os padrões do time');
   await page.locator('#conceitos').screenshot({ path: 'test-results/capturas/73-conceitos-rule.png' });
   await expect(page.locator('#catalogo')).toContainText('Catálogo de skills, Rules e fluxos');
   await page.locator('#catalogo').screenshot({ path: 'test-results/capturas/74-landing-catalogo.png' });
-  await expect(page.locator('#integracoes')).toContainText('Provedores cognitivos');
+  await expect(page.locator('#integracoes')).toContainText('Harnesses');
   await page.locator('#integracoes').screenshot({ path: 'test-results/capturas/75-integracoes.png' });
   const faq = page.locator('#faq');
-  await faq.getByText('Quais provedores de IA ele usa?').click();
+  await faq.getByText('Quais harnesses ele usa?').click();
+  await expect(faq).toContainText('mesmo com 0 tokens disponíveis');
   await faq.getByText('O que é o catálogo do dev.kit?').click();
   await expect(faq).toContainText('As skills, as Rules e os fluxos que o agente usa.');
   await faq.screenshot({ path: 'test-results/capturas/76-faq.png' });

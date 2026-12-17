@@ -63,6 +63,27 @@ describe('Midia', () => {
     expect(screen.getByRole('img', { name: MIDIA.alt })).toHaveAttribute('src', '/capturas/tela-agente.png');
   });
 
+  it('pausado pausa o loop e tira o autoplay; despausado, toca de novo', () => {
+    const { container, rerender } = render(<Midia midia={MIDIA} pausado />);
+    const video = container.querySelector('video')!;
+    expect(video.pause).toHaveBeenCalled();
+    expect(video).not.toHaveAttribute('autoplay');
+
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    rerender(<Midia midia={MIDIA} pausado={false} />);
+    expect(video.play).toHaveBeenCalled();
+    expect(video).toHaveAttribute('autoplay');
+  });
+
+  it('quando o vídeo falha, avisa quem mostra a mídia (o controle de pausa sai junto)', () => {
+    const aoFalhar = vi.fn();
+    const { container } = render(<Midia midia={MIDIA} aoFalhar={aoFalhar} />);
+
+    fireEvent.error(container.querySelector('source[type="video/mp4"]')!);
+
+    expect(aoFalhar).toHaveBeenCalledTimes(1);
+  });
+
   it('sem vídeo, mostra a captura; sem captura, o poster', () => {
     const { rerender } = render(<Midia midia={{ ...MIDIA, video: undefined }} />);
     expect(screen.getByRole('img')).toHaveAttribute('src', '/capturas/tela-agente.png');
@@ -84,13 +105,13 @@ describe('Secao e Cta', () => {
   it('o CTA com # é âncora da página e o resto é rota do app', () => {
     render(
       <MemoryRouter>
-        <Cta para="#contato">Quero uma demonstração</Cta>
+        <Cta para="#contato">Fale com a gente</Cta>
         <Cta para="/login" variante="secundario">Entrar</Cta>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: 'Quero uma demonstração' })).toHaveAttribute('href', '#contato');
-    expect(screen.getByRole('link', { name: 'Quero uma demonstração' })).toHaveClass('botao-primario');
+    expect(screen.getByRole('link', { name: 'Fale com a gente' })).toHaveAttribute('href', '#contato');
+    expect(screen.getByRole('link', { name: 'Fale com a gente' })).toHaveClass('botao-primario');
     expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('link', { name: 'Entrar' })).toHaveClass('botao-fantasma');
   });
