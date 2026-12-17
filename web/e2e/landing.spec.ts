@@ -47,6 +47,12 @@ test('o primeiro enquadramento com o vídeo a 1440×900 e a 390×844, e o Pausar
   expect(botao.y).toBeGreaterThanOrEqual(moldura.y + moldura.height);
   expect(moldura.y + moldura.height).toBeLessThanOrEqual(844);
   expect(botao.y + botao.height).toBeLessThanOrEqual(844);
+  // A legenda com o Pausar também cabe nos 844 px; a nota e os capítulos não ficam no hero do celular (home-mobile v008).
+  const pausar = await caixa(page, '#inicio .botao-do-video');
+  expect(pausar.y + pausar.height).toBeLessThanOrEqual(844);
+  expect(pausar.y + pausar.height).toBeLessThanOrEqual(botao.y);
+  await expect(page.locator('#inicio .hero-nota')).toBeHidden();
+  await expect(page.locator('#inicio .capitulos-do-video')).toBeHidden();
 });
 
 /**

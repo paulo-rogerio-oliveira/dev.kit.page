@@ -95,10 +95,9 @@ export function Landing() {
               <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" seta />
               <Cta para={CHAMADAS.porQue.destino} variante="secundario">{CHAMADAS.porQue.rotulo}</Cta>
             </div>
-            <p className="hero-nota">
-              {HERO.nota}
-              {versao.tipo === 'indisponivel' && <> <span className="baixar-nota">Download indisponível no momento.</span></>}
-            </p>
+            <p className="hero-nota">{HERO.nota}</p>
+            {/* O motivo do Testar grátis desabilitado fica fora da nota: no celular a nota sai do hero (home-mobile v008), o aviso não. */}
+            {versao.tipo === 'indisponivel' && <p className="hero-aviso baixar-nota" role="status">Download indisponível no momento.</p>}
           </div>
         </section>
 

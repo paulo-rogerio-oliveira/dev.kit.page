@@ -10,7 +10,7 @@ const PUBLICO = join(__dirname, '..', '..', 'public');
 const arquivo = (url: string) => join(PUBLICO, ...url.split('/').filter(Boolean));
 
 /** Um pixel do fill do botão primário "Testar grátis por 14 dias" na captura da chamada (tela-chamada-claro.png, 1280×720). */
-const CHAMADA = { botao: [790, 402] as const };
+const CHAMADA = { botao: [790, 432] as const };
 
 /** Os capítulos do roteiro da vitrine, na ordem em que aparecem, sem repetir. */
 const capitulos = () => [...new Set(VITRINE.slides.map((s) => s.capitulo))];

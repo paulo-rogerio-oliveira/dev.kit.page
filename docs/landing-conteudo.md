@@ -20,7 +20,9 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
   dev.kit**, e a nota *App para Windows. Comece com uma pergunta ao Orquestrador.* No lugar da amostra, o **vídeo**
   (`VIDEO_DO_HERO`): a moldura clara, a legenda *Do projeto criado ao projeto entregue · cerca de 55 s, sem som* abaixo dele,
   o botão **Pausar/Reproduzir** e os seis capítulos em texto. A 1440×900 o vídeo e o controle cabem no primeiro
-  enquadramento; a 390×844 o vídeo vem logo depois do subtítulo, antes dos botões (os capítulos descem para depois da nota).
+  enquadramento; a 390×844 o vídeo, a legenda com o Pausar e os botões ficam no primeiro enquadramento, e — como na
+  home-mobile v008 — a nota e os capítulos não aparecem no hero do celular (o texto alternativo do vídeo descreve a
+  história; o aviso "Download indisponível no momento." continua visível).
 - **Seções novas, na ordem:** Por que uma fábrica (o pitch, O que é e Para quem) → O que você recebe (8 itens) → Por que
   o dev.kit (7 motivos, no lugar dos 3 cartões) → Um modo para cada duração de trabalho (a tabela e a régua de 0% a 100%)
   → Como ajuda (Harnesses suportados e dev.kit e backlog). A chamada final é *Comece com uma pergunta ao Orquestrador.
@@ -42,7 +44,9 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
   versão (503), todos viram botões desabilitados e a nota do hero diz *Download indisponível no momento.*; a versão, a
   data, o tamanho e o endereço para copiar ficam no cartão do teste grátis, em Planos.
 - *Rodapé completo:* "sem seção sem caminho" — o rodapé lista toda seção fora do menu, inclusive Fale com a gente,
-  Catálogo e Empresas, que a proposta home-motivos-e-modos v002 não mostrava no recorte dela.
+  Catálogo e Empresas, que a proposta home-motivos-e-modos v002 não mostrava no recorte dela; a disposição é a da
+  proposta (a marca à esquerda e os links na mesma faixa, quebrando à direita).
+- *Orçamento do vídeo:* o mp4 da vitrine usa `-crf 34` (com 33 ficava a menos de 1 KB do teto de 1,5 MiB).
 
 ### Promessas do argumento novo e onde elas moram
 

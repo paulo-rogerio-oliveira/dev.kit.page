@@ -266,7 +266,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
   display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px;
   background: var(--primaria-botao); color: #ffffff; font-size: 0.8rem; font-weight: 800; letter-spacing: -0.02em;
 }
-/* O menu da proposta ajustes-2-landing v1 fica à direita, junto do Entrar e do Pedir demonstração. */
+/* O menu da landing (home v010) fica à direita, junto do Entrar e do Testar grátis. */
 .nav-landing { flex: 1; justify-content: flex-end; margin-left: 32px; }
 .nav-acoes { display: flex; align-items: center; gap: 18px; }
 .link-entrar { color: var(--texto); text-decoration: none; font-weight: 500; }
@@ -303,6 +303,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .hero-com-video .capitulos-do-video { grid-area: capitulos; margin-top: 22px; }
 .landing .hero .hero-subtitulo { margin: 0 0 20px; }
 .landing .hero .hero-nota { margin: 18px 0 0; font-size: 0.9rem; color: var(--texto-2); }
+.landing .hero .hero-aviso { margin: 8px 0 0; font-size: 0.9rem; }
 .video-do-hero { margin: 0; min-width: 0; }
 .video-do-hero .janela { border-radius: 14px; box-shadow: 0 18px 60px rgba(37, 48, 72, 0.1); }
 .video-do-hero .janela-barra { background: var(--superficie-2); }
@@ -323,6 +324,9 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 }
 @media (max-width: 759px) {
   .landing .hero-com-video .hero-acoes .ctas { margin-top: 16px; }
+  /* A home-mobile v008 não tem a nota nem os capítulos no hero: no celular o vídeo, a legenda com o Pausar e os botões
+     ficam no primeiro enquadramento, e a próxima seção começa logo abaixo (o texto alternativo do vídeo descreve a história). */
+  .landing .hero-com-video .hero-nota, .landing .hero-com-video .capitulos-do-video { display: none; }
 }
 @media (min-width: 760px) {
   .landing .hero-com-video {
@@ -467,7 +471,14 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .landing .cta-final .botao-fantasma:hover { background: var(--superficie-2); }
 
 .landing .rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; text-align: left; padding: 24px max(16px, calc((100% - 1200px) / 2)); }
-.rodape-marca { display: flex; align-items: center; gap: 16px; }
+.rodape-marca { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+/* O rodapé da proposta home-motivos-e-modos v002: a marca à esquerda e os links na mesma faixa, alinhados e quebrando à direita. */
+@media (min-width: 1000px) {
+  .landing .rodape { flex-wrap: nowrap; align-items: center; }
+  .landing .rodape-marca { flex: none; }
+  .landing .rodape nav { flex: 1 1 auto; min-width: 0; }
+  .landing .rodape nav ul { justify-content: flex-end; gap: 10px 18px; font-size: 0.92rem; }
+}
 .rodape-marca .marca-landing { font-size: 1rem; }
 .rodape-marca .marca-icone { width: 22px; height: 22px; font-size: 0.65rem; border-radius: 5px; }
 .rodape ul { list-style: none; display: flex; flex-wrap: wrap; gap: 20px; margin: 0; padding: 0; }
@@ -1067,7 +1078,8 @@ label.opcao-da-retirada { flex-direction: row; align-items: flex-start; gap: 8px
   background: var(--superficie);
 }
 /* A chamada final (home-motivos-e-modos v002): o título com "Termine com o projeto entregue." em destaque e os dois botões. */
-.landing .cta-final h2 { flex: 1 1 420px; margin: 0; max-width: 720px; font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 900; letter-spacing: -0.035em; line-height: 1.2; }
+/* Na proposta o título quebra em três linhas ("…ao / Orquestrador. Termine com o projeto / entregue."): até 570 px de largura. */
+.landing .cta-final h2 { flex: 0 1 570px; margin: 0; max-width: 570px; font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 900; letter-spacing: -0.035em; line-height: 1.2; }
 @media (min-width: 760px) { .landing .cta-final .ctas { flex: none; } }
 @media (max-width: 759px) {
   .landing .cta-final { padding: 28px 20px; }

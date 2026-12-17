@@ -42,7 +42,8 @@ const capitulo = (nome, slide) => ({ ...slide, capitulo: nome });
 export const VITRINE = {
   nome: 'vitrine',
   fundo: 'claro',
-  crf: { mp4: 33, webm: 50 },
+  // Com 33 o mp4 ficava a menos de 1 KB do teto de 1,5 MiB: o 34 deixa folga para a próxima regravação.
+  crf: { mp4: 34, webm: 50 },
   slides: [
     capitulo('Criar o projeto', tela('principal', 3.5, [
       { em: 0, destaque: [410, 100, 1140, 46], zoom: 1 }, // a janela inteira: o Orquestrador no centro, os projetos no painel lateral
@@ -90,8 +91,8 @@ export const VITRINE = {
       { em: 2.5, destaque: [1574, 540, 318, 132], zoom: 2.2 }, // deploy-azure v2: 9 de 9 itens, com a PR aberta e verde
     ])),
     capitulo('Projeto entregue', tela('chamada', 4, [
-      { em: 0, destaque: [40, 333, 1200, 174], zoom: 1 }, // a chamada nova: comece com uma pergunta ao Orquestrador, termine com o projeto entregue
-      { em: 2, destaque: [770, 388, 428, 64], zoom: 1.6 }, // testar grátis por 14 dias e ver os planos
+      { em: 0, destaque: [40, 344, 1200, 213], zoom: 1 }, // a chamada nova: comece com uma pergunta ao Orquestrador, termine com o projeto entregue
+      { em: 2, destaque: [770, 418, 428, 64], zoom: 1.6 }, // testar grátis por 14 dias e ver os planos
     ])),
   ],
 };
