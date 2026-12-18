@@ -51,6 +51,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly int _duracaoDoSse;
     private readonly int _falasPorMinuto;
     private readonly Action<IServiceCollection>? _configurarServicos;
+    private readonly IReadOnlyDictionary<string, string>? _configuracao;
+
+    /// <summary>A base SQLite desta API (temporária, apagada no fim).</summary>
+    public string ArquivoDoBanco => _arquivo;
 
     /// <summary>A pasta das imagens do design (US #669) desta API: temporária, apagada no fim.</summary>
     public string PastaDoDesign { get; } = Path.Combine(Path.GetTempPath(), $"devkitpage-design-{Guid.NewGuid():N}");
@@ -73,8 +77,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         string ambiente = "Testing", bool comSegredo = true, string? ipDaConexao = null, string? redeConfiavel = null,
         string? repoKey = TokenDoGitHub, bool loginObrigatorio = false, bool comLicenca = true, int downloadsPorHora = 100,
         int relatosPorHora = 100, int? tetoDoDesign = null, int comandosPorHora = 100, int duracaoDoSse = 300,
-        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null)
+        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null,
+        IReadOnlyDictionary<string, string>? configuracao = null)
     {
+        _configuracao = configuracao;
         _configurarServicos = configurarServicos;
         _falasPorMinuto = falasPorMinuto;
         _comandosPorHora = comandosPorHora;
@@ -149,6 +155,9 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Telemetria:MaxEventosPorLote", "50");
         builder.UseSetting("Jwt:Segredo", _comSegredo ? Segredo : string.Empty);
         builder.UseSetting("Demonstracoes:LimitePorMinuto", LimitePorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // A configuração extra do teste (o modo demonstração, o provider do banco), por cima da padrão acima.
+        foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string>())
+            builder.UseSetting(chave, valor);
     }
 
     public async Task<LoginResponse> LoginAsync(HttpClient cliente, string senha = SenhaInicial)
