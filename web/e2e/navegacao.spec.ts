@@ -125,7 +125,7 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   if (largura === 390) {
     const botao = page.getByRole('button', { name: '☰ Menu' });
     await botao.focus(); await page.keyboard.press('Enter');
-    await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Remote control', exact: true })).toBeFocused();
+    await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Projetos', exact: true })).toBeFocused(); // o primeiro do Trabalho do usuário (v006)
     await page.keyboard.press('Escape'); await expect(botao).toBeFocused();
     const foco = await botao.evaluate(e => ({ largura: parseFloat(getComputedStyle(e).outlineWidth), estilo: getComputedStyle(e).outlineStyle }));
     expect(foco.estilo).toBe('solid'); expect(foco.largura).toBeGreaterThanOrEqual(2);
