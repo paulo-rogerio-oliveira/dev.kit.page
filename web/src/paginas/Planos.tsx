@@ -78,7 +78,8 @@ export function Planos() {
   const avisar = (texto: string) => setAvisos((atuais) => [...atuais, texto].slice(-2));
 
   useEffect(() => {
-    api.usuariosDosPlanos(token).then(setUsuarios).catch(tratar);
+    // Como na proposta: os usuários com plano primeiro, o admin (linha fixa) por último; a ordem da API dentro de cada grupo.
+    api.usuariosDosPlanos(token).then((lista) => setUsuarios([...lista.filter((u) => u.papel !== 'admin'), ...lista.filter((u) => u.papel === 'admin')])).catch(tratar);
     api.precosDosPlanos(token).then((lista) => { setPrecos(lista); setRascunho(rascunhoDos(lista)); }).catch(tratar);
   }, [token, tratar]);
 

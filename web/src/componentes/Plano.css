@@ -1,6 +1,7 @@
 /* (projeto sync, item 2) O plano do usuário: o cartão Plano da Minha conta (proposta navegacao-usuario v006) e o cartão do
    recurso Pro (proposta board-usuario v004). Os selos reusam o .perfil-selo do topo. */
 .secao-do-plano .plano-titulo { display: flex; align-items: center; gap: 10px; }
+.conta .cartao.secao-do-plano .plano-titulo { font-size: 1.6rem; }
 .secao-do-plano .plano-titulo .perfil-selo { font-size: 0.75rem; }
 .plano-itens { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
 .plano-item { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; color: var(--texto); }
@@ -14,7 +15,7 @@
 .recurso-pro-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 1.375rem; font-weight: 900; }
 .recurso-pro-titulo .perfil-selo { font-size: 0.78rem; font-weight: 700; }
 .recurso-pro-texto { margin: 0 0 18px; color: var(--texto-2); line-height: 1.55; }
-.recurso-pro-lista { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px; }
+.recurso-pro-lista { list-style: none; margin: 22px 0 20px; padding: 0; display: grid; gap: 10px; }
 .recurso-pro-lista li { display: flex; align-items: center; gap: 10px; }
 .recurso-pro .plano-chamada { margin-bottom: 18px; }
 .recurso-pro-acoes { display: flex; flex-wrap: wrap; gap: 12px; }

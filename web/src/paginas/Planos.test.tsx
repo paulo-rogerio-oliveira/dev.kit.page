@@ -24,6 +24,8 @@ describe('Aba Planos do admin (projeto sync, item 2; proposta admin-planos v003)
     const bia = tabela().getByRole('group', { name: 'Plano de bia.demo' });
     expect(within(bia).getByRole('button', { name: 'Básico' })).toHaveAttribute('aria-pressed', 'true');
     expect(tabela().getByText('padrão · na criação')).toBeInTheDocument();
+    // A linha fixa do admin vem por último (proposta admin-planos v003).
+    expect(tabela().getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Plano de bia.demo', 'Plano de gestor.a', 'Plano de admin']);
     expect(tabela().getByText(/· admin$/)).toBeInTheDocument();
   });
 
