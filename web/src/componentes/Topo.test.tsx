@@ -93,7 +93,7 @@ describe('Navegação por perfil', () => {
     await userEvent.click(botao);
     expect(botao).toHaveAttribute('aria-expanded', 'true');
     expect(botao).toHaveAccessibleName('Fechar');
-    expect(menuPrincipal().getByRole('link', { name: 'Remote control' })).toHaveFocus();
+    expect(menuPrincipal().getByRole('link', { name: 'Projetos' })).toHaveFocus();
     expect(menuPrincipal().getByRole('button', { name: 'Sair' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(botao).toHaveAttribute('aria-expanded', 'false');

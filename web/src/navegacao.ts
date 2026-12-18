@@ -31,8 +31,9 @@ export const destinos = [
 export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
 
 /** O perfil que o topo mostra: o papel dev é o Usuário. */
-export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string }> = {
-  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta' },
+export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string; ordem?: readonly string[] }> = {
+  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control.
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL] },
   gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
   admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
 };
@@ -72,10 +73,14 @@ export function tituloDoGrupo(sessao: LoginResponse, grupo: GrupoDoMenu): string
 }
 /** O menu agrupado na ordem do perfil, só com os destinos que a sessão pode abrir (podeAbrir). */
 export function menuDaSessao(sessao: LoginResponse) {
-  return perfilDaSessao(sessao).grupos.map(grupo => ({
+  const { grupos, ordem = [] } = perfilDaSessao(sessao);
+  // A ordem própria do perfil vem primeiro; os demais destinos seguem a ordem da lista.
+  const posicao = (caminho: string) => (ordem.includes(caminho) ? ordem.indexOf(caminho) : ordem.length);
+  const ordenados = [...destinos].sort((a, b) => posicao(a.caminho) - posicao(b.caminho));
+  return grupos.map(grupo => ({
     grupo,
     titulo: tituloDoGrupo(sessao, grupo),
-    destinos: destinos.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
+    destinos: ordenados.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
       .map(d => ({ caminho: d.caminho, nome: nomeDoDestino(sessao, d.caminho)!, pro: exigePro(sessao, d.caminho) })),
   })).filter(g => g.destinos.length > 0);
 }

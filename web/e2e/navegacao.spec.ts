@@ -192,7 +192,7 @@ async function entrar(page: Page, login: string) {
 // a aba Planos é só do admin. Fora do início, o usuário vai a Projetos (o cartão do Pro, no Básico); os outros, à Minha conta.
 const PERFIS = [
   { chave: 'usuario', papel: 'Usuário', inicio: '/conta', nomeDoInicio: 'Minha conta', marca: 'início do usuário',
-    grupos: [['Trabalho', ['Remote control', 'Projetos', 'Design']], ['Conta', ['Minha conta']]],
+    grupos: [['Trabalho', ['Projetos', 'Design', 'Remote control']], ['Conta', ['Minha conta']]],
     negados: ['Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
       'Catálogo', 'Repositórios e convenções', 'Board'],
     proibidas: ['/usuarios', '/planos', '/catalogo', '/empresa/conhecimento'], fora: { link: /^Projetos/, caminho: '/projetos', titulo: 'Projetos' } },

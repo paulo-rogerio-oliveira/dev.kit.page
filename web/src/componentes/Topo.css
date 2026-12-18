@@ -16,10 +16,12 @@
 .plano-basico { color: var(--texto-2); background: var(--neutro-tinta); border-color: var(--borda); }
 .plano-pro { color: var(--papel); background: var(--papel-tinta); border-color: rgba(101, 64, 160, 0.35); }
 /* A marca PRO do destino do Pro no menu, quando a sessão está no Básico. */
-.selo-pro { flex: none; padding: 1px 6px; border: 1px solid rgba(101, 64, 160, 0.45); border-radius: 4px; background: var(--papel-tinta);
+.selo-pro { flex: none; padding: 0 5px; border: 1px solid rgba(101, 64, 160, 0.45); border-radius: 4px; background: var(--papel-tinta);
   color: var(--papel); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.4; }
-.navegacao-link.navegacao-link-pro { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.navegacao-link.navegacao-link-pro { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-right: 10px; }
 .navegacao-link-nome { display: block; min-width: 0; }
+/* O nome do destino do Pro numa linha só, ao lado da marca (proposta navegacao-usuario v006). */
+.navegacao-link-pro .navegacao-link-nome { white-space: nowrap; }
 .navegacao-lateral { grid-column: 1; grid-row: 2 / 4; background: var(--superficie); border-right: 1px solid var(--borda); padding: 22px 18px 26px; }
 .navegacao-perfil { display: none; }
 /* O avatar da gaveta na tinta da marca, como o do topo (proposta navegacao-mobile v002). */
