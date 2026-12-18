@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderizar } from '../testes/renderizar';
@@ -75,6 +75,51 @@ describe('Login', () => {
 
     expect(screen.getByRole('heading', { name: 'Entrar' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Sua sessão expirou');
+  });
+
+  it('fora do modo demonstração, o login não mostra a prévia nem conta nenhuma', async () => {
+    renderizar('/login');
+
+    expect(screen.getByRole('heading', { name: 'Entrar' })).toBeInTheDocument();
+    // Dá tempo à resposta de /api/previa (demonstracao: false) chegar antes de conferir a ausência.
+    await new Promise((fim) => setTimeout(fim, 50));
+    expect(screen.queryByRole('heading', { name: 'Prévia de demonstração' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Entrar como/ })).not.toBeInTheDocument();
+  });
+
+  it('uma API sem a rota da prévia (anterior) também não mostra o aviso', async () => {
+    servidor.use(http.get(`${API}/api/previa`, () => new HttpResponse(null, { status: 404 })));
+    renderizar('/login');
+
+    await new Promise((fim) => setTimeout(fim, 50));
+    expect(screen.queryByRole('heading', { name: 'Prévia de demonstração' })).not.toBeInTheDocument();
+  });
+
+  it('no modo demonstração, o aviso lista as contas e o botão da conta entra direto no início do perfil', async () => {
+    const pedidos: { login: string; senha: string }[] = [];
+    servidor.use(
+      http.get(`${API}/api/previa`, () => HttpResponse.json({
+        demonstracao: true,
+        contas: [
+          { login: 'admin', senha: 'demo-admin-2026', perfil: 'Admin', papel: 'admin', rotaInicial: '/dashboard', descricao: 'Administra o dev.kit.' },
+          { login: 'pro.demo', senha: 'demo-pro-2026', perfil: 'Usuário Pro', papel: 'dev', rotaInicial: '/board', descricao: 'Assinante.' },
+        ],
+      })),
+      http.post(`${API}/api/auth/login`, async ({ request }) => {
+        const corpo = (await request.json()) as { login: string; senha: string };
+        pedidos.push(corpo);
+        return HttpResponse.json(tokenValido());
+      }),
+    );
+    renderizar('/login');
+
+    const aviso = within(await screen.findByRole('region', { name: 'Prévia de demonstração' }));
+    expect(aviso.getByText('Usuário Pro')).toBeInTheDocument();
+    expect(aviso.getByText('demo-pro-2026')).toBeInTheDocument();
+    await userEvent.click(aviso.getByRole('button', { name: 'Entrar como Admin (admin)' }));
+
+    expect(await screen.findByRole('heading', { name: 'Saúde agora' })).toBeInTheDocument();
+    expect(pedidos).toEqual([{ login: 'admin', senha: 'demo-admin-2026' }]);
   });
 
   it('um 401 da API no meio do uso encerra a sessão e volta ao login', async () => {

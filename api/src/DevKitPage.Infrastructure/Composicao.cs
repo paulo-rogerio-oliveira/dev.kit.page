@@ -173,6 +173,8 @@ public static class Composicao
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         // O teste troca o envio por um falso que guarda as mensagens (o TryAdd deixa o dele valer).
         servicos.TryAddSingleton<IEnvioDeEmail, EnvioDeEmail>();
+        // O modo demonstração (projeto previa-completa, item 1): desligado, nada muda.
+        servicos.AdicionarModoDeDemonstracao(configuracao);
         servicos.AddScoped<InicializadorDaBase>();
         servicos.AddSingleton<EsquemaDoBanco>();
         return servicos;
@@ -185,7 +187,8 @@ public static class Composicao
 /// </summary>
 public sealed class InicializadorDaBase(
     DevKitPageDb db, IPasswordHasher<Usuario> hasher, IOptions<OpcoesDaSemente> semente, TimeProvider relogio,
-    ILogger<InicializadorDaBase> log, EsquemaDoBanco esquema, IOptions<OpcoesDoBanco> banco)
+    ILogger<InicializadorDaBase> log, EsquemaDoBanco esquema, IOptions<OpcoesDoBanco> banco,
+    IOptions<OpcoesDoModoDeDemonstracao> demonstracao, IServiceProvider servicos)
 {
     public async Task InicializarAsync(CancellationToken ct = default)
     {
@@ -205,6 +208,9 @@ public sealed class InicializadorDaBase(
             await esquema.VerificarAsync(db, log, ct);
         }
 
+        // No modo demonstração, a semente versionada ANTES do admin do Seed: o admin dela já é o primeiro usuário.
+        if (demonstracao.Value.Ativo)
+            await servicos.GetRequiredService<SementeDeDemonstracao>().SemearAsync(ct);
         await SemearAdminAsync(ct);
         await SemearCatalogoBasicoAsync(ct);
     }

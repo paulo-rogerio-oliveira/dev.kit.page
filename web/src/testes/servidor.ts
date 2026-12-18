@@ -530,6 +530,8 @@ export const handlersPadrao = [
     return HttpResponse.json({ detail: 'Login ou senha inválidos.' }, { status: 401 });
   }),
   http.post(`${API}/api/auth/trocar-senha`, () => HttpResponse.json(tokenValido())),
+  // A API fora do modo demonstração (a de produção): nenhuma conta, e o login não mostra o aviso da prévia.
+  http.get(`${API}/api/previa`, () => HttpResponse.json({ demonstracao: false, contas: [] })),
   http.get(`${API}/api/dashboard/maquinas`, () => HttpResponse.json(maquinas)),
   http.get(`${API}/api/dashboard/quantidade`, ({ request }) => {
     requisicoes.push(new URL(request.url));
