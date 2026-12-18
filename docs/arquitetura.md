@@ -43,7 +43,13 @@ O SQL Server tem os seus scripts em `api/scripts/sqlserver` (ver *Base embarcada
 
 ## A landing (US #283)
 
-A landing é a página de venda. Desde o ajustes-2 (item 9) a hierarquia segue a proposta `ajustes-2-landing` v1:
+A landing é a página de venda. **Desde o landing-2 (item 1)** ela abre pelo argumento *Autonomia de agente, controle de
+desenvolvedor.*: o menu Por que o dev.kit · Modos de uso · Recursos · Planos com Entrar e **Testar grátis** (o download),
+o hero com o **vídeo de uso** no primeiro enquadramento (`VideoDoHero`: a moldura clara, a legenda e o Pausar abaixo
+dele, os capítulos em texto), as seções novas (por que uma fábrica, o que você recebe, os sete motivos, os modos de uso
+e como ajuda), as preservadas — com os recursos em cartões, sem mídia —, o **Fale com a gente, para empresas** (o mesmo
+formulário de demonstração) e a chamada final com o teste grátis; o vídeo é o único de `public/midia`. A ordem e as
+promessas estão em [landing-conteudo.md](landing-conteudo.md). Antes dele, desde o ajustes-2 (item 9), a hierarquia seguia a proposta `ajustes-2-landing` v1:
 topo com o menu Como funciona · Recursos · Catálogo · Planos (as demais seções no rodapé) → hero (o rótulo "Seu
 trabalho, do plano à entrega", o título com "agentes de código." em destaque, os dois botões, o link discreto
 "Baixar o dev.kit para Windows" e o cartão "dev.kit · projetos", uma demonstração em HTML) → recursos do
@@ -138,6 +144,33 @@ Nada de biblioteca de componentes: os compartilhados novos ficam em `web/src/com
 
 O `Topo` é o cabeçalho de TODA página logada (Empresas e Usuários deixaram de montar o próprio), com o avatar de
 quem está logado; o `MenuDoAdmin` (Uso, Empresas, Usuários, Catálogo) marca a página atual.
+
+**A navegação por perfil (projeto landing-2, item 2; propostas navegacao-usuario/gestor/admin/mobile v002).** O
+site logado tem três perfis, derivados do papel da sessão (`papelDaNavegacao`): **Usuário** (papel `dev`),
+**Gestor** e **Admin**. Tudo mora em `web/src/navegacao.ts` e é a ÚNICA fonte do menu, das rotas e do retorno:
+
+| Perfil | Início (`inicioDaSessao`) | Grupos do menu, nesta ordem (`menuDaSessao`) |
+|---|---|---|
+| Usuário | `/board` (Board) | Trabalho (Board, Projetos, Design, Catálogo) · Empresa (Repositórios e convenções) · Conta (Minha conta) |
+| Gestor | `/dashboard` (Uso da empresa) | Empresa (Uso da empresa, Usuários da empresa, Catálogo da empresa, Repositórios e convenções, Relatos) · Trabalho · Conta |
+| Admin | `/dashboard` (Uso do dev.kit) | Administração (Uso do dev.kit, Empresas, Usuários, Relatos) · Trabalho · Conta |
+
+- `destinos` traz o `grupo` de cada rota (`gestao` vira Administração para o admin e Empresa para os demais) e os
+  `nomes` por papel (o `/dashboard` é "Uso da empresa" para o gestor e "Uso do dev.kit" para o admin);
+  `nomeDoDestino`, `tituloDoGrupo` e `perfilDaSessao` (`PERFIS`: rótulo, ordem dos grupos e início) são os leitores.
+- **O acesso não mudou**: o menu só lista o que `podeAbrir` autoriza, e a API segue autorizando por papel. Quem abre
+  uma rota que não pode vai ao INÍCIO DO PERFIL com o aviso de acesso negado (`RotaProtegida`); as salvaguardas
+  `doPainel`/`soAdmin`/`soGestor`/`daEmpresa` também levam ao início do perfil (antes o dev ia a `/conta`).
+- O destino depois do login (`destinoDa`) é o `de` quando `destinoSeguro` o aceita; senão, o início do perfil. A
+  `Marca` do topo leva ao início do perfil.
+- **Topo**: o login e a empresa (truncados com reticências, o texto inteiro no `title`), o selo do perfil e o Sair,
+  que não encolhem. **Trilha**: na página de início, só a página com a marca "início do <perfil>" e SEM o voltar;
+  nas demais, `início › página` (Design › Versão e Projetos › Projeto nos trajetos com contexto) e o `← início` —
+  ou o `retorno` da query quando `retornoSeguro` o aceita. A frase "Você entra como <perfil>: o início é o …"
+  fecha o menu lateral.
+- **Celular** (≤ 900px): o "☰ Menu" vira "✕ Fechar" e abre a gaveta com o perfil no topo, os mesmos grupos em
+  duas colunas (o primeiro grupo do perfil por inteiro) e o Sair no grupo Conta; abre com o foco no primeiro link e
+  fecha com Esc, devolvendo o foco ao botão. O foco no título ao trocar de página segue com o `FocoDaRota` (App.tsx).
 
 - **Empresas**: a tabela traz o plano (selo), os assentos em uso (`assentosEmUso` do `EmpresaResumo` — os devs
   ativos, a mesma conta do login), o código de adesão com o copiar e o gestor (`gestor`, ou o selo "Sem gestor") com

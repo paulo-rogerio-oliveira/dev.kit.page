@@ -73,13 +73,16 @@ describe('Definir a senha pelo link (US #425)', () => {
 });
 
 describe('Conta (US #425)', () => {
-  it('é o destino do dev depois do login', async () => {
+  it('o dev entra pelo formulário no início do perfil (o Board), com a Minha conta no menu', async () => {
     renderizar('/login');
 
     await userEvent.type(screen.getByLabelText('Login'), 'ana.dev');
     await userEvent.type(screen.getByLabelText('Senha'), 'certa');
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
+    await userEvent.click(menu.getByRole('link', { name: 'Minha conta' }));
     expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
   });
 

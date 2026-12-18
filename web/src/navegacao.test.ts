@@ -1,4 +1,4 @@
-import { comRetorno, destinoSeguro, listaDeProjetos, podeAbrir, retornoSeguro } from './navegacao';
+import { comRetorno, destinoSeguro, inicioDaSessao, listaDeProjetos, menuDaSessao, nomeDoDestino, perfilDaSessao, podeAbrir, retornoSeguro } from './navegacao';
 import { destinoDa } from './sessao';
 import { tokenDoDev, tokenDoGestor, tokenValido } from './testes/servidor';
 
@@ -18,7 +18,43 @@ describe('Destinos e retorno seguro', () => {
     expect(podeAbrir(tokenDoGestor(), '/empresas')).toBe(false);
     expect(podeAbrir(tokenValido(), '/empresa/usuarios')).toBe(false);
     expect(destinoDa(tokenDoGestor(), '/empresas')).toBe('/dashboard');
-    expect(destinoDa(tokenDoDev(), '/dashboard')).toBe('/conta');
+    expect(destinoDa(tokenDoDev(), '/dashboard')).toBe('/board');
+    expect(destinoDa(tokenValido(), '/empresa/conhecimento')).toBe('/dashboard');
+  });
+  it('leva cada perfil ao seu início, também sem retorno e com retorno inválido', () => {
+    expect(inicioDaSessao(tokenDoDev())).toBe('/board');
+    expect(inicioDaSessao(tokenDoGestor())).toBe('/dashboard');
+    expect(inicioDaSessao(tokenValido())).toBe('/dashboard');
+    // Sessão gravada antes do papel existir: o admin de então.
+    expect(inicioDaSessao({ ...tokenValido(), papel: undefined, ehAdmin: true } as never)).toBe('/dashboard');
+    expect(destinoDa(tokenDoDev())).toBe('/board');
+    expect(destinoDa(tokenDoDev(), '//externo.test/board')).toBe('/board');
+    expect(destinoDa({ ...tokenDoDev(), deveTrocarSenha: true }, '/board')).toBe('/trocar-senha');
+  });
+  it('rotula o Uso por perfil e só o mostra a quem pode abrir', () => {
+    expect(nomeDoDestino(tokenDoGestor(), '/dashboard')).toBe('Uso da empresa');
+    expect(nomeDoDestino(tokenValido(), '/dashboard')).toBe('Uso do dev.kit');
+    expect(nomeDoDestino(tokenDoDev(), '/board')).toBe('Board');
+    expect(nomeDoDestino(tokenDoDev(), '/desconhecido')).toBeUndefined();
+    expect(perfilDaSessao(tokenDoDev()).rotulo).toBe('Usuário');
+  });
+  it.each([
+    [tokenDoDev(), [['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Empresa', ['Repositórios e convenções']], ['Conta', ['Minha conta']]]],
+    [tokenDoGestor(), [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
+      ['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]]],
+    [tokenValido(), [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Relatos']],
+      ['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]]],
+  ] as const)('agrupa o menu na ordem do perfil (%#), só com o que podeAbrir autoriza', (sessao, esperado) => {
+    const menu = menuDaSessao(sessao);
+    expect(menu.map(g => [g.titulo, g.destinos.map(d => d.nome)])).toEqual(esperado);
+    menu.flatMap(g => g.destinos).forEach(d => expect(podeAbrir(sessao, d.caminho)).toBe(true));
+  });
+  it('nega por perfil os destinos de outro perfil (menu e rota)', () => {
+    for (const caminho of ['/usuarios', '/empresas', '/dashboard', '/relatos', '/empresa/usuarios', '/empresa/catalogo']) {
+      expect(podeAbrir(tokenDoDev(), caminho)).toBe(false);
+    }
+    for (const caminho of ['/empresas', '/usuarios']) expect(podeAbrir(tokenDoGestor(), caminho)).toBe(false);
+    for (const caminho of ['/empresa/conhecimento', '/empresa/usuarios', '/empresa/catalogo']) expect(podeAbrir(tokenValido(), caminho)).toBe(false);
   });
   it('evita ciclos diretos, indiretos e retornos proibidos', () => {
     expect(retornoSeguro(tokenDoDev(), '/design?designModo=uma', '/design')).toBeNull();
