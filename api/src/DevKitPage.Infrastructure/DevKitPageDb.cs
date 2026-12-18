@@ -29,6 +29,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<TrialDeMaquina> TrialsDeMaquina => Set<TrialDeMaquina>();
     public DbSet<LicencaEmitida> LicencasEmitidas => Set<LicencaEmitida>();
     public DbSet<EventoDePagamento> EventosDePagamento => Set<EventoDePagamento>();
+    public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
     public DbSet<ItemDoCatalogoEditavel> ItensEditaveis => Set<ItemDoCatalogoEditavel>();
@@ -429,6 +430,23 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(p => p.Tipo).HasMaxLength(50);
             // O id do evento ÚNICO é o que torna o reenvio do gateway inofensivo, como o eventId da telemetria.
             e.HasIndex(p => p.EventoId).IsUnique();
+        });
+
+        // Os planos do usuário e os preços (projeto sync). No Azure SQL vêm de api/scripts/sqlserver/PlanosDoUsuario.sql.
+        modelBuilder.Entity<Usuario>(e =>
+        {
+            // O padrão 'basico' dos usuários que já existiam vem da migration e do script (a migração dos existentes).
+            e.Property(u => u.Plano).HasMaxLength(20);
+            e.Property(u => u.PlanoAlteradoPor).HasMaxLength(100);
+        });
+        modelBuilder.Entity<PrecoDePlano>(e =>
+        {
+            e.ToTable("PrecosDosPlanos");
+            e.Property(p => p.Plano).HasMaxLength(20);
+            e.Property(p => p.Periodicidade).HasMaxLength(20);
+            e.Property(p => p.Valor).HasPrecision(12, 2);
+            e.Property(p => p.AlteradoPor).HasMaxLength(100);
+            e.HasIndex(p => new { p.Plano, p.Periodicidade }).IsUnique();
         });
 
         modelBuilder.Entity<AcessoAosDados>(e =>

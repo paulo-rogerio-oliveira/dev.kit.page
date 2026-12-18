@@ -134,6 +134,14 @@ public static class Seguranca
 
     public static SymmetricSecurityKey Chave(OpcoesDeAutenticacao opcoes) => new(Encoding.UTF8.GetBytes(opcoes.Segredo));
 
+    /// <summary>
+    /// O admin numa rota ANÔNIMA que muda a resposta para ele (o registro de máquina, os catálogos, os preços): o mesmo critério
+    /// da <see cref="PoliticaAdmin"/> — o JWT do usuário validado pelo esquema padrão, o papel <c>admin</c> e sem a troca de senha
+    /// pendente. O token da máquina (outra audiência) e o token torto não chegam aqui como autenticados.
+    /// </summary>
+    public static bool EhAdmin(ClaimsPrincipal quem)
+        => quem.Identity?.IsAuthenticated == true && quem.IsInRole(Papeis.Admin) && !quem.HasClaim(ClaimTrocaPendente, "true");
+
     /// <summary>O id do usuário do token.</summary>
     public static int? UsuarioId(ClaimsPrincipal usuario)
         => int.TryParse(usuario.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : null;
@@ -195,7 +203,9 @@ public sealed class EmissorDeToken(IOptions<OpcoesDeAutenticacao> opcoes, TimePr
             SigningCredentials = new SigningCredentials(Seguranca.Chave(cfg), SecurityAlgorithms.HmacSha256),
         });
 
-        return new LoginResponse(token, expira, usuario.DeveTrocarSenha, usuario.Login, usuario.EhAdmin, papel, usuario.Empresa?.Nome);
+        // O plano (projeto sync) vai na RESPOSTA, e não no token: a API o confere no banco a cada requisição das rotas do Pro.
+        return new LoginResponse(token, expira, usuario.DeveTrocarSenha, usuario.Login, usuario.EhAdmin, papel, usuario.Empresa?.Nome,
+            usuario.Plano, PlanosV1.Recursos(usuario.Plano, usuario.EhAdmin));
     }
 
     /// <summary>

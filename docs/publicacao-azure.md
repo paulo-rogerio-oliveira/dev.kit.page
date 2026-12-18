@@ -493,7 +493,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica treze scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica catorze scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -527,6 +527,12 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     em execução. Aplique antes da API que lê a marca; é aditivo, compatível com a API anterior e não inventa a marca (ela
     chega do dev.kit na sincronização seguinte). O nível e os estados do espelho no Azure Boards vão no documento do
     projeto, sem coluna.
+14. `PlanosDoUsuario.sql` — os planos Básico e Pro do usuário (projeto sync, item 1): as colunas `Usuarios.Plano` (os
+    usuários que já existem ficam no `basico`, o padrão), `Usuarios.PlanoAlteradoEmUtc` e `Usuarios.PlanoAlteradoPor`, e a
+    tabela `PrecosDosPlanos` (o preço de cada plano por periodicidade, em reais). Aplique antes da API que confere o plano;
+    é aditivo e não apaga nada. Depois do deploy, **o admin grava os preços na aba Planos** (`PUT /api/planos/precos`): sem
+    o preço do plano e da periodicidade, o checkout responde 409 (`preco-indefinido`), e passa ao Pro quem usa o Board
+    remoto, os Projetos e o Design (`PUT /api/usuarios/{id}/plano`) — no Básico essas rotas respondem 403 (`plano-basico`).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela

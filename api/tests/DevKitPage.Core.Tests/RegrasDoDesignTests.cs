@@ -64,10 +64,12 @@ public sealed class RegrasDoDesignTests
     }
 
     [Fact]
-    public void Sem_empresa_o_nivel_e_sempre_usuario_e_com_empresa_o_padrao_e_empresa()
+    public void Sem_empresa_o_nivel_e_sempre_usuario_e_com_empresa_o_padrao_tambem_e_usuario()
     {
         Assert.Equal("usuario", RegrasDoDesign.NivelEfetivo(Solo, "empresa"));
-        Assert.Equal("empresa", RegrasDoDesign.NivelEfetivo(Dev, null));
+        Assert.Equal("usuario", RegrasDoDesign.NivelEfetivo(Dev, null));
+        Assert.Equal("usuario", RegrasDoDesign.NivelEfetivo(Dev, "  "));
+        Assert.Equal("empresa", RegrasDoDesign.NivelEfetivo(Dev, "empresa"));
         Assert.Equal("time", RegrasDoDesign.NivelEfetivo(Dev, " Time "));
         Assert.Equal("usuario:30", RegrasDoDesign.EspacoDe(Solo));
         Assert.Equal("empresa:1", RegrasDoDesign.EspacoDe(Dev));

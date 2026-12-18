@@ -34,9 +34,11 @@ public sealed record DefinirSenhaV1(string Token, string NovaSenha);
 /// <param name="AssinaturaAtiva">Falso quando o gateway avisou o cancelamento: a licença não renova mais.</param>
 /// <param name="UrlGerenciarAssinatura">O portal do gateway, só para a empresa individual.</param>
 /// <param name="LoginObrigatorio">A política de login que vale para esta conta (a da empresa, ou a global).</param>
+/// <param name="Plano">(campo novo, projeto sync) O plano do usuário (<see cref="PlanosV1.Todos"/>): o cartão Plano da Minha conta.</param>
+/// <param name="Recursos">(campo novo, projeto sync) O que o plano libera (<see cref="PlanosV1.Recursos"/>); o admin tem todos.</param>
 public sealed record ContaV1(
     string Login, string Nome, string Email, string Papel, string? Empresa, bool Individual, bool AssinaturaAtiva,
-    string? UrlGerenciarAssinatura, bool LoginObrigatorio);
+    string? UrlGerenciarAssinatura, bool LoginObrigatorio, string Plano = PlanosV1.Basico, IReadOnlyList<string>? Recursos = null);
 
 /// <summary>A empresa vista pelo gestor (<c>/api/empresa</c>): os assentos por usuário e a política de login dela.</summary>
 /// <param name="LoginObrigatorio">O que o gestor escolheu; nulo segue o padrão global.</param>
@@ -85,8 +87,19 @@ public sealed record AvisoDoGatewayV1(string Id, string Tipo, DadosDoAvisoV1? Da
 /// <summary>Os dados do aviso: o comprador e a assinatura no gateway.</summary>
 public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinatura, string? Plano);
 
-/// <summary>O pedido de checkout da página <c>/comprar</c>.</summary>
-public sealed record CheckoutV1(string Email, string? Nome, string Plano);
+/// <summary>
+/// O pedido de checkout da página <c>/comprar</c>. Não há campo de preço: o valor é sempre o gravado pelo admin
+/// (<see cref="PrecoDoPlanoV1"/>), e um preço vindo do cliente é ignorado.
+/// </summary>
+/// <param name="Plano">
+/// Um de <see cref="PlanosV1.Todos"/> (com <see cref="Periodicidade"/>); o valor antigo do site (<c>individual-mensal</c>,
+/// <c>individual-anual</c>) continua aceito como o Básico na periodicidade dele.
+/// </param>
+/// <param name="Periodicidade">(campo novo, projeto sync) Uma de <see cref="PlanosV1.Periodicidades"/>; ausente vale a mensal.</param>
+public sealed record CheckoutV1(string Email, string? Nome, string Plano, string? Periodicidade = null);
 
 /// <summary>Para onde o site leva o comprador: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
-public sealed record CheckoutCriadoV1(string Url, bool Simulado);
+/// <param name="Plano">(campo novo, projeto sync) O plano cobrado.</param>
+/// <param name="Periodicidade">(campo novo, projeto sync) A periodicidade cobrada.</param>
+/// <param name="Valor">(campo novo, projeto sync) O preço gravado pelo admin no momento do checkout, em reais.</param>
+public sealed record CheckoutCriadoV1(string Url, bool Simulado, string? Plano = null, string? Periodicidade = null, decimal? Valor = null);

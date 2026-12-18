@@ -265,11 +265,15 @@ public sealed class LicencasApiTests : IDisposable
     [Fact]
     public async Task Checkout_sem_gateway_configurado_vai_para_o_simulado()
     {
+        // (projeto sync) O checkout cobra o preço gravado pelo admin: o valor antigo do site (individual-mensal) é o Básico mensal.
+        var admin = await _api.AdminAsync();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/planos/precos",
+            new AlteracaoDePrecosV1([new PrecoNovoV1(PlanosV1.Basico, PlanosV1.Mensal, 49.90m)]))).StatusCode);
         var checkout = await _api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", new CheckoutV1("rui@solo.com", "Rui", "individual-mensal"));
         var torto = await _api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", new CheckoutV1("nao-e-email", null, "individual-mensal"));
 
         var criado = (await checkout.Content.ReadFromJsonAsync<CheckoutCriadoV1>())!;
-        Assert.Equal(("/compra-concluida?simulado=1&plano=individual-mensal", true), (criado.Url, criado.Simulado));
+        Assert.Equal(("/compra-concluida?simulado=1&plano=basico&periodicidade=mensal", true, 49.90m), (criado.Url, criado.Simulado, criado.Valor));
         Assert.Equal(HttpStatusCode.BadRequest, torto.StatusCode);
     }
 }
