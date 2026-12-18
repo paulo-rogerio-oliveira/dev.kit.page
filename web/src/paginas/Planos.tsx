@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
+import type { PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano } from '../api/tipos';
+import { Avatar } from '../componentes/Avatar';
+import { Pagina } from '../componentes/Pagina';
+import { SeloPlano } from '../componentes/Plano';
+import { Selo } from '../componentes/Selo';
+import { Topo } from '../componentes/Topo';
+import { formatar } from '../formatar';
+import { NOME_DO_PLANO, precoCompleto, precoDe } from '../planos';
+import { useSessao } from '../sessao';
+import { NOME_DO_PAPEL } from './Usuarios';
+import './Planos.css';
+
+const PLANOS: PlanoDoUsuario[] = ['basico', 'pro'];
+const DESCRICAO: Record<PlanoDoUsuario, string> = {
+  basico: 'O dev.kit na máquina do usuário, sem sincronização nem site.',
+  pro: 'Projetos e Design sincronizados no site e o Remote control.',
+};
+
+type Rascunho = Record<PlanoDoUsuario, Record<PeriodicidadeDoPlano, string>>;
+
+/** O valor digitado em reais ("79", "79,90", "R$ 1.234,56"); nulo quando não é um número. */
+export function lerPreco(texto: string): number | null {
+  const limpo = texto.replace(/R\$/i, '').replace(/\s/g, '');
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$|^\d+(\.\d{1,2})?$/.test(limpo)) return null;
+  const normalizado = limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(limpo) ? limpo.replace(/\./g, '') : limpo;
+  const valor = Number(normalizado);
+  return Number.isFinite(valor) ? valor : null;
+}
+
+function rascunhoDos(precos: PrecoDoPlano[]): Rascunho {
+  const campo = (plano: PlanoDoUsuario, periodicidade: PeriodicidadeDoPlano) => {
+    const valor = precoDe(precos, plano, periodicidade);
+    return valor === null ? '' : precoCompleto(valor);
+  };
+  return {
+    basico: { mensal: campo('basico', 'mensal'), anual: campo('basico', 'anual') },
+    pro: { mensal: campo('pro', 'mensal'), anual: campo('pro', 'anual') },
+  };
+}
+
+/** "3 usuários · 1 no Básico, 1 no Pro, 1 admin". */
+function resumo(usuarios: UsuarioDoPlano[]) {
+  const admins = usuarios.filter((u) => u.papel === 'admin').length;
+  const doPlano = (plano: PlanoDoUsuario) => usuarios.filter((u) => u.papel !== 'admin' && u.plano === plano).length;
+  return `${usuarios.length} ${usuarios.length === 1 ? 'usuário' : 'usuários'} · ${doPlano('basico')} no Básico, ${doPlano('pro')} no Pro, ${admins} ${admins === 1 ? 'admin' : 'admins'}`;
+}
+
+/** Quem alterou o plano e quando; quem nunca trocou está no padrão desde a criação; o admin não tem plano. */
+function alterado(u: UsuarioDoPlano) {
+  if (u.papel === 'admin') return '—';
+  if (!u.alteradoEm) return 'padrão · na criação';
+  return `${formatar.dataHora(u.alteradoEm)}${u.alteradoPor ? ` · ${u.alteradoPor}` : ''}`;
+}
+
+/**
+ * (projeto sync, item 2) A aba Planos do admin (/planos, proposta admin-planos v003): os cartões Básico, Pro e Admin com a
+ * contagem e os preços mensal e anual editáveis (Gravar por plano, valor positivo), a tabela dos usuários com o seletor
+ * Básico | Pro e quem alterou e quando, e o aviso depois de gravar. A linha do admin fica fixa: o admin acessa tudo.
+ */
+export function Planos() {
+  const { sessao, sair } = useSessao();
+  const token = sessao!.token;
+  const [usuarios, setUsuarios] = useState<UsuarioDoPlano[] | null>(null);
+  const [precos, setPrecos] = useState<PrecoDoPlano[]>([]);
+  const [rascunho, setRascunho] = useState<Rascunho>(() => rascunhoDos([]));
+  const [erro, setErro] = useState('');
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const [gravando, setGravando] = useState<string | null>(null);
+  const [destaque, setDestaque] = useState<PlanoDoUsuario | null>(null);
+
+  const tratar = useCallback((falha: unknown) => {
+    if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
+    else setErro(mensagemDaFalha(falha));
+  }, [sair]);
+  /** O aviso depois de gravar: os dois últimos, como na proposta (os preços e a troca de plano lado a lado). */
+  const avisar = (texto: string) => setAvisos((atuais) => [...atuais, texto].slice(-2));
+
+  useEffect(() => {
+    // Como na proposta: os usuários com plano primeiro, o admin (linha fixa) por último; a ordem da API dentro de cada grupo.
+    api.usuariosDosPlanos(token).then((lista) => setUsuarios([...lista.filter((u) => u.papel !== 'admin'), ...lista.filter((u) => u.papel === 'admin')])).catch(tratar);
+    api.precosDosPlanos(token).then((lista) => { setPrecos(lista); setRascunho(rascunhoDos(lista)); }).catch(tratar);
+  }, [token, tratar]);
+
+  const mudou = (plano: PlanoDoUsuario) => (['mensal', 'anual'] as const).some((p) => {
+    const salvo = precoDe(precos, plano, p);
+    return lerPreco(rascunho[plano][p]) !== salvo;
+  });
+
+  async function gravarPrecos(plano: PlanoDoUsuario) {
+    setErro('');
+    const mensal = lerPreco(rascunho[plano].mensal);
+    const anual = lerPreco(rascunho[plano].anual);
+    if (mensal === null || anual === null || mensal <= 0 || anual <= 0) {
+      setErro(`O preço do ${NOME_DO_PLANO[plano]} é um valor positivo em reais, no mensal e no anual.`);
+      return;
+    }
+    setGravando(plano);
+    try {
+      const gravados = await api.alterarPrecos(token, [
+        { plano, periodicidade: 'mensal', valor: mensal },
+        { plano, periodicidade: 'anual', valor: anual },
+      ]);
+      setPrecos(gravados);
+      setRascunho((atual) => ({ ...atual, [plano]: rascunhoDos(gravados)[plano] }));
+      setDestaque(plano);
+      avisar(`Preços do ${NOME_DO_PLANO[plano]} gravados: ${precoCompleto(mensal)} mensal e ${precoCompleto(anual)} anual.`);
+    } catch (falha) {
+      tratar(falha);
+    } finally {
+      setGravando(null);
+    }
+  }
+
+  async function trocarPlano(usuario: UsuarioDoPlano, plano: PlanoDoUsuario) {
+    if (usuario.plano === plano) return;
+    setErro('');
+    setGravando(`usuario-${usuario.id}`);
+    try {
+      const novo = await api.alterarPlano(token, usuario.id, plano);
+      setUsuarios((atuais) => atuais?.map((u) => (u.id === novo.id ? novo : u)) ?? null);
+      avisar(`Plano de ${usuario.login} alterado para ${NOME_DO_PLANO[plano]}.`);
+    } catch (falha) {
+      tratar(falha);
+    } finally {
+      setGravando(null);
+    }
+  }
+
+  const contagem = (plano: PlanoDoUsuario | 'admin') => (usuarios ?? []).filter((u) =>
+    plano === 'admin' ? u.papel === 'admin' : u.papel !== 'admin' && u.plano === plano).length;
+
+  return (
+    <div className="pagina">
+      <Topo secao="planos" />
+      <Pagina rotulo="Administração" titulo="Planos" subtitulo={usuarios ? resumo(usuarios) : undefined} emLinha>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        <div className="planos-cartoes">
+          {PLANOS.map((plano) => (
+            <section key={plano} className="cartao plano-cartao" aria-labelledby={`plano-${plano}`}>
+              <header className="plano-cartao-topo">
+                <h2 id={`plano-${plano}`}><SeloPlano plano={plano} /></h2>
+                <strong className="plano-contagem" aria-label={`${contagem(plano)} no ${NOME_DO_PLANO[plano]}`}>{usuarios ? contagem(plano) : '—'}</strong>
+              </header>
+              <p className="plano-descricao">{DESCRICAO[plano]}</p>
+              <form className="plano-precos" onSubmit={(e) => { e.preventDefault(); void gravarPrecos(plano); }}>
+                {(['mensal', 'anual'] as const).map((periodicidade) => (
+                  <label key={periodicidade}>
+                    {periodicidade === 'mensal' ? 'Mensal' : 'Anual'}
+                    <input inputMode="decimal" value={rascunho[plano][periodicidade]} placeholder="R$ 0,00"
+                      aria-label={`Preço ${periodicidade} do ${NOME_DO_PLANO[plano]}`}
+                      onChange={(e) => setRascunho((atual) => ({ ...atual, [plano]: { ...atual[plano], [periodicidade]: e.target.value } }))} />
+                  </label>
+                ))}
+                <button type="submit" disabled={gravando !== null}
+                  className={`botao ${mudou(plano) || destaque === plano ? 'botao-primario' : 'botao-fantasma'}`}
+                  aria-label={`Gravar os preços do ${NOME_DO_PLANO[plano]}`}>Gravar</button>
+              </form>
+            </section>
+          ))}
+          <section className="cartao plano-cartao plano-cartao-admin" aria-labelledby="plano-admin">
+            <header className="plano-cartao-topo">
+              <h2 id="plano-admin"><SeloPlano plano="admin" /></h2>
+              <strong className="plano-contagem" aria-label={`${contagem('admin')} admin`}>{usuarios ? contagem('admin') : '—'}</strong>
+            </header>
+            <p className="plano-descricao">Acessa todas as rotas; o plano não se aplica. Os preços valem na landing, na compra e na próxima renovação.</p>
+          </section>
+        </div>
+
+        {avisos.length > 0 && <p className="aviso sucesso planos-aviso" role="status">{avisos.join(' ')}</p>}
+
+        <section className="cartao cartao-de-tabela" aria-label="Planos dos usuários">
+          {!usuarios ? (
+            !erro && <p className="carregando" role="status">Carregando…</p>
+          ) : usuarios.length === 0 ? (
+            <p className="vazio">Nenhum usuário cadastrado.</p>
+          ) : (
+            <div className="tabela-rolavel-simples">
+              <table className="tabela tabela-do-cartao tabela-dos-planos">
+                <thead><tr><th>Usuário</th><th>Papel</th><th>Empresa</th><th>Plano</th><th>Alterado</th></tr></thead>
+                <tbody>
+                  {usuarios.map((u) => {
+                    const admin = u.papel === 'admin';
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <span className="com-avatar">
+                            <Avatar nome={u.nome || u.login} />
+                            <span className="nome-e-login"><strong>{u.nome || u.login}</strong><small>{u.nome ? u.login : 'sem nome cadastrado'}</small></span>
+                          </span>
+                        </td>
+                        <td><Selo>{NOME_DO_PAPEL[u.papel] ?? u.papel}</Selo></td>
+                        <td>{u.empresa ?? '—'}</td>
+                        <td>
+                          <div className={`seletor-de-plano${admin ? ' fixo' : ''}`} role="group" aria-label={`Plano de ${u.login}`}>
+                            {PLANOS.map((plano) => (
+                              <button key={plano} type="button" className={`seletor-de-plano-opcao opcao-${plano}`}
+                                aria-pressed={admin ? plano === 'pro' : u.plano === plano}
+                                disabled={admin || gravando !== null}
+                                onClick={() => void trocarPlano(u, plano)}>{NOME_DO_PLANO[plano]}</button>
+                            ))}
+                          </div>
+                          {admin && <small className="seletor-de-plano-nota">admin acessa tudo</small>}
+                        </td>
+                        <td className="plano-alterado">{alterado(u)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </Pagina>
+    </div>
+  );
+}

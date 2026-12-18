@@ -27,7 +27,7 @@ function FalhaDaConsulta({ erro, repetir }: { erro: unknown; repetir: () => void
     status === 401 ? 'Sessão expirada. O rascunho da aba está preservado; reentre para continuar.' : mensagemDaFalha(erro)}</p>
     {status === 401 ? <ReentradaDaMatrix /> : <button onClick={repetir}>Tentar novamente</button>}
     {[404, 405, 501].includes(status) && <><button onClick={() => setRecursos(v => !v)}>Ver recursos disponíveis</button>
-      {recursos && <nav aria-label="Recursos disponíveis"><Link to="/board">Board</Link> · <Link to="/projetos">Projetos</Link><p>Continue pelos recursos do site ou tente novamente a consulta de Impactos após atualizar o servidor.</p></nav>}</>}</div>;
+      {recursos && <nav aria-label="Recursos disponíveis"><Link to="/remote-control">Remote control</Link> · <Link to="/projetos">Projetos</Link><p>Continue pelos recursos do site ou tente novamente a consulta de Impactos após atualizar o servidor.</p></nav>}</>}</div>;
 }
 
 async function carregarAlvo(token: string, cabecalho: CabecalhoMatrix, lista: CabecalhoMatrix[], signal: AbortSignal): Promise<AlvoDoEditorMatrix> {

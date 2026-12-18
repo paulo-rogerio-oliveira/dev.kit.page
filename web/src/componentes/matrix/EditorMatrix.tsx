@@ -192,7 +192,7 @@ export function EditorMatrix({ alvo, projeto, token, conta, editar, solicitar, v
         <div className="mx-actions mx-filters"><label>Tasks<select value={filtro} onChange={v => { setFiltro(v.target.value); setSomenteMinhas(false); }}><option value="">Todas as tasks</option>
           {responsaveis.map(r => <option key={r.id} value={r.id}>{itemNome(r.id, r.item)}</option>)}</select></label>
           <button aria-pressed={somenteMinhas} onClick={() => {
-            if (!minhasTasks.length) { setAviso('Nenhuma task desta matriz está vinculada às suas máquinas. Abra a task no Board para consultar seu recorte.'); return; }
+            if (!minhasTasks.length) { setAviso('Nenhuma task desta matriz está vinculada às suas máquinas. Abra a task no Remote control para consultar seu recorte.'); return; }
             setFiltro(''); setSomenteMinhas(v => !v);
           }}>Minha task</button>
           <label className="mx-check"><input type="checkbox" checked={pendentes} onChange={v => setPendentes(v.target.checked)} />Pendentes {m.celulas.filter(noRecorte).reduce((n, c) => n + pendentesDa(c, registros, historico).length, 0)}</label>

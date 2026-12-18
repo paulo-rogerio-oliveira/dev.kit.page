@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /** O gestor da empresa com a senha definitiva; devolve o token dele. */
@@ -47,13 +47,16 @@ test('o gestor compara captura, proposta e recaptura de uma tela e abre o link e
   })).json()) as { id: number };
   const gestor = `gestor.us669.${Date.now()}`;
   const doGestor = { Authorization: `Bearer ${await gestorDefinitivo(request, token, empresa.id, gestor)}` };
+  // (projeto sync) O Design sincronizado é do Pro: o gestor passa ao Pro antes de enviar e de entrar no site.
+  await definirPlano(request, gestor);
   const antes = await telaDeDemonstracao(browser, false);
   const proposta = await telaDeDemonstracao(browser, true);
   const enviar = async (numero: number, tipo: string, png: Buffer, branch: string, commit: string, base?: number, repositorio = 'https://github.com/acme/portal') => {
     const resposta = await request.post(`${API}/api/design/versoes`, {
       headers: doGestor,
       multipart: {
-        repositorio, tela: 'checkout', nome: 'Checkout', numero: String(numero), tipo, origem: tipo === 'proposta' ? 'proposta' : 'web',
+        // (projeto sync) O design da empresa é pedido: sem o nível, o envio grava no nível do usuário.
+        nivel: 'empresa', repositorio, tela: 'checkout', nome: 'Checkout', numero: String(numero), tipo, origem: tipo === 'proposta' ? 'proposta' : 'web',
         alvo: 'http://localhost:5173/checkout', tema: 'light', branch, commit, autorTipo: 'agente', runner: 'claude',
         descricao: tipo === 'proposta' ? 'Botão de pagar em destaque.' : '', ...(base ? { base: String(base) } : {}),
         imagem: { name: 'checkout.png', mimeType: 'image/png', buffer: png },

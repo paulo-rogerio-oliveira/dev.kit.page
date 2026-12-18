@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA, PORTA_DA_WEB } from './ambiente';
 
 const WEB = `http://localhost:${PORTA_DA_WEB}`;
@@ -46,6 +46,8 @@ test('projeto em ondas: dono concede, leitor só consulta, editor altera e remo�
     headers: admin, data: { login: dev, nome: 'Bia Lima', papel: 'dev', empresaId: empresa.id },
   })).json() as { senhaTemporaria: string };
   const daDev = { Authorization: `Bearer ${await definitiva(request, dev, usuario.senhaTemporaria)}` };
+  // (projeto sync) Os Projetos sincronizados são do Pro: o dono e a dev passam ao Pro pelo admin.
+  await definirPlano(request, dono); await definirPlano(request, dev);
   const envio = {
     slug: 'controle-remoto-demo', nome: 'Controle remoto · demonstração', nivel: 'empresa', time: '',
     repositorios: ['https://github.com/acme/git.kit', 'https://github.com/acme/dev.kit.page'],

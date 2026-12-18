@@ -2,7 +2,7 @@ import { chromium, expect, test, type Page } from '@playwright/test';
 import { mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 // Desde as decisões remotas (fase 3) a pendência aparece no Board E como cartão no chat: o cenário confere a do Board.
@@ -18,7 +18,9 @@ test('Board consulta o retrato real, atualiza e só decide pela revisão com log
     data: { login: `board-demo-${Date.now()}`, nome: 'Pessoa Demonstração Board', papel: 'dev' },
   });
   expect(usuario.ok()).toBeTruthy();
-  const { usuario: { login }, senhaTemporaria } = await usuario.json();
+  const { usuario: { id, login }, senhaTemporaria } = await usuario.json();
+  // (projeto sync) O Remote control é do Pro: o usuário passa ao Pro antes do login.
+  await definirPlano(request, id);
   const temporaria = await request.post(`${API}/api/auth/login`, { data: { login, senha: senhaTemporaria } });
   expect(temporaria.ok()).toBeTruthy();
   const inicial = await temporaria.json();
@@ -29,7 +31,9 @@ test('Board consulta o retrato real, atualiza e só decide pela revisão com log
   const sessao = await troca.json();
   const headers = { Authorization: `Bearer ${sessao.token}` };
   await page.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), sessao);
+  // O /board antigo leva ao Remote control (o Board do site renomeado); a query conservada é conferida no navegacao.spec.
   await page.goto('/board');
+  await expect(page).toHaveURL(/\/remote-control$/);
   await expect(page.getByText(/Nenhuma máquina cadastrada/)).toBeVisible();
 
   const heartbeat = { contrato: 1, maquinaId: 'notebook-demo', nome: 'Notebook', versaoDevKit: '79', origem: 'servico', appAberto: true, estadoDoAgente: 'ativo', turnoEmAndamento: false };
@@ -97,7 +101,8 @@ test('Board consulta o retrato real, atualiza e só decide pela revisão com log
     const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
     return (await fetch(link.href)).json();
   });
-  expect(manifesto.start_url).toBe('/board');
+  expect(manifesto.start_url).toBe('/remote-control');
+  expect(manifesto.name).toBe('dev.kit — Remote control');
   // O contexto padrão do Playwright é anônimo: nele o Edge recusa instalar (in-incognito).
   // A conferência usa um perfil persistente NOVO, sem tocar no navegador do desenvolvedor.
   const perfil = await mkdtemp(join(tmpdir(), 'board-pwa-e2e-'));
@@ -118,7 +123,7 @@ test('Board consulta o retrato real, atualiza e só decide pela revisão com log
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Board sem conexão' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Remote control sem conexão' })).toBeVisible();
     await expect(page.getByText('Integrar o item 20 no projeto?')).toHaveCount(0);
     // O site permanece claro também offline, qualquer que seja a preferência do sistema.
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');

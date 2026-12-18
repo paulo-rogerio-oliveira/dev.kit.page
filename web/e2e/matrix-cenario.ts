@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import type { DocumentoMatrix, ResultadoMatrix } from '../src/api/matrix';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /** Só dados fictícios na base descartável iniciada pelo runner. Também reutilizável na recaptura. */
@@ -15,6 +15,8 @@ export async function prepararMatrix(request: APIRequestContext) {
     data: { login: `demonstracao-matrix-${Date.now()}`, nome: 'Demonstração', papel: 'dev', empresaId: empresa.id } });
   expect(conta.ok(), await conta.text()).toBeTruthy();
   const { usuario, senhaTemporaria } = await conta.json();
+  // (projeto sync) Projetos, Design e o Remote control são do Pro: o usuário do cenário passa ao Pro antes do login.
+  await definirPlano(request, usuario.id);
   const inicial = await (await request.post(`${API}/api/auth/login`, { data: { login: usuario.login, senha: senhaTemporaria } })).json();
   const troca = await request.post(`${API}/api/auth/trocar-senha`, { headers: { Authorization: `Bearer ${inicial.token}` }, data: { senhaAtual: senhaTemporaria, novaSenha: NOVA_SENHA } });
   expect(troca.ok()).toBeTruthy();
@@ -31,6 +33,7 @@ export async function prepararMatrix(request: APIRequestContext) {
     data: { login: `leitor-matrix-${Date.now()}`, nome: 'Leitor de demonstração', papel: 'dev', empresaId: empresa.id } });
   expect(contaLeitor.ok(), await contaLeitor.text()).toBeTruthy();
   const leitorCriado = await contaLeitor.json();
+  await definirPlano(request, leitorCriado.usuario.id);
   const entradaLeitor = await (await request.post(`${API}/api/auth/login`, { data: { login: leitorCriado.usuario.login, senha: leitorCriado.senhaTemporaria } })).json();
   const trocaLeitor = await request.post(`${API}/api/auth/trocar-senha`, { headers: { Authorization: `Bearer ${entradaLeitor.token}` },
     data: { senhaAtual: leitorCriado.senhaTemporaria, novaSenha: NOVA_SENHA } });

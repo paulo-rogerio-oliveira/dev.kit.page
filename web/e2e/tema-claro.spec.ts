@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { prepararMatrix } from './matrix-cenario';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 import { prepararPainelComDados } from './tema-cenario';
 
@@ -117,7 +117,7 @@ test('conta, projetos e Matrix conservam tema claro e leitura dos estados nas du
     await conferirTema(page);
     await page.screenshot({ path: info.outputPath(`matrix-desenho-dialogo-${width}-${colorScheme}.png`), fullPage: false });
     await page.keyboard.press('Escape');
-    await page.goto('/board?aba=board');
+    await page.goto('/remote-control?aba=board');
     await expect(page.locator('.br-main')).toBeVisible();
     await conferirTema(page);
     await page.screenshot({ path: info.outputPath(`board-${width}-${colorScheme}.png`), fullPage: true });
@@ -133,7 +133,7 @@ test('admin: painel, catálogo, usuários e empresas mantêm texto AA no tema cl
   for (const width of [1440, 390]) for (const colorScheme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.emulateMedia({ colorScheme });
-    for (const url of ['/dashboard', '/usuarios', '/empresas', '/catalogo']) {
+    for (const url of ['/dashboard', '/usuarios', '/planos', '/empresas', '/catalogo']) {
       await page.goto(url);
       await expect(page.locator('h1').first()).toBeVisible();
       await expect(page.getByText('Carregando…', { exact: true })).toHaveCount(0);
@@ -182,13 +182,33 @@ test('Design com versões, acesso e comparação permanece legível e cabe no ce
   for (const width of [1440, 390]) for (const colorScheme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.emulateMedia({ colorScheme });
-    await page.goto('/empresa/conhecimento?aba=design');
+    // (projeto sync) Repositórios e convenções não é do usuário: o Design dele é o /design (o mesmo componente).
+    await page.goto('/design');
     const comparacao = page.getByRole('region', { name: 'Versões de Conta de demonstração' });
     await expect(comparacao.getByRole('article')).toHaveCount(3);
     for (const modo of ['Lado a lado', 'Uma', 'Sobrepor']) {
       await page.getByRole('group', { name: 'Modo de comparação' }).getByRole('button', { name: modo, exact: true }).click();
       await conferirTema(page);
       await page.screenshot({ path: info.outputPath(`design-${modo.replaceAll(' ', '-')}-${width}-${colorScheme}.png`), fullPage: true });
+    }
+  }
+});
+
+test('(projeto sync) o Básico: a Minha conta com o cartão Plano e o cartão do recurso Pro mantêm texto AA e cabem no celular', async ({ page, request }, info) => {
+  const c = await prepararMatrix(request);
+  // O usuário do cenário volta ao Básico pelo admin; a sessão injetada diz o mesmo que o login diria.
+  await definirPlano(request, c.sessao.login, 'basico');
+  await page.addInitScript(s => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(s)), { ...c.sessao, plano: 'basico', recursos: [] });
+  for (const width of [1440, 390]) for (const colorScheme of ['light', 'dark'] as const) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.emulateMedia({ colorScheme });
+    for (const url of ['/conta', '/remote-control', '/projetos', '/design']) {
+      await page.goto(url);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await expect(page.getByText('Carregando…', { exact: true })).toHaveCount(0);
+      if (url !== '/conta') await expect(page.getByRole('link', { name: 'Ver meu plano' })).toBeVisible();
+      await conferirTema(page);
+      await page.screenshot({ path: info.outputPath(`basico-${url.slice(1)}-${width}-${colorScheme}.png`), fullPage: true });
     }
   }
 });

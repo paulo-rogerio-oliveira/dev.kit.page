@@ -4,8 +4,9 @@ import { http, HttpResponse } from 'msw';
 import { renderizar } from '../testes/renderizar';
 import { vi } from 'vitest';
 import {
-  API, contaIndividual, escritas, filaPronta, permissaoLiberada, provisao, servidor, tokenDoDev,
+  API, conta, contaIndividual, escritas, filaPronta, permissaoLiberada, provisao, servidor, tokenDoDev, tokenDoDevBasico, tokenValido,
 } from '../testes/servidor';
+import { CHAVE_DA_SESSAO } from '../sessao';
 import { INTERVALO_DE_ACOMPANHAMENTO_MS } from '../componentes/FilaDoControleRemoto';
 
 afterEach(() => vi.restoreAllMocks());
@@ -73,17 +74,17 @@ describe('Definir a senha pelo link (US #425)', () => {
 });
 
 describe('Conta (US #425)', () => {
-  it('o dev entra pelo formulário no início do perfil (o Board), com a Minha conta no menu', async () => {
+  it('o dev entra pelo formulário, sem retorno, direto no início do perfil: a Minha conta (projeto sync)', async () => {
     renderizar('/login');
 
     await userEvent.type(screen.getByLabelText('Login'), 'ana.dev');
     await userEvent.type(screen.getByLabelText('Senha'), 'certa');
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
-    const menu = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
-    await userEvent.click(menu.getByRole('link', { name: 'Minha conta' }));
     expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
+    expect(screen.getByText('início do usuário')).toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
+    expect(menu.getByRole('link', { name: 'Minha conta' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('mostra quem está logado, a empresa e a política de login', async () => {
@@ -162,6 +163,55 @@ describe('Conta (US #425)', () => {
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Entrar' })).toBeInTheDocument());
     expect(screen.getByText('Sua sessão expirou. Entre de novo.')).toBeInTheDocument();
+  });
+});
+
+describe('Cartão Plano da Minha conta (projeto sync, item 2)', () => {
+  it('no Básico: o dev.kit na máquina incluído, Projetos, Design e Remote control só no Pro, o preço do Pro da API e falar com o admin', async () => {
+    renderizar('/conta', tokenDoDevBasico());
+
+    const plano = await screen.findByRole('region', { name: /^Básico/ });
+    expect(within(plano).getByText('seu plano')).toBeInTheDocument();
+    const itens = within(plano).getAllByRole('listitem');
+    expect(itens.map((i) => i.querySelector('strong')!.textContent)).toEqual(['dev.kit na sua máquina', 'Projetos sincronizados', 'Design sincronizado', 'Remote control']);
+    expect(itens[0]).toHaveTextContent('Incluído.');
+    for (const item of itens.slice(1)) expect(item).toHaveTextContent('Só no plano Pro');
+    expect(await within(plano).findByText('Pro a partir de R$ 79/mês. Para passar ao Pro, fale com o administrador do dev.kit.')).toBeInTheDocument();
+  });
+
+  it('no Pro: os quatro incluídos, sem a chamada de preço', async () => {
+    renderizar('/conta', tokenDoDev());
+
+    const plano = await screen.findByRole('region', { name: /^Pro/ });
+    for (const item of within(plano).getAllByRole('listitem')) expect(item).toHaveTextContent('Incluído.');
+    expect(within(plano).getByText('Para mudar de plano, fale com o administrador do dev.kit.')).toBeInTheDocument();
+    expect(plano).not.toHaveTextContent(/R\$/);
+  });
+
+  it('NEGATIVO: sem resposta da API de preços, a chamada fica sem o valor (nenhum preço inventado)', async () => {
+    servidor.use(http.get(`${API}/api/planos/precos`, () => HttpResponse.error()));
+    renderizar('/conta', tokenDoDevBasico());
+
+    const plano = await screen.findByRole('region', { name: /^Básico/ });
+    expect(await within(plano).findByText('Para passar ao Pro, fale com o administrador do dev.kit.')).toBeInTheDocument();
+    expect(plano).not.toHaveTextContent(/R\$/);
+  });
+
+  it('o admin não tem cartão Plano: acessa tudo', async () => {
+    renderizar('/conta', tokenValido());
+    await screen.findByRole('heading', { name: 'Sua conta' });
+    expect(screen.queryByRole('region', { name: /^(Básico|Pro)/ })).not.toBeInTheDocument();
+  });
+
+  it('o plano trocado pelo admin depois do login vale na sessão ao abrir a conta: o menu perde a marca PRO', async () => {
+    servidor.use(http.get(`${API}/api/conta`, () => HttpResponse.json({ ...conta, plano: 'pro', recursos: ['controle-remoto', 'projetos', 'design'] })));
+    renderizar('/conta', tokenDoDevBasico());
+
+    const menu = within(screen.getByRole('navigation', { name: 'Navegação principal' }));
+    expect(menu.getByRole('link', { name: 'Projetos (plano Pro)' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /^Pro/ })).toBeInTheDocument();
+    await waitFor(() => expect(menu.getByRole('link', { name: 'Projetos' })).toBeInTheDocument());
+    expect(JSON.parse(sessionStorage.getItem(CHAVE_DA_SESSAO)!)).toMatchObject({ plano: 'pro' });
   });
 });
 

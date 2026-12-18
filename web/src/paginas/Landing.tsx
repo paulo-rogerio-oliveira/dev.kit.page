@@ -7,9 +7,33 @@ import { Secao } from '../componentes/Secao';
 import { VideoDoHero } from '../componentes/VideoDoHero';
 import {
   BOARD_WEB, CABECALHOS, CATALOGO, CHAMADAS, COMO_AJUDA, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, MODOS, MOTIVOS,
-  O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
+  O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLANOS_DO_USUARIO, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
   SEGURANCA, VIDEO_DO_HERO,
 } from '../conteudo/landing';
+import { precoCurto, precoDe, usePrecosDosPlanos } from '../planos';
+
+/**
+ * (projeto sync) Os preços do Básico e do Pro no cartão Individual, lidos de /api/planos/precos — sem valor fixo no código.
+ * Sem resposta da API (ou sem o preço gravado), o plano aparece sem o valor.
+ */
+function PrecosDosPlanos() {
+  const precos = usePrecosDosPlanos();
+  const texto = (plano: 'basico' | 'pro') => {
+    const mensal = precoDe(precos, plano, 'mensal');
+    const anual = precoDe(precos, plano, 'anual');
+    return [mensal !== null && `${precoCurto(mensal)}/mês`, anual !== null && `${precoCurto(anual)}/ano`].filter(Boolean).join(' ou ');
+  };
+  return (
+    <dl className="precos-dos-planos" aria-label="Planos da assinatura individual">
+      {PLANOS_DO_USUARIO.map((p) => (
+        <div key={p.id} className={`preco-do-plano preco-do-plano-${p.id}`}>
+          <dt>{p.nome}</dt>
+          <dd>{p.texto}{texto(p.id) && <strong className="preco-do-plano-valor"> {texto(p.id)}</strong>}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** A marca "dK" do cabeçalho e do rodapé (o quadrado da cor da marca e o ponto vermelho). */
 function Marca() {
@@ -44,7 +68,7 @@ const CLASSE_DA_DURACAO = { Curta: 'duracao-curta', Normal: 'duracao-normal', M�
  * de uso · Recursos · Planos, Entrar e Testar grátis) → hero (o rótulo, "Autonomia de agente, controle de
  * desenvolvedor." com o destaque, o subtítulo, o VÍDEO de uso com a legenda, o Pausar e os capítulos, os botões Testar
  * grátis por 14 dias e Por que o dev.kit e a nota) → por que uma fábrica → o que você recebe → por que o dev.kit (os
- * sete motivos) → os modos de uso → como ajuda → as seções preservadas (plataforma, Board web, como funciona, recursos
+ * sete motivos) → os modos de uso → como ajuda → as seções preservadas (plataforma, Remote control, como funciona, recursos
  * em cartões, conceitos, fábrica agêntica, catálogo, comparativo, integrações, segurança, empresas, planos, Fale com a
  * gente e FAQ) → a chamada final → rodapé (as seções que não estão no menu). O texto vem de conteudo/landing.ts, na
  * ordem de SECOES; cada promessa tem o dono conferido em docs/landing-conteudo.md.
@@ -184,7 +208,7 @@ export function Landing() {
         </Secao>
 
         <Secao id="board-web" rotulo={BOARD_WEB.rotulo} titulo={BOARD_WEB.titulo} subtitulo={BOARD_WEB.subtitulo} className="secao-tinta">
-          <ul className="grade-cartoes grade-tres recursos-remotos" aria-label="Recursos do Board web">
+          <ul className="grade-cartoes grade-tres recursos-remotos" aria-label="Recursos do Remote control">
             {BOARD_WEB.recursos.map((r) => (
               <li key={r.titulo} className="cartao recurso-remoto">
                 <span className={`requisito requisito-${r.requisito}`}>{BOARD_WEB.requisitos[r.requisito]}</span>
@@ -354,6 +378,7 @@ export function Landing() {
                 <h3 id={`plano-${plano.id}`}>{plano.nome}</h3>
                 <p>{plano.resumo}</p>
                 <ul>{plano.itens.map((item) => <li key={item}>{item}</li>)}</ul>
+                {plano.id === 'individual' && <PrecosDosPlanos />}
                 {plano.id === 'teste' && <BaixarDevKit estado={versao} texto={CHAMADAS.testar} />}
                 {plano.id === 'individual' && <Cta para="/comprar">Assinar o individual</Cta>}
                 {plano.id === 'empresas' && <Cta para={CHAMADAS.faleConosco.destino} variante="secundario">{CHAMADAS.faleConosco.rotulo}</Cta>}

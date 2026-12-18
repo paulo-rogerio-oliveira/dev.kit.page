@@ -29,7 +29,7 @@ it('cliente anterior sem Matrix mantém o projeto e explica que o recurso está 
   expect(await screen.findByText(/Impactos indisponíveis neste servidor ou cliente anterior/)).toBeInTheDocument();
   expect(screen.getByText('feature/demo')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Ver recursos disponíveis' }));
-  expect(screen.getByRole('navigation', { name: 'Recursos disponíveis' })).toHaveTextContent('Board');
+  expect(screen.getByRole('navigation', { name: 'Recursos disponíveis' })).toHaveTextContent('Remote control');
   expect(gravar).not.toHaveBeenCalled();
 });
 
