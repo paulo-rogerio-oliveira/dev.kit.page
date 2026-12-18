@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useSessao } from '../sessao';
+import type { LoginResponse } from '../api/tipos';
 import { comRetorno, destinoDoCaminho, inicioDaSessao, listaDeProjetos, menuDaSessao, nomeDoDestino, perfilDaSessao, retornoSeguro } from '../navegacao';
+import { ehAdminDaSessao, NOME_DO_PLANO, planoDaSessao } from '../planos';
 import { Avatar } from './Avatar';
 import './Topo.css';
+
+/** (projeto sync) O selo do plano ao lado do perfil: Básico ou Pro. O admin acessa tudo — o plano não se aplica a ele. */
+export function SeloDoPlano({ sessao }: { sessao: LoginResponse }) {
+  if (ehAdminDaSessao(sessao)) return null;
+  const plano = planoDaSessao(sessao);
+  return <span className={`perfil-selo plano-selo plano-${plano}`} title={`Plano ${NOME_DO_PLANO[plano]}`}>
+    <span aria-hidden="true" className="perfil-ponto" /><span className="visualmente-oculto">Plano </span>{NOME_DO_PLANO[plano]}</span>;
+}
 
 export function Marca({ secao, para = '/' }: { secao?: string; para?: string }) {
   return <Link to={para} className="marca">
@@ -14,13 +24,17 @@ export function Marca({ secao, para = '/' }: { secao?: string; para?: string }) 
 }
 
 /** O login, a empresa e o selo do perfil; nomes longos truncam sem empurrar o Sair. */
-function QuemEsta({ login, empresa, papel, rotulo, className }: { login: string; empresa?: string | null; papel: string; rotulo: string; className: string }) {
+function QuemEsta({ login, empresa, papel, rotulo, className, plano }: { login: string; empresa?: string | null; papel: string; rotulo: string; className: string; plano?: ReactNode }) {
   const nome = `${login}${empresa ? ` · ${empresa}` : ''}`;
   return <span className={className}>
     <Avatar nome={login} /><span className="usuario-nome" title={nome}>{nome}</span>
     <span className={`perfil-selo perfil-${papel}`}><span aria-hidden="true" className="perfil-ponto" />{rotulo}</span>
+    {plano}
   </span>;
 }
+
+/** "o Uso da empresa", mas "a Minha conta": o artigo do início na frase do menu. */
+const artigoDoInicio = (nome: string) => (/^Minha /.test(nome) ? 'a' : 'o');
 
 /**
  * O menu do site logado por perfil (usuário, gestor e admin): o perfil no topo, os destinos agrupados na ordem do
@@ -65,7 +79,7 @@ export function Topo({ secao, children }: { secao: string; children?: ReactNode 
       <nav aria-label="Sessão">
         {!logado && children && <div className="topo-menu">{children}</div>}
         {sessao && perfil ? <>
-          <QuemEsta className="usuario" login={sessao.login} empresa={sessao.empresa} papel={perfil.papel} rotulo={perfil.rotulo} />
+          <QuemEsta className="usuario" login={sessao.login} empresa={sessao.empresa} papel={perfil.papel} rotulo={perfil.rotulo} plano={<SeloDoPlano sessao={sessao} />} />
           <button className="botao botao-fantasma sair-da-sessao" type="button" onClick={() => sair()}>Sair</button>
         </> : <Link className="botao botao-fantasma" to="/login">Entrar</Link>}
         {logado && <button ref={botao} className="botao botao-fantasma navegacao-menu-botao" type="button" aria-expanded={aberto}
@@ -75,7 +89,7 @@ export function Topo({ secao, children }: { secao: string; children?: ReactNode 
     </header>
     {logado && perfil && <>
       <aside className={`navegacao-lateral${aberto ? ' aberta' : ''}`}>
-        <QuemEsta className="navegacao-perfil" login={sessao.login} empresa={null} papel={perfil.papel} rotulo={perfil.rotulo} />
+        <QuemEsta className="navegacao-perfil" login={sessao.login} empresa={null} papel={perfil.papel} rotulo={perfil.rotulo} plano={<SeloDoPlano sessao={sessao} />} />
         <nav id="navegacao-principal" aria-label="Navegação principal" ref={painel}>
           {menuDaSessao(sessao).map(g => <div key={g.grupo} className={`navegacao-grupo navegacao-grupo-${g.grupo}`} role="group" aria-labelledby={`navegacao-grupo-${g.grupo}`}>
             <span className="navegacao-grupo-titulo" id={`navegacao-grupo-${g.grupo}`}>{g.titulo}</span>
@@ -83,14 +97,15 @@ export function Topo({ secao, children }: { secao: string; children?: ReactNode 
               {g.destinos.map(d => <NavLink key={d.caminho}
                 to={d.caminho === '/design' && local.pathname !== '/design' && !versao ? comRetorno(d.caminho, local.pathname + local.search + local.hash) : d.caminho}
                 onClick={() => { if (aberto) { setAberto(false); requestAnimationFrame(() => document.getElementById('conteudo-principal')?.focus({ preventScroll: true })); } }}
-                className={({ isActive }) => isActive ? 'navegacao-link ativo' : 'navegacao-link'}>
-                {d.nome}{d.caminho === inicio && <small className="navegacao-link-inicio" aria-hidden="true">início</small>}
+                className={({ isActive }) => `navegacao-link${d.pro ? ' navegacao-link-pro' : ''}${isActive ? ' ativo' : ''}`}>
+                <span className="navegacao-link-nome">{d.nome}{d.caminho === inicio && <small className="navegacao-link-inicio" aria-hidden="true">início</small>}</span>
+                {d.pro && <span className="selo-pro" title="Do plano Pro"><span aria-hidden="true">PRO</span><span className="visualmente-oculto"> (plano Pro)</span></span>}
               </NavLink>)}
               {g.grupo === 'conta' && <button className="botao botao-fantasma navegacao-sair" type="button" onClick={() => sair()}>Sair</button>}
             </div>
           </div>)}
         </nav>
-        <p className="navegacao-frase">Você entra como {perfil.rotulo.toLowerCase()}: o início é o {nomeDoInicio}.</p>
+        <p className="navegacao-frase">Você entra como {perfil.rotulo.toLowerCase()}: o início é {artigoDoInicio(nomeDoInicio)} {nomeDoInicio}.</p>
       </aside>
       <div className="navegacao-localizacao">
         <nav aria-label="Localização">

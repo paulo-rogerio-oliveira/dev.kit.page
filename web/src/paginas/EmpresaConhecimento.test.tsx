@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderizar } from '../testes/renderizar';
-import { escritas, sugestoesDaEmpresa, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
+import { escritas, servidor, sugestoesDaEmpresa, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -77,19 +77,22 @@ describe('Repositórios e convenções da empresa (US #491)', () => {
     ]));
   });
 
-  it('o dev audita e edita a do time e a dele, mas não a da empresa nem remove do catálogo', async () => {
-    renderizar('/empresa/conhecimento?aba=convencoes', tokenDoDev());
-
-    expect(await screen.findByText('feature/{equipe}/{id}')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Editar branch.feature (Empresa)' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Editar branch.feature (Time)' })).toBeInTheDocument();
-    const niveis = within(screen.getByLabelText('Nível')).getAllByRole('option').map((o) => o.textContent);
-    expect(niveis).toEqual(['Time', 'Usuário (a sua)']);
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Repositórios' }));
-    expect(await screen.findByText('https://github.com/acme/vendas-api')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Remover/ })).not.toBeInTheDocument();
-  });
+  it.each(['convencoes', 'repositorios', 'contexto', 'design'])(
+    'NEGATIVO (projeto sync): o usuário não abre Repositórios e convenções (aba %s) — volta à Minha conta com o aviso, sem chamar a API da página',
+    async (aba) => {
+      const pedidos: string[] = [];
+      const ouvir = ({ request }: { request: Request }) => { pedidos.push(new URL(request.url).pathname); };
+      servidor.events.on('request:start', ouvir);
+      try {
+        renderizar(`/empresa/conhecimento?aba=${aba}`, tokenDoDev());
+        expect(await screen.findByText(/Acesso negado à seção solicitada/)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Sua conta' })).toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'Repositórios' })).not.toBeInTheDocument();
+        expect(pedidos.filter((p) => p.startsWith('/api/empresa/repositorios') || p === '/api/empresa/convencoes/todas')).toEqual([]);
+      } finally {
+        servidor.events.removeListener('request:start', ouvir);
+      }
+    });
 
   it('aba Contexto (US #550): o gestor grava o da empresa e o da equipe e só lê o dos usuários', { timeout: 15_000 }, async () => {
     renderizar('/empresa/conhecimento?aba=contexto', tokenDoGestor());
@@ -122,21 +125,6 @@ describe('Repositórios e convenções da empresa (US #491)', () => {
       { nivel: 'empresa', chave: 'contexto.revisao', valor: 'Checklist do time.', time: '' },
       { nivel: 'time', chave: 'contexto.stack', valor: 'Power BI.', time: 'financeiro' },
     ]));
-  });
-
-  it('aba Contexto (US #550): o dev lê o da empresa e o da equipe, sem editar', async () => {
-    renderizar('/empresa/conhecimento?aba=contexto', tokenDoDev());
-
-    const empresa = await screen.findByRole('region', { name: 'Empresa' });
-    expect(within(empresa).getByText('.NET 10 na API e React 19 na web.')).toBeInTheDocument();
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Editar o tema/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Só o gestor edita o da empresa e o das equipes\./)).toBeInTheDocument();
-    // US #663: a sugestão do agente aparece à parte; o dev não promove, mas pode descartar (a API confere o autor).
-    const sugestoes = within(empresa).getByRole('list', { name: 'Contexto da empresa — sugestões do agente' });
-    expect(within(sugestoes).getByText('Rode o lint antes do PR.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Promover a regra/ })).not.toBeInTheDocument();
-    expect(within(sugestoes).getByRole('button', { name: 'Descartar a sugestão testes' })).toBeInTheDocument();
   });
 
   it('aba Contexto (US #663): o gestor promove a sugestão do agente com a versão lida, e o 409 aparece como conflito', async () => {

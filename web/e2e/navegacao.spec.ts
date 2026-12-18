@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { prepararMatrix } from './matrix-cenario';
 import { API, NOVA_SENHA } from './ambiente';
 
@@ -59,8 +59,8 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   await page.getByLabel('Login', { exact: true }).fill(c.sessao.login);
   await page.getByLabel('Senha', { exact: true }).fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  // O início do usuário é o Board (navegação por perfil): sem o voltar na própria página de início.
-  await expect(page).toHaveURL(/\/board$/);
+  // O início do usuário é a Minha conta (projeto sync): sem o voltar na própria página de início.
+  await expect(page).toHaveURL(/\/conta$/);
   await expect(page.getByRole('navigation', { name: 'Localização' }).getByText('início do usuário')).toBeVisible();
   await expect(page.getByText(/Carregando/)).toHaveCount(0);
   await semTransbordo(page);
@@ -125,7 +125,7 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   if (largura === 390) {
     const botao = page.getByRole('button', { name: '☰ Menu' });
     await botao.focus(); await page.keyboard.press('Enter');
-    await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Board', exact: true })).toBeFocused();
+    await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Remote control', exact: true })).toBeFocused();
     await page.keyboard.press('Escape'); await expect(botao).toBeFocused();
     const foco = await botao.evaluate(e => ({ largura: parseFloat(getComputedStyle(e).outlineWidth), estilo: getComputedStyle(e).outlineStyle }));
     expect(foco.estilo).toBe('solid'); expect(foco.largura).toBeGreaterThanOrEqual(2);
@@ -135,7 +135,7 @@ for (const largura of [1440, 390]) test(`URL direta, histórico, Design e teclad
   }
   await page.goto('/usuarios');
   await expect(page.getByText(/Acesso negado à seção solicitada/)).toBeVisible();
-  await expect(page).toHaveURL(/\/board$/);
+  await expect(page).toHaveURL(/\/conta$/);
   // A API real recusa o token fictício; o destino continua no histórico ao recarregar o login.
   await page.evaluate(() => {
     const sessao = JSON.parse(sessionStorage.getItem('devkitpage.sessao')!);
@@ -188,17 +188,23 @@ async function entrar(page: Page, login: string) {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 }
 
+// (projeto sync) O usuário começa na Minha conta, sem Catálogo nem Repositórios e convenções; o Board do site é o Remote control;
+// a aba Planos é só do admin. Fora do início, o usuário vai a Projetos (o cartão do Pro, no Básico); os outros, à Minha conta.
 const PERFIS = [
-  { chave: 'usuario', papel: 'Usuário', inicio: '/board', nomeDoInicio: 'Board', marca: 'início do usuário',
-    grupos: [['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Empresa', ['Repositórios e convenções']], ['Conta', ['Minha conta']]],
-    negados: ['Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos'], proibida: '/usuarios' },
+  { chave: 'usuario', papel: 'Usuário', inicio: '/conta', nomeDoInicio: 'Minha conta', marca: 'início do usuário',
+    grupos: [['Trabalho', ['Remote control', 'Projetos', 'Design']], ['Conta', ['Minha conta']]],
+    negados: ['Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
+      'Catálogo', 'Repositórios e convenções', 'Board'],
+    proibidas: ['/usuarios', '/planos', '/catalogo', '/empresa/conhecimento'], fora: { link: /^Projetos/, caminho: '/projetos', titulo: 'Projetos' } },
   { chave: 'gestor', papel: 'Gestor', inicio: '/dashboard', nomeDoInicio: 'Uso da empresa', marca: 'início do gestor',
     grupos: [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
-      ['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
-    negados: ['Uso do dev.kit', 'Empresas', 'Usuários'], proibida: '/empresas' },
+      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
+    negados: ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Board'], proibidas: ['/empresas', '/planos'],
+    fora: { link: 'Minha conta', caminho: '/conta', titulo: 'Sua conta' } },
   { chave: 'admin', papel: 'Admin', inicio: '/dashboard', nomeDoInicio: 'Uso do dev.kit', marca: 'início do admin',
-    grupos: [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Relatos']], ['Trabalho', ['Board', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
-    negados: ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções'], proibida: '/empresa/conhecimento' },
+    grupos: [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Relatos']], ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
+    negados: ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Board'], proibidas: ['/empresa/conhecimento'],
+    fora: { link: 'Minha conta', caminho: '/conta', titulo: 'Sua conta' } },
 ] as const;
 
 for (const largura of [1440, 390]) test(`perfis usuário, gestor e admin: início, menu, trilha, voltar, acesso negado e sessão expirada em ${largura}px`, async ({ browser, request }) => {
@@ -230,25 +236,27 @@ for (const largura of [1440, 390]) test(`perfis usuário, gestor e admin: iníci
     }
     const grupos = await principal.getByRole('group').evaluateAll(gs => gs.map(g => [
       g.querySelector('.navegacao-grupo-titulo')!.textContent,
-      [...g.querySelectorAll('a')].map(a => a.childNodes[0].textContent),
+      [...g.querySelectorAll('a')].map(a => a.querySelector('.navegacao-link-nome')!.childNodes[0].textContent),
     ]));
     expect(grupos).toEqual(perfil.grupos);
     for (const nome of perfil.negados) await expect(principal.getByRole('link', { name: nome, exact: true })).toHaveCount(0);
     // Fora do início: início › página e ← início; voltar e histórico.
-    await principal.getByRole('link', { name: 'Minha conta', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Sua conta' })).toBeFocused();
+    await principal.getByRole('link', { name: perfil.fora.link }).click();
+    await expect(page.getByRole('heading', { level: 1, name: perfil.fora.titulo, exact: true })).toBeFocused();
     await expect(local.getByRole('link', { name: perfil.nomeDoInicio, exact: true })).toHaveAttribute('href', perfil.inicio);
     await page.getByRole('link', { name: `← ${perfil.nomeDoInicio}`, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${perfil.inicio}$`));
     await page.goBack();
-    await expect(page).toHaveURL(/\/conta$/);
-    await expect(page.getByRole('heading', { name: 'Sua conta' })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${perfil.fora.caminho}$`));
+    await expect(page.getByRole('heading', { level: 1, name: perfil.fora.titulo, exact: true })).toBeVisible();
     await page.goForward();
     await expect(page).toHaveURL(new RegExp(`${perfil.inicio}$`));
-    // Acesso negado: rota de outro perfil pela URL leva ao início do perfil, com o aviso.
-    await page.goto(perfil.proibida);
-    await expect(page.getByText(/Acesso negado à seção solicitada/)).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`${perfil.inicio}$`));
+    // Acesso negado: rota de outro perfil (e, para o usuário, o Catálogo e Repositórios e convenções) leva ao início, com o aviso.
+    for (const proibida of perfil.proibidas) {
+      await page.goto(proibida);
+      await expect(page.getByText(/Acesso negado à seção solicitada/)).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${perfil.inicio}$`));
+    }
     // Sessão expirada no relógio: o login explica e devolve à página pedida.
     await page.goto('/conta');
     await expect(page.getByRole('heading', { name: 'Sua conta' })).toBeVisible();
@@ -288,4 +296,49 @@ test('login e empresa longos truncam sem empurrar o selo nem o Sair', async ({ b
     await page.screenshot({ path: `test-results/navegacao-capturas/nome-longo-${largura}.png` });
     await contexto.close();
   }
+});
+
+/**
+ * (projeto sync, item 2) Os recursos do Pro no Básico: o Remote control (também pelo /board antigo), os Projetos (também pelo
+ * link direto) e o Design (também a versão) mostram o cartão do recurso Pro sem nenhuma chamada a /api/remoto, /api/projetos
+ * nem /api/design; trocado para o Pro pelo admin, o mesmo usuário abre as páginas e elas chamam a API.
+ */
+test('plano por usuário: o Básico vê o cartão do Pro sem chamar a API do recurso; o Pro abre as páginas', async ({ browser, request }) => {
+  const login = `plano-e2e-${Date.now()}`;
+  const logins = await prepararPerfis(request, `Empresa do plano ${Date.now()}`, `gestor-${login}`, login);
+  const contexto = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await contexto.newPage();
+  const doPro: string[] = [];
+  page.on('request', r => { const p = new URL(r.url()).pathname; if (/^\/api\/(remoto|projetos|design)(\/|$)/.test(p)) doPro.push(p); });
+  await entrar(page, logins.usuario);
+  await expect(page).toHaveURL(/\/conta$/);
+  await expect(page.getByRole('navigation', { name: 'Sessão' }).getByTitle('Plano Básico')).toBeVisible();
+  const plano = page.getByRole('region', { name: /^Básico/ });
+  await expect(plano.getByText(/Para passar ao Pro, fale com o administrador do dev\.kit\./)).toBeVisible();
+  for (const [rota, url, titulo] of [
+    ['/remote-control', /\/remote-control$/, 'O Remote control é do plano Pro'],
+    ['/board?aba=chat', /\/remote-control\?aba=chat$/, 'O Remote control é do plano Pro'],
+    ['/projetos?projeto=1', /\/projetos\?projeto=1$/, 'Os Projetos são do plano Pro'],
+    ['/design', /\/design$/, 'O Design é do plano Pro'],
+    ['/design/1/tela/v1', /\/design\/1\/tela\/v1$/, 'O Design é do plano Pro'],
+  ] as const) {
+    await page.goto(rota);
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole('heading', { level: 2, name: new RegExp(titulo) })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver meu plano' })).toHaveAttribute('href', '/conta');
+  }
+  await page.getByRole('link', { name: 'Ver meu plano' }).click();
+  await expect(page).toHaveURL(/\/conta$/);
+  expect(doPro, 'NEGATIVO: o Básico não chama /api/remoto, /api/projetos nem /api/design').toEqual([]);
+
+  // O admin passa o usuário ao Pro: a Minha conta atualiza a sessão, e as páginas do Pro chamam a API.
+  await definirPlano(request, logins.usuario, 'pro');
+  await page.reload();
+  await expect(page.getByRole('region', { name: /^Pro/ })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Sessão' }).getByTitle('Plano Pro')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Projetos', exact: true }).click();
+  await expect.poll(() => doPro.some(p => p.startsWith('/api/projetos'))).toBe(true);
+  await expect(page.getByRole('link', { name: 'Ver meu plano' })).toHaveCount(0);
+  await contexto.close();
+  await definirPlano(request, logins.usuario, 'basico');
 });

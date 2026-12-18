@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 import type { Projeto } from '../src/api/projetos';
 import { prepararMatrix } from './matrix-cenario';
@@ -20,6 +20,7 @@ async function preparar(request: APIRequestContext) {
       data: { login: `${nome}-ciclo-${Date.now()}`, nome: `Demonstração ${nome}`, papel: 'dev', empresaId } });
     expect(criado.ok()).toBeTruthy();
     const conta = await criado.json();
+    await definirPlano(request, conta.usuario.id); // (projeto sync) o Remote control e os Projetos são do Pro
     const inicial = await (await request.post(`${API}/api/auth/login`, { data: { login: conta.usuario.login, senha: conta.senhaTemporaria } })).json();
     const troca = await request.post(`${API}/api/auth/trocar-senha`, { headers: { Authorization: `Bearer ${inicial.token}` },
       data: { senhaAtual: conta.senhaTemporaria, novaSenha: NOVA_SENHA } });

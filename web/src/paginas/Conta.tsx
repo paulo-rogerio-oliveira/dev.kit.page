@@ -4,11 +4,13 @@ import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ConvencaoDaEmpresa, Conta as DadosDaConta } from '../api/tipos';
 import { EditorDeContexto, ehContexto, ehSugestao, temaDa } from '../componentes/EditorDeContexto';
 import { FilaDoControleRemoto } from '../componentes/FilaDoControleRemoto';
+import { CartaoDoPlano } from '../componentes/Plano';
 import { Topo } from '../componentes/Topo';
+import { planoDaSessao } from '../planos';
 import { papelDa, useSessao } from '../sessao';
 
 /**
- * A conta de quem está logado (US #425, /conta) — o destino do dev depois do login: quem é, a empresa, a política
+ * A conta de quem está logado (US #425, /conta) — o INÍCIO do usuário (projeto sync): o cartão Plano (Básico ou Pro), quem é, a empresa, a política
  * de login que vale para ele e, na assinatura individual, o "Gerenciar assinatura" (o portal do gateway). O gestor
  * chega daqui à administração da empresa. Desde a US #550, é aqui que cada um cadastra o PRÓPRIO contexto do dev.kit. Com a
  * provisão liberada (controle remoto v2, item 4), a situação da fila do controle remoto no Azure, que o admin pede ao liberar.
@@ -16,16 +18,26 @@ import { papelDa, useSessao } from '../sessao';
  * pelo site — as rotas e o worker ficam, sem acesso pela tela.
  */
 export function Conta() {
-  const { sessao, sair } = useSessao();
+  const { sessao, sair, entrar } = useSessao();
   const [conta, setConta] = useState<DadosDaConta | null>(null);
   const [erro, setErro] = useState('');
+  const token = sessao!.token;
 
   useEffect(() => {
-    api.conta(sessao!.token).then(setConta).catch((falha) => {
+    api.conta(token).then(setConta).catch((falha) => {
       if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
       else setErro(falha instanceof Error ? falha.message : 'Falha ao consultar a API.');
     });
-  }, [sessao, sair]);
+  }, [token, sair]);
+
+  // (projeto sync) O plano da conta é o atual: se o admin o trocou depois do login, a sessão passa a valer o novo — o menu e
+  // os recursos do Pro acompanham sem pedir outro login (a API confere o plano de novo a cada requisição).
+  useEffect(() => {
+    if (!sessao || !conta?.plano) return;
+    const recursos = conta.recursos ?? undefined;
+    if (sessao.plano === conta.plano && (!recursos || JSON.stringify(sessao.recursos ?? null) === JSON.stringify(recursos))) return;
+    entrar({ ...sessao, plano: conta.plano, ...(recursos ? { recursos } : {}) });
+  }, [conta, sessao, entrar]);
 
   const daEmpresa = papelDa(sessao!) !== 'admin';
   return (
@@ -58,12 +70,14 @@ export function Conta() {
             <a className="botao botao-primario" href={conta.urlGerenciarAssinatura} target="_blank" rel="noreferrer">Gerenciar assinatura</a>
           </section>
         )}
-        {conta && daEmpresa && <MeuContexto token={sessao!.token} temEmpresa={!!conta.empresa} sair={sair} />}
         <section aria-labelledby="titulo-baixar" className="cartao">
           <h2 id="titulo-baixar">O dev.kit</h2>
           <p className="nota-da-secao">Entre no dev.kit com o mesmo login: a licença se renova sozinha enquanto a assinatura estiver ativa.</p>
           <Link className="botao botao-fantasma" to="/">Baixar o dev.kit</Link>
         </section>
+        {/* (projeto sync) O plano do usuário; o admin acessa tudo, e o plano não se aplica a ele. */}
+        {daEmpresa && <CartaoDoPlano plano={conta?.plano ?? planoDaSessao(sessao!)} />}
+        {conta && daEmpresa && <MeuContexto token={sessao!.token} temEmpresa={!!conta.empresa} sair={sair} />}
         <FilaDoControleRemoto token={sessao!.token} sair={sair} />
       </main>
     </div>

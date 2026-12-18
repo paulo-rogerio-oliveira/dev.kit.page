@@ -64,15 +64,13 @@ test('admin cria usuário → o usuário entra com a senha temporária → troca
   await page.getByLabel('Confirme a nova senha').fill(senhaDoDev);
   await page.getByRole('button', { name: 'Trocar senha' }).click();
 
-  // 4. O dev cai no início do perfil dele, o Board (navegação por perfil); a conta (US #425) abre pelo menu, e o
-  // painel o devolve ao início.
-  await expect(page).toHaveURL(/\/board$/);
+  // 4. O dev cai no início do perfil dele, a Minha conta (projeto sync), e o painel o devolve ao início.
+  await expect(page).toHaveURL(/\/conta$/);
   await expect(page.getByRole('navigation', { name: 'Localização' }).getByText('início do usuário')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Minha conta', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sua conta');
   await expect(page.getByRole('link', { name: 'Baixar o dev.kit' })).toBeVisible();
   await page.goto('/dashboard');
-  await expect(page).toHaveURL(/\/board$/);
+  await expect(page).toHaveURL(/\/conta$/);
   await expect(page.getByText(/Acesso negado à seção solicitada/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saúde agora' })).toHaveCount(0);
 

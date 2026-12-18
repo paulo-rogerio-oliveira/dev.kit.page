@@ -36,7 +36,7 @@ export function Design() {
       <Topo secao="design" />
       <Pagina rotulo={sessao!.empresa ?? 'Design'} titulo="Design" subtitulo="As capturas e as propostas de tela do dev.kit, por repositório.">
         {erro && <p className="erro" role="alert">{erro}</p>}
-        <DesignCompartilhado token={sessao!.token} comEmpresa={Boolean(sessao!.empresa)} tratar={tratar} repositorio={consulta.get('repositorio')} />
+        <DesignCompartilhado token={sessao!.token} comEmpresa={Boolean(sessao!.empresa)} tratar={tratar} repositorio={consulta.get('repositorio')} doUsuario />
       </Pagina>
     </div>
   );

@@ -71,8 +71,10 @@ const repositorioCurto = (chave: string) => chave.split('/').slice(-2).join('/')
  * os projetos por REPOSITÓRIO (o branch é filtro), as telas e, de cada uma, a captura | proposta | recaptura lado a lado
  * (ou uma, ou sobrepostas), com o link estável por versão e o Apagar de quem pode (o autor ou o gestor).
  */
-export function DesignCompartilhado({ token, comEmpresa, tratar, repositorio }: {
+export function DesignCompartilhado({ token, comEmpresa, tratar, repositorio, doUsuario = false }: {
   token: string;
+  /** (projeto sync) O /design do usuário: sem escopo pedido, abre nos projetos do próprio usuário quando ele os tem. */
+  doUsuario?: boolean;
   /** Sem empresa só existe o nível usuário: os chips de escopo não aparecem. */
   comEmpresa: boolean;
   tratar: (falha: unknown) => void;
@@ -85,7 +87,11 @@ export function DesignCompartilhado({ token, comEmpresa, tratar, repositorio }: 
   const local = useLocation();
   const pedido = projetos?.find(p => p.chave.toLowerCase() === repositorio?.trim().toLowerCase());
   const nivel = consulta.get('designEscopo');
-  const escopo: Escopo = nivel === 'usuario' || (comEmpresa && (nivel === 'empresa' || nivel === 'time')) ? nivel : (pedido?.nivel as Escopo | undefined) ?? (comEmpresa ? 'empresa' : 'usuario');
+  // (projeto sync) O envio sem nível grava no nível do USUÁRIO (só o dono vê): no /design do usuário (`doUsuario`), sem escopo
+  // pedido, a página abre nos projetos dele quando ele os tem; a aba Design da empresa continua abrindo no da empresa.
+  const temDoUsuario = doUsuario && (projetos ?? []).some((p) => p.nivel === 'usuario');
+  const escopo: Escopo = nivel === 'usuario' || (comEmpresa && (nivel === 'empresa' || nivel === 'time')) ? nivel
+    : (pedido?.nivel as Escopo | undefined) ?? (comEmpresa && !temDoUsuario ? 'empresa' : 'usuario');
   const chave = consulta.get('designRepo') ?? pedido?.chave ?? '';
   const branch = consulta.get('designBranch') ?? '';
   const idDaTela = consulta.get('designTela') ?? '';

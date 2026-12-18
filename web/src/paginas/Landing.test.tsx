@@ -12,7 +12,7 @@ import { API, servidor, tokenDoDev, tokenDoGestor, tokenValido } from '../testes
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
 const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar'];
-const ROTAS_COM_LOGIN = ['/board'];
+const ROTAS_COM_LOGIN = ['/remote-control'];
 /** O endereço do teste grátis: o alias permanente do download, ABSOLUTO (o VITE_API_URL dos testes). */
 const DOWNLOAD = `${API}/api/versoes/ultima/download`;
 
@@ -243,7 +243,7 @@ describe('Landing (landing-2, item 1)', () => {
 
     const rodape = within(container.querySelector('footer')!).getByRole('navigation', { name: 'Rodapé' });
     expect(within(rodape).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Por que uma fábrica', 'O que você recebe', 'Como ajuda', 'Plataforma', 'Board web', 'Como funciona', 'Conceitos', 'Fábrica agêntica', 'Catálogo',
+      'Por que uma fábrica', 'O que você recebe', 'Como ajuda', 'Plataforma', 'Remote control', 'Como funciona', 'Conceitos', 'Fábrica agêntica', 'Catálogo',
       'Comparativo', 'Integrações', 'Segurança', 'Empresas', 'Fale com a gente', 'Perguntas', 'Entrar',
     ]);
     expect(container.querySelector('footer')).toHaveTextContent('desenvolvido por Paulo Rogério');
@@ -271,25 +271,25 @@ describe('Landing (landing-2, item 1)', () => {
       const item = within(secao).getByRole('heading', { level: 3, name: cartao.titulo }).closest('li')!;
       expect(within(item).getByRole('link', { name: cartao.link.rotulo })).toHaveAttribute('href', cartao.link.destino);
     }
-    const pecas = within(secao).getByRole('list', { name: 'Desktop, serviço, devcli e Board web' });
-    expect(within(pecas).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['App desktop', 'Serviço do Windows', 'devcli', 'Board web']);
+    const pecas = within(secao).getByRole('list', { name: 'Desktop, serviço, devcli e Remote control' });
+    expect(within(pecas).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['App desktop', 'Serviço do Windows', 'devcli', 'Remote control']);
   });
 
-  it('o Board web mostra a etiqueta do que cada recurso exige, as condições e as chamadas Entrar e Ver os planos', () => {
+  it('o Remote control (o Board do site renomeado) mostra a etiqueta do que cada recurso exige, as condições e as chamadas Entrar e Ver os planos', () => {
     renderizar('/');
 
     const secao = screen.getByRole('region', { name: BOARD_WEB.titulo });
-    const cartoes = within(within(secao).getByRole('list', { name: 'Recursos do Board web' })).getAllByRole('listitem');
+    const cartoes = within(within(secao).getByRole('list', { name: 'Recursos do Remote control' })).getAllByRole('listitem');
     expect(cartoes.map((c) => [c.querySelector('h3')!.textContent, c.querySelector('.requisito')!.textContent])).toEqual(
       BOARD_WEB.recursos.map((r) => [r.titulo, BOARD_WEB.requisitos[r.requisito]]),
     );
-    expect(within(secao).getByRole('link', { name: 'Entrar no Board web' })).toHaveAttribute('href', '/board');
+    expect(within(secao).getByRole('link', { name: 'Entrar no Remote control' })).toHaveAttribute('href', '/remote-control');
     expect(within(secao).getByRole('link', { name: 'Ver os planos' })).toHaveAttribute('href', '#planos');
   });
 
-  it('o Entrar no Board web, sem sessão, cai no login: a landing não promete o Board sem a conta', async () => {
+  it('o Entrar no Remote control, sem sessão, cai no login: a landing não promete o Remote control sem a conta', async () => {
     renderizar('/');
-    await userEvent.click(within(screen.getByRole('region', { name: BOARD_WEB.titulo })).getByRole('link', { name: 'Entrar no Board web' }));
+    await userEvent.click(within(screen.getByRole('region', { name: BOARD_WEB.titulo })).getByRole('link', { name: 'Entrar no Remote control' }));
     expect(screen.getByRole('heading', { name: 'Entrar' })).toBeInTheDocument();
   });
 
@@ -299,10 +299,11 @@ describe('Landing (landing-2, item 1)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Catálogo do dev.kit' })).toBeInTheDocument();
   });
 
-  it('os recursos do Board web moram em rotas que todo papel logado abre, e o contexto é de quem é de uma empresa', () => {
+  it('os recursos do Remote control moram em rotas que todo papel logado abre (o plano decide o conteúdo), e Repositórios e convenções é do gestor', () => {
     for (const sessao of [tokenDoDev(), tokenDoGestor(), tokenValido()])
       for (const { rota, titulo } of BOARD_WEB.recursos) expect(podeAbrir(sessao, rota), `${sessao.papel} → ${titulo} (${rota})`).toBe(true);
-    expect(podeAbrir(tokenDoDev(), '/empresa/conhecimento')).toBe(true);
+    expect(podeAbrir(tokenDoDev(), '/empresa/conhecimento')).toBe(false);
+    expect(podeAbrir(tokenDoGestor(), '/empresa/conhecimento')).toBe(true);
     expect(podeAbrir(tokenValido(), '/empresa/conhecimento')).toBe(false);
   });
 
@@ -358,13 +359,36 @@ describe('Landing (landing-2, item 1)', () => {
     expect(within(planos).getByRole('link', { name: 'Assinar o individual' })).toHaveAttribute('href', '/comprar');
   });
 
+  it('(projeto sync) a seção Planos mostra o Básico e o Pro com os preços lidos de /api/planos/precos', async () => {
+    renderizar('/');
+
+    const precos = within(screen.getByRole('region', { name: 'Planos' })).getByLabelText('Planos da assinatura individual');
+    expect(await within(precos).findByText('R$ 79/mês ou R$ 790/ano')).toBeInTheDocument();
+    expect(within(precos).getByText('R$ 39/mês ou R$ 390/ano')).toBeInTheDocument();
+    expect(within(precos).getByText('Básico')).toBeInTheDocument();
+    expect(within(precos).getByText('Pro')).toBeInTheDocument();
+  });
+
+  it('(projeto sync) NEGATIVO: sem resposta da API de preços, a seção mostra os planos sem valor — nenhum preço inventado', async () => {
+    let pediu = false;
+    servidor.use(http.get(`${API}/api/planos/precos`, () => { pediu = true; return HttpResponse.error(); }));
+    renderizar('/');
+
+    const precos = within(screen.getByRole('region', { name: 'Planos' })).getByLabelText('Planos da assinatura individual');
+    await vi.waitFor(() => expect(pediu).toBe(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(within(precos).getByText('Pro')).toBeInTheDocument();
+    expect(within(precos).getByText('Projetos e Design sincronizados e o Remote control.')).toBeInTheDocument();
+    expect(precos).not.toHaveTextContent(/R\$/);
+  });
+
   it('o FAQ responde sobre o teste grátis, o Azure Boards opcional, os harnesses e os dados do contato', () => {
     renderizar('/');
 
     const faq = screen.getByRole('region', { name: 'Perguntas frequentes' });
     for (const pergunta of [
       'Como funciona o teste grátis?', 'Preciso usar o Azure Boards?', 'Quais harnesses ele usa?', 'O que acontece com os dados do contato?',
-      'O que eu faço pelo Board web, longe da máquina?',
+      'O que eu faço pelo Remote control, longe da máquina?',
     ])
       expect(within(faq).getByText(pergunta)).toBeInTheDocument();
   });

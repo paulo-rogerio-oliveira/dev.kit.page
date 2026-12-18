@@ -217,7 +217,7 @@ describe('Board remoto', () => {
 
   it('preserva a notificação após login e recusa destino externo', () => {
     expect(destinoDa(tokenDoDev(), '/board?notificacao=' + 'a'.repeat(32))).toBe('/board?notificacao=' + 'a'.repeat(32));
-    expect(destinoDa(tokenDoDev(), '//evil.test/board')).toBe('/board');
+    expect(destinoDa(tokenDoDev(), '//evil.test/board')).toBe('/conta'); // o início do usuário (projeto sync)
   });
 
   it('abre diretamente a revisão da aprovação indicada pelo push sem autorizar nenhum ato', async () => {
@@ -853,10 +853,10 @@ describe('Board remoto', () => {
       responder(); comFila(() => ({ estado: 'concluido', texto: '' }));
       renderizar('/board', tokenDoDev());
       const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
-      expect(await painel.findByRole('link', { name: 'Abrir Projeto de demonstração' })).toHaveAttribute('href', '/projetos?slug=projeto&retorno=%2Fboard');
+      expect(await painel.findByRole('link', { name: 'Abrir Projeto de demonstração' })).toHaveAttribute('href', '/projetos?slug=projeto&retorno=%2Fremote-control');
       expect(await painel.findByRole('link', { name: 'Abrir o design de github.com/acme/portal · main' }))
-        .toHaveAttribute('href', '/design?repositorio=github.com%2Facme%2Fportal&retorno=%2Fboard');
-      expect(painel.getAllByRole('link', { name: 'Ver todos' }).map(l => l.getAttribute('href'))).toEqual(['/projetos?retorno=%2Fboard', '/design?retorno=%2Fboard']);
+        .toHaveAttribute('href', '/design?repositorio=github.com%2Facme%2Fportal&retorno=%2Fremote-control');
+      expect(painel.getAllByRole('link', { name: 'Ver todos' }).map(l => l.getAttribute('href'))).toEqual(['/projetos?retorno=%2Fremote-control', '/design?retorno=%2Fremote-control']);
       expect(painel.getByText('2 telas')).toBeInTheDocument();
     });
 
@@ -902,7 +902,7 @@ describe('Board remoto', () => {
       expect(card.getByText(/41,2 MB/)).toBeInTheDocument();
       expect(card.getByRole('link', { name: 'Abrir a prévia de portal-web · 3f9c2a1' })).toHaveAttribute('href', 'https://portal-projeto.eastus2.azurestaticapps.net');
       // O card continua abrindo o projeto.
-      expect(painel.getByRole('link', { name: 'Abrir Projeto de demonstração' })).toHaveAttribute('href', '/projetos?slug=projeto&retorno=%2Fboard');
+      expect(painel.getByRole('link', { name: 'Abrir Projeto de demonstração' })).toHaveAttribute('href', '/projetos?slug=projeto&retorno=%2Fremote-control');
     }, 15_000);
 
     it('cria o projeto pelo formulário com os repositórios do catálogo e mostra o desfecho do dev.kit, sem aprovar nem disparar', async () => {

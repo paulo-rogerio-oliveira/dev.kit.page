@@ -155,7 +155,7 @@ export function DialogoDoImpacto({ componente, edicao: e, desenho, mapas, histor
             <label>Como verificar<input value={novaRelacao.verificacao} onChange={v => setNovaRelacao(r => r && { ...r, verificacao: v.target.value })} /></label>
             <fieldset><legend>Layers do componente afetado</legend><div className="mx-actions">{(mapaAtual?.documento.mapa?.layers ?? []).map(l => <label className="mx-check" key={l.id}>
               <input type="checkbox" checked={novaRelacao.layers.includes(l.id)} onChange={v => setNovaRelacao(r => r && { ...r, layers: v.target.checked ? [...r.layers, l.id] : r.layers.filter(x => x !== l.id) })} />{l.nome}</label>)}</div></fieldset>
-            <p className="mx-muted">A relação é gravada no mapa da aplicação (r{mapaAtual?.versao ?? 0} → r{(mapaAtual?.versao ?? 0) + 1}) ao ligar, e Cancelar não a desfaz; a seta entra na matriz com a revisão que você salvar, e a prontidão do disparo passa a pedir a cobertura dessa relação na matriz, que o Board ainda não edita.</p>
+            <p className="mx-muted">A relação é gravada no mapa da aplicação (r{mapaAtual?.versao ?? 0} → r{(mapaAtual?.versao ?? 0) + 1}) ao ligar, e Cancelar não a desfaz; a seta entra na matriz com a revisão que você salvar, e a prontidão do disparo passa a pedir a cobertura dessa relação na matriz, que o site ainda não edita.</p>
             <div className="mx-actions"><button type="button" onClick={() => setNovaRelacao(null)}>Cancelar ligação</button>
               <button type="submit" className="mx-outline-primary" disabled={relacionando}>{novaRelacao.saida ? 'Ligar impacto' : 'Ligar origem'}</button></div>
           </form>}

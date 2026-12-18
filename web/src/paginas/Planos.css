@@ -1,0 +1,32 @@
+/* (projeto sync, item 2) A aba Planos do admin (proposta admin-planos v003): os três cartões, o aviso e a tabela. */
+.planos-cartoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr); gap: 18px; margin-bottom: 14px; }
+.plano-cartao { display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; }
+.plano-cartao-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plano-cartao-topo h2 { margin: 0; font-size: 1rem; }
+.plano-contagem { font-size: 1.6rem; font-weight: 900; line-height: 1; }
+.plano-descricao { margin: 0; color: var(--texto-2); font-size: 0.9rem; line-height: 1.55; }
+.plano-precos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.plano-precos label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--texto-2); }
+.plano-precos input { width: 118px; padding: 8px 10px; font-size: 0.95rem; color: var(--texto); }
+.planos-aviso { margin: 0 0 14px; }
+.tabela-dos-planos td { vertical-align: middle; }
+.seletor-de-plano { display: inline-flex; border: 1px solid var(--borda-controle); border-radius: 8px; overflow: hidden; background: var(--superficie); }
+.seletor-de-plano-opcao { min-width: 58px; padding: 6px 14px; border: 0; background: transparent; color: var(--texto); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.seletor-de-plano-opcao + .seletor-de-plano-opcao { border-left: 1px solid var(--borda); }
+.seletor-de-plano-opcao:hover:not(:disabled) { background: var(--superficie-2); }
+.seletor-de-plano-opcao.opcao-basico[aria-pressed='true'] { background: var(--marca-tinta); color: var(--marca-texto); }
+.seletor-de-plano-opcao.opcao-pro[aria-pressed='true'] { background: var(--papel-tinta); color: var(--papel); }
+.seletor-de-plano-opcao:focus-visible { outline: 3px solid var(--marca); outline-offset: -3px; }
+.seletor-de-plano.fixo { border-color: var(--borda); }
+.seletor-de-plano.fixo .seletor-de-plano-opcao { cursor: default; color: var(--texto-2); }
+.seletor-de-plano:not(.fixo) .seletor-de-plano-opcao:disabled { cursor: progress; }
+.seletor-de-plano-nota { display: block; margin-top: 4px; color: var(--texto-2); font-size: 0.8rem; }
+.plano-alterado { color: var(--texto-2); font-size: 0.85rem; white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  .planos-cartoes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .plano-cartao-admin { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .planos-cartoes { grid-template-columns: minmax(0, 1fr); }
+}

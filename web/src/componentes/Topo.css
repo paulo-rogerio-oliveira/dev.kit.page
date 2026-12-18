@@ -12,6 +12,14 @@
 .perfil-dev { color: var(--info); background: var(--info-tinta); border-color: var(--info-borda); }
 .perfil-gestor { color: var(--sucesso); background: var(--sucesso-tinta); border-color: var(--sucesso-borda); }
 .perfil-admin { color: var(--marca-texto); background: var(--marca-tinta); border-color: rgba(226, 38, 28, 0.35); }
+/* (projeto sync) O plano ao lado do perfil (proposta navegacao-usuario v006): o Básico neutro, o Pro na cor do Pro. */
+.plano-basico { color: var(--texto-2); background: var(--neutro-tinta); border-color: var(--borda); }
+.plano-pro { color: var(--papel); background: var(--papel-tinta); border-color: rgba(101, 64, 160, 0.35); }
+/* A marca PRO do destino do Pro no menu, quando a sessão está no Básico. */
+.selo-pro { flex: none; padding: 1px 6px; border: 1px solid rgba(101, 64, 160, 0.45); border-radius: 4px; background: var(--papel-tinta);
+  color: var(--papel); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.4; }
+.navegacao-link-pro { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.navegacao-link-nome { display: block; min-width: 0; }
 .navegacao-lateral { grid-column: 1; grid-row: 2 / 4; background: var(--superficie); border-right: 1px solid var(--borda); padding: 22px 18px 26px; }
 .navegacao-perfil { display: none; }
 /* O avatar da gaveta na tinta da marca, como o do topo (proposta navegacao-mobile v002). */

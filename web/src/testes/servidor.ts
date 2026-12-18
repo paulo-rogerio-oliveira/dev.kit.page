@@ -9,6 +9,7 @@ import type {
   AcessosDoDesign, PapelDeAcessoAoDesign, ProjetoDeDesign, UsoDoDesign, VersaoDeDesign, Vitrine,
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
+  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano,
 } from '../api/tipos';
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
@@ -41,9 +42,13 @@ export const tokenValido = (deveTrocarSenha = false): LoginResponse => ({
   empresa: null,
 });
 
-/** O gestor da Empresa A (US #381): vê só a empresa dele. */
+/** (projeto sync) Os recursos que o login do Pro (e do admin) traz. */
+export const RECURSOS_DO_PRO: RecursoDoPlano[] = ['controle-remoto', 'projetos', 'design'];
+
+/** O gestor da Empresa A (US #381): vê só a empresa dele. No Pro (projeto sync), como os cenários do Board e dos projetos. */
 export const tokenDoGestor = (): LoginResponse => ({
   ...tokenValido(), token: 'token-gestor', login: 'gestor.a', ehAdmin: false, papel: 'gestor', empresa: 'Empresa A',
+  plano: 'pro', recursos: RECURSOS_DO_PRO,
 });
 
 export const colaboradores: ColaboradorResumo[] = [
@@ -117,7 +122,29 @@ export const versao: VersaoDoDevKit = {
 /** O dev da gestão de usuários (US #405): entra no app, mas não no painel. */
 export const tokenDoDev = (): LoginResponse => ({
   ...tokenValido(), token: 'token-dev', login: 'ana.dev', ehAdmin: false, papel: 'dev', empresa: null,
+  plano: 'pro', recursos: RECURSOS_DO_PRO,
 });
+
+/** (projeto sync) O usuário no plano Básico, o padrão da API: o login não traz nenhum recurso do site. */
+export const tokenDoDevBasico = (): LoginResponse => ({ ...tokenDoDev(), token: 'token-dev-basico', login: 'bia.demo', plano: 'basico', recursos: [] });
+
+/** (projeto sync) O gestor no plano Básico. */
+export const tokenDoGestorBasico = (): LoginResponse => ({ ...tokenDoGestor(), token: 'token-gestor-basico', plano: 'basico', recursos: [] });
+
+/** (projeto sync) Os preços que o admin gravou (GET /api/planos/precos). */
+export const precosDosPlanos: PrecoDoPlano[] = [
+  { plano: 'basico', periodicidade: 'mensal', valor: 39, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
+  { plano: 'basico', periodicidade: 'anual', valor: 390, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
+  { plano: 'pro', periodicidade: 'mensal', valor: 79, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
+  { plano: 'pro', periodicidade: 'anual', valor: 790, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
+];
+
+/** (projeto sync) Os usuários da aba Planos do admin (GET /api/planos). */
+export const usuariosDosPlanos = (): UsuarioDoPlano[] => [
+  { id: 1, login: 'admin', nome: '', papel: 'admin', empresaId: null, empresa: null, plano: 'basico', recursos: RECURSOS_DO_PRO, alteradoEm: null, alteradoPor: null },
+  { id: 2, login: 'bia.demo', nome: 'Bia Demonstração', papel: 'dev', empresaId: 4, empresa: 'Empresa A', plano: 'basico', recursos: [], alteradoEm: null, alteradoPor: null },
+  { id: 3, login: 'gestor.a', nome: '', papel: 'gestor', empresaId: 4, empresa: 'Empresa A', plano: 'pro', recursos: RECURSOS_DO_PRO, alteradoEm: '2026-12-17T10:20:00Z', alteradoPor: 'admin' },
+];
 
 /** Os usuários da lista do admin (US #405). */
 export const usuarios: UsuarioResumo[] = [
@@ -530,6 +557,24 @@ export const handlersPadrao = [
     return HttpResponse.json({ detail: 'Login ou senha inválidos.' }, { status: 401 });
   }),
   http.post(`${API}/api/auth/trocar-senha`, () => HttpResponse.json(tokenValido())),
+  // (projeto sync) Os planos: os preços são públicos; a lista, a troca de plano e os preços novos são do admin.
+  http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })),
+  http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos())),
+  http.put(`${API}/api/planos/precos`, async ({ request }) => {
+    const corpo = (await request.json()) as { precos: { plano: string; periodicidade: string; valor: number }[] };
+    escritas.push({ metodo: 'PUT', caminho: '/api/planos/precos', corpo });
+    const novos = precosDosPlanos.map((p) => {
+      const novo = corpo.precos.find((n) => n.plano === p.plano && n.periodicidade === p.periodicidade);
+      return novo ? { ...p, valor: novo.valor, alteradoPor: 'admin' } : p;
+    });
+    return HttpResponse.json({ precos: novos });
+  }),
+  http.put(`${API}/api/usuarios/:id/plano`, async ({ request, params }) => {
+    const corpo = (await request.json()) as { plano: 'basico' | 'pro' };
+    escritas.push({ metodo: 'PUT', caminho: `/api/usuarios/${params.id}/plano`, corpo });
+    const usuario = usuariosDosPlanos().find((u) => u.id === Number(params.id))!;
+    return HttpResponse.json({ ...usuario, plano: corpo.plano, recursos: corpo.plano === 'pro' ? RECURSOS_DO_PRO : [], alteradoEm: '2026-12-17T10:30:00Z', alteradoPor: 'admin' });
+  }),
   http.get(`${API}/api/dashboard/maquinas`, () => HttpResponse.json(maquinas)),
   http.get(`${API}/api/dashboard/quantidade`, ({ request }) => {
     requisicoes.push(new URL(request.url));
