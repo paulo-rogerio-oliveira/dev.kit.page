@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BaixarDevKit } from '../componentes/BaixarDevKit';
+import { BaixarDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
 import { Cta } from '../componentes/Cta';
 import { FormularioDeDemonstracao } from '../componentes/FormularioDeDemonstracao';
-import { Janela } from '../componentes/Janela';
-import { Midia } from '../componentes/Midia';
 import { Secao } from '../componentes/Secao';
+import { VideoDoHero } from '../componentes/VideoDoHero';
 import {
-  AMOSTRA_DO_PROJETO, BENEFICIOS, BOARD_WEB, CABECALHOS, CATALOGO, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, PASSOS,
-  PERGUNTAS, PLANOS, PLATAFORMA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao, SEGURANCA, tituloDaJanela,
+  BOARD_WEB, CABECALHOS, CATALOGO, CHAMADAS, COMO_AJUDA, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, MODOS, MOTIVOS,
+  O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
+  SEGURANCA, VIDEO_DO_HERO,
 } from '../conteudo/landing';
 
 /** A marca "dK" do cabeçalho e do rodapé (o quadrado da cor da marca e o ponto vermelho). */
@@ -20,63 +20,40 @@ function Marca() {
   );
 }
 
-/** Os ícones dos cartões de "Por que o dev.kit" — traço simples, na cor da marca. */
-function Icone({ tipo }: { tipo: 'ramo' | 'nota' | 'relogio' }) {
-  const desenho = {
-    ramo: <><circle cx="6" cy="5" r="2" /><circle cx="18" cy="5" r="2" /><circle cx="12" cy="19" r="2" /><path d="M6 7v2a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V7M12 13v4" /></>,
-    nota: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
-    relogio: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M9 2h6" /></>,
-  }[tipo];
+/** Um título com o trecho final em destaque, na cor da marca (o do hero e o da chamada final). */
+function ComDestaque({ texto, destaque }: { texto: string; destaque: string }) {
+  const [antes, depois] = texto.split(destaque);
+  return <>{antes}<span className="destaque">{destaque}</span>{depois}</>;
+}
+
+/** O visto dos itens de "O que você recebe" — traço simples, na cor da marca. */
+function Visto() {
   return (
-    <span className="icone" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{desenho}</svg>
+    <span className="visto" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>
     </span>
   );
 }
 
-/**
- * A amostra do hero (proposta ajustes-2-landing v1): o cartão "dev.kit · projetos" com o caminho de um item de projeto,
- * do pedido à entrega. É demonstração — a etiqueta diz —, em texto de verdade para o leitor de tela, sem dado real.
- */
-function AmostraDoProjeto() {
-  const a = AMOSTRA_DO_PROJETO;
-  return (
-    <aside className="amostra-do-projeto" aria-labelledby="titulo-amostra-do-projeto">
-      <div className="amostra-do-projeto-topo">
-        <b>{a.janela}</b>
-        <span className="etiqueta">{a.etiqueta}</span>
-      </div>
-      <h2 id="titulo-amostra-do-projeto">{a.titulo}</h2>
-      <p>{a.texto}</p>
-      <ol aria-label="Etapas do item">
-        {a.etapas.map((e, i) => (
-          <li key={e.texto}>
-            <span className="amostra-do-projeto-numero" aria-hidden="true">{i + 1}</span>
-            <span className="amostra-do-projeto-etapa">{e.texto}</span>
-            <span className="pilula-da-etapa">{e.papel}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="amostra-do-projeto-nota">{a.nota}</p>
-    </aside>
-  );
-}
+/** A classe da pílula de cada duração na tabela dos modos (a cor que a proposta home-motivos-e-modos v002 dá a cada uma). */
+const CLASSE_DA_DURACAO = { Curta: 'duracao-curta', Normal: 'duracao-normal', Média: 'duracao-media', Longa: 'duracao-longa' } as const;
 
 /**
- * A landing pública — a página de venda do dev.kit, na hierarquia da proposta ajustes-2-landing v1 (ajustes-2, item 9):
- * cabeçalho (marca, o menu Como funciona · Recursos · Catálogo · Planos, Entrar e Pedir demonstração) → hero (o rótulo,
- * o título com "agentes de código." em destaque, os dois botões, o link discreto de download e a amostra do projeto) →
- * recursos do dev.kit.page (os três cartões com o link para o detalhe e as quatro peças: desktop, serviço, devcli e
- * Board web) → o Board web (cada recurso remoto com a etiqueta do que ele exige) → como funciona (sete etapas) →
- * recursos (as abas 01–07 e os blocos com a mídia numa moldura de janela) → por que o dev.kit → conceitos → fábrica
- * agêntica → catálogo e contexto → comparativo → integrações → segurança → empresas → planos → contato → FAQ → CTA
- * final → rodapé (as seções que não estão no menu). O texto e as mídias vêm de conteudo/landing.ts, na ordem de SECOES;
- * cada promessa tem a rota e a permissão conferidas em docs/landing-conteudo.md.
+ * A landing pública — a página de venda do dev.kit, com o argumento do landing-2 (item 1; propostas home v010,
+ * home-motivos-e-modos v002, home-mobile v008 e home-recursos v003): cabeçalho (marca, o menu Por que o dev.kit · Modos
+ * de uso · Recursos · Planos, Entrar e Testar grátis) → hero (o rótulo, "Autonomia de agente, controle de
+ * desenvolvedor." com o destaque, o subtítulo, o VÍDEO de uso com a legenda, o Pausar e os capítulos, os botões Testar
+ * grátis por 14 dias e Por que o dev.kit e a nota) → por que uma fábrica → o que você recebe → por que o dev.kit (os
+ * sete motivos) → os modos de uso → como ajuda → as seções preservadas (plataforma, Board web, como funciona, recursos
+ * em cartões, conceitos, fábrica agêntica, catálogo, comparativo, integrações, segurança, empresas, planos, Fale com a
+ * gente e FAQ) → a chamada final → rodapé (as seções que não estão no menu). O texto vem de conteudo/landing.ts, na
+ * ordem de SECOES; cada promessa tem o dono conferido em docs/landing-conteudo.md.
  */
 export function Landing() {
-  const [antes, depois] = HERO.titulo.split(HERO.destaque);
   // O menu das seções na tela estreita (proposta home-mobile v003): abaixo de 1100px ele some da barra e abre pelo botão.
   const [menuAberto, setMenuAberto] = useState(false);
+  // A última versão, lida uma vez: o teste grátis do topo, do hero, dos planos e da chamada final é o mesmo download.
+  const versao = useUltimaVersao();
   return (
     <div className="pagina landing">
       {/* A âncora do conteúdo é a do site inteiro (o FocoDaRota do App dá esse id a todo <main>, e o Topo pula para ele). */}
@@ -89,7 +66,7 @@ export function Landing() {
           </ul>
           <div className="nav-acoes">
             <Link className="link-entrar" to="/login">Entrar</Link>
-            <Cta para="#contato">Pedir demonstração</Cta>
+            <BaixarDevKit estado={versao} texto={CHAMADAS.topo} variante="chamada" />
             <button type="button" className="botao-do-menu" aria-controls="menu-da-landing" aria-expanded={menuAberto}
               aria-label={menuAberto ? 'Fechar o menu' : 'Abrir o menu'} onClick={() => setMenuAberto((aberto) => !aberto)}>
               <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
@@ -99,19 +76,89 @@ export function Landing() {
       </header>
 
       <main id="conteudo-principal">
-        <section id="inicio" className="hero" aria-labelledby="titulo-inicio">
+        <section id="inicio" className="hero hero-com-video" aria-labelledby="titulo-inicio">
           <div className="hero-texto">
             <p className="secao-rotulo">{HERO.rotulo}</p>
-            <h1 id="titulo-inicio">{antes}<span className="destaque">{HERO.destaque}</span>{depois}</h1>
-            <p>{HERO.texto}</p>
-            <div className="ctas">
-              <Cta para="#contato">Quero uma demonstração <span aria-hidden="true">→</span></Cta>
-              <Cta para="#como-funciona" variante="secundario">Ver como funciona</Cta>
-            </div>
-            <BaixarDevKit discreto texto={HERO.baixar} />
+            <h1 id="titulo-inicio"><ComDestaque texto={HERO.titulo} destaque={HERO.destaque} /></h1>
+            <p className="hero-subtitulo">{HERO.texto}</p>
           </div>
-          <AmostraDoProjeto />
+          <div className="hero-video">
+            <VideoDoHero {...VIDEO_DO_HERO} />
+            <ol className="capitulos-do-video" aria-label="Capítulos do vídeo">
+              {VIDEO_DO_HERO.capitulos.map((c, i) => (
+                <li key={c}><span className="capitulo-numero" aria-hidden="true">{i + 1}</span>{c}</li>
+              ))}
+            </ol>
+          </div>
+          <div className="hero-acoes">
+            <div className="ctas">
+              <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" seta />
+              <Cta para={CHAMADAS.porQue.destino} variante="secundario">{CHAMADAS.porQue.rotulo}</Cta>
+            </div>
+            <p className="hero-nota">{HERO.nota}</p>
+            {/* O motivo do Testar grátis desabilitado fica fora da nota: no celular a nota sai do hero (home-mobile v008), o aviso não. */}
+            {versao.tipo === 'indisponivel' && <p className="hero-aviso baixar-nota" role="status">Download indisponível no momento.</p>}
+          </div>
         </section>
+
+        <Secao id="por-que-fabrica" rotulo={POR_QUE_FABRICA.rotulo} titulo={POR_QUE_FABRICA.titulo} subtitulo={POR_QUE_FABRICA.texto} className="secao-tinta secao-pitch">
+          <ul className="cartoes-do-pitch">
+            {POR_QUE_FABRICA.cartoes.map((c) => (
+              <li key={c.titulo} className="cartao"><h3>{c.titulo}</h3><p>{c.texto}</p></li>
+            ))}
+          </ul>
+        </Secao>
+
+        <Secao id="o-que-recebe" rotulo={O_QUE_RECEBE.rotulo} titulo={O_QUE_RECEBE.titulo}>
+          <ul className="o-que-recebe">
+            {O_QUE_RECEBE.itens.map((item) => <li key={item} className="cartao"><Visto /><span>{item}</span></li>)}
+          </ul>
+        </Secao>
+
+        <Secao id="beneficios" rotulo={MOTIVOS.rotulo} titulo={MOTIVOS.titulo} className="secao-tinta">
+          <ol className="motivos">
+            {MOTIVOS.itens.map((m, i) => (
+              <li key={m.titulo} className="cartao">
+                <span className="motivo-numero" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                <h3>{m.titulo}</h3>
+                <p>{m.texto}</p>
+              </li>
+            ))}
+          </ol>
+        </Secao>
+
+        <Secao id="modos" rotulo={MODOS.rotulo} titulo={MODOS.titulo} subtitulo={MODOS.subtitulo}>
+          <table className="tabela-dos-modos">
+            <caption className="visualmente-oculto">{MODOS.titulo}: a duração do trabalho, o modo e quando usar.</caption>
+            <thead><tr>{MODOS.colunas.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+            <tbody>
+              {MODOS.linhas.map((l) => (
+                <tr key={l.modo}>
+                  <td><span className={`duracao ${CLASSE_DA_DURACAO[l.duracao]}`}>{l.duracao}</span></td>
+                  <th scope="row">{l.modo}</th>
+                  <td>{l.quando}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="regua-de-autonomia">
+            <span>{MODOS.regua.de}</span><span className="regua" aria-hidden="true" /><span>{MODOS.regua.ate}</span>
+          </p>
+        </Secao>
+
+        <Secao id="como-ajuda" rotulo={COMO_AJUDA.rotulo} titulo={COMO_AJUDA.titulo} subtitulo={COMO_AJUDA.texto} className="secao-tinta">
+          <div className="cartoes-de-como-ajuda">
+            {COMO_AJUDA.cartoes.map((c) => (
+              <article key={c.titulo} className="cartao" aria-labelledby={`titulo-${c.titulo.replace(/\W+/g, '-').toLowerCase()}`}>
+                <h3 id={`titulo-${c.titulo.replace(/\W+/g, '-').toLowerCase()}`}>{c.titulo}</h3>
+                <ul className="etiquetas" aria-label={`${c.titulo}: em resumo`}>
+                  {c.etiquetas.map((e) => <li key={e}>{e}</li>)}
+                </ul>
+                <p>{c.texto}</p>
+              </article>
+            ))}
+          </div>
+        </Secao>
 
         <Secao id="plataforma" rotulo={PLATAFORMA.rotulo} titulo={PLATAFORMA.titulo} className="secao-plataforma">
           <ul className="grade-cartoes grade-tres">
@@ -167,43 +214,16 @@ export function Landing() {
         </Secao>
 
         <Secao id="recursos" rotulo={CABECALHOS.recursos.rotulo} titulo={CABECALHOS.recursos.titulo} subtitulo={CABECALHOS.recursos.subtitulo}>
-          <nav className="abas-dos-recursos" aria-label="Recursos em destaque">
-            <ol>
-              {RECURSOS.map((r) => (
-                <li key={r.id}>
-                  <a href={`#recurso-${r.id}`}>
-                    <span className="aba-numero">{r.numero}</span> {r.aba}{r.novo && <span className="recurso-novo">novo</span>}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <div className="recursos">
-            {RECURSOS.map((recurso) => (
-              <article key={recurso.id} id={`recurso-${recurso.id}`} className="recurso" aria-labelledby={`titulo-recurso-${recurso.id}`}>
-                <div className="recurso-texto">
-                  <p className="recurso-numero" aria-hidden="true">{recurso.numero}</p>
-                  <h3 id={`titulo-recurso-${recurso.id}`}>{recurso.titulo}</h3>
-                  <p>{recurso.texto}</p>
-                  <ul className="marcadores">
-                    {recurso.marcadores.map((m) => <li key={m}>{m}</li>)}
-                  </ul>
-                </div>
-                <figure className="recurso-midia">
-                  <Janela titulo={tituloDaJanela(recurso.janela)} escura>
-                    <Midia midia={recurso.midia} />
-                  </Janela>
-                  <figcaption>{recurso.legenda}</figcaption>
-                </figure>
-              </article>
-            ))}
-          </div>
-        </Secao>
-
-        <Secao id="beneficios" rotulo={CABECALHOS.porQue.rotulo} titulo={CABECALHOS.porQue.titulo} className="secao-tinta">
-          <ul className="grade-cartoes grade-tres">
-            {BENEFICIOS.map((b) => (
-              <li key={b.titulo} className="cartao"><Icone tipo={b.icone} /><h3>{b.titulo}</h3><p>{b.texto}</p></li>
+          <ul className="cartoes-dos-recursos">
+            {RECURSOS.map((r) => (
+              <li key={r.id} id={`recurso-${r.id}`} className="cartao" aria-labelledby={`titulo-recurso-${r.id}`}>
+                <span className="recurso-numero" aria-hidden="true">{r.numero}</span>
+                <h3 id={`titulo-recurso-${r.id}`}>{r.titulo}</h3>
+                <p>{r.texto}</p>
+                <ul className="marcadores">
+                  {r.marcadores.map((m) => <li key={m}>{m}</li>)}
+                </ul>
+              </li>
             ))}
           </ul>
         </Secao>
@@ -323,7 +343,7 @@ export function Landing() {
             ))}
           </ul>
           <div className="ctas ctas-da-secao">
-            <Cta para="#contato">Falar sobre o plano para empresas</Cta>
+            <Cta para={CHAMADAS.faleConosco.destino}>{CHAMADAS.faleConosco.rotulo}</Cta>
           </div>
         </Secao>
 
@@ -334,15 +354,15 @@ export function Landing() {
                 <h3 id={`plano-${plano.id}`}>{plano.nome}</h3>
                 <p>{plano.resumo}</p>
                 <ul>{plano.itens.map((item) => <li key={item}>{item}</li>)}</ul>
-                {plano.id === 'teste' && <BaixarDevKit rotulo="Testar grátis por 14 dias" />}
+                {plano.id === 'teste' && <BaixarDevKit estado={versao} texto={CHAMADAS.testar} />}
                 {plano.id === 'individual' && <Cta para="/comprar">Assinar o individual</Cta>}
-                {plano.id === 'empresas' && <Cta para="#contato" variante="secundario">Falar sobre o plano para empresas</Cta>}
+                {plano.id === 'empresas' && <Cta para={CHAMADAS.faleConosco.destino} variante="secundario">{CHAMADAS.faleConosco.rotulo}</Cta>}
               </li>
             ))}
           </ul>
         </Secao>
 
-        <Secao id="contato" rotulo="Contato" titulo="Quero uma demonstração" subtitulo="Conte quem você é e o que quer ver: mostramos o dev.kit sobre um work item como os seus." className="secao-tinta">
+        <Secao id="contato" rotulo={CABECALHOS.contato.rotulo} titulo={CABECALHOS.contato.titulo} subtitulo={CABECALHOS.contato.subtitulo} className="secao-tinta">
           <FormularioDeDemonstracao />
         </Secao>
 
@@ -357,12 +377,13 @@ export function Landing() {
           </div>
         </Secao>
 
-        <Secao id="comecar" titulo={CABECALHOS.ctaFinal.titulo} subtitulo={CABECALHOS.ctaFinal.texto} className="cta-final">
+        <section id="comecar" className="secao cta-final" aria-labelledby="titulo-comecar">
+          <h2 id="titulo-comecar"><ComDestaque texto={CABECALHOS.ctaFinal.titulo} destaque={CABECALHOS.ctaFinal.destaque} /></h2>
           <div className="ctas">
-            <Cta para="#contato">Quero uma demonstração</Cta>
-            <Cta para="/login" variante="secundario">Entrar</Cta>
+            <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" />
+            <Cta para={CHAMADAS.planos.destino} variante="secundario">{CHAMADAS.planos.rotulo}</Cta>
           </div>
-        </Secao>
+        </section>
       </main>
 
       <footer className="rodape">

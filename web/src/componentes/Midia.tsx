@@ -7,8 +7,16 @@ import { usePrefereMenosMovimento } from './usePrefereMenosMovimento';
  * as fontes só entram quando ele chega perto da tela (IntersectionObserver), então nada pesa no
  * primeiro carregamento além do poster. Com prefers-reduced-motion fica o poster, parado; sem vídeo
  * (ou quando ele falha) entra a captura estática. Largura e altura fixas: a página não salta.
+ *
+ * `pausado` é o controle de quem mostra a mídia (o Pausar/Reproduzir do vídeo do hero): pausa o loop e o retoma.
+ * `aoFalhar` avisa quando o vídeo não toca e a imagem entra no lugar — o controle deixa de fazer sentido.
  */
-export function Midia({ midia, className }: { midia: DadosDaMidia; className?: string }) {
+export function Midia({ midia, className, pausado = false, aoFalhar }: {
+  midia: DadosDaMidia;
+  className?: string;
+  pausado?: boolean;
+  aoFalhar?: () => void;
+}) {
   const menosMovimento = usePrefereMenosMovimento();
   const [falhou, setFalhou] = useState(false);
   const [visivel, setVisivel] = useState(false);
@@ -37,6 +45,22 @@ export function Midia({ midia, className }: { midia: DadosDaMidia; className?: s
     if (visivel && video.current) video.current.load();
   }, [visivel]);
 
+  useEffect(() => {
+    const alvo = video.current;
+    if (!comVideo || !alvo) return;
+    if (pausado) alvo.pause();
+    else if (visivel) void Promise.resolve(alvo.play()).catch(() => undefined);
+  }, [pausado, visivel, comVideo]);
+
+  // O erro pode chegar pela <source> e pelo <video> no mesmo instante: quem mostra a mídia é avisado uma vez só.
+  const avisou = useRef(false);
+  const falhar = () => {
+    setFalhou(true);
+    if (avisou.current) return;
+    avisou.current = true;
+    aoFalhar?.();
+  };
+
   const classe = `midia${className ? ` ${className}` : ''}`;
 
   if (!comVideo) {
@@ -58,15 +82,15 @@ export function Midia({ midia, className }: { midia: DadosDaMidia; className?: s
       muted
       loop
       playsInline
-      autoPlay
+      autoPlay={!pausado}
       preload="none"
-      onError={() => setFalhou(true)}
+      onError={falhar}
     >
       {visivel && midia.video && (
         <>
           <source src={midia.video.webm} type="video/webm" />
           {/* O erro de uma <source> não chega ao <video>: a última a falhar é que aciona a captura. */}
-          <source src={midia.video.mp4} type="video/mp4" onError={() => setFalhou(true)} />
+          <source src={midia.video.mp4} type="video/mp4" onError={falhar} />
         </>
       )}
     </video>

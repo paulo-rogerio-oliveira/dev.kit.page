@@ -60,7 +60,7 @@ async function entrar(browser: Browser, login: string): Promise<Page> {
   await page.getByLabel('Login').fill(login);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.waitForURL(/\/(dashboard|conta)$/);
+  await page.waitForURL(/\/(dashboard|conta|board)$/); // o início do perfil: Board para o usuário, Uso para gestor e admin
   return page;
 }
 
