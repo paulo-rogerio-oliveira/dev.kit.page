@@ -191,10 +191,8 @@ public static class EndpointsDaUs425
             if (RegrasDosPlanos.DoCheckout(pedido.Plano, pedido.Periodicidade) is not { } escolha)
                 return Results.Problem($"O plano é um de: {string.Join(", ", PlanosV1.Todos)}; a periodicidade, uma de: {string.Join(", ", PlanosV1.Periodicidades)}.",
                     statusCode: StatusCodes.Status400BadRequest);
-            return await pagamentos.CheckoutAsync(pedido, escolha.Plano, escolha.Periodicidade, ct) is { } criado
-                ? Results.Ok(criado)
-                : Results.Problem("O preço deste plano ainda não foi definido. Tente de novo mais tarde.", statusCode: StatusCodes.Status409Conflict,
-                    extensions: new Dictionary<string, object?> { ["codigo"] = PlanosV1.CodigoPrecoIndefinido });
+            // (pagamento-asaas) Com o Asaas configurado, a cobrança na forma pedida (CPF/CNPJ exigido); sem ele, o de antes.
+            return EndpointsDosPagamentos.Resultado(await pagamentos.CheckoutAsync(pedido, escolha.Plano, escolha.Periodicidade, ct));
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
         grupo.MapPost("/webhook", async (HttpContext http, IOptions<OpcoesDePagamento> opcoes, IPagamentos pagamentos, TimeProvider relogio, CancellationToken ct) =>
