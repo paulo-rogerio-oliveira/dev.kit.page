@@ -21,6 +21,7 @@ export const destinos = [
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/planos', nome: 'Planos', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/pagamentos', nome: 'Pagamentos', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor'], grupo: 'gestao' },

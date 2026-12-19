@@ -1,8 +1,12 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import type { FormaDePagamento, SituacaoDaCompra } from '../api/tipos';
 import { renderizar } from '../testes/renderizar';
-import { API, escritas, servidor } from '../testes/servidor';
+import { API, checkoutDoAsaas, compraNoAsaas, escritas, LINHA_DIGITAVEL, PIX_COPIA_E_COLA, servidor } from '../testes/servidor';
+
+// O polling da situação a cada 30 ms nos testes (4 s na tela): o mesmo laço, sem esperar o relógio de verdade.
+vi.mock('../pagamentos', async (original) => ({ ...(await original<typeof import('../pagamentos')>()), INTERVALO_DO_POLLING_MS: 30 }));
 
 // As consultas por papel no jsdom, com o painel da marca e o topo na tela (a tela dividida da versão 5), passam do
 // padrão de 5 s quando a suíte inteira roda junto — como em Relatos.test.tsx.
@@ -52,5 +56,265 @@ describe('Compra individual (US #425)', { timeout: 30_000 }, () => {
     expect(screen.getByText(/enviamos ao seu e-mail o link para definir a senha/)).toBeInTheDocument();
     expect(screen.queryByText(/Checkout simulado/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Não recebi o e-mail' })).toHaveAttribute('href', '/definir-senha');
+  });
+});
+
+/**
+ * (pagamento-asaas, item 2) O checkout com o gateway Asaas configurado: os dados de cobrança, as três formas, o polling da
+ * situação e a cobrança nova depois de vencida — contra o Asaas falso do servidor de testes (o contrato de docs/pagamentos-asaas.md).
+ */
+describe('Checkout pelo Asaas (pagamento-asaas, item 2)', { timeout: 30_000 }, () => {
+  /** O gateway configurado: a configuração, o checkout na forma pedida e a situação de cada consulta, na ordem. */
+  function asaas({ situacoes = ['pendente'], exigeDocumento = true, formas = ['pix', 'boleto', 'cartao'] }: {
+    situacoes?: SituacaoDaCompra[]; exigeDocumento?: boolean; formas?: FormaDePagamento[];
+  } = {}) {
+    const consultas: string[] = [];
+    let checkouts = 0;
+    servidor.use(
+      http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: false, formas, exigeDocumento })),
+      http.post(`${API}/api/pagamentos/checkout`, async ({ request }) => {
+        const corpo = (await request.json()) as { forma: FormaDePagamento };
+        escritas.push({ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo });
+        checkouts += 1;
+        return HttpResponse.json(checkoutDoAsaas(corpo.forma, String(checkouts).repeat(32)));
+      }),
+      http.get(`${API}/api/pagamentos/compras/:codigo`, ({ params }) => {
+        const codigo = String(params.codigo);
+        consultas.push(codigo);
+        const situacao = situacoes[Math.min(consultas.length - 1, situacoes.length - 1)];
+        return HttpResponse.json(compraNoAsaas(codigo, 'pix', situacao));
+      }),
+    );
+    return { consultas, checkouts: () => checkouts };
+  }
+
+  async function preencher({ documento = '52998224725', telefone = '11987654321', forma }: { documento?: string; telefone?: string; forma?: string } = {}) {
+    await userEvent.selectOptions(await screen.findByLabelText('Plano'), 'pro-anual');
+    await userEvent.type(screen.getByLabelText('Nome'), 'Rui Solo');
+    await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
+    const campo = await screen.findByLabelText(/^CPF ou CNPJ/);
+    if (documento) await userEvent.type(campo, documento);
+    if (telefone) await userEvent.type(screen.getByLabelText('Telefone (opcional)'), telefone);
+    if (forma) await userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${forma}`) }));
+  }
+
+  it('pede nome, e-mail, CPF/CNPJ com máscara, telefone opcional e a forma (Pix, boleto, cartão)', async () => {
+    asaas();
+    renderizar('/comprar');
+
+    const formas = await screen.findByRole('group', { name: 'Forma de pagamento' });
+    expect(within(formas).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['pix', 'boleto', 'cartao']);
+    expect(await screen.findByLabelText('CPF ou CNPJ')).toBeRequired();
+    await userEvent.type(screen.getByLabelText('CPF ou CNPJ'), '52998224725');
+    expect(screen.getByLabelText('CPF ou CNPJ')).toHaveValue('529.982.247-25');
+    await userEvent.type(screen.getByLabelText('Telefone (opcional)'), '11987654321');
+    expect(screen.getByLabelText('Telefone (opcional)')).toHaveValue('(11) 98765-4321');
+    expect(screen.getByLabelText('Telefone (opcional)')).not.toBeRequired();
+  });
+
+  it('mostra só as formas habilitadas na API', async () => {
+    asaas({ formas: ['boleto', 'cartao'] });
+    renderizar('/comprar');
+
+    const formas = await screen.findByRole('group', { name: 'Forma de pagamento' });
+    await vi.waitFor(() => expect(within(formas).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['boleto', 'cartao']));
+    expect(within(formas).getByRole('radio', { name: /^Boleto/ })).toBeChecked();
+  });
+
+  it('Pix: o QR Code, o copia-e-cola com o botão copiar e a expiração; o polling leva à compra concluída quando paga', async () => {
+    const { consultas } = asaas({ situacoes: ['pendente', 'paga'] });
+    renderizar('/comprar');
+    await preencher({ forma: 'Pix' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Pague com Pix' })).toBeInTheDocument();
+    expect(screen.getByText('Pro anual · R$ 790,00')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'QR Code do Pix' }).getAttribute('src')).toMatch(/^data:image\/png;base64,iVBOR/);
+    expect(screen.getByText(PIX_COPIA_E_COLA)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar o código Pix' })).toBeInTheDocument();
+    expect(screen.getByText('O QR Code expira em 21/12/2026 às 23:59.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Aguardando o pagamento');
+    // O site manda os dados de cobrança e a forma — e nunca o preço (o valor é o gravado pelo admin).
+    expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo: {
+      email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', documento: '529.982.247-25', telefone: '(11) 98765-4321', forma: 'pix',
+    } }]);
+
+    expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Pagamento confirmado: a sua conta está ativa.');
+    expect(screen.queryByText(/Checkout simulado/)).not.toBeInTheDocument();
+    expect(consultas).toEqual(['1'.repeat(32), '1'.repeat(32)]);
+  });
+
+  it('Pix: o botão copiar põe o copia-e-cola na área de transferência', async () => {
+    asaas();
+    const copiar = vi.fn().mockResolvedValue(undefined);
+    const antes = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copiar } });
+    try {
+      renderizar('/comprar');
+      await preencher({ forma: 'Pix' });
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Copiar o código Pix' }));
+      expect(copiar).toHaveBeenCalledWith(PIX_COPIA_E_COLA);
+      expect(await screen.findByText('Copiado')).toBeInTheDocument();
+    } finally {
+      if (antes) Object.defineProperty(navigator, 'clipboard', antes);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  it('boleto: a linha digitável com copiar, o vencimento e o PDF; vencida, explica e gera uma cobrança nova', async () => {
+    const { checkouts } = asaas({ situacoes: ['pendente', 'vencida', 'pendente'] });
+    renderizar('/comprar');
+    await preencher({ forma: 'Boleto' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Pague o boleto' })).toBeInTheDocument();
+    expect(screen.getByText(LINHA_DIGITAVEL)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar a linha digitável' })).toBeInTheDocument();
+    expect(screen.getByText(/Vence em 21\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Abrir o boleto (PDF)' })).toHaveAttribute('href', 'https://sandbox.asaas.com/b/pdf/pay_boleto');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A cobrança venceu sem pagamento.');
+    expect(screen.queryByText(LINHA_DIGITAVEL)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar nova cobrança' }));
+
+    // A cobrança nova, com os mesmos dados (o formulário não foi apagado), e o acompanhamento de novo.
+    expect(await screen.findByText(LINHA_DIGITAVEL)).toBeInTheDocument();
+    expect(checkouts()).toBe(2);
+    expect(escritas[1]).toEqual(escritas[0]);
+    expect(screen.getByRole('status')).toHaveTextContent('Aguardando o pagamento');
+  });
+
+  it('cartão: abre a página hospedada do Asaas numa aba nova e acompanha a situação até paga', async () => {
+    asaas({ situacoes: ['pendente', 'pendente', 'paga'] });
+    const aba = { opener: {} as unknown };
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(aba as Window);
+    try {
+      renderizar('/comprar');
+      await preencher({ forma: 'Cartão de crédito' });
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+      expect(await screen.findByRole('heading', { name: 'Pague com cartão' })).toBeInTheDocument();
+      expect(abrir).toHaveBeenCalledWith('https://sandbox.asaas.com/i/pay_cartao', '_blank');
+      // A aba do Asaas não controla esta (sem window.opener).
+      expect(aba.opener).toBeNull();
+      expect(screen.getByText(/Abrimos a página segura do Asaas numa aba nova/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Abrir de novo a página do cartão' })).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_cartao');
+      // NEGATIVO: nenhum campo de cartão no site — os dados do cartão não passam pelo dev.kit.
+      expect(screen.queryByLabelText(/número do cartão|cvv|validade/i)).not.toBeInTheDocument();
+      expect(escritas[0].corpo).toMatchObject({ forma: 'cartao' });
+      expect(Object.keys(escritas[0].corpo as object)).not.toEqual(expect.arrayContaining(['cartao', 'numero', 'cvv']));
+      expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
+    } finally {
+      abrir.mockRestore();
+    }
+  });
+
+  it('cartão com a aba bloqueada pelo navegador: o botão abre a página do Asaas', async () => {
+    asaas();
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      renderizar('/comprar');
+      await preencher({ forma: 'Cartão de crédito' });
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+      const link = await screen.findByRole('link', { name: 'Pagar com cartão no Asaas' });
+      expect(link).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_cartao');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    } finally {
+      abrir.mockRestore();
+    }
+  });
+
+  it('Pix sem o QR (o Asaas não devolveu): a fatura hospedada do Asaas', async () => {
+    asaas();
+    servidor.use(http.post(`${API}/api/pagamentos/checkout`, () => HttpResponse.json({ ...checkoutDoAsaas('pix'), pix: null })));
+    renderizar('/comprar');
+    await preencher({ forma: 'Pix' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('link', { name: 'Abrir a fatura no Asaas' })).toHaveAttribute('href', 'https://sandbox.asaas.com/i/pay_pix');
+    expect(screen.queryByRole('img', { name: 'QR Code do Pix' })).not.toBeInTheDocument();
+  });
+
+  it('cancelada: a mensagem e a cobrança nova; "Mudar a forma" volta ao formulário preenchido', async () => {
+    asaas({ situacoes: ['cancelada'] });
+    renderizar('/comprar');
+    await preencher({ forma: 'Pix' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A cobrança foi cancelada.');
+    expect(screen.getByRole('button', { name: 'Gerar nova cobrança' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mudar a forma de pagamento' }));
+    expect(await screen.findByLabelText('CPF ou CNPJ')).toHaveValue('529.982.247-25');
+    expect(screen.getByLabelText('E-mail')).toHaveValue('rui@solo.com');
+  });
+
+  it('recusada pelo gateway (502): a mensagem da API e o formulário para tentar de novo', async () => {
+    asaas();
+    servidor.use(http.post(`${API}/api/pagamentos/checkout`, () => HttpResponse.json(
+      { detail: 'O Asaas não respondeu. Tente de novo em instantes.', codigo: 'gateway-indisponivel' }, { status: 502 })));
+    renderizar('/comprar');
+    await preencher({ forma: 'Boleto' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('O Asaas não respondeu. Tente de novo em instantes.');
+    expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toBeEnabled();
+  });
+
+  it('documento recusado pela API (400 documento-invalido): a mensagem dela', async () => {
+    asaas({ exigeDocumento: false });
+    servidor.use(http.post(`${API}/api/pagamentos/checkout`, () => HttpResponse.json(
+      { detail: 'O CPF ou CNPJ é inválido.', codigo: 'documento-invalido' }, { status: 400 })));
+    renderizar('/comprar');
+    await preencher({ documento: '', forma: 'Pix' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('O CPF ou CNPJ é inválido.');
+  });
+
+  it.each([
+    ['o CPF com dígito errado', { documento: '52998224724' }, 'O CPF ou o CNPJ não confere: revise os dígitos.'],
+    ['sem o CPF/CNPJ, que o Asaas exige', { documento: '' }, 'Informe o CPF ou o CNPJ de quem paga.'],
+    ['o telefone incompleto', { telefone: '119876' }, 'O telefone tem o DDD e 8 ou 9 dígitos, ou fica em branco.'],
+  ])('NEGATIVO: %s não chega à API', async (_caso, dados, mensagem) => {
+    asaas();
+    renderizar('/comprar');
+    await preencher({ ...dados, forma: 'Pix' });
+    // O submit pelo envio do formulário: a conferência da tela é a que vale aqui (o "required" do navegador fica de fora).
+    const formulario = screen.getByRole('button', { name: 'Ir para o pagamento' }).closest('form')!;
+    formulario.noValidate = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(mensagem);
+    expect(escritas).toEqual([]);
+  });
+
+  it('NEGATIVO: no simulado (sem gateway), a forma não vai à API e o documento é opcional; a compra concluída é a simulada', async () => {
+    renderizar('/comprar');
+    expect(await screen.findByText('Ambiente de demonstração: o pagamento é simulado e nada é cobrado.')).toBeInTheDocument();
+    expect(screen.getByLabelText('CPF ou CNPJ (opcional)')).not.toBeRequired();
+    await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
+    await userEvent.type(screen.getByLabelText('CPF ou CNPJ (opcional)'), '52998224725');
+    await userEvent.click(screen.getByRole('radio', { name: /^Boleto/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Checkout simulado: nenhum pagamento foi cobrado.');
+    expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo: {
+      email: 'rui@solo.com', nome: '', plano: 'basico', periodicidade: 'mensal', documento: '529.982.247-25',
+    } }]);
+  });
+
+  it('NEGATIVO: sem resposta da configuração, a tela do simulado continua (o documento opcional, as três formas)', async () => {
+    let pediu = false;
+    servidor.use(http.get(`${API}/api/pagamentos/configuracao`, () => { pediu = true; return HttpResponse.error(); }));
+    renderizar('/comprar');
+
+    await vi.waitFor(() => expect(pediu).toBe(true));
+    expect(screen.getByLabelText('CPF ou CNPJ (opcional)')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Forma de pagamento' })).getAllByRole('radio')).toHaveLength(3);
   });
 });

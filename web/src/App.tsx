@@ -21,6 +21,7 @@ import { Design, VersaoDoDesign } from './paginas/Design';
 import { Projetos } from './paginas/Projetos';
 import { Board } from './paginas/Board';
 import { Planos } from './paginas/Planos';
+import { PagamentosAdmin } from './paginas/PagamentosAdmin';
 import { RecursoDoPro } from './componentes/Plano';
 import { inicioDaSessao, podeAbrir, ROTA_DO_REMOTE_CONTROL } from './navegacao';
 
@@ -123,6 +124,8 @@ export function App() {
       <Route path="/usuarios" element={<RotaProtegida soAdmin><Usuarios /></RotaProtegida>} />
       {/* (projeto sync) A aba Planos: os planos dos usuários e os preços — só do admin. */}
       <Route path="/planos" element={<RotaProtegida soAdmin><Planos /></RotaProtegida>} />
+      {/* (pagamento-asaas) A aba Pagamentos: o ambiente do Asaas (sem a chave), as chaves Pix e a simulação no sandbox — só do admin. */}
+      <Route path="/pagamentos" element={<RotaProtegida soAdmin><PagamentosAdmin /></RotaProtegida>} />
       {/* A página das releases do básico (US #425) virou a aba Releases do /catalogo (US #461): o link antigo leva para lá. */}
       <Route path="/catalogo-base" element={<RotaProtegida soAdmin><Navigate to="/catalogo?aba=releases" replace /></RotaProtegida>} />
       <Route path="/empresa/usuarios" element={<RotaProtegida soGestor><EmpresaUsuarios /></RotaProtegida>} />
