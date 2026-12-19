@@ -228,6 +228,51 @@ ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhec
   contra a API falsa (`web/e2e/servidor-pagamentos.mjs`, sem chamar o Asaas): `npx playwright test -c playwright.pagamentos.config.ts`,
   que grava as capturas em `web/test-results/pagamentos-asaas/`.
 
+## Validação ponta a ponta no sandbox (item 3)
+
+Feita em 19/12/2026 com a chave do sandbox cadastrada como segredo do dev.kit (exposta só como variável de ambiente da API
+local, nunca em arquivo), a API do branch rodando local com `Pagamentos:Asaas:BaseUrl` no sandbox e o site (`vite dev`)
+apontado para ela. Resultado: **Pix, boleto e cartão pagos no sandbox, o webhook real processado, a compra `paga`, a conta
+criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
+
+### Como repetir
+
+1. Suba a API com os segredos no ambiente (`Pagamentos__Asaas__ApiKey`, `Pagamentos__Asaas__TokenDoWebhook`) e uma base SQLite
+   descartável; grave os preços em **Planos** (sem eles, o checkout responde 409 `preco-indefinido`).
+2. Em **Admin > Pagamentos**, crie a chave Pix aleatória: no sandbox ela nasce `ACTIVE` na hora, e o QR passa a vir no checkout.
+3. Faça o checkout de cada forma em `/comprar`. O cliente é criado (ou reaproveitado pelo CPF/CNPJ) e a cobrança leva o código da
+   compra no `externalReference`.
+4. Pague:
+   - **Pix e boleto**: **Simular pagamento** no admin (`POST /v3/sandbox/payment/{id}/confirm`) → `PAYMENT_RECEIVED`;
+   - **cartão**: a página hospedada (`invoiceUrl`) com um cartão de teste de aprovação da documentação
+     ([testando pagamento com cartão](https://docs.asaas.com/docs/testando-pagamento-com-cartão-de-crédito.md), ex.: Visa
+     4539 6560 4839 2220, validade futura, CVV qualquer) → `PAYMENT_CONFIRMED`. A página tem reCAPTCHA Enterprise: um navegador
+     **automatizado** chega ao "Confirmar", mas o pagamento não é aceito; para automatizar, a rota oficial
+     `POST /v3/payments/{id}/payWithCreditCard` do sandbox com o mesmo cartão de teste (os dados do cartão vão direto ao Asaas,
+     nunca à nossa API). O `PAYMENT_RECEIVED` do cartão só vem depois do prazo de crédito (32 dias).
+5. **O webhook precisa alcançar a API**. Local, há dois caminhos: um túnel (`cloudflared`, `ngrok`) apontado para
+   `/api/pagamentos/asaas/webhook`; ou um webhook cadastrado num inspetor público (ex.: webhook.site) e o **repasse** de cada
+   entrega — o corpo e o header `asaas-access-token` exatamente como o Asaas mandou — para a rota local. Foi o segundo, sem
+   instalar nada: o token entregue pelo Asaas conferiu com o segredo em todos os eventos.
+6. A tela do comprador sai sozinha para `/compra-concluida?pago=1`; o e-mail de definir a senha vai para o log da API quando
+   `Email:Host` está vazio (o link sai relativo, `/definir-senha?token=…`, quando `Conta:UrlDoSite` está vazio — em produção ele
+   é configurado).
+
+### O que a validação real mostrou
+
+- **A sequência real dos eventos** de uma compra: `PAYMENT_CREATED` (no checkout) → `PAYMENT_RECEIVED` (Pix e boleto) ou
+  `PAYMENT_CONFIRMED` (cartão). Com o webhook em envio **não sequencial**, o `PAYMENT_CHECKOUT_VIEWED` do cartão chegou depois
+  da aprovação e antes do `PAYMENT_CONFIRMED`. Todos respondem 200; só o RECEIVED/CONFIRMED muda a compra, uma vez. O teste
+  `Webhook_com_o_corpo_real_do_sandbox_segue_a_sequencia_do_cartao_e_ativa_uma_vez` guarda o corpo completo real (anonimizado).
+- **O id do evento tem `&`** (`evt_…&30036401`) e o id da cobrança no sandbox tem 20 caracteres (`pay_0_wrc4s9d5b9iv12`).
+- **A expiração do QR Pix** vem um ano depois do vencimento (`2027-12-22 23:59:59` numa cobrança que vence em 22/12/2026): é o
+  Pix com vencimento (`cobv`) do Asaas, e a tela mostra o que ele devolve.
+- **O copia-e-cola e o QR do Pix trazem o nome e a cidade do titular da conta Asaas** (o padrão EMV do Pix): não os registre em
+  evidência sem máscara.
+- **O admin com dados reais**: com uma compra pendente, os ids de 20 caracteres e e-mails longos, a coluna só do "Simular
+  pagamento" levava a tabela além do cartão a 1440 px (o botão cortado). A ação passou para baixo do selo da situação, e o e2e
+  `(item 3) 1440 px com os dados do sandbox real` falha se a tabela voltar a passar da largura.
+
 ## Banco
 
 A tabela `ComprasDePagamento` vem da migration `ComprasDePagamento` no SQLite e do script
