@@ -29,6 +29,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<TrialDeMaquina> TrialsDeMaquina => Set<TrialDeMaquina>();
     public DbSet<LicencaEmitida> LicencasEmitidas => Set<LicencaEmitida>();
     public DbSet<EventoDePagamento> EventosDePagamento => Set<EventoDePagamento>();
+    public DbSet<CompraDePagamento> ComprasDePagamento => Set<CompraDePagamento>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
@@ -430,6 +431,32 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(p => p.Tipo).HasMaxLength(50);
             // O id do evento ÚNICO é o que torna o reenvio do gateway inofensivo, como o eventId da telemetria.
             e.HasIndex(p => p.EventoId).IsUnique();
+        });
+
+        // As compras pelo Asaas (pagamento-asaas). No Azure SQL vêm de api/scripts/sqlserver/ComprasDePagamento.sql.
+        modelBuilder.Entity<CompraDePagamento>(e =>
+        {
+            e.ToTable("ComprasDePagamento");
+            e.Property(c => c.Codigo).HasMaxLength(32);
+            e.Property(c => c.Gateway).HasMaxLength(20);
+            e.Property(c => c.Email).HasMaxLength(ValidadorDeDemonstracao.TamanhoMaximoDoEmail);
+            e.Property(c => c.Nome).HasMaxLength(ValidadorDeUsuario.TamanhoMaximoDoNome);
+            e.Property(c => c.Documento).HasMaxLength(14);
+            e.Property(c => c.Telefone).HasMaxLength(20);
+            e.Property(c => c.Plano).HasMaxLength(20);
+            e.Property(c => c.Periodicidade).HasMaxLength(20);
+            e.Property(c => c.Valor).HasPrecision(12, 2);
+            e.Property(c => c.Forma).HasMaxLength(20);
+            e.Property(c => c.Situacao).HasMaxLength(20);
+            e.Property(c => c.ClienteExterno).HasMaxLength(100);
+            e.Property(c => c.CobrancaExterna).HasMaxLength(100);
+            e.Property(c => c.UrlDaFatura).HasMaxLength(500);
+            e.Property(c => c.PixCopiaECola).HasMaxLength(1000);
+            e.Property(c => c.LinhaDigitavel).HasMaxLength(100);
+            e.Property(c => c.UrlDoBoleto).HasMaxLength(500);
+            // O código é o que a tela consulta e o externalReference do webhook; a cobrança é o recurso do webhook sem ele.
+            e.HasIndex(c => c.Codigo).IsUnique();
+            e.HasIndex(c => c.CobrancaExterna);
         });
 
         // Os planos do usuário e os preços (projeto sync). No Azure SQL vêm de api/scripts/sqlserver/PlanosDoUsuario.sql.

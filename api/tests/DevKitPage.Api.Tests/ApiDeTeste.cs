@@ -52,6 +52,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly int _falasPorMinuto;
     private readonly Action<IServiceCollection>? _configurarServicos;
     private readonly string _planoDosUsuarios;
+    private readonly IReadOnlyDictionary<string, string?>? _configuracao;
 
     /// <summary>A pasta das imagens do design (US #669) desta API: temporária, apagada no fim.</summary>
     public string PastaDoDesign { get; } = Path.Combine(Path.GetTempPath(), $"devkitpage-design-{Guid.NewGuid():N}");
@@ -75,12 +76,15 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     /// usuário criado, ANTES do login: o Pro nas suítes do controle remoto, dos Projetos e do Design (que testam o recurso, e não o
     /// plano); os testes do plano pedem o Básico — o padrão real do cadastro, que a API aplica sem este ajuste.
     /// </param>
+    /// <param name="configuracao">(pagamento-asaas) Settings a mais, aplicados por último (o <c>Pagamentos:Asaas</c> dos testes do gateway).</param>
     public ApiDeTeste(
         string ambiente = "Testing", bool comSegredo = true, string? ipDaConexao = null, string? redeConfiavel = null,
         string? repoKey = TokenDoGitHub, bool loginObrigatorio = false, bool comLicenca = true, int downloadsPorHora = 100,
         int relatosPorHora = 100, int? tetoDoDesign = null, int comandosPorHora = 100, int duracaoDoSse = 300,
-        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro)
+        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro,
+        IReadOnlyDictionary<string, string?>? configuracao = null)
     {
+        _configuracao = configuracao;
         _planoDosUsuarios = planoDosUsuarios;
         _configurarServicos = configurarServicos;
         _falasPorMinuto = falasPorMinuto;
@@ -156,6 +160,8 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Telemetria:MaxEventosPorLote", "50");
         builder.UseSetting("Jwt:Segredo", _comSegredo ? Segredo : string.Empty);
         builder.UseSetting("Demonstracoes:LimitePorMinuto", LimitePorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string?>())
+            builder.UseSetting(chave, valor);
     }
 
     public async Task<LoginResponse> LoginAsync(HttpClient cliente, string senha = SenhaInicial)

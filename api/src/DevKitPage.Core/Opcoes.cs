@@ -480,6 +480,53 @@ public sealed class OpcoesDePagamento
     public string UrlDoPortal { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// O gateway Asaas (seção <c>Pagamentos:Asaas</c>, pagamento-asaas — docs/pagamentos-asaas.md). A <see cref="ApiKey"/> e o
+/// <see cref="TokenDoWebhook"/> são SEGREDOS: app settings do App Service (<c>Pagamentos__Asaas__ApiKey</c>), Key Vault ou
+/// user-secrets em desenvolvimento — nunca num appsettings versionado, num log ou numa resposta. Sem a chave, o checkout
+/// continua SIMULADO (o de desenvolvimento e o do e2e), como antes.
+/// </summary>
+public sealed class OpcoesDoAsaas
+{
+    public const string Secao = "Pagamentos:Asaas";
+
+    /// <summary>A URL do sandbox do Asaas, o padrão: uma chave de produção sem a URL de produção é recusada (401), e não cobra.</summary>
+    public const string UrlDoSandbox = "https://api-sandbox.asaas.com/v3";
+
+    /// <summary>A URL de produção do Asaas.</summary>
+    public const string UrlDeProducao = "https://api.asaas.com/v3";
+
+    /// <summary>A URL base da API v3 — parametrizável para simular (sandbox) ou cobrar (produção).</summary>
+    public string BaseUrl { get; set; } = UrlDoSandbox;
+
+    /// <summary>A chave de API (o header <c>access_token</c>). <b>Segredo.</b> Vazia: o checkout é o simulado.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// O token que o Asaas manda no header <c>asaas-access-token</c> de cada webhook (o <c>authToken</c> do cadastro do
+    /// webhook, 32 a 255 caracteres). <b>Segredo.</b> Vazio: o webhook do Asaas recusa tudo (401).
+    /// </summary>
+    public string TokenDoWebhook { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Os <c>billingType</c> habilitados, separados por vírgula: <c>PIX</c>, <c>BOLETO</c>, <c>CREDIT_CARD</c> (o padrão, as três).
+    /// Texto, e não lista, para a app setting <c>Pagamentos__Asaas__Formas</c> substituir o padrão em vez de somar a ele.
+    /// </summary>
+    public string Formas { get; set; } = "PIX,BOLETO,CREDIT_CARD";
+
+    /// <summary>Em quantos dias, contados de hoje (horário de Brasília), a cobrança vence.</summary>
+    public int DiasDeVencimento { get; set; } = 3;
+
+    /// <summary>O tempo máximo de cada chamada ao Asaas.</summary>
+    public int TimeoutSegundos { get; set; } = 30;
+
+    /// <summary>O <c>User-Agent</c> das chamadas (obrigatório nas contas Asaas criadas a partir de 13/06/2024).</summary>
+    public string UserAgent { get; set; } = "dev.kit.page/1.0";
+
+    /// <summary>O Asaas está ligado (há chave)? Sem ela, o checkout é o simulado.</summary>
+    public bool Configurado => !string.IsNullOrWhiteSpace(ApiKey);
+}
+
 /// <summary>A base embarcada (seção <c>Banco</c>): o provider é configuração, não código.</summary>
 public sealed class OpcoesDoBanco
 {

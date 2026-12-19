@@ -85,6 +85,7 @@ app.MapearLicencas();
 app.MapearLicencaDosUsuarios();
 app.MapearEdicaoDeEmpresas();
 app.MapearPagamentos();
+app.MapearPagamentosDoAsaas();
 app.MapearRemoto();
 app.MapearConversa();
 app.MapearDecisoes();
