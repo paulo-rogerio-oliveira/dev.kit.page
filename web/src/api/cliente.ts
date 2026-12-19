@@ -10,6 +10,7 @@ import type {
   UtilidadeResposta, AssinanteDoItem,
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
   PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano,
+  AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { recursoDoCicloDosItens } from './cicloDosItens';
@@ -467,8 +468,24 @@ export const api = {
 
   // A compra individual (US #425): o checkout leva ao gateway (ou ao simulado, sem gateway configurado).
   // (projeto sync) O plano (basico | pro) e a periodicidade: o valor cobrado é o gravado pelo admin, nunca um do site.
-  checkout: (email: string, nome: string, plano: string, periodicidade?: PeriodicidadeDoPlano) =>
-    chamar<CheckoutCriado>('/api/pagamentos/checkout', { metodo: 'POST', corpo: { email, nome, plano, ...(periodicidade ? { periodicidade } : {}) } }),
+  // (pagamento-asaas) Os dados de cobrança: o CPF/CNPJ, o telefone e a forma vão só quando preenchidos — o checkout simulado
+  // de antes recebe o mesmo corpo de sempre.
+  checkout: (email: string, nome: string, plano: string, periodicidade?: PeriodicidadeDoPlano, cobranca: DadosDeCobranca = {}) =>
+    chamar<CheckoutCriado>('/api/pagamentos/checkout', { metodo: 'POST', corpo: {
+      email, nome, plano, ...(periodicidade ? { periodicidade } : {}), ...preenchidos({ ...cobranca }),
+    } }),
+
+  // (pagamento-asaas) O que a página /comprar mostra e a situação da compra (o polling): anônimas.
+  configuracaoDoCheckout: (signal?: AbortSignal) => chamar<ConfiguracaoDoCheckout>('/api/pagamentos/configuracao', { signal }),
+  compra: (codigo: string, signal?: AbortSignal) => chamar<Compra>(`/api/pagamentos/compras/${encodeURIComponent(codigo)}`, { signal }),
+
+  // (pagamento-asaas) O admin Pagamentos (PoliticaAdmin): o ambiente sem a chave, as chaves Pix, as compras e a simulação no sandbox.
+  ambienteDoGateway: (token: string) => chamar<AmbienteDoGateway>('/api/admin/pagamentos', { token }),
+  chavesPix: (token: string) => chamar<{ chaves: ChavePix[] }>('/api/admin/pagamentos/chaves-pix', { token }).then((r) => r.chaves ?? []),
+  criarChavePix: (token: string) => chamar<ChavePix>('/api/admin/pagamentos/chaves-pix', { metodo: 'POST', token }),
+  comprasDoAdmin: (token: string) => chamar<CompraDoAdmin[]>('/api/admin/pagamentos/compras', { token }),
+  simularPagamento: (token: string, codigo: string) =>
+    chamar<SimulacaoDePagamento>(`/api/admin/pagamentos/compras/${encodeURIComponent(codigo)}/simular`, { metodo: 'POST', token }),
 
   // Os planos Básico e Pro (projeto sync): os preços são públicos (a landing, a compra, a conta e o cartão do recurso Pro);
   // a lista dos usuários, a troca de plano e a gravação dos preços são do admin (403 para o gestor e o usuário).

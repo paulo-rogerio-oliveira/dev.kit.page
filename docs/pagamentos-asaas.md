@@ -203,6 +203,31 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 Sem a chave configurada, as chaves Pix e a simulação respondem **503** `gateway-nao-configurado`. Quando o Asaas recusa
 ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhecida na simulação recebe **404**.
 
+## O site (item 2)
+
+- **`/comprar`** lê `GET /api/pagamentos/configuracao`. Com o Asaas, pede o nome, o e-mail, o **CPF ou CNPJ** (máscara e
+  dígitos verificadores, inclusive o CNPJ alfanumérico — as mesmas regras da API em `web/src/pagamentos.ts`), o telefone
+  opcional e a **forma**, só entre as habilitadas. A tela confere o documento e o telefone antes de enviar; a API confere de
+  novo. O site nunca manda preço.
+  - **Pix**: o QR Code (`pix.qrCodeBase64`), o copia-e-cola com o botão copiar e a expiração (horário de Brasília);
+  - **boleto**: a linha digitável com o botão copiar, o vencimento e o PDF (`boleto.url`), numa aba nova;
+  - **cartão**: a página hospedada do Asaas (`url`) abre numa aba nova (sem `window.opener`); bloqueada pelo navegador, o
+    botão "Pagar com cartão no Asaas" a abre. Nenhum campo de cartão existe no site;
+  - sem o QR ou a linha (`pix`/`boleto` nulos), o botão "Abrir a fatura no Asaas".
+- A tela consulta `GET /api/pagamentos/compras/{codigo}` a cada 4 s: `paga` leva a `/compra-concluida?pago=1` ("Pagamento
+  confirmado"); `vencida`, `estornada` ou `cancelada` explicam e oferecem **Gerar nova cobrança** (os dados continuam
+  preenchidos) ou mudar a forma. Uma falha de rede não encerra a compra: a tela avisa e continua consultando. A recusa do
+  checkout (400, 409, 502) mostra a mensagem da API e mantém o formulário.
+- **Sem gateway** (`simulado: true`, ou sem resposta da configuração), a tela é a mesma, o documento é opcional, a forma não
+  vai à API e o checkout simulado de antes leva a `/compra-concluida?simulado=1`.
+- **Admin > Pagamentos** (`/pagamentos`, só o admin; no menu Administração): o modo (Simulado, Sandbox ou Produção), a URL em
+  uso, se a chave e o token estão configurados (nunca os valores), a rota do webhook, as formas e o vencimento; as chaves Pix
+  (listar e **Criar chave aleatória**, EVP; no simulado, nem consulta); as cobranças recentes e, **só no sandbox**, o
+  **Simular pagamento** da compra pendente — o efeito chega pelo webhook, e o **Atualizar** o traz.
+- Testes: `npx vitest run src/pagamentos.test.ts src/paginas/Comprar.test.tsx src/paginas/PagamentosAdmin.test.tsx` e o e2e
+  contra a API falsa (`web/e2e/servidor-pagamentos.mjs`, sem chamar o Asaas): `npx playwright test -c playwright.pagamentos.config.ts`,
+  que grava as capturas em `web/test-results/pagamentos-asaas/`.
+
 ## Banco
 
 A tabela `ComprasDePagamento` vem da migration `ComprasDePagamento` no SQLite e do script
