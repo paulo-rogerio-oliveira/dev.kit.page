@@ -84,8 +84,20 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .pagamentos-tabela-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--borda); }
 .pagamentos-tabela-topo .pagamentos-nota { margin-top: 4px; }
 .tabela.tabela-das-compras td { padding-top: 10px; padding-bottom: 10px; }
-.pagamentos-data { white-space: nowrap; color: var(--texto-2); font-size: 0.85rem; }
+.pagamentos-data { color: var(--texto-2); font-size: 0.85rem; }
 .tabela-das-compras .botao-pequeno { white-space: nowrap; }
+/*
+ * (item 3) Com os dados REAIS do sandbox (ids pay_0_ de 20 caracteres, e-mails longos) e uma compra pendente, a coluna só do
+ * "Simular pagamento" levava a tabela além da largura do cartão a 1440 px: o botão ficava cortado e o valor quebrava em
+ * "R$ / 99,90". A ação passa para baixo do selo da situação; o respiro horizontal fica menor nesta tabela; o plano e o valor
+ * não quebram; o e-mail quebra só quando não cabe. A tabela continua rolável abaixo disso (390 px).
+ */
+.tabela.tabela-das-compras th, .tabela.tabela-das-compras td { padding-left: 14px; padding-right: 14px; }
+.tabela.tabela-das-compras th:first-child, .tabela.tabela-das-compras td:first-child { padding-left: 22px; }
+.tabela.tabela-das-compras th:last-child, .tabela.tabela-das-compras td:last-child { padding-right: 22px; }
+.tabela-das-compras .pagamentos-sem-quebra { white-space: nowrap; }
+.tabela-das-compras .nome-e-login small { overflow-wrap: break-word; }
+.situacao-e-acao { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 
 @media (max-width: 900px) {
   .pagamentos-cartoes { grid-template-columns: minmax(0, 1fr); }

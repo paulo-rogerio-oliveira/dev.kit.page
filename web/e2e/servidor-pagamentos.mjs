@@ -76,7 +76,8 @@ async function checkout(req, res, origem) {
   if (!corpo.documento) return problema(res, 400, 'Informe o CPF ou o CNPJ.', 'documento-invalido');
   if (!['pix', 'boleto', 'cartao'].includes(corpo.forma)) return problema(res, 400, 'Escolha a forma de pagamento.', 'forma-desabilitada');
   const codigo = randomBytes(16).toString('hex');
-  const cobranca = `pay_${randomBytes(6).toString('hex')}`;
+  // (item 3) O formato do id que o sandbox do Asaas devolve de verdade: pay_0_ e 14 caracteres (ex.: pay_0_wrc4s9d5b9iv12).
+  const cobranca = `pay_0_${randomBytes(7).toString('hex')}`;
   const url = `${origem}/__asaas/fatura/${codigo}`;
   const pix = corpo.forma === 'pix'
     ? { qrCodeBase64: qrDeMentira(codigo), copiaECola: `00020101021226820014br.gov.bcb.pix2560qrpix-h.asaas.com/${codigo}5204000053039865406${preco.valor.toFixed(2)}5802BR5905ASAAS6009JOINVILLE6304E2E0`, expiraEm: `${vencimento()}T23:59:59-03:00` }

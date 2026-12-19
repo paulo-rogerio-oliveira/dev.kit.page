@@ -222,6 +222,41 @@ test('admin: cria a chave Pix aleatória; em produção, sem simulação', async
   await adm.contexto.close();
 });
 
+test('(item 3) 1440 px com os dados do sandbox real: a tabela das compras cabe no cartão e o "Simular pagamento" fica à vista', async ({ browser }) => {
+  // A validação no sandbox (item 3) mostrou: ids pay_0_ de 20 caracteres (o formato do servidor falso agora) e e-mails longos,
+  // com uma compra pendente, levavam a tabela além do cartão — o botão cortado e o valor quebrado em "R$ / 990,00".
+  for (const [forma, email] of [['Pix', 'comprador.site.sandbox.mxunp18g@example.com'], ['Cartão de crédito', 'outro.comprador.do.site.mxunrxnw@example.com']] as const) {
+    const { contexto, page } = await comprador(browser);
+    await preencher(page, forma, email);
+    await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
+    await expect(page.getByRole('status')).toContainText('Aguardando o pagamento');
+    await contexto.close();
+  }
+
+  const adm = await administrador(browser);
+  await adm.page.goto('/pagamentos');
+  const botao = adm.page.getByRole('button', { name: 'Simular pagamento da compra de comprador.site.sandbox.mxunp18g@example.com' });
+  await expect(botao).toBeVisible();
+  const medida = await adm.page.evaluate(() => {
+    const rolavel = document.querySelector('.tabela-rolavel-simples')!;
+    const cartao = rolavel.closest('.cartao')!.getBoundingClientRect();
+    const botoes = [...document.querySelectorAll('.tabela-das-compras .botao-pequeno')].map((b) => b.getBoundingClientRect());
+    // As linhas do TEXTO do plano e do valor (a altura da célula é a da linha da tabela): uma só, sem "R$ / 790,00".
+    const linhasDoTexto = (celula: Element) => {
+      const faixa = document.createRange();
+      faixa.selectNodeContents(celula);
+      return new Set([...faixa.getClientRects()].map((r) => Math.round(r.top))).size;
+    };
+    const semQuebra = [...document.querySelectorAll('.tabela-das-compras td.pagamentos-sem-quebra')];
+    return { sobra: rolavel.scrollWidth - rolavel.clientWidth, botoesNoCartao: botoes.every((b) => b.left >= cartao.left && b.right <= cartao.right), botoes: botoes.length,
+      celulasSemQuebra: semQuebra.length, todasEmUmaLinha: semQuebra.every((c) => linhasDoTexto(c) === 1) };
+  });
+  expect(medida).toEqual({ sobra: 0, botoesNoCartao: true, botoes: 2, celulasSemQuebra: 4, todasEmUmaLinha: true });
+  await expect(adm.page.getByRole('row', { name: /comprador\.site\.sandbox/ })).toContainText('R$ 790,00');
+  await capturar(adm.page, '16-admin-pagamentos-ids-reais-1440-claro', true);
+  await adm.contexto.close();
+});
+
 test('390 px e preferência escura: o checkout e o admin cabem na largura, no tema claro do site', async ({ browser }) => {
   for (const esquema of ['light', 'dark'] as const) {
     const sufixo = esquema === 'light' ? 'claro' : 'escuro';

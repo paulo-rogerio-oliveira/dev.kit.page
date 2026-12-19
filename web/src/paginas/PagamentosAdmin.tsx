@@ -181,27 +181,29 @@ export function PagamentosAdmin() {
           ) : (
             <div className="tabela-rolavel-simples">
               <table className="tabela tabela-do-cartao tabela-das-compras">
-                <thead><tr><th>Criada</th><th>Comprador</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Cobrança</th>{sandbox && <th><span className="visualmente-oculto">Ação</span></th>}</tr></thead>
+                <thead><tr><th>Criada</th><th>Comprador</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Cobrança</th></tr></thead>
                 <tbody>
                   {compras.map((c) => (
                     <tr key={c.codigo}>
                       <td className="pagamentos-data">{formatar.dataHora(c.criadaEm)}</td>
                       <td><span className="nome-e-login"><strong>{c.nome || '—'}</strong><small>{c.email}</small></span></td>
-                      <td>{NOME_DO_PLANO[c.plano] ?? c.plano} {c.periodicidade}</td>
-                      <td>{precoCompleto(c.valor)}</td>
+                      <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[c.plano] ?? c.plano} {c.periodicidade}</td>
+                      <td className="pagamentos-sem-quebra">{precoCompleto(c.valor)}</td>
                       <td>{NOME_DA_FORMA[c.forma] ?? c.forma}</td>
-                      <td><Selo variante={VARIANTE_DA_SITUACAO[c.situacao] ?? 'neutro'} ponto>{NOME_DA_SITUACAO[c.situacao] ?? c.situacao}</Selo></td>
-                      <td><code className="pagamentos-cobranca">{c.cobranca}</code></td>
-                      {sandbox && (
-                        <td>
-                          {c.situacao === 'pendente' && (
+                      {/* (item 3) A ação do sandbox mora com a situação que ela muda: com os dados reais, uma coluna só para ela
+                          passava da largura do cartão a 1440 px e cortava o botão. */}
+                      <td>
+                        <span className="situacao-e-acao">
+                          <Selo variante={VARIANTE_DA_SITUACAO[c.situacao] ?? 'neutro'} ponto>{NOME_DA_SITUACAO[c.situacao] ?? c.situacao}</Selo>
+                          {sandbox && c.situacao === 'pendente' && (
                             <button className="botao botao-fantasma botao-pequeno" type="button" disabled={ocupado !== null}
                               aria-label={`Simular pagamento da compra de ${c.email}`} onClick={() => void simular(c)}>
                               {ocupado === c.codigo ? 'Simulando…' : 'Simular pagamento'}
                             </button>
                           )}
-                        </td>
-                      )}
+                        </span>
+                      </td>
+                      <td><code className="pagamentos-cobranca">{c.cobranca}</code></td>
                     </tr>
                   ))}
                 </tbody>

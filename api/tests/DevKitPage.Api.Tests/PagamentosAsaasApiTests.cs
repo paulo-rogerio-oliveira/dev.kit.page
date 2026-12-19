@@ -330,6 +330,65 @@ public sealed class PagamentosAsaasApiTests : IDisposable
         Assert.Equal(compra.PagaEm, (await CompraAsync(api, criado.Compra!)).PagaEm);
     }
 
+    /// <summary>
+    /// (item 3) O corpo COMPLETO que o sandbox do Asaas entregou de verdade (19/12/2026, anonimizado: os ids e as datas são
+    /// os do formato real, os dados pessoais não), com os objetos e os nulos que o modelo não lê, o <c>value</c> inteiro e o
+    /// id do evento com <c>&amp;</c>. A sequência é a do cartão no sandbox: CREATED, CHECKOUT_VIEWED (que chegou antes do
+    /// CONFIRMED no envio não sequencial) e CONFIRMED; o RECEIVED vem depois e não ativa de novo.
+    /// </summary>
+    private static string EventoReal(string id, string evento, string cobranca, string? referencia, string status, string? confirmada)
+        => $$"""
+        {"id":"{{id}}","event":"{{evento}}","dateCreated":"2026-12-19 13:52:33",
+         "account":{"id":"f77b1cc7-0000-4f60-bf9a-000000000000","ownerId":null},
+         "payment":{"object":"payment","id":"{{cobranca}}","dateCreated":"2026-12-19","customer":"cus_000010467550","checkoutSession":null,
+          "paymentLink":null,"value":990,"netValue":969.81,"originalValue":null,"interestValue":null,"description":"dev.kit — plano Pro (anual)",
+          "billingType":"CREDIT_CARD","canBePaidAfterDueDate":true,"confirmedDate":{{(confirmada is null ? "null" : $"\"{confirmada}\"")}},
+          "pixTransaction":null,"status":"{{status}}","dueDate":"2026-12-22","originalDueDate":"2026-12-22","paymentDate":null,
+          "clientPaymentDate":{{(confirmada is null ? "null" : $"\"{confirmada}\"")}},"installmentNumber":null,
+          "invoiceUrl":"https://sandbox.asaas.com/i/0_ojoux4obeom2hd","invoiceNumber":"26105884","walletButtonUrl":null,
+          "externalReference":{{(referencia is null ? "null" : $"\"{referencia}\"")}},"deleted":false,"anticipated":false,"anticipable":false,
+          "creditDate":null,"estimatedCreditDate":null,"transactionReceiptUrl":null,"nossoNumero":null,"bankSlipUrl":null,
+          "lastInvoiceViewedDate":"2026-12-19T16:43:45Z","lastBankSlipViewedDate":null,
+          "discount":{"value":0,"limitDate":null,"dueDateLimitDays":0,"type":"FIXED"},"fine":{"value":0,"type":"FIXED"},
+          "interest":{"value":0,"type":"PERCENTAGE"},"postalService":false,"escrow":null,"refunds":null,
+          "creditCard":{"creditCardNumber":"2220","creditCardBrand":"VISA","creditCardToken":null} } }
+        """;
+
+    [Fact]
+    public async Task Webhook_com_o_corpo_real_do_sandbox_segue_a_sequencia_do_cartao_e_ativa_uma_vez()
+    {
+        var (api, _) = Nova();
+        var admin = await ComPrecosAsync(api);
+        var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao));
+        var cobranca = NoBanco(api, db => db.ComprasDePagamento.Single().CobrancaExterna);
+
+        async Task<bool> Enviar(string id, string evento, string status, string? confirmada = null)
+        {
+            var resposta = await WebhookAsync(api, EventoReal(id, evento, cobranca, criado.Compra, status, confirmada));
+            Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+            return (await resposta.Content.ReadFromJsonAsync<JsonObject>())!["processado"]!.GetValue<bool>();
+        }
+
+        // Os eventos que não mudam a situação: registrados (processado) e a compra continua pendente, sem conta.
+        Assert.True(await Enviar("evt_05b708f961d739ea7eba7e4db318f621&30036396", "PAYMENT_CREATED", "PENDING"));
+        Assert.True(await Enviar("evt_bdaf5c611b55dc82906787d5bfe1e5e2&30036495", "PAYMENT_CHECKOUT_VIEWED", "PENDING"));
+        Assert.Equal(SituacoesDaCompraV1.Pendente, (await CompraAsync(api, criado.Compra!)).Situacao);
+        Assert.DoesNotContain(NoBanco(api, db => db.Usuarios.Select(u => u.Login).ToList()), l => l == "rui@solo.com");
+
+        // O CONFIRMED do cartão aprovado: a compra paga e a conta ativa no plano comprado, com o link da senha.
+        Assert.True(await Enviar("evt_15e444ff9b9ab9ec29294aa1abe68025&30036793", EventosDoAsaas.PagamentoConfirmado, "CONFIRMED", "2026-12-19"));
+        Assert.Equal(SituacoesDaCompraV1.Paga, (await CompraAsync(api, criado.Compra!)).Situacao);
+        Assert.Equal(PlanosV1.Pro, (await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!.Single(u => u.Login == "rui@solo.com").Plano);
+        Assert.Single(api.Emails.Mensagens, m => m.Para == "rui@solo.com");
+
+        // O reenvio do mesmo evento (o painel do Asaas reenvia) e o RECEIVED de depois: nada de segunda ativação.
+        Assert.False(await Enviar("evt_15e444ff9b9ab9ec29294aa1abe68025&30036793", EventosDoAsaas.PagamentoConfirmado, "CONFIRMED", "2026-12-19"));
+        Assert.True(await Enviar("evt_d26e303b238e509335ac9ba210e51b0f&30039999", EventosDoAsaas.PagamentoRecebido, "RECEIVED", "2026-12-19"));
+        Assert.Equal(4, NoBanco(api, db => db.EventosDePagamento.Count()));
+        Assert.Equal(1, NoBanco(api, db => db.Empresas.Count(e => e.Individual)));
+        Assert.Single(api.Emails.Mensagens, m => m.Para == "rui@solo.com");
+    }
+
     [Fact]
     public async Task Webhook_de_vencimento_estorno_e_remocao_atualiza_a_situacao_sem_ativar()
     {
