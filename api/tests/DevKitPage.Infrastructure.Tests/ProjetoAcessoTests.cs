@@ -17,10 +17,7 @@ public sealed class ProjetoAcessoTests
         {
             var db = sp.GetRequiredService<DevKitPageDb>();
             await db.GetService<IMigrator>().MigrateAsync("20261105060000_DesignAcesso");
-            var u = new Usuario { Login = "dono", Papel = "dev", CriadoEmUtc = DateTime.UtcNow };
-            db.Usuarios.Add(u);
-            await db.SaveChangesAsync();
-            var id = u.Id;
+            var id = await UsuarioDaBaseAntiga.InserirAsync(db, "dono");
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO ProjetosCompartilhados
                 (Id, Espaco, Nivel, Time, UsuarioId, Slug, Nome, Repositorios, Branch, SemanaConvertida, Definicao, Anexos,

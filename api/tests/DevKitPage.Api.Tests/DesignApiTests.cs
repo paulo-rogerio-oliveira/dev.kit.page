@@ -96,9 +96,9 @@ public sealed class DesignApiTests : IDisposable
     {
         var (ana, bia, _, caio) = await EmpresasAsync();
         var proposta = Png(semente: 7);
-        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 6), numero: 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", proposta, numero: 2, tipo: "proposta", basis: 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("home", Png(semente: 8), numero: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 6), numero: 1, nivel: "empresa"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("checkout", proposta, numero: 2, tipo: "proposta", basis: 1, nivel: "empresa"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("home", Png(semente: 8), numero: 1, nivel: "empresa"))).StatusCode);
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(proposta)).ToLowerInvariant();
         var pedido = new PedidoDePropostasV1([
             new ReferenciaDePropostaV1(DesignV1.IdentidadeDoCache("github.com/acme/portal"), "checkout", 2, hash),
@@ -134,7 +134,7 @@ public sealed class DesignApiTests : IDisposable
         var (ana, bia, _, _) = await EmpresasAsync();
         var png = Png(1440, 900);
 
-        var resposta = await ana.PostAsync("/api/design/versoes", Envio("checkout", png, numero: 1));
+        var resposta = await ana.PostAsync("/api/design/versoes", Envio("checkout", png, numero: 1, nivel: "empresa"));
         Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
         var enviada = (await resposta.Content.ReadFromJsonAsync<VersaoEnviadaV1>())!;
         Assert.True(enviada.Nova);
@@ -143,7 +143,7 @@ public sealed class DesignApiTests : IDisposable
         Assert.Equal(resposta.Headers.Location!.ToString(), enviada.Versao.Link);
 
         // Outro branch do MESMO repositório (escrito de outro jeito) cai no mesmo projeto: o branch é atributo.
-        var outroBranch = await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 2), tipo: "proposta", basis: 1,
+        var outroBranch = await ana.PostAsync("/api/design/versoes", Envio("checkout", Png(semente: 2), tipo: "proposta", basis: 1, nivel: "empresa",
             repositorio: "git@github.com:Acme/Portal.git", branch: "feature/dev/semana4"));
         Assert.Equal(HttpStatusCode.Created, outroBranch.StatusCode);
         var projeto = Assert.Single(await ProjetosAsync(ana));
@@ -346,10 +346,10 @@ public sealed class DesignApiTests : IDisposable
     public async Task O_leitor_e_quem_nao_tem_acesso_nao_enviam_e_a_recusa_diz_o_usuario_o_projeto_e_o_papel()
     {
         var (ana, bia, gestor, _) = await EmpresasAsync();
-        var projeto = await ProjetoDaAnaAsync(ana);
+        var projeto = await ProjetoDaAnaAsync(ana, nivel: "empresa"); // (projeto sync) o envio sem nível é do usuário: o compartilhado pede o nível
 
         // Sem acesso: 403 com o motivo, no lugar do conflito sem causa — e nada é gravado.
-        var semAcesso = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 50)));
+        var semAcesso = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 50), nivel: "empresa"));
         Assert.Equal(HttpStatusCode.Forbidden, semAcesso.StatusCode);
         var motivo = await semAcesso.Content.ReadAsStringAsync();
         Assert.Contains("O usuário bia@a.com não pode enviar versões ao projeto de design https://github.com/acme/portal", motivo);
@@ -359,7 +359,7 @@ public sealed class DesignApiTests : IDisposable
 
         // Leitora: vê e baixa, mas não envia.
         await ConcederAsync(ana, projeto, "bia@a.com", "leitor");
-        var leitora = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 51)));
+        var leitora = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 51), nivel: "empresa"));
         Assert.Equal(HttpStatusCode.Forbidden, leitora.StatusCode);
         Assert.Contains("tem o papel leitor", await leitora.Content.ReadAsStringAsync());
         Assert.Single(Assert.Single(await ProjetosAsync(bia)).Telas[0].Versoes);
@@ -367,12 +367,12 @@ public sealed class DesignApiTests : IDisposable
         // Editora: envia, e a versão fica no projeto da dona.
         var daBia = Assert.Single((await AcessosAsync(ana, projeto)).Acessos).Usuario.Id;
         await ana.PutAsJsonAsync($"/api/design/projetos/{projeto}/acessos/{daBia}", new ConcessaoDeAcessoV1(null, "editor"));
-        var editora = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 52)));
+        var editora = await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 52), nivel: "empresa"));
         Assert.Equal(HttpStatusCode.Created, editora.StatusCode);
         Assert.Equal(projeto, (await editora.Content.ReadFromJsonAsync<VersaoEnviadaV1>())!.Projeto);
 
         // O gestor também precisa do acesso para enviar.
-        Assert.Equal(HttpStatusCode.Forbidden, (await gestor.PostAsync("/api/design/versoes", Envio("home", Png(semente: 53)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestor.PostAsync("/api/design/versoes", Envio("home", Png(semente: 53), nivel: "empresa"))).StatusCode);
     }
 
     [Fact]

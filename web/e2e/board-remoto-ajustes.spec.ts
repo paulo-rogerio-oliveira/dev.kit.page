@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /**
@@ -21,7 +21,8 @@ async function devComSessao(request: APIRequestContext) {
     headers: { Authorization: `Bearer ${token}` },
     data: { login: `board-ajustes-${Date.now()}`, nome: 'Pessoa Demonstração Board', papel: 'dev' },
   });
-  const { usuario: { login }, senhaTemporaria } = await criado.json();
+  const { usuario: { id: idDoUsuario, login }, senhaTemporaria } = await criado.json();
+  await definirPlano(request, idDoUsuario); // (projeto sync) o Remote control é do Pro
   const temporaria = await request.post(`${API}/api/auth/login`, { data: { login, senha: senhaTemporaria } });
   const troca = await request.post(`${API}/api/auth/trocar-senha`, {
     headers: { Authorization: `Bearer ${(await temporaria.json()).token}` }, data: { senhaAtual: senhaTemporaria, novaSenha: NOVA_SENHA },

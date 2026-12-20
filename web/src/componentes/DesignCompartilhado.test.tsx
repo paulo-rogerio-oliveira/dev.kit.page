@@ -133,3 +133,16 @@ describe('Design compartilhado (US #669)', () => {
     expect(await screen.findByText('Esta versão de design não existe mais, ou não é do seu escopo.')).toBeInTheDocument();
   });
 });
+
+describe('Escopo padrão do Design (projeto sync, item 2)', () => {
+  it('no /design do usuário com empresa, abre nos projetos dele (o envio sem nível grava no nível do usuário)', async () => {
+    renderizar('/design', { ...tokenDoDev(), empresa: 'Empresa A' });
+    const escopo = await screen.findByRole('group', { name: 'Escopo' });
+    await waitFor(() => expect(within(escopo).getByRole('button', { name: 'Minhas' })).toHaveAttribute('aria-pressed', 'true'));
+  });
+  it('a aba Design da empresa continua abrindo no escopo da empresa', async () => {
+    renderizar('/empresa/conhecimento?aba=design', tokenDoGestor());
+    const escopo = await screen.findByRole('group', { name: 'Escopo' });
+    await waitFor(() => expect(within(escopo).getByRole('button', { name: 'Empresa' })).toHaveAttribute('aria-pressed', 'true'));
+  });
+});

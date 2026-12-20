@@ -17,6 +17,45 @@ export interface LoginResponse {
   /** Ausente numa sessão gravada antes da US #381: vale como admin. */
   papel?: Papel;
   empresa?: string | null;
+  /** (projeto sync) O plano do usuário; ausente numa sessão gravada antes dos planos — vale o Básico, o padrão da API. */
+  plano?: PlanoDoUsuario;
+  /** (projeto sync) O que o plano libera no site; o admin recebe todos. Ausente, sai do plano. */
+  recursos?: RecursoDoPlano[];
+}
+
+/** (projeto sync) Os planos do usuário: o Básico é o dev.kit na máquina; o Pro libera os recursos do site. */
+export type PlanoDoUsuario = 'basico' | 'pro';
+
+/** (projeto sync) Os recursos do Pro: o Remote control (o controle remoto), os Projetos e o Design sincronizados. */
+export type RecursoDoPlano = 'controle-remoto' | 'projetos' | 'design';
+
+/** (projeto sync) A periodicidade da compra. */
+export type PeriodicidadeDoPlano = 'mensal' | 'anual';
+
+/** (projeto sync) O preço de um plano numa periodicidade, em reais, gravado pelo admin (GET /api/planos/precos). */
+export interface PrecoDoPlano {
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  moeda: string;
+  alteradoEm: string;
+  /** Só na resposta ao admin. */
+  alteradoPor?: string | null;
+}
+
+/** (projeto sync) Um usuário na aba Planos do admin (GET /api/planos). */
+export interface UsuarioDoPlano {
+  id: number;
+  login: string;
+  nome: string;
+  papel: Papel;
+  empresaId: number | null;
+  empresa: string | null;
+  plano: PlanoDoUsuario;
+  recursos: RecursoDoPlano[];
+  /** A última troca; nula em quem nunca trocou (o Básico do cadastro ou da migração). */
+  alteradoEm: string | null;
+  alteradoPor: string | null;
 }
 
 export interface MaquinaResumo {
@@ -610,6 +649,10 @@ export interface Conta {
   /** O portal do gateway — só na conta individual. */
   urlGerenciarAssinatura: string | null;
   loginObrigatorio: boolean;
+  /** (projeto sync) O plano do usuário; ausente numa API anterior aos planos. */
+  plano?: PlanoDoUsuario;
+  /** (projeto sync) O que o plano libera; o admin tem todos. */
+  recursos?: RecursoDoPlano[] | null;
 }
 
 /** A empresa vista pelo gestor (GET /api/empresa). */

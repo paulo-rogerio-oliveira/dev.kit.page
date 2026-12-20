@@ -1,10 +1,10 @@
 {
   "id": "/board",
-  "name": "dev.kit — Board",
+  "name": "dev.kit — Remote control",
   "short_name": "dev.kit",
   "description": "Acompanhe e comande suas máquinas, pendências e projetos.",
   "lang": "pt-BR",
-  "start_url": "/board",
+  "start_url": "/remote-control",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f7f8fa",

@@ -10,7 +10,7 @@ public static class EndpointsDoPush
     {
         // A política fallback global também recusa a troca de senha pendente; a política default não a substitui.
         var grupo = app.MapGroup("/api/remoto/push").WithTags("Push do Board")
-            .RequireRateLimiting(LimiteDeTaxa.PoliticaDaConversa);
+            .RequireRateLimiting(LimiteDeTaxa.PoliticaDaConversa).ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
         grupo.AddEndpointFilter(async (contexto, proximo) =>
         {
             contexto.HttpContext.Response.Headers.CacheControl = "no-store";

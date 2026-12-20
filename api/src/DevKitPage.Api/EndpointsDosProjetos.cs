@@ -9,7 +9,7 @@ public static class EndpointsDosProjetos
     public static void MapearProjetos(this IEndpointRouteBuilder app)
     {
         app.MapearMatrix();
-        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos");
+        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos").ExigirPlanoPro(PlanosV1.RecursoProjetos);
         grupo.MapearAcessosDosProjetos();
         grupo.MapGet("/recursos", () => Results.Ok(new { recursos = new[] { CicloDosItensV1.Recurso } }));
         grupo.MapPost("/importar-decisoes", (EnvioDeProjetoV1 envio, HttpRequest request, ClaimsPrincipal quem,

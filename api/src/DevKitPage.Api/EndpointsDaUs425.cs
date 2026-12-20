@@ -181,12 +181,20 @@ public static class EndpointsDaUs425
     {
         var grupo = app.MapGroup("/api/pagamentos").WithTags("Pagamentos");
 
-        grupo.MapPost("/checkout", (CheckoutV1? pedido, IPagamentos pagamentos) =>
+        // (projeto sync) O plano e a periodicidade escolhidos, e o PREÇO GRAVADO pelo admin: o corpo não tem preço, e um valor
+        // que o cliente mande a mais é ignorado. Sem o preço daquele plano e periodicidade, 409 (preco-indefinido).
+        grupo.MapPost("/checkout", async (CheckoutV1? pedido, IPagamentos pagamentos, CancellationToken ct) =>
         {
             var email = RegrasDaConta.Email(pedido?.Email);
             if (pedido is null || !ValidadorDeDemonstracao.EmailValido(email) || string.IsNullOrWhiteSpace(pedido.Plano) || pedido.Plano.Length > ValidadorDeEmpresa.TamanhoMaximoDoPlano)
                 return Results.Problem("Informe um e-mail válido e o plano.", statusCode: StatusCodes.Status400BadRequest);
-            return Results.Ok(pagamentos.Checkout(pedido));
+            if (RegrasDosPlanos.DoCheckout(pedido.Plano, pedido.Periodicidade) is not { } escolha)
+                return Results.Problem($"O plano é um de: {string.Join(", ", PlanosV1.Todos)}; a periodicidade, uma de: {string.Join(", ", PlanosV1.Periodicidades)}.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            return await pagamentos.CheckoutAsync(pedido, escolha.Plano, escolha.Periodicidade, ct) is { } criado
+                ? Results.Ok(criado)
+                : Results.Problem("O preço deste plano ainda não foi definido. Tente de novo mais tarde.", statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["codigo"] = PlanosV1.CodigoPrecoIndefinido });
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
         grupo.MapPost("/webhook", async (HttpContext http, IOptions<OpcoesDePagamento> opcoes, IPagamentos pagamentos, TimeProvider relogio, CancellationToken ct) =>

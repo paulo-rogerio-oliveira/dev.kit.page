@@ -270,7 +270,8 @@ public sealed class ProjetosCompatibilidadeApiTests : IDisposable
     {
         var (ana, bia, _, _) = await EmpresasAsync();
 
-        var criacao = await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador"));
+        // (projeto sync) O envio sem nível é do usuário: o projeto compartilhado com a editora pede o nível empresa.
+        var criacao = await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", nivel: "empresa"));
         Assert.Equal(HttpStatusCode.Created, criacao.StatusCode);
         var criado = (await criacao.Content.ReadFromJsonAsync<ProjetoV1>())!;
         Assert.Equal(("empresa", 1, 2, "feature/dev/projeto-orquestrador"), (criado.Nivel, criado.Versao, criado.Itens.Count, criado.Branch));
@@ -280,15 +281,15 @@ public sealed class ProjetosCompatibilidadeApiTests : IDisposable
         await ana.PostAsJsonAsync($"/api/projetos/{criado.Id}/acessos", new ConcessaoDeAcessoV1("bia@a.com", "editor"));
         // Bia, editora, lê e regrava; Ana, com a versão velha, recebe conflito.
         var lido = Assert.Single(await ListarAsync(bia));
-        var regravacao = await bia.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", versao: lido.Versao, itens: [Item(1)]));
+        var regravacao = await bia.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", nivel: "empresa", versao: lido.Versao, itens: [Item(1)]));
         Assert.Equal(HttpStatusCode.OK, regravacao.StatusCode);
         Assert.Equal(2, (await regravacao.Content.ReadFromJsonAsync<ProjetoV1>())!.Versao);
 
-        var velha = await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", versao: 1));
+        var velha = await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", nivel: "empresa", versao: 1));
         Assert.Equal(HttpStatusCode.Conflict, velha.StatusCode);
 
         // Criar de novo o mesmo slug, sem versão, também é conflito: o dev.kit relê antes.
-        Assert.Equal(HttpStatusCode.Conflict, (await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ana.PutAsJsonAsync("/api/projetos", Projeto("orquestrador", nivel: "empresa"))).StatusCode);
     }
 
     [Fact]

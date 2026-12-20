@@ -127,6 +127,10 @@ public interface IPagamentos
     /// </summary>
     Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct);
 
-    /// <summary>Para onde o comprador vai: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
-    CheckoutCriadoV1 Checkout(CheckoutV1 pedido);
+    /// <summary>
+    /// Para onde o comprador vai: o checkout do gateway, ou o simulado (sem gateway configurado), com o plano, a periodicidade e
+    /// o PREÇO GRAVADO pelo admin (projeto sync) — nunca um valor do cliente. Os do pedido chegam JÁ resolvidos
+    /// (<see cref="RegrasDosPlanos.DoCheckout"/>); sem o preço gravado, nulo (o 409 <c>preco-indefinido</c>).
+    /// </summary>
+    Task<CheckoutCriadoV1?> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct);
 }

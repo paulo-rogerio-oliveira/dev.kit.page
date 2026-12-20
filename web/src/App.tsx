@@ -20,12 +20,14 @@ import { Relatos } from './paginas/Relatos';
 import { Design, VersaoDoDesign } from './paginas/Design';
 import { Projetos } from './paginas/Projetos';
 import { Board } from './paginas/Board';
-import { inicioDaSessao, podeAbrir } from './navegacao';
+import { Planos } from './paginas/Planos';
+import { RecursoDoPro } from './componentes/Plano';
+import { inicioDaSessao, podeAbrir, ROTA_DO_REMOTE_CONTROL } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
  * pendente, só a troca é acessível — a mesma regra que a API aplica (403). Quem não pode abrir a rota volta ao
- * INÍCIO DO PERFIL (inicioDaSessao): o usuário (papel dev) ao Board; o gestor e o admin ao Uso (/dashboard).
+ * INÍCIO DO PERFIL (inicioDaSessao): o usuário (papel dev) à Minha conta (projeto sync); o gestor e o admin ao Uso (/dashboard).
  * `soAdmin` (US #381) é do admin; `doPainel` (US #405) é do painel, onde o dev não entra; `soGestor` (US #425) é a
  * administração da empresa; `daEmpresa` (US #491) é de quem é DA empresa — o gestor e o dev —, e não do admin.
  */
@@ -50,6 +52,26 @@ export function RotaProtegida({ children, permiteTrocaPendente = false, soAdmin 
   if (soGestor && papelDa(sessao) !== 'gestor') return <Navigate to={inicio} replace />;
   if (daEmpresa && papelDa(sessao) === 'admin') return <Navigate to={inicio} replace />;
   return <>{children}</>;
+}
+
+/**
+ * (projeto sync) O Board do site virou o Remote control: o /board antigo (links, notificações e o app instalado) leva a
+ * /remote-control com a mesma query e o mesmo hash (a notificação, a aba, a máquina).
+ */
+function BoardAntigo() {
+  const local = useLocation();
+  return <Navigate to={`${ROTA_DO_REMOTE_CONTROL}${local.search}${local.hash}`} replace />;
+}
+
+/**
+ * O catálogo: a vitrine é pública (a landing leva a ela), mas não é do usuário logado (projeto sync): o papel dev volta ao
+ * início com o aviso de acesso negado, como numa rota protegida. O gestor e o admin continuam.
+ */
+function CatalogoDoSite() {
+  const { sessao } = useSessao();
+  const local = useLocation();
+  if (sessao && !sessao.deveTrocarSenha && !podeAbrir(sessao, local.pathname)) return <Navigate to={inicioDaSessao(sessao)} replace state={{ acessoNegado: true }} />;
+  return <Catalogo />;
 }
 
 function FocoDaRota() {
@@ -89,7 +111,7 @@ export function App() {
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/catalogo" element={<Catalogo />} />
+      <Route path="/catalogo" element={<CatalogoDoSite />} />
       <Route path="/aderir" element={<Aderir />} />
       <Route path="/definir-senha" element={<DefinirSenha />} />
       <Route path="/comprar" element={<Comprar />} />
@@ -99,6 +121,8 @@ export function App() {
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />
       <Route path="/empresas" element={<RotaProtegida soAdmin><Empresas /></RotaProtegida>} />
       <Route path="/usuarios" element={<RotaProtegida soAdmin><Usuarios /></RotaProtegida>} />
+      {/* (projeto sync) A aba Planos: os planos dos usuários e os preços — só do admin. */}
+      <Route path="/planos" element={<RotaProtegida soAdmin><Planos /></RotaProtegida>} />
       {/* A página das releases do básico (US #425) virou a aba Releases do /catalogo (US #461): o link antigo leva para lá. */}
       <Route path="/catalogo-base" element={<RotaProtegida soAdmin><Navigate to="/catalogo?aba=releases" replace /></RotaProtegida>} />
       <Route path="/empresa/usuarios" element={<RotaProtegida soGestor><EmpresaUsuarios /></RotaProtegida>} />
@@ -106,11 +130,13 @@ export function App() {
       <Route path="/empresa/conhecimento" element={<RotaProtegida daEmpresa><EmpresaConhecimento /></RotaProtegida>} />
       {/* Os relatos dos usuários (US #602): do painel — o admin geral vê todos, o gestor os da empresa dele; o dev vai à conta. */}
       <Route path="/relatos" element={<RotaProtegida doPainel><Relatos /></RotaProtegida>} />
-      {/* O design compartilhado (US #669): de todo usuário logado (sem empresa, o nível usuário) e o link estável da PR. */}
-      <Route path="/design" element={<RotaProtegida><Design /></RotaProtegida>} />
-      <Route path="/projetos" element={<RotaProtegida><Projetos /></RotaProtegida>} />
-      <Route path="/board" element={<RotaProtegida><Board /></RotaProtegida>} />
-      <Route path="/design/:projeto/:tela/:versao" element={<RotaProtegida><VersaoDoDesign /></RotaProtegida>} />
+      {/* O design compartilhado (US #669) e o link estável da PR; os Projetos; o Remote control (o Board do site renomeado).
+          (projeto sync) Os três são do plano Pro: no Básico, o cartão do recurso Pro, sem chamar a API do recurso. */}
+      <Route path="/design" element={<RotaProtegida><RecursoDoPro recurso="design"><Design /></RecursoDoPro></RotaProtegida>} />
+      <Route path="/projetos" element={<RotaProtegida><RecursoDoPro recurso="projetos"><Projetos /></RecursoDoPro></RotaProtegida>} />
+      <Route path={ROTA_DO_REMOTE_CONTROL} element={<RotaProtegida><RecursoDoPro recurso="controle-remoto"><Board /></RecursoDoPro></RotaProtegida>} />
+      <Route path="/board" element={<BoardAntigo />} />
+      <Route path="/design/:projeto/:tela/:versao" element={<RotaProtegida><RecursoDoPro recurso="design"><VersaoDoDesign /></RecursoDoPro></RotaProtegida>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></>
   );

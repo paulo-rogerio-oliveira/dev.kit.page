@@ -1,20 +1,29 @@
-import type { LoginResponse, Papel } from './api/tipos';
+import type { LoginResponse, Papel, RecursoDoPlano } from './api/tipos';
+import { liberaRecurso } from './planos';
+
+/** (projeto sync) A rota do Remote control — o Board do site renomeado; o Board do app desktop não muda de nome. */
+export const ROTA_DO_REMOTE_CONTROL = '/remote-control';
+/** O caminho antigo do Board do site: os links, as notificações e o app instalado continuam chegando por ele. */
+export const ROTA_ANTIGA_DO_BOARD = '/board';
 
 /**
  * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
- * `gestao` vira Administração para o admin e Empresa para o gestor e o usuário; `nomes` troca o rótulo por papel.
+ * `gestao` vira Administração para o admin e Empresa para o gestor; `nomes` troca o rótulo por papel; `recurso` é o
+ * recurso do plano Pro (projeto sync): no Básico o destino continua no menu, marcado PRO, e abre o cartão do recurso Pro.
+ * O Catálogo e Repositórios e convenções não são do usuário (projeto sync): ficam para o gestor e o admin.
  */
 export const destinos = [
-  { caminho: '/board', nome: 'Board', grupo: 'trabalho' },
-  { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho' },
-  { caminho: '/design', nome: 'Design', grupo: 'trabalho' },
-  { caminho: '/catalogo', nome: 'Catálogo', grupo: 'trabalho' },
+  { caminho: ROTA_DO_REMOTE_CONTROL, nome: 'Remote control', grupo: 'trabalho', recurso: 'controle-remoto' },
+  { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho', recurso: 'projetos' },
+  { caminho: '/design', nome: 'Design', grupo: 'trabalho', recurso: 'design' },
+  { caminho: '/catalogo', nome: 'Catálogo', papeis: ['admin', 'gestor'], grupo: 'trabalho' },
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/planos', nome: 'Planos', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'], grupo: 'gestao' },
-  { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor', 'dev'], grupo: 'gestao' },
+  { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/relatos', nome: 'Relatos', papeis: ['admin', 'gestor'], grupo: 'gestao' },
   { caminho: '/conta', nome: 'Minha conta', grupo: 'conta' },
 ] as const;
@@ -22,8 +31,9 @@ export const destinos = [
 export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
 
 /** O perfil que o topo mostra: o papel dev é o Usuário. */
-export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string }> = {
-  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/board' },
+export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string; ordem?: readonly string[] }> = {
+  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control.
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL] },
   gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
   admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
 };
@@ -31,9 +41,19 @@ export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMen
 export function papelDaNavegacao(sessao: LoginResponse): Papel {
   return sessao.papel ?? (sessao.ehAdmin ? 'admin' : 'gestor');
 }
-/** O início do perfil: o usuário no Board; o gestor e o admin no Uso (/dashboard). */
+/** O início do perfil: o usuário na Minha conta (projeto sync); o gestor e o admin no Uso (/dashboard). */
 export function inicioDaSessao(sessao: LoginResponse): string {
   return (PERFIS[papelDaNavegacao(sessao)] ?? PERFIS.dev).inicio;
+}
+/** O recurso do plano Pro de um caminho (o Remote control, os Projetos e o Design, inclusive a versão); nulo nos outros. */
+export function recursoDoCaminho(caminho: string): RecursoDoPlano | null {
+  const destino = destinoDoCaminho(caminho);
+  return destino && 'recurso' in destino ? destino.recurso : null;
+}
+/** Se o destino é do Pro e a sessão está no Básico: o menu o marca PRO, e a rota abre o cartão do recurso Pro. */
+export function exigePro(sessao: LoginResponse, caminho: string): boolean {
+  const recurso = recursoDoCaminho(caminho);
+  return recurso !== null && !liberaRecurso(sessao, recurso);
 }
 export function perfilDaSessao(sessao: LoginResponse) {
   const papel = papelDaNavegacao(sessao);
@@ -53,15 +73,21 @@ export function tituloDoGrupo(sessao: LoginResponse, grupo: GrupoDoMenu): string
 }
 /** O menu agrupado na ordem do perfil, só com os destinos que a sessão pode abrir (podeAbrir). */
 export function menuDaSessao(sessao: LoginResponse) {
-  return perfilDaSessao(sessao).grupos.map(grupo => ({
+  const { grupos, ordem = [] } = perfilDaSessao(sessao);
+  // A ordem própria do perfil vem primeiro; os demais destinos seguem a ordem da lista.
+  const posicao = (caminho: string) => (ordem.includes(caminho) ? ordem.indexOf(caminho) : ordem.length);
+  const ordenados = [...destinos].sort((a, b) => posicao(a.caminho) - posicao(b.caminho));
+  return grupos.map(grupo => ({
     grupo,
     titulo: tituloDoGrupo(sessao, grupo),
-    destinos: destinos.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
-      .map(d => ({ caminho: d.caminho, nome: nomeDoDestino(sessao, d.caminho)! })),
+    destinos: ordenados.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
+      .map(d => ({ caminho: d.caminho, nome: nomeDoDestino(sessao, d.caminho)!, pro: exigePro(sessao, d.caminho) })),
   })).filter(g => g.destinos.length > 0);
 }
+/** O destino de um caminho; o /board antigo é o Remote control (o redirecionamento conserva a query e o hash). */
 export function destinoDoCaminho(caminho: string) {
-  return destinos.find(d => d.caminho === caminho || (d.caminho === '/design' && /^\/design\/[^/]+\/[^/]+\/v?\d+$/i.test(caminho)));
+  const atual = caminho === ROTA_ANTIGA_DO_BOARD ? ROTA_DO_REMOTE_CONTROL : caminho;
+  return destinos.find(d => d.caminho === atual || (d.caminho === '/design' && /^\/design\/[^/]+\/[^/]+\/v?\d+$/i.test(atual)));
 }
 export function podeAbrir(sessao: LoginResponse, caminho: string): boolean {
   const destino = destinoDoCaminho(caminho);

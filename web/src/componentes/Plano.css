@@ -1,0 +1,25 @@
+/* (projeto sync, item 2) O plano do usuário: o cartão Plano da Minha conta (proposta navegacao-usuario v006) e o cartão do
+   recurso Pro (proposta board-usuario v004). Os selos reusam o .perfil-selo do topo. */
+.secao-do-plano .plano-titulo { display: flex; align-items: center; gap: 10px; }
+.conta .cartao.secao-do-plano .plano-titulo { font-size: 1.6rem; }
+.secao-do-plano .plano-titulo .perfil-selo { font-size: 0.75rem; }
+.plano-itens { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.plano-item { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; color: var(--texto); }
+.plano-item .perfil-selo { padding: 1px 8px; font-size: 0.75rem; vertical-align: 1px; }
+.plano-marca { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--neutro-tinta);
+  color: var(--texto-2); font-size: 0.75rem; font-weight: 800; line-height: 1; }
+.plano-item.incluido .plano-marca { background: var(--sucesso-tinta); color: var(--sucesso); }
+.plano-chamada { margin: 0; color: var(--texto-2); font-size: 0.875rem; }
+
+.recurso-pro { max-width: 760px; padding: 32px 38px; }
+.recurso-pro-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 1.375rem; font-weight: 900; }
+.recurso-pro-titulo .perfil-selo { font-size: 0.78rem; font-weight: 700; }
+.recurso-pro-texto { margin: 0 0 18px; color: var(--texto-2); line-height: 1.55; }
+.recurso-pro-lista { list-style: none; margin: 22px 0 20px; padding: 0; display: grid; gap: 10px; }
+.recurso-pro-lista li { display: flex; align-items: center; gap: 10px; }
+.recurso-pro .plano-chamada { margin-bottom: 18px; }
+.recurso-pro-acoes { display: flex; flex-wrap: wrap; gap: 12px; }
+
+@media (max-width: 900px) {
+  .recurso-pro { padding: 22px 20px; }
+}

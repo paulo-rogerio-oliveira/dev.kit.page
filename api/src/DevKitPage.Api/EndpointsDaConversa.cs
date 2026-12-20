@@ -29,7 +29,7 @@ public static class EndpointsDaConversa
 {
     public static void MapearConversa(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/remoto").WithTags("Controle remoto");
+        var grupo = app.MapGroup("/api/remoto").WithTags("Controle remoto").ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
 
         grupo.MapPost("/comandos", (HttpContext http, ClaimsPrincipal quem, IConversaRemota conversa, IOptions<OpcoesDoRemoto> opcoes, CancellationToken ct)
             => EndpointsDoRemoto.ComUsuario(quem, async usuario =>

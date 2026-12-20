@@ -49,7 +49,7 @@ public sealed class DesignAcessoTests
     public async Task A_migracao_reconhece_o_dono_e_deixa_editor_quem_ja_enviou_versoes()
     {
         // Uma base NOVA migrada só até antes do acesso (o SQLite não desfaz o AddColumn: não há Down a usar). A empresa e
-        // os usuários entram pelo modelo — as tabelas deles não mudam —; o design, pelo SQL do esquema antigo.
+        // os usuários e o design, pelo SQL do esquema antigo.
         await using var baseDeTeste = new BaseDeTeste();
         var (empresa, ana, bia, caio) = await baseDeTeste.ComAsync(async sp =>
         {
@@ -58,11 +58,11 @@ public sealed class DesignAcessoTests
             var acme = new Empresa { Nome = "Acme", Plano = "Empresarial", Assentos = 10, CodigoDeAdesao = "ACME-1", CriadaEmUtc = DateTime.UtcNow };
             db.Empresas.Add(acme);
             await db.SaveChangesAsync();
-            Usuario Dev(string login) => new() { Login = login, Papel = "dev", EmpresaId = acme.Id, CriadoEmUtc = DateTime.UtcNow };
-            var (a, b, c) = (Dev("ana"), Dev("bia"), Dev("caio"));
-            db.Usuarios.AddRange(a, b, c);
-            await db.SaveChangesAsync();
-            return (acme.Id, a.Id, b.Id, c.Id);
+            // Os usuários pelo SQL do esquema de então: o modelo de agora já tem o Plano (projeto sync), que esta base não tem.
+            var a = await UsuarioDaBaseAntiga.InserirAsync(db, "ana", empresaId: acme.Id);
+            var b = await UsuarioDaBaseAntiga.InserirAsync(db, "bia", empresaId: acme.Id);
+            var c = await UsuarioDaBaseAntiga.InserirAsync(db, "caio", empresaId: acme.Id);
+            return (acme.Id, a, b, c);
         });
 
         await baseDeTeste.ComAsync(async sp =>

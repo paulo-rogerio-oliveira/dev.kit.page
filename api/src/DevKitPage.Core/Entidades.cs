@@ -70,6 +70,41 @@ public sealed class Usuario
     /// renova já no próximo pedido do dev.kit, sem esperar o 7º dia.
     /// </summary>
     public DateTime? LicencaAlteradaEmUtc { get; set; }
+
+    /// <summary>
+    /// O plano do usuário (projeto sync): <c>basico</c> (o padrão do cadastro e da migração dos existentes) ou <c>pro</c>
+    /// (<c>PlanosV1</c>). Só o admin troca, e a API o confere a cada requisição das rotas do Pro — o token não o carrega.
+    /// </summary>
+    public string Plano { get; set; } = "basico";
+
+    /// <summary>A última troca de plano pelo admin; nula em quem nunca trocou.</summary>
+    public DateTime? PlanoAlteradoEmUtc { get; set; }
+
+    /// <summary>O login do admin da última troca de plano; vazio em quem nunca trocou.</summary>
+    public string PlanoAlteradoPor { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// O preço de um plano numa periodicidade (projeto sync), em reais, gravado pelo admin. O checkout lê daqui — nunca do cliente
+/// —, e a mudança vale para as compras novas e a próxima renovação: a cobrança já feita (o aviso do gateway) não muda.
+/// </summary>
+public sealed class PrecoDePlano
+{
+    public int Id { get; set; }
+
+    /// <summary>Um de <c>PlanosV1.Todos</c>.</summary>
+    public string Plano { get; set; } = string.Empty;
+
+    /// <summary>Uma de <c>PlanosV1.Periodicidades</c>.</summary>
+    public string Periodicidade { get; set; } = string.Empty;
+
+    /// <summary>O valor positivo em reais, com até duas casas.</summary>
+    public decimal Valor { get; set; }
+
+    public DateTime AlteradoEmUtc { get; set; }
+
+    /// <summary>O login do admin que gravou.</summary>
+    public string AlteradoPor { get; set; } = string.Empty;
 }
 
 /// <summary>Uma máquina com o dev.kit que envia telemetria. A chave só existe como hash.</summary>

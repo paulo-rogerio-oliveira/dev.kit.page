@@ -22,7 +22,7 @@ public static class EndpointsDosArtefatos
 
     public static void MapearArtefatos(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos");
+        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos").ExigirPlanoPro(PlanosV1.RecursoProjetos);
         grupo.MapGet("/{id:long}/artefatos/pedidos", (long id, int? limite, HttpRequest pedido, ClaimsPrincipal quem,
             IArtefatosDosProjetos artefatos, CancellationToken ct) => ComEscopo(quem, async e =>
         {
