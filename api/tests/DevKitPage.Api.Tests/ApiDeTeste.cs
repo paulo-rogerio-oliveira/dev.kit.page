@@ -160,6 +160,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Telemetria:MaxEventosPorLote", "50");
         builder.UseSetting("Jwt:Segredo", _comSegredo ? Segredo : string.Empty);
         builder.UseSetting("Demonstracoes:LimitePorMinuto", LimitePorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // (pagamento-asaas) Os segredos do Asaas vazios por padrão, como a REPO_KEY: a chave do sandbox na máquina de quem roda
+        // o teste (Pagamentos__Asaas__ApiKey/TokenDoWebhook) não liga o gateway; os testes do gateway os passam em _configuracao.
+        builder.UseSetting("Pagamentos:Asaas:ApiKey", string.Empty);
+        builder.UseSetting("Pagamentos:Asaas:TokenDoWebhook", string.Empty);
         foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string?>())
             builder.UseSetting(chave, valor);
     }
