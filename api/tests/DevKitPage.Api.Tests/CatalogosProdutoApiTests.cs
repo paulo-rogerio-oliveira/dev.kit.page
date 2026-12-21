@@ -76,6 +76,28 @@ public sealed partial class CatalogosApiTests
         Assert.Empty((await admin.GetFromJsonAsync<ItemEditavelV1[]>("/api/catalogos/regras-uau/itens"))!);
     }
 
+    /// <summary>
+    /// A publicação do dev.kit no catálogo da EMPRESA (POST /api/catalogo/empresa) passa pela mesma lista branca: a Rule com
+    /// produto fora dela é 400 e não entra na lista; a de produto válido é publicada com o campo.
+    /// </summary>
+    [Fact]
+    public async Task A_publicacao_no_catalogo_da_empresa_recusa_o_produto_fora_da_lista_branca()
+    {
+        var admin = await _api.AdminAsync();
+        var a = await ApiDeTeste.EmpresaAsync(admin, "Empresa A");
+        var (ana, _) = await _api.DevPorAdesaoAsync(a.CodigoDeAdesao, "ana@a.com");
+
+        var recusa = await ana.PostAsJsonAsync("/api/catalogo/empresa", new PublicacaoV1(TiposDeItem.Plan, "regra-csharp", "Regra", Rule("regra-csharp", "C#")));
+        var aceita = await ana.PostAsJsonAsync("/api/catalogo/empresa", new PublicacaoV1(TiposDeItem.Plan, "regra-uau", "Regra", Rule("regra-uau", "UAU 2.0 — Fiscal")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+        using (var problema = JsonDocument.Parse(await recusa.Content.ReadAsStringAsync()))
+            Assert.Equal(RegrasDosCatalogos.ProdutoInvalido, problema.RootElement.GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.Created, aceita.StatusCode);
+        var lista = (await ana.GetFromJsonAsync<ItemDaEmpresaV1[]>("/api/catalogo/empresa"))!;
+        Assert.Equal(new[] { "regra-uau" }, lista.Select(i => i.Nome));
+    }
+
     [Fact]
     public async Task O_produto_longo_demais_na_edicao_e_400_e_o_item_fica_como_estava()
     {
