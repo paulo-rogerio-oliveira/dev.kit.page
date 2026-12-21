@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import {
@@ -6,15 +6,15 @@ import {
   RECURSOS, SECOES, VIDEO_DO_HERO,
 } from '../conteudo/landing';
 import { podeAbrir } from '../navegacao';
-import { navegador, observadores } from '../testes/navegador';
+import { entregues, navegador, observadores } from '../testes/navegador';
 import { renderizar } from '../testes/renderizar';
-import { API, servidor, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
+import { API, downloads, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
 const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar'];
 const ROTAS_COM_LOGIN = ['/remote-control'];
-/** O endereço do teste grátis: o alias permanente do download, ABSOLUTO (o VITE_API_URL dos testes). */
-const DOWNLOAD = `${API}/api/versoes/ultima/download`;
+/** O teste grátis é um BOTÃO desde o new-direction (item 8): o zip exige o login, e um link direto não levaria o token. */
+const dialogo = () => screen.getByRole('dialog', { name: 'Baixar o dev.kit' });
 
 const hero = () => screen.getByRole('region', { name: 'Autonomia de agente, controle de desenvolvedor.' });
 const cabecalho = () => screen.getByRole('navigation', { name: 'Seções' });
@@ -38,8 +38,8 @@ describe('Landing (landing-2, item 1)', () => {
     for (const [nome, href] of [['Por que o dev.kit', '#beneficios'], ['Modos de uso', '#modos'], ['Recursos', '#recursos'], ['Planos', '#planos']])
       expect(within(cabecalho()).getByRole('link', { name: nome })).toHaveAttribute('href', href);
     expect(within(cabecalho()).getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
-    const testar = await within(cabecalho()).findByRole('link', { name: 'Testar grátis' });
-    expect(testar).toHaveAttribute('href', DOWNLOAD);
+    const testar = await within(cabecalho()).findByRole('button', { name: 'Testar grátis' });
+    await waitFor(() => expect(testar).toBeEnabled());
     expect(testar).toHaveClass('botao-primario');
     expect(cabecalho()).not.toHaveTextContent(/demonstração/i);
   });
@@ -50,8 +50,8 @@ describe('Landing (landing-2, item 1)', () => {
     expect(hero().querySelector('.secao-rotulo')).toHaveTextContent('Fábrica de software agêntica · .NET e React/Angular');
     expect(hero().querySelector('h1 .destaque')).toHaveTextContent(/^controle de desenvolvedor\.$/);
     expect(hero()).toHaveTextContent('Ele planeja, implementa, avalia e integra com Claude e Codex, e devolve o controle a você quando precisar.');
-    const testar = await within(hero()).findByRole('link', { name: 'Testar grátis por 14 dias' });
-    expect(testar).toHaveAttribute('href', DOWNLOAD);
+    const testar = await within(hero()).findByRole('button', { name: 'Testar grátis por 14 dias' });
+    await waitFor(() => expect(testar).toBeEnabled());
     expect(testar).toHaveClass('botao-primario');
     expect(testar).toHaveTextContent('Testar grátis por 14 dias →');
     expect(within(hero()).getByRole('link', { name: 'Por que o dev.kit' })).toHaveAttribute('href', '#beneficios');
@@ -187,7 +187,8 @@ describe('Landing (landing-2, item 1)', () => {
     renderizar('/');
 
     expect(chamadaFinal().querySelector('h2 .destaque')).toHaveTextContent(/^Termine com o projeto entregue\.$/);
-    expect(await within(chamadaFinal()).findByRole('link', { name: 'Testar grátis por 14 dias' })).toHaveAttribute('href', DOWNLOAD);
+    const testar = await within(chamadaFinal()).findByRole('button', { name: 'Testar grátis por 14 dias' });
+    await waitFor(() => expect(testar).toBeEnabled());
     expect(within(chamadaFinal()).getByRole('link', { name: 'Ver os planos' })).toHaveAttribute('href', '#planos');
     expect(chamadaFinal()).not.toHaveTextContent(/demonstração/i);
   });
@@ -216,10 +217,10 @@ describe('Landing (landing-2, item 1)', () => {
       expect(container, antiga).not.toHaveTextContent(antiga);
   });
 
-  it('todo link da landing leva a uma âncora que existe ou a uma rota do site; o externo é só o download da API', async () => {
+  it('todo link da landing leva a uma âncora que existe ou a uma rota do site; nenhum leva ao zip (que exige o login)', async () => {
     const { container } = renderizar('/');
-    // O download só vira link depois da versão: sem esperar por ele, o teste não conferiria o único endereço externo.
-    await within(hero()).findByRole('link', { name: 'Testar grátis por 14 dias' });
+    // O download só habilita depois da versão: esperando por ele, o teste confere a página já completa.
+    await waitFor(() => expect(within(hero()).getByRole('button', { name: 'Testar grátis por 14 dias' })).toBeEnabled());
 
     const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
     // Menos links que antes do landing-2: as abas 01–07 dos recursos saíram com as mídias.
@@ -232,7 +233,9 @@ describe('Landing (landing-2, item 1)', () => {
       else externos.push(href);
       if (ROTAS_COM_LOGIN.includes(href)) expect(link).toHaveTextContent(/^Entrar/);
     }
-    expect([...new Set(externos)]).toEqual([DOWNLOAD]);
+    // NEGATIVO (new-direction, item 8): nenhum link anônimo para o zip — o endereço sem o token receberia 401.
+    expect(externos).toEqual([]);
+    expect(container.querySelector('a[href*="/api/versoes/"]')).toBeNull();
     // O pular para o conteúdo usa a âncora do site: o FocoDaRota dá ao <main> o id conteudo-principal.
     expect(screen.getByRole('link', { name: 'Pular para o conteúdo' })).toHaveAttribute('href', '#conteudo-principal');
     expect(container.querySelector('main')).toHaveAttribute('id', 'conteudo-principal');
@@ -400,27 +403,130 @@ describe('Landing (landing-2, item 1)', () => {
   });
 });
 
-describe('o teste grátis é o download do dev.kit (US #405, anônimo desde a US #425, link copiável desde a US #467)', () => {
+describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, item 8; reverte o download anônimo da US #425)', () => {
   const nosPlanos = () => screen.getByRole('group', { name: 'Download do dev.kit: Testar grátis por 14 dias' });
+  const pronto = async (nome: string | RegExp = 'Testar grátis por 14 dias') => {
+    const botao = await within(hero()).findByRole('button', { name: nome });
+    await waitFor(() => expect(botao).toBeEnabled());
+    return botao;
+  };
 
-  it('nos planos, o Testar grátis por 14 dias traz a versão, a data, o tamanho e o endereço escrito para copiar', async () => {
+  it('nos planos, o Testar grátis traz a versão, a data, o tamanho e o cadastro curto — sem o endereço anônimo para copiar', async () => {
     renderizar('/');
 
-    const link = await within(nosPlanos()).findByRole('link', { name: 'Testar grátis por 14 dias' });
-    expect(link).toHaveAttribute('href', DOWNLOAD);
-    expect(nosPlanos()).toHaveTextContent('versão 136 · 09/10/2026 · 50,0 MB · 14 dias grátis, sem login');
-    expect(within(nosPlanos()).getByText(DOWNLOAD).tagName).toBe('CODE');
+    await waitFor(() => expect(within(nosPlanos()).getByRole('button', { name: 'Testar grátis por 14 dias' })).toBeEnabled());
+    expect(nosPlanos()).toHaveTextContent('versão 136 · 09/10/2026 · 50,0 MB · 14 dias grátis · com um cadastro curto');
+    expect(nosPlanos()).not.toHaveTextContent(/sem login/i);
+    expect(nosPlanos().querySelector('code')).toBeNull();
   });
 
-  it('o topo, o hero, os planos e a chamada final levam ao MESMO download, lido uma vez só', async () => {
+  it('NEGATIVO: sem login, o Testar grátis NÃO baixa — abre o Baixar o dev.kit no Criar cadastro, e nenhum pedido vai ao zip', async () => {
+    renderizar('/');
+
+    await userEvent.click(await pronto());
+
+    expect(dialogo()).toHaveTextContent('O app de teste é protegido: faça um cadastro curto e enviamos o link de download para o seu e-mail.');
+    expect(within(dialogo()).getByRole('tab', { name: 'Criar cadastro' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialogo()).getByRole('tab', { name: 'Já tenho conta · Entrar' })).toHaveAttribute('aria-selected', 'false');
+    expect(within(dialogo()).getByLabelText('Nome')).toHaveFocus();
+    expect(within(dialogo()).getByLabelText('E-mail')).toBeInTheDocument();
+    expect(within(dialogo()).getByRole('checkbox', { name: /Concordo em receber o link e os avisos do teste\. Os dados seguem a política de privacidade \(LGPD\)\./ })).not.toBeChecked();
+    expect(dialogo()).toHaveTextContent('14 dias grátis · Windows · o link vale por 24 h');
+    expect(downloads).toEqual([]);
+    expect(entregues.arquivos).toEqual([]);
+  });
+
+  it('o cadastro envia nome, e-mail e o aceite e mostra a confirmação com o e-mail inteiro, o Reenviar com espera e o Trocar o e-mail', async () => {
+    const longo = 'maria.fernanda.albuquerque.de.souza@construtora-exemplo-de-obras.com.br';
+    renderizar('/');
+    await userEvent.click(await pronto());
+
+    await userEvent.type(within(dialogo()).getByLabelText('Nome'), 'Maria Fernanda Albuquerque de Souza');
+    await userEvent.type(within(dialogo()).getByLabelText('E-mail'), longo);
+    await userEvent.click(within(dialogo()).getByRole('checkbox'));
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Enviar o link de download' }));
+
+    const confirmacao = await screen.findByRole('dialog', { name: 'Enviamos o link' });
+    expect(escritas).toContainEqual({ metodo: 'POST', caminho: '/api/conta/cadastro', corpo: { nome: 'Maria Fernanda Albuquerque de Souza', email: longo, aceite: true } });
+    expect(within(confirmacao).getByRole('status')).toHaveTextContent(`Enviamos o link de download para ${longo}`);
+    expect(confirmacao).toHaveTextContent('Abra o e-mail no computador em que vai usar o dev.kit: o link baixa o app de teste e vale por 24 h. Não chegou? Confira o spam.');
+    expect(within(confirmacao).getByRole('button', { name: /^Reenviar em 1:00|^Reenviar em 0:5\d/ })).toBeDisabled();
+
+    await userEvent.click(within(confirmacao).getByRole('button', { name: 'Trocar o e-mail' }));
+    expect(within(dialogo()).getByLabelText('E-mail')).toHaveValue(longo);
+    expect(within(dialogo()).getByRole('tab', { name: 'Criar cadastro' })).toHaveAttribute('aria-selected', 'true');
+    expect(downloads).toEqual([]);
+  });
+
+  it('a recusa do cadastro (o limite por IP) aparece no diálogo, sem ir à confirmação', async () => {
+    renderizar('/');
+    await userEvent.click(await pronto());
+
+    await userEvent.type(within(dialogo()).getByLabelText('Nome'), 'Ana');
+    await userEvent.type(within(dialogo()).getByLabelText('E-mail'), 'recusado@x.com');
+    await userEvent.click(within(dialogo()).getByRole('checkbox'));
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Enviar o link de download' }));
+
+    expect(await within(dialogo()).findByRole('alert')).toHaveTextContent('Muitos pedidos deste endereço. Tente de novo em um minuto.');
+    expect(screen.queryByRole('dialog', { name: 'Enviamos o link' })).toBeNull();
+  });
+
+  it('o Já tenho conta · Entrar faz o login de sempre e baixa com o token da sessão', async () => {
+    renderizar('/');
+    await userEvent.click(await pronto());
+
+    await userEvent.click(within(dialogo()).getByRole('tab', { name: 'Já tenho conta · Entrar' }));
+    await userEvent.type(within(dialogo()).getByLabelText('E-mail ou login'), 'ana.dev');
+    await userEvent.type(within(dialogo()).getByLabelText('Senha'), 'certa');
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Entrar e baixar' }));
+
+    await waitFor(() => expect(entregues.arquivos.map((a) => a.nome)).toEqual(['devkit-136.zip']));
+    expect(downloads).toEqual([`Bearer ${tokenDoDev().token}`]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('o Esc e o × fecham o diálogo sem baixar', async () => {
+    renderizar('/');
+    await userEvent.click(await pronto());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await userEvent.click(within(cabecalho()).getByRole('button', { name: 'Testar grátis' }));
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(downloads).toEqual([]);
+  });
+
+  it('logado, o topo, o hero, os planos e a chamada final baixam DIRETO, com o token da sessão — sem diálogo', async () => {
     renderizar('/', tokenDoDev());
 
-    const links = await screen.findAllByRole('link', { name: /^Testar grátis/ });
-    expect(links).toHaveLength(4);
-    for (const link of links) {
-      expect(link).toHaveAttribute('href', DOWNLOAD);
-      expect(link.getAttribute('href')).not.toContain('/136/');
-    }
+    const botoes = await screen.findAllByRole('button', { name: /^Testar grátis/ });
+    expect(botoes).toHaveLength(4);
+    await waitFor(() => expect(botoes[1]).toBeEnabled());
+    await userEvent.click(botoes[1]);
+
+    await waitFor(() => expect(entregues.arquivos.map((a) => a.nome)).toEqual(['devkit-136.zip']));
+    expect(downloads).toEqual([`Bearer ${tokenDoDev().token}`]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nosPlanos()).not.toHaveTextContent('cadastro curto');
+  });
+
+  it('a sessão vencida no download (401) encerra a sessão e abre o Entrar com o aviso', async () => {
+    servidor.use(http.get(`${API}/api/versoes/:versao/download`, () => new HttpResponse(null, { status: 401 })));
+    renderizar('/', tokenDoDev());
+
+    await userEvent.click(await pronto());
+
+    expect(await within(dialogo()).findByRole('status')).toHaveTextContent('A sua sessão venceu: entre de novo para baixar.');
+    expect(within(dialogo()).getByRole('tab', { name: 'Já tenho conta · Entrar' })).toHaveAttribute('aria-selected', 'true');
+    expect(entregues.arquivos).toEqual([]);
+  });
+
+  it('o link do e-mail (/?baixar=1) abre o diálogo no Entrar para quem não está logado', async () => {
+    renderizar('/?baixar=1');
+
+    expect(await screen.findByRole('dialog', { name: 'Baixar o dev.kit' })).toBeInTheDocument();
+    expect(within(dialogo()).getByRole('tab', { name: 'Já tenho conta · Entrar' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('com a atualização indisponível (503), nenhum Testar grátis vira link e a nota do hero diz por quê', async () => {

@@ -332,6 +332,42 @@ public static class RegrasDaConta
         return erros;
     }
 
+    /// <summary>Os erros por campo do cadastro avulso (new-direction, item 8); vazio quando ele pode seguir.</summary>
+    public static Dictionary<string, string[]> Validar(CadastroV1? cadastro)
+    {
+        var erros = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (cadastro is null)
+        {
+            erros["cadastro"] = ["O corpo do pedido é obrigatório."];
+            return erros;
+        }
+
+        var nome = (cadastro.Nome ?? string.Empty).Trim();
+        if (nome.Length == 0)
+            erros["nome"] = ["Informe o seu nome."];
+        else if (nome.Length > ValidadorDeUsuario.TamanhoMaximoDoNome)
+            erros["nome"] = [$"O nome tem até {ValidadorDeUsuario.TamanhoMaximoDoNome} caracteres."];
+        var email = Email(cadastro.Email);
+        if (email.Length is 0 or > ValidadorDeDemonstracao.TamanhoMaximoDoEmail || !ValidadorDeDemonstracao.EmailValido(email))
+            erros["email"] = ["Informe um e-mail válido."];
+        if (!cadastro.Aceite)
+            erros["aceite"] = ["Confirme que concorda em receber o link e os avisos do teste."];
+        return erros;
+    }
+
+    /// <summary>
+    /// A resposta do cadastro avulso: a MESMA exista ou não o e-mail (new-direction, item 8) — quem já tem conta recebe o
+    /// link no e-mail dele, e a tela não revela nada a quem só digitou o endereço.
+    /// </summary>
+    public static string CadastroFeito(string email, int horas)
+        => $"Enviamos o link de download para {Email(email)}. Ele vale {horas} horas.";
+
+    /// <summary>
+    /// O link de BAIXAR do e-mail do cadastro: a landing com <c>?baixar=1</c>, que abre o "Baixar o dev.kit" — sem login, no
+    /// Entrar; logado, o download sai direto pelo botão. O zip continua exigindo o login (nada assinado vai no e-mail).
+    /// </summary>
+    public static string LinkDoDownload(string urlDoSite) => $"{(urlDoSite ?? string.Empty).TrimEnd('/')}/?baixar=1";
+
     /// <summary>O token do link de definir a senha (vai no e-mail) e o hash dele (vai para o banco) — a mesma geração da chave da máquina.</summary>
     public static (string Token, string Hash) TokenDoLink() => ChaveDeMaquina.Gerar();
 

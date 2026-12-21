@@ -63,6 +63,13 @@ public interface IContas
     /// <summary>Manda um link novo ao e-mail, se ele existir — a resposta é a mesma de qualquer jeito.</summary>
     Task PedirLinkAsync(string email, CancellationToken ct);
 
+    /// <summary>
+    /// O cadastro avulso (new-direction, item 8), JÁ validado (<see cref="RegrasDaConta.Validar(CadastroV1?)"/>): cria o dev
+    /// SEM empresa (o login é o e-mail) e manda o link de definir a senha e o de baixar. O e-mail que já existe recebe os
+    /// links (menos o bloqueado pelo admin), e nada muda nele. A resposta é a mesma nos dois casos.
+    /// </summary>
+    Task<AdesaoFeitaV1> CadastrarAsync(CadastroV1 cadastro, CancellationToken ct);
+
     /// <summary>Define a senha pelo token do link (uso único, dentro da validade). Devolve o erro, ou vazio.</summary>
     Task<string> DefinirSenhaAsync(string token, string novaSenha, CancellationToken ct);
 

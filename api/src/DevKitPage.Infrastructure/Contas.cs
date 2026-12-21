@@ -32,8 +32,8 @@ internal static class Assentos
 }
 
 /// <summary>
-/// A conta do dev (US #425): a adesão por código e e-mail, o link de definir a senha (uso único, 24 h, só o hash no
-/// banco) e a conta de quem está logado. O link é a ÚNICA forma de o dev ganhar senha — nem a API, nem o gestor a
+/// A conta do dev (US #425): a adesão por código e e-mail, o cadastro avulso de quem quer testar (new-direction, item 8),
+/// o link de definir a senha (uso único, 24 h, só o hash no banco) e a conta de quem está logado. O link é a ÚNICA forma de o dev ganhar senha — nem a API, nem o gestor a
 /// conhecem.
 /// </summary>
 public sealed class Contas(
@@ -106,7 +106,53 @@ public sealed class Contas(
             await EnviarLinkAsync(usuario, "Link para definir a sua senha do dev.kit", ct);
     }
 
-    public async Task EnviarLinkAsync(Usuario usuario, string assunto, CancellationToken ct)
+    public async Task<AdesaoFeitaV1> CadastrarAsync(CadastroV1 cadastro, CancellationToken ct)
+    {
+        var endereco = RegrasDaConta.Email(cadastro.Email);
+        var resposta = new AdesaoFeitaV1(RegrasDaConta.CadastroFeito(endereco, Horas));
+
+        var existente = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == endereco || u.Login == endereco, ct);
+        if (existente is null)
+        {
+            var usuario = new Usuario
+            {
+                Login = endereco,
+                Email = endereco,
+                Nome = (cadastro.Nome ?? string.Empty).Trim(),
+                Papel = Papeis.Dev,
+                EmpresaId = null,
+                CriadoEmUtc = relogio.GetUtcNow().UtcDateTime,
+            };
+            // Uma senha que ninguém conhece: a conta só abre pelo link do e-mail (a mesma regra da adesão).
+            usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
+            db.Usuarios.Add(usuario);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                existente = usuario;
+            }
+            catch (DbUpdateException)
+            {
+                // Dois cadastros do mesmo e-mail ao mesmo tempo: o índice único do login decide, e o outro já mandou o link.
+                db.Entry(usuario).State = EntityState.Detached;
+                return resposta;
+            }
+        }
+
+        // O e-mail que já existe recebe os links no PRÓPRIO e-mail (só o dono os lê) e nada muda na conta; o bloqueado pelo
+        // admin não recebe nada. A resposta é a mesma: quem só digitou o endereço não descobre se ele tem conta.
+        if (!existente.BloqueadoPeloAdmin)
+            await EnviarLinkAsync(existente, "Seu acesso ao teste do dev.kit", RegrasDaConta.LinkDoDownload(conta.Value.UrlDoSite), ct);
+        return resposta;
+    }
+
+    public Task EnviarLinkAsync(Usuario usuario, string assunto, CancellationToken ct) => EnviarLinkAsync(usuario, assunto, null, ct);
+
+    /// <summary>
+    /// O link de definir a senha (uso único) por e-mail; com <paramref name="download"/>, o e-mail traz também o link de baixar
+    /// o dev.kit (o cadastro avulso, new-direction item 8) — o download exige o login, então ele vem DEPOIS da senha.
+    /// </summary>
+    private async Task EnviarLinkAsync(Usuario usuario, string assunto, string? download, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
         // Uso único também entre links: o novo invalida os anteriores que ainda não foram usados.
@@ -118,18 +164,33 @@ public sealed class Contas(
         await db.SaveChangesAsync(ct);
 
         var link = RegrasDaConta.Link(conta.Value.UrlDoSite, token);
-        await email.EnviarAsync(new MensagemDeEmail(
-            usuario.Email.Length > 0 ? usuario.Email : usuario.Login,
-            assunto,
-            $"""
-            Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!
+        var saudacao = $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
+        var texto = download is null
+            ? $"""
+            {saudacao}
 
             Para definir a sua senha do dev.kit, abra o link abaixo. Ele vale {Horas} horas e pode ser usado uma vez só:
 
             {link}
 
             Depois, entre no dev.kit com o login {usuario.Login}. Se você não pediu isto, ignore este e-mail.
-            """), ct);
+            """
+            : $"""
+            {saudacao}
+
+            O app de teste do dev.kit é protegido por login. Abra este e-mail no computador em que vai usar o dev.kit.
+
+            1. Defina a sua senha (o link vale {Horas} horas e pode ser usado uma vez só; se você já tem senha, pode ignorá-lo):
+
+            {link}
+
+            2. Baixe o dev.kit, entrando com o login {usuario.Login} e a sua senha:
+
+            {download}
+
+            São 14 dias grátis, no Windows. Se você não pediu isto, ignore este e-mail.
+            """;
+        await email.EnviarAsync(new MensagemDeEmail(usuario.Email.Length > 0 ? usuario.Email : usuario.Login, assunto, texto), ct);
     }
 
     public async Task<string> DefinirSenhaAsync(string token, string novaSenha, CancellationToken ct)
