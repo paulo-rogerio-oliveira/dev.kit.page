@@ -11,14 +11,14 @@ const gruposDoMenu = () => menuPrincipal().getAllByRole('group').map(g => g.getA
 describe('Navegação por perfil', () => {
   it.each([
     [tokenValido(), 'Admin', ['gestao', 'trabalho', 'conta'], 'Administração',
-      ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Relatos', 'Remote control', 'Projetos', 'Design', 'Catálogo', 'Minha conta'],
+      ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Relatos', 'Remote control', 'Projetos', 'Design', 'Catálogo', 'Minha conta'],
       ['Uso', 'Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Board']],
     [tokenDoGestor(), 'Gestor', ['gestao', 'trabalho', 'conta'], 'Empresa',
       ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos', 'Remote control', 'Catálogo', 'Minha conta'],
-      ['Uso', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Board']],
+      ['Uso', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Board']],
     [tokenDoDev(), 'Usuário', ['trabalho', 'conta'], null,
       ['Remote control', 'Projetos', 'Design', 'Minha conta'],
-      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
+      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
         'Catálogo', 'Repositórios e convenções', 'Board']],
   ] as const)('mostra o perfil %#, os grupos na ordem do perfil e só os destinos permitidos', (sessao, perfil, ordem, gestao, presentes, ausentes) => {
     renderizar('/conta', sessao);

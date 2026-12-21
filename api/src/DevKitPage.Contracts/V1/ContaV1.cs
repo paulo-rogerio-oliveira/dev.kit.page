@@ -96,10 +96,29 @@ public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinat
 /// <c>individual-anual</c>) continua aceito como o Básico na periodicidade dele.
 /// </param>
 /// <param name="Periodicidade">(campo novo, projeto sync) Uma de <see cref="PlanosV1.Periodicidades"/>; ausente vale a mensal.</param>
-public sealed record CheckoutV1(string Email, string? Nome, string Plano, string? Periodicidade = null);
+/// <param name="Documento">
+/// (campo novo, pagamento-asaas) O CPF ou o CNPJ do comprador, com ou sem pontuação — obrigatório e validado pelos dígitos
+/// verificadores quando o gateway Asaas está configurado; no checkout simulado, opcional (validado se vier).
+/// </param>
+/// <param name="Telefone">(campo novo, pagamento-asaas) O celular com DDD (10 ou 11 dígitos), opcional.</param>
+/// <param name="Forma">
+/// (campo novo, pagamento-asaas) Uma de <see cref="FormasDePagamentoV1.Todas"/> — obrigatória com o Asaas configurado, e
+/// habilitada em <c>Pagamentos:Asaas:Formas</c>; ignorada no checkout simulado.
+/// </param>
+public sealed record CheckoutV1(string Email, string? Nome, string Plano, string? Periodicidade = null, string? Documento = null, string? Telefone = null, string? Forma = null);
 
 /// <summary>Para onde o site leva o comprador: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
+/// <param name="Url">
+/// O simulado (<c>/compra-concluida?simulado=1...</c>), a URL do gateway genérico ou, no Asaas, a fatura hospedada
+/// (<c>invoiceUrl</c>) — a página de pagamento do CARTÃO e o recurso das outras formas.
+/// </param>
 /// <param name="Plano">(campo novo, projeto sync) O plano cobrado.</param>
 /// <param name="Periodicidade">(campo novo, projeto sync) A periodicidade cobrada.</param>
 /// <param name="Valor">(campo novo, projeto sync) O preço gravado pelo admin no momento do checkout, em reais.</param>
-public sealed record CheckoutCriadoV1(string Url, bool Simulado, string? Plano = null, string? Periodicidade = null, decimal? Valor = null);
+/// <param name="Compra">(campo novo, pagamento-asaas) O código da compra para acompanhar em <c>GET /api/pagamentos/compras/{codigo}</c>.</param>
+/// <param name="Forma">(campo novo, pagamento-asaas) A forma cobrada (<see cref="FormasDePagamentoV1"/>).</param>
+/// <param name="Pix">(campo novo, pagamento-asaas) O QR Code e o copia-e-cola, na forma Pix; nulo se o Asaas não os devolveu (use a <see cref="Url"/>).</param>
+/// <param name="Boleto">(campo novo, pagamento-asaas) A linha digitável, o PDF e o vencimento, na forma boleto.</param>
+public sealed record CheckoutCriadoV1(
+    string Url, bool Simulado, string? Plano = null, string? Periodicidade = null, decimal? Valor = null,
+    string? Compra = null, string? Forma = null, PixDaCompraV1? Pix = null, BoletoDaCompraV1? Boleto = null);

@@ -118,32 +118,44 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 /// <summary>
 /// A compra individual pelo gateway (US #425, fase 5). O aviso chega JÁ verificado pela API; aqui ficam a idempotência
 /// (o id do evento, gravado na MESMA transação do efeito) e o efeito: o pagamento cria a empresa de um assento e o
-/// usuário; o cancelamento marca a empresa — a renovação para.
+/// usuário; o cancelamento marca a empresa — a renovação para. O checkout e o webhook do Asaas (pagamento-asaas) moram em
+/// <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a mesma aprovação.
 /// </summary>
-public sealed class Pagamentos(
+public sealed partial class Pagamentos(
     DevKitPageDb db, IContas contas, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
-    ILogger<Pagamentos> log, IPlanos planos)
+    ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas)
     : IPagamentos
 {
-    public async Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
+    public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
+        => RegistrarEventoAsync(aviso.Id, aviso.Tipo, async agora =>
+        {
+            switch (aviso.Tipo)
+            {
+                case TiposDeAviso.PagamentoAprovado:
+                    return await AprovarAsync(aviso.Dados, agora, ct);
+                case TiposDeAviso.AssinaturaCancelada:
+                    await CancelarAsync(aviso.Dados, agora, ct);
+                    break;
+            }
+
+            return null;
+        }, ct);
+
+    /// <summary>
+    /// A idempotência dos avisos dos gateways: o id do evento é gravado na MESMA transação do <paramref name="efeito"/> (o índice
+    /// único decide a corrida de dois reenvios), e o e-mail do usuário criado sai só depois do commit. Falso quando o evento já
+    /// tinha sido processado.
+    /// </summary>
+    private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<Usuario?>> efeito, CancellationToken ct)
     {
-        var eventoId = aviso.Id.Trim();
+        var eventoId = id.Trim();
         if (await db.EventosDePagamento.AnyAsync(e => e.EventoId == eventoId, ct))
             return false;
 
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
-        db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(aviso.Tipo, 50), RecebidoEmUtc = agora });
-        Usuario? novo = null;
-        switch (aviso.Tipo)
-        {
-            case TiposDeAviso.PagamentoAprovado:
-                novo = await AprovarAsync(aviso.Dados, agora, ct);
-                break;
-            case TiposDeAviso.AssinaturaCancelada:
-                await CancelarAsync(aviso.Dados, agora, ct);
-                break;
-        }
+        db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(tipo, 50), RecebidoEmUtc = agora });
+        var novo = await efeito(agora);
 
         try
         {
@@ -163,24 +175,32 @@ public sealed class Pagamentos(
         return true;
     }
 
-    public async Task<CheckoutCriadoV1?> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct)
+    public async Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct)
     {
+        // O documento e o telefone, quando vêm, são conferidos em qualquer modo; o Asaas os exige (o documento) a seguir.
+        if (ValidarDadosDeCobranca(pedido, exigir: opcoesDoAsaas.Value.Configurado) is { } recusa)
+            return recusa;
+
         // O preço é SEMPRE o gravado pelo admin agora (projeto sync): a compra nova e a próxima renovação pagam o de hoje, e a
         // cobrança já feita (o aviso do gateway, EventosDePagamento) não é tocada.
         if (await planos.PrecoAsync(plano, periodicidade, ct) is not { } preco)
-            return null;
+            return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Conflito, "O preço deste plano ainda não foi definido. Tente de novo mais tarde.",
+                PlanosV1.CodigoPrecoIndefinido);
+        if (opcoesDoAsaas.Value.Configurado)
+            return await CheckoutNoAsaasAsync(pedido, plano, periodicidade, preco.Valor, ct);
+
         var valor = preco.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         var url = opcoes.Value.UrlDoCheckout;
         if (string.IsNullOrWhiteSpace(url))
-            return new CheckoutCriadoV1(
+            return ResultadoDoGateway<CheckoutCriadoV1>.Ok(new CheckoutCriadoV1(
                 $"/compra-concluida?simulado=1&plano={Uri.EscapeDataString(plano)}&periodicidade={Uri.EscapeDataString(periodicidade)}",
-                Simulado: true, plano, periodicidade, preco.Valor);
-        return new CheckoutCriadoV1(
+                Simulado: true, plano, periodicidade, preco.Valor));
+        return ResultadoDoGateway<CheckoutCriadoV1>.Ok(new CheckoutCriadoV1(
             url.Replace("{email}", Uri.EscapeDataString(RegrasDaConta.Email(pedido.Email)), StringComparison.Ordinal)
                .Replace("{plano}", Uri.EscapeDataString(plano), StringComparison.Ordinal)
                .Replace("{periodicidade}", Uri.EscapeDataString(periodicidade), StringComparison.Ordinal)
                .Replace("{valor}", valor, StringComparison.Ordinal),
-            Simulado: false, plano, periodicidade, preco.Valor);
+            Simulado: false, plano, periodicidade, preco.Valor));
     }
 
     /// <summary>

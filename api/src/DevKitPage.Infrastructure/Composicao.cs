@@ -162,6 +162,14 @@ public static class Composicao
         // A licença por usuário na gestão do admin (US #687): o que a renovação acima respeita.
         servicos.AddScoped<ILicencasDosUsuarios, LicencasDosUsuarios>();
         servicos.AddScoped<IPagamentos, Pagamentos>();
+        // O gateway Asaas (pagamento-asaas): o HttpClient tipado com nome fixo (o teste troca o handler por este nome), sem
+        // redirecionamento (o access_token não segue para outro host) e sem os loggers do HttpClient (a URL da busca de
+        // cliente leva o CPF/CNPJ e o e-mail). A chave e o token do webhook são segredos (docs/pagamentos-asaas.md).
+        servicos.Configure<OpcoesDoAsaas>(configuracao.GetSection(OpcoesDoAsaas.Secao));
+        servicos.AddHttpClient<IGatewayAsaas, ClienteDoAsaas>(ClienteDoAsaas.NomeDoCliente, ClienteDoAsaas.Configurar)
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        servicos.AddScoped<IGestaoDoGateway, GestaoDoAsaas>();
         // Os catálogos nomeados (US #461): a gestão usa a MESMA instância da publicação (o manifesto da última release
         // decide a situação dos itens), e o armazém dos zips é o banco por ora.
         servicos.AddScoped<IArmazemDePacotes, ArmazemDePacotesNoBanco>();

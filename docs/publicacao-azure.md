@@ -64,6 +64,10 @@ No App Service, além das variáveis da tabela abaixo:
 | `Email__Senha` | **Segredo**: a senha do SMTP. Referência ao Key Vault (`Email--Senha`) |
 | `Pagamentos__SegredoDoWebhook` | **Segredo** (US #425): o segredo HMAC do webhook do gateway. Referência ao Key Vault (`Pagamentos--SegredoDoWebhook`) |
 | `Pagamentos__UrlDoCheckout`, `Pagamentos__UrlDoPortal` | O checkout e o portal do gateway. Sem o checkout, a compra é SIMULADA (o fluxo conclui na própria página) |
+| `Pagamentos__Asaas__ApiKey` | **Segredo** (pagamento-asaas): a chave de API do Asaas (`$aact_hmlg_…` no sandbox, `$aact_prod_…` na produção), gravada como app setting ou referência ao Key Vault — nunca num appsettings versionado. Sem ela, o checkout segue SIMULADO. Veja [pagamentos-asaas.md](pagamentos-asaas.md) |
+| `Pagamentos__Asaas__TokenDoWebhook` | **Segredo**: o token (32 a 255 caracteres) cadastrado no webhook do Asaas e enviado no header `asaas-access-token`. Sem ele, o webhook do Asaas responde 401 |
+| `Pagamentos__Asaas__BaseUrl` | `https://api-sandbox.asaas.com/v3` (o padrão, sandbox) ou `https://api.asaas.com/v3` (produção) — do MESMO ambiente da chave |
+| `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento` | Os `billingType` habilitados (`PIX,BOLETO,CREDIT_CARD`, o padrão) e os dias até o vencimento (3) |
 | `Atualizacao__DownloadsPorHora` | 20 — downloads anônimos do dev.kit por hora por IP (US #425; 429 acima) |
 | `Proxy__RedesConfiaveis__0` | A rede (CIDR) do proxy na frente da API — no Container Apps, a sub-rede do ambiente (ex.: `100.100.0.0/16`, confira em *Networking* do ambiente). Sem ela o `X-Forwarded-For` é ignorado e todos os visitantes dividem a cota do IP do proxy |
 
@@ -493,7 +497,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica catorze scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica quinze scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -533,6 +537,10 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     é aditivo e não apaga nada. Depois do deploy, **o admin grava os preços na aba Planos** (`PUT /api/planos/precos`): sem
     o preço do plano e da periodicidade, o checkout responde 409 (`preco-indefinido`), e passa ao Pro quem usa o Board
     remoto, os Projetos e o Design (`PUT /api/usuarios/{id}/plano`) — no Básico essas rotas respondem 403 (`plano-basico`).
+15. `ComprasDePagamento.sql` — as compras pelo gateway Asaas (pagamento-asaas, item 1): a tabela `ComprasDePagamento` (o
+    código da compra, o comprador, o plano e o preço cobrados, a forma, a cobrança no Asaas e a situação que o webhook
+    atualiza). Aplique antes da API com o checkout do Asaas; é aditivo e não muda nada existente. A configuração do
+    gateway (a chave, o token do webhook e a URL do sandbox ou da produção) está em [pagamentos-asaas.md](pagamentos-asaas.md).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela

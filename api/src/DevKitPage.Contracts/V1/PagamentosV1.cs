@@ -1,0 +1,106 @@
+namespace DevKitPage.Contracts.V1;
+
+/// <summary>
+/// As formas de pagamento do checkout (pagamento-asaas). No Asaas: Pix e boleto mostrados no próprio site; o cartão na
+/// página hospedada do Asaas (a <c>invoiceUrl</c>) — os dados do cartão não passam pela API.
+/// </summary>
+public static class FormasDePagamentoV1
+{
+    public const string Pix = "pix";
+    public const string Boleto = "boleto";
+    public const string Cartao = "cartao";
+
+    /// <summary>As formas, na ordem da tela.</summary>
+    public static IReadOnlyList<string> Todas { get; } = [Pix, Boleto, Cartao];
+}
+
+/// <summary>A situação de uma compra pelo gateway, atualizada pelo webhook.</summary>
+public static class SituacoesDaCompraV1
+{
+    /// <summary>A cobrança foi criada e aguarda o pagamento.</summary>
+    public const string Pendente = "pendente";
+
+    /// <summary>Pagamento recebido ou confirmado (PAYMENT_RECEIVED/PAYMENT_CONFIRMED): a conta e a licença estão ativas.</summary>
+    public const string Paga = "paga";
+
+    /// <summary>Venceu sem pagamento (PAYMENT_OVERDUE).</summary>
+    public const string Vencida = "vencida";
+
+    /// <summary>Estornada (PAYMENT_REFUNDED).</summary>
+    public const string Estornada = "estornada";
+
+    /// <summary>A cobrança foi removida no gateway (PAYMENT_DELETED).</summary>
+    public const string Cancelada = "cancelada";
+}
+
+/// <summary>Os códigos (<c>codigo</c> do ProblemDetails) das recusas das rotas de pagamento.</summary>
+public static class CodigosDePagamentoV1
+{
+    /// <summary>400: a forma pedida não está habilitada em <c>Pagamentos:Asaas:Formas</c>.</summary>
+    public const string FormaDesabilitada = "forma-desabilitada";
+
+    /// <summary>400: CPF/CNPJ ausente ou com dígitos verificadores inválidos.</summary>
+    public const string DocumentoInvalido = "documento-invalido";
+
+    /// <summary>502: o Asaas não respondeu, ou recusou o pedido — a mensagem diz o porquê, nunca a chave.</summary>
+    public const string GatewayIndisponivel = "gateway-indisponivel";
+
+    /// <summary>503: o Asaas não está configurado (sem <c>Pagamentos:Asaas:ApiKey</c>).</summary>
+    public const string GatewayNaoConfigurado = "gateway-nao-configurado";
+
+    /// <summary>409: a simulação de pagamento só existe no sandbox.</summary>
+    public const string ApenasSandbox = "apenas-sandbox";
+}
+
+/// <summary>O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração.</summary>
+public sealed record PixDaCompraV1(string QrCodeBase64, string CopiaECola, DateTimeOffset? ExpiraEm);
+
+/// <summary>O boleto da compra: a linha digitável, o PDF (<c>bankSlipUrl</c>) e o vencimento.</summary>
+public sealed record BoletoDaCompraV1(string LinhaDigitavel, string? Url, DateOnly? Vencimento);
+
+/// <summary>
+/// A configuração pública do checkout (<c>GET /api/pagamentos/configuracao</c>, anônima): se a compra é simulada, as formas
+/// habilitadas e se o CPF/CNPJ é exigido — o que a página <c>/comprar</c> mostra.
+/// </summary>
+public sealed record ConfiguracaoDoCheckoutV1(bool Simulado, IReadOnlyList<string> Formas, bool ExigeDocumento);
+
+/// <summary>
+/// A compra para a tela acompanhar (<c>GET /api/pagamentos/compras/{codigo}</c>, anônima pelo código aleatório): a situação e
+/// os dados de pagamento — sem e-mail, nome ou documento.
+/// </summary>
+public sealed record CompraV1(
+    string Codigo, string Situacao, string Forma, string Plano, string Periodicidade, decimal Valor,
+    DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, DateOnly? Vencimento, string? UrlDaFatura, string? PixCopiaECola, BoletoDaCompraV1? Boleto);
+
+/// <summary>
+/// O ambiente do gateway para o admin (<c>GET /api/admin/pagamentos</c>): o modo (<c>simulado</c>, <c>sandbox</c> ou
+/// <c>producao</c>), a URL base e se a chave e o token do webhook estão configurados — NUNCA os valores deles.
+/// </summary>
+public sealed record AmbienteDoGatewayV1(
+    string Gateway, string Modo, string BaseUrl, bool ChaveConfigurada, bool WebhookConfigurado, IReadOnlyList<string> Formas,
+    int DiasDeVencimento, string RotaDoWebhook);
+
+/// <summary>Os modos do gateway em <see cref="AmbienteDoGatewayV1.Modo"/>.</summary>
+public static class ModosDoGatewayV1
+{
+    public const string Simulado = "simulado";
+    public const string Sandbox = "sandbox";
+    public const string Producao = "producao";
+}
+
+/// <summary>Uma chave Pix da conta Asaas: o id, a chave, o tipo (EVP, CPF...) e a situação (ACTIVE, AWAITING_ACTIVATION...).</summary>
+public sealed record ChavePixV1(string Id, string Chave, string Tipo, string Situacao, DateTimeOffset? CriadaEm);
+
+/// <summary>As chaves Pix da conta (<c>GET /api/admin/pagamentos/chaves-pix</c>).</summary>
+public sealed record ChavesPixV1(IReadOnlyList<ChavePixV1> Chaves);
+
+/// <summary>Uma compra na lista do admin (<c>GET /api/admin/pagamentos/compras</c>): as últimas 100, da mais nova.</summary>
+public sealed record CompraDoAdminV1(
+    string Codigo, string Email, string Nome, string Plano, string Periodicidade, decimal Valor, string Forma, string Situacao,
+    string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm);
+
+/// <summary>
+/// A simulação do pagamento no sandbox (<c>POST /api/admin/pagamentos/compras/{codigo}/simular</c>): a cobrança e a situação
+/// devolvida pelo Asaas. O efeito na conta chega pelo webhook, como num pagamento real.
+/// </summary>
+public sealed record SimulacaoDePagamentoV1(string Compra, string Cobranca, string SituacaoNoGateway);

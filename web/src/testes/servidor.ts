@@ -10,6 +10,7 @@ import type {
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
   PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano,
+  AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
 } from '../api/tipos';
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
@@ -547,6 +548,47 @@ export const pedidosRecebidos: PedidoDeDemonstracao[] = [];
 /** As requisições que chegaram ao servidor de mentira (para conferir os filtros). */
 export const requisicoes: URL[] = [];
 
+// ----- pagamento-asaas: o gateway Asaas falso (o contrato de docs/pagamentos-asaas.md) -----
+
+/** O ambiente sem a chave de API: o checkout simulado. */
+export const ambienteSimulado: AmbienteDoGateway = {
+  gateway: 'asaas', modo: 'simulado', baseUrl: 'https://api-sandbox.asaas.com/v3', chaveConfigurada: false, webhookConfigurado: false,
+  formas: ['pix', 'boleto', 'cartao'], diasDeVencimento: 3, rotaDoWebhook: '/api/pagamentos/asaas/webhook',
+};
+export const ambienteSandbox: AmbienteDoGateway = { ...ambienteSimulado, modo: 'sandbox', chaveConfigurada: true, webhookConfigurado: true };
+
+export const PIX_COPIA_E_COLA = '00020101021226820014br.gov.bcb.pix2560qrpix-h.bradesco.com.br/9d36b84f-c70b-478f-b95c-12729b90ca255204000053039865406790.005802BR5905ASAAS6009JOINVILLE62070503***6304ABCD';
+export const LINHA_DIGITAVEL = '00190000090275928800021932978170187890000005000';
+
+/** A resposta do checkout do Asaas falso em cada forma (o código da compra é 32 hexadecimais). */
+export function checkoutDoAsaas(forma: FormaDePagamento, codigo = 'c0ffee00c0ffee00c0ffee00c0ffee00'): CheckoutCriado {
+  return {
+    url: `https://sandbox.asaas.com/i/pay_${forma}`, simulado: false, plano: 'pro', periodicidade: 'anual', valor: 790, compra: codigo, forma,
+    pix: forma === 'pix' ? { qrCodeBase64: CAPTURA_PNG, copiaECola: PIX_COPIA_E_COLA, expiraEm: '2026-12-21T23:59:59-03:00' } : null,
+    boleto: forma === 'boleto' ? { linhaDigitavel: LINHA_DIGITAVEL, url: 'https://sandbox.asaas.com/b/pdf/pay_boleto', vencimento: '2026-12-21' } : null,
+  };
+}
+
+/** A compra como o polling a vê (GET /api/pagamentos/compras/{codigo}). */
+export function compraNoAsaas(codigo: string, forma: FormaDePagamento, situacao: SituacaoDaCompra): Compra {
+  return {
+    codigo, situacao, forma, plano: 'pro', periodicidade: 'anual', valor: 790, criadaEm: '2026-12-18T12:00:00Z',
+    pagaEm: situacao === 'paga' ? '2026-12-18T12:05:00Z' : null, vencimento: '2026-12-21', urlDaFatura: `https://sandbox.asaas.com/i/pay_${forma}`,
+    pixCopiaECola: forma === 'pix' ? PIX_COPIA_E_COLA : null, boleto: null,
+  };
+}
+
+export const chavesPixDoAsaas = (): ChavePix[] => [
+  { id: 'chave-1', chave: 'b1c2d3e4-0000-4000-8000-000000000001', tipo: 'EVP', situacao: 'ACTIVE', criadaEm: '2026-12-10T10:00:00Z' },
+];
+
+export const comprasDoAdminNoAsaas = (): CompraDoAdmin[] => [
+  { codigo: 'a'.repeat(32), email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', valor: 790, forma: 'pix',
+    situacao: 'pendente', cobranca: 'pay_pix_1', criadaEm: '2026-12-18T12:00:00Z', pagaEm: null },
+  { codigo: 'b'.repeat(32), email: 'ana@solo.com', nome: 'Ana Solo', plano: 'basico', periodicidade: 'mensal', valor: 39, forma: 'boleto',
+    situacao: 'paga', cobranca: 'pay_boleto_2', criadaEm: '2026-12-17T12:00:00Z', pagaEm: '2026-12-17T15:00:00Z' },
+];
+
 export const handlersPadrao = [
   http.post(`${API}/api/auth/login`, async ({ request }) => {
     const { login, senha } = (await request.json()) as { login: string; senha: string };
@@ -855,6 +897,14 @@ export const handlersPadrao = [
     escritas.push({ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo });
     return HttpResponse.json({ url: `/compra-concluida?simulado=1&plano=${corpo.plano}`, simulado: true });
   }),
+  // (pagamento-asaas) Por padrão o gateway NÃO está configurado: o checkout é o simulado de antes. Os testes do Asaas trocam
+  // estes handlers (servidor.use) pelos de handlersDoAsaas.
+  http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas: ['pix', 'boleto', 'cartao'], exigeDocumento: false })),
+  http.get(`${API}/api/pagamentos/compras/:codigo`, () => HttpResponse.json({ detail: 'Compra não encontrada.' }, { status: 404 })),
+  http.get(`${API}/api/admin/pagamentos`, () => HttpResponse.json(ambienteSimulado)),
+  http.get(`${API}/api/admin/pagamentos/compras`, () => HttpResponse.json([])),
+  http.get(`${API}/api/admin/pagamentos/chaves-pix`, () =>
+    HttpResponse.json({ detail: 'O Asaas não está configurado.', codigo: 'gateway-nao-configurado' }, { status: 503 })),
   // US #602: os relatos — a lista filtra por estado e categoria como a API (o escopo do gestor é da API, não daqui).
   http.get(`${API}/api/relatos`, ({ request }) => {
     const url = new URL(request.url);

@@ -276,7 +276,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         secao = secao[..secao.IndexOf("\n### ", 5, StringComparison.Ordinal)];
         var noDoc = Regex.Matches(secao, @"^\d+\. `(\S+\.sql)`", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
 
-        Assert.Equal(["Remoto.sql", "Provisao.sql", "Conversa.sql", "Decisoes.sql", "Push.sql", "CatalogoRemoto.sql", "ClienteDaMaquina.sql", "BoardRemoto.sql", "ArtefatosDosProjetos.sql", "ConversaDaTask.sql", "Matrix.sql", "CatalogoGit.sql", "DisparoDoProjeto.sql", "PlanosDoUsuario.sql"], noWorkflow);
+        Assert.Equal(["Remoto.sql", "Provisao.sql", "Conversa.sql", "Decisoes.sql", "Push.sql", "CatalogoRemoto.sql", "ClienteDaMaquina.sql", "BoardRemoto.sql", "ArtefatosDosProjetos.sql", "ConversaDaTask.sql", "Matrix.sql", "CatalogoGit.sql", "DisparoDoProjeto.sql", "PlanosDoUsuario.sql", "ComprasDePagamento.sql"], noWorkflow);
         Assert.Equal(noWorkflow, noDoc);
         Assert.All(noWorkflow, nome => ScriptsDoRepositorio.Arquivo($"api/scripts/sqlserver/{nome}"));
         // O disparo manual diz quais scripts roda: todos, pelo nome.
@@ -363,7 +363,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         Assert.Matches(@"aplicar_sql:[\s\S]*?type: boolean\s+default: false", entrada);
         var sql = Job(workflow, "sql");
         Assert.Contains("github.event_name == 'workflow_dispatch' && inputs.aplicar_sql", sql);
-        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^4..^2]);
+        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^5..^3]);
         Assert.Contains("needs.sql.result != 'failure'", Job(workflow, "deploy"));
         Assert.DoesNotContain("continue-on-error", sql);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/Matrix.sql"));
@@ -380,7 +380,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     public async Task Disparo_do_projeto_vai_no_sql_optativo_e_so_acrescenta_a_coluna_nula()
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
-        Assert.Equal("DisparoDoProjeto.sql", ScriptsDoJobSql(workflow)[^2]);
+        Assert.Equal("DisparoDoProjeto.sql", ScriptsDoJobSql(workflow)[^3]);
         Assert.DoesNotContain("continue-on-error", Job(workflow, "sql"));
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/DisparoDoProjeto.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
@@ -391,20 +391,36 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     }
 
     /// <summary>
-    /// Os planos do usuário (projeto sync, item 1) vão no job sql optativo, por último, e o script é aditivo: os usuários que já
-    /// existem ficam no 'basico' (o padrão da coluna), a tabela dos preços nasce vazia e nada é apagado, mudado ou inventado.
+    /// Os planos do usuário (projeto sync, item 1) vão no job sql optativo, logo antes das compras do Asaas (pagamento-asaas, que
+    /// cobram o preço gravado), e o script é aditivo: os usuários que já existem ficam no 'basico' (o padrão da coluna), a tabela
+    /// dos preços nasce vazia e nada é apagado, mudado ou inventado.
     /// </summary>
     [Fact]
     public async Task Planos_do_usuario_vao_no_sql_optativo_e_os_existentes_ficam_no_basico()
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
-        Assert.Equal("PlanosDoUsuario.sql", ScriptsDoJobSql(workflow)[^1]);
+        Assert.Equal("PlanosDoUsuario.sql", ScriptsDoJobSql(workflow)[^2]);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/PlanosDoUsuario.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b", comandos);
         Assert.Contains("ADD [Plano] nvarchar(20) NOT NULL CONSTRAINT [DF_Usuarios_Plano] DEFAULT N'basico';", comandos, StringComparison.Ordinal);
         Assert.Contains("IF COL_LENGTH(N'[dbo].[Usuarios]', N'Plano') IS NULL", comandos, StringComparison.Ordinal);
         Assert.Contains("IF OBJECT_ID(N'[dbo].[PrecosDosPlanos]', N'U') IS NULL", comandos, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// As compras pelo Asaas (pagamento-asaas, item 1) vão no job sql optativo, por último, e o script só acrescenta a tabela
+    /// <c>ComprasDePagamento</c>: nada existente é apagado ou mudado.
+    /// </summary>
+    [Fact]
+    public async Task Compras_do_asaas_vao_no_sql_optativo_por_ultimo_e_so_acrescentam()
+    {
+        var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
+        Assert.Equal("ComprasDePagamento.sql", ScriptsDoJobSql(workflow)[^1]);
+        var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/ComprasDePagamento.sql"));
+        var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
+        Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|ALTER)\b", comandos);
+        Assert.Contains("IF OBJECT_ID(N'[dbo].[ComprasDePagamento]', N'U') IS NULL", comandos, StringComparison.Ordinal);
     }
 
     /// <summary>Os scripts da pasta que nem o job <c>sql</c> aplica nem são <see cref="AnterioresAoControleRemoto"/>, em ordem.</summary>
