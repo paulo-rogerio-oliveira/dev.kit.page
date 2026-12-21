@@ -39,10 +39,14 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
 **Decisões (e por quê):**
 - *Demonstração:* o argumento novo é de uso direto (comece com uma pergunta ao Orquestrador), então a chamada principal é
   o teste grátis; pedir demonstração saiu do topo, do hero e da chamada final e ficou só como o contato para empresas.
-- *Testar grátis = download:* o topo, o hero, os planos e a chamada final levam ao mesmo alias permanente
-  `/api/versoes/ultima/download`; a página lê `/api/versoes/ultima` UMA vez (`useUltimaVersao`) e reparte a resposta. Sem
-  versão (503), todos viram botões desabilitados e a nota do hero diz *Download indisponível no momento.*; a versão, a
-  data, o tamanho e o endereço para copiar ficam no cartão do teste grátis, em Planos.
+- *Testar grátis = download com login (new-direction, item 8):* o topo, o hero, os planos e a chamada final são o MESMO
+  botão (`useDownloadDoDevKit`). Logado, baixa direto o alias `/api/versoes/ultima/download` com o token da sessão; sem
+  login, abre o "Baixar o dev.kit" — Criar cadastro (nome, e-mail e o aceite LGPD; `POST /api/conta/cadastro`, o link vai
+  por e-mail) ou Já tenho conta · Entrar — e, depois do cadastro, a confirmação "Enviamos o link" (propostas
+  nd-baixar-cadastro v2 e nd-baixar-confirmacao v2). O link do e-mail (`/?baixar=1`) abre o diálogo no Entrar. A página
+  lê `/api/versoes/ultima` (anônima) UMA vez (`useUltimaVersao`) e reparte a resposta. Sem versão (503), todos viram
+  botões desabilitados e a nota do hero diz *Download indisponível no momento.*; a versão, a data e o tamanho ficam no
+  cartão do teste grátis, em Planos — sem o endereço para copiar, que sem o token daria 401.
 - *Rodapé completo:* "sem seção sem caminho" — o rodapé lista toda seção fora do menu, inclusive Fale com a gente,
   Catálogo e Empresas, que a proposta home-motivos-e-modos v002 não mostrava no recorte dela; a disposição é a da
   proposta (a marca à esquerda e os links na mesma faixa, quebrando à direita).
@@ -108,10 +112,10 @@ sem explicar o painel do gestor e do admin: o teste segue recusando "dashboard" 
 | Avisos no dispositivo, sem o conteúdo da decisão | Web Push ([push do Board](push-board.md)) | depende do navegador e do sistema | `Landing.test.tsx` (etiqueta) |
 | O contexto do time em três níveis e as sugestões dos agentes | `/conta` (Meu contexto) e `/empresa/conhecimento` | conta de empresa ou da assinatura individual (gestor e dev; o admin não é de empresa) | `Landing.test.tsx` (`podeAbrir`) |
 | O catálogo básico, público | `/catalogo` (a vitrine; fora do ar, diz "indisponível no momento") | público | `Landing.test.tsx` (Explorar o catálogo) |
-| O download e o teste grátis | `/api/versoes/ultima/download` (anônimo; no 503, "Download indisponível no momento.") | público | `Landing.test.tsx` (Baixar o dev.kit) |
+| O download e o teste grátis | `/api/versoes/ultima/download` com o token da sessão; sem login, o cadastro curto (`POST /api/conta/cadastro`) ou o Entrar; no 503, "Download indisponível no momento." | login (o cadastro é público) | `Landing.test.tsx` (o teste grátis é o download do dev.kit com LOGIN), `VersoesApiTests`, `CadastroApiTests` |
 
 O teste de links do `Landing.test.tsx` confere toda âncora (o alvo existe na página), toda rota (é uma das rotas do site, e
-a que pede login diz "Entrar" no rótulo) e o único endereço externo (o download da API). Foi ele que achou o "Pular para
+a que pede login diz "Entrar" no rótulo) e que nenhum link leva ao zip (desde o new-direction, item 8, ele exige o login). Foi ele que achou o "Pular para
 o conteúdo" quebrado: o `FocoDaRota` do App dá ao `<main>` o id `conteudo-principal`, e o `#conteudo` da landing sumia —
 a landing usa agora a âncora do site inteiro.
 

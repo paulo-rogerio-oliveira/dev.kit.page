@@ -82,6 +82,29 @@ public sealed class CadastroApiTests : IDisposable
         Assert.Single(usuarios, u => u.Login == "ana@a.com");
     }
 
+    /// <summary>
+    /// Requisito NEGATIVO: a conta BLOQUEADA pelo admin não recebe link nenhum — e a resposta continua a mesma, para o
+    /// cadastro não revelar nem a existência nem o bloqueio. A conta segue bloqueada (o login com a senha dela é recusado).
+    /// </summary>
+    [Fact]
+    public async Task Cadastro_de_conta_bloqueada_responde_igual_e_nao_manda_email()
+    {
+        var admin = await _api.AdminAsync();
+        var anonimo = _api.CreateClient();
+        var primeiro = await anonimo.PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Bia", "bia@b.com", true));
+        Assert.Equal(HttpStatusCode.NoContent, (await anonimo.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(_api.Emails.TokenPara("bia@b.com"), ApiDeTeste.NovaSenha))).StatusCode);
+        var bia = Assert.Single((await admin.GetFromJsonAsync<UsuarioResumo[]>("/api/usuarios"))!, u => u.Login == "bia@b.com");
+        (await admin.PutAsJsonAsync($"/api/usuarios/{bia.Id}/bloqueio", new BloqueioDoUsuario(true))).EnsureSuccessStatusCode();
+        var antes = _api.Emails.Mensagens.Count;
+
+        var bloqueado = await anonimo.PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Bia", "bia@b.com", true));
+
+        Assert.Equal(HttpStatusCode.Accepted, bloqueado.StatusCode);
+        Assert.Equal(await primeiro.Content.ReadAsStringAsync(), await bloqueado.Content.ReadAsStringAsync());
+        Assert.Equal(antes, _api.Emails.Mensagens.Count);
+        Assert.Equal(HttpStatusCode.Locked, (await anonimo.PostAsJsonAsync("/api/auth/login", new LoginRequest("bia@b.com", ApiDeTeste.NovaSenha))).StatusCode);
+    }
+
     [Fact]
     public async Task Cadastro_valida_nome_email_e_aceite_sem_criar_conta_nem_mandar_email()
     {
