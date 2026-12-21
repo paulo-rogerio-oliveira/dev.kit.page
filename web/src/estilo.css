@@ -308,7 +308,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .dialogo-baixar-abas button[aria-selected='true'] { background: var(--superficie); color: var(--texto); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
 .dialogo-baixar-formulario { display: flex; flex-direction: column; gap: 14px; }
 .dialogo-baixar-formulario label { gap: 7px; }
-.dialogo-baixar-formulario input:not([type='checkbox']) { width: 100%; padding: 0 14px; font-size: 1.0625rem; }
+.dialogo-baixar-formulario input:not([type='checkbox']) { width: 100%; padding: 0 14px; font-size: 0.9375rem; }
 .dialogo-baixar-aceite { display: grid; grid-template-columns: 1fr; gap: 10px; font-weight: 600; font-size: 0.84rem; line-height: 1.42; }
 .dialogo-baixar-aceite input { width: 20px; height: 20px; margin: 0 0 0 4px; }
 .dialogo-baixar-nota { margin: -4px 0 0; text-align: center; color: var(--texto-2); font-size: 0.875rem; }
