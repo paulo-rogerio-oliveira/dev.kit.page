@@ -9,6 +9,8 @@ import { Topo } from '../componentes/Topo';
 export function CompraConcluida() {
   const [parametros] = useSearchParams();
   const simulado = parametros.get('simulado') === '1';
+  // (pagamento-asaas) A volta do acompanhamento da cobrança: o webhook do Asaas confirmou o pagamento e a conta está ativa.
+  const pago = parametros.get('pago') === '1';
 
   return (
     <div className="pagina">
@@ -17,7 +19,10 @@ export function CompraConcluida() {
         <section className="cartao" aria-labelledby="titulo-compra">
           <h1 id="titulo-compra">Compra concluída</h1>
           {simulado && <p className="aviso" role="status">Checkout simulado: nenhum pagamento foi cobrado.</p>}
-          <p>Assim que o pagamento for confirmado, enviamos ao seu e-mail o link para definir a senha (vale 24 horas).</p>
+          {pago && !simulado && <p className="aviso sucesso" role="status">Pagamento confirmado: a sua conta está ativa.</p>}
+          <p>{pago && !simulado
+            ? 'Enviamos ao seu e-mail o link para definir a senha (vale 24 horas).'
+            : 'Assim que o pagamento for confirmado, enviamos ao seu e-mail o link para definir a senha (vale 24 horas).'}</p>
           <p>Enquanto isso, baixe o dev.kit: os 14 dias de teste valem até você entrar com a sua conta.</p>
           <div className="ctas">
             <Link className="botao botao-primario" to="/#planos">Baixar o dev.kit</Link>

@@ -51,7 +51,8 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly int _duracaoDoSse;
     private readonly int _falasPorMinuto;
     private readonly Action<IServiceCollection>? _configurarServicos;
-    private readonly IReadOnlyDictionary<string, string>? _configuracao;
+    private readonly string _planoDosUsuarios;
+    private readonly IReadOnlyDictionary<string, string?>? _configuracao;
 
     /// <summary>A base SQLite desta API (temporária, apagada no fim).</summary>
     public string ArquivoDoBanco => _arquivo;
@@ -73,14 +74,21 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     /// <param name="comandosPorHora">O limite de comandos remotos por usuário por hora (a conversa, fase 2).</param>
     /// <param name="duracaoDoSse">Quanto tempo o SSE da conversa fica aberto antes de fechar sozinho.</param>
     /// <param name="falasPorMinuto">O limite de falas do chat do dev.kit por usuário por minuto (item 13 do controle-remoto-v2).</param>
+    /// <param name="planoDosUsuarios">
+    /// (projeto sync) O plano em que <see cref="UsuarioAsync"/>, <see cref="GestorAsync"/> e <see cref="DevPorAdesaoAsync"/> deixam o
+    /// usuário criado, ANTES do login: o Pro nas suítes do controle remoto, dos Projetos e do Design (que testam o recurso, e não o
+    /// plano); os testes do plano pedem o Básico — o padrão real do cadastro, que a API aplica sem este ajuste.
+    /// </param>
+    /// <param name="configuracao">(pagamento-asaas) Settings a mais, aplicados por último (o <c>Pagamentos:Asaas</c> dos testes do gateway).</param>
     public ApiDeTeste(
         string ambiente = "Testing", bool comSegredo = true, string? ipDaConexao = null, string? redeConfiavel = null,
         string? repoKey = TokenDoGitHub, bool loginObrigatorio = false, bool comLicenca = true, int downloadsPorHora = 100,
         int relatosPorHora = 100, int? tetoDoDesign = null, int comandosPorHora = 100, int duracaoDoSse = 300,
-        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null,
-        IReadOnlyDictionary<string, string>? configuracao = null)
+        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro,
+        IReadOnlyDictionary<string, string?>? configuracao = null)
     {
         _configuracao = configuracao;
+        _planoDosUsuarios = planoDosUsuarios;
         _configurarServicos = configurarServicos;
         _falasPorMinuto = falasPorMinuto;
         _comandosPorHora = comandosPorHora;
@@ -155,8 +163,12 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Telemetria:MaxEventosPorLote", "50");
         builder.UseSetting("Jwt:Segredo", _comSegredo ? Segredo : string.Empty);
         builder.UseSetting("Demonstracoes:LimitePorMinuto", LimitePorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        // A configuração extra do teste (o modo demonstração, o provider do banco), por cima da padrão acima.
-        foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string>())
+        // (pagamento-asaas) Os segredos do Asaas vazios por padrão, como a REPO_KEY: a chave do sandbox na máquina de quem roda
+        // o teste (Pagamentos__Asaas__ApiKey/TokenDoWebhook) não liga o gateway; os testes do gateway os passam em _configuracao.
+        builder.UseSetting("Pagamentos:Asaas:ApiKey", string.Empty);
+        builder.UseSetting("Pagamentos:Asaas:TokenDoWebhook", string.Empty);
+        // A configuração extra do teste (o modo demonstração, o provider do banco, o gateway), por cima da padrão acima.
+        foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string?>())
             builder.UseSetting(chave, valor);
     }
 
@@ -216,6 +228,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var convite = await admin.PostAsJsonAsync($"/api/empresas/{empresa}/gestores", new GestorNovo(login));
         convite.EnsureSuccessStatusCode();
         var criado = (await convite.Content.ReadFromJsonAsync<GestorCriado>())!;
+        await DefinirPlanoAsync(login, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var primeiro = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(login, criado.SenhaInicial));
@@ -236,6 +249,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var criacao = await admin.PostAsJsonAsync("/api/usuarios", new UsuarioNovo(login, $"Nome de {login}", papel, empresa));
         criacao.EnsureSuccessStatusCode();
         var criado = (await criacao.Content.ReadFromJsonAsync<UsuarioComSenha>())!;
+        await DefinirPlanoAsync(login, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var primeiro = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(login, criado.SenhaTemporaria));
@@ -257,6 +271,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var anonimo = CreateClient();
         (await anonimo.PostAsJsonAsync("/api/conta/adesao", new AdesaoV1(codigo, email, $"Nome de {email}"))).EnsureSuccessStatusCode();
         (await anonimo.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(Emails.TokenPara(email), NovaSenha))).EnsureSuccessStatusCode();
+        await DefinirPlanoAsync(email, _planoDosUsuarios);
 
         var cliente = CreateClient();
         var login = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, NovaSenha));
@@ -264,6 +279,19 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         var resposta = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resposta.Token);
         return (cliente, resposta);
+    }
+
+    /// <summary>
+    /// Deixa o usuário (pelo login) no plano pedido direto no banco — a preparação das suítes que testam o recurso do Pro; a troca
+    /// pelo admin, com a auditoria, é testada pela rota <c>PUT /api/usuarios/{id}/plano</c>.
+    /// </summary>
+    public async Task DefinirPlanoAsync(string login, string plano)
+    {
+        using var escopo = Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<DevKitPageDb>();
+        var usuario = db.Usuarios.Single(u => u.Login == login);
+        usuario.Plano = plano;
+        await db.SaveChangesAsync();
     }
 
     protected override void Dispose(bool disposing)

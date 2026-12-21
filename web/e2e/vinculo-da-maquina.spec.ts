@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, CODIGO_DE_REGISTRO, NOVA_SENHA } from './ambiente';
 
 // O client credentials da máquina (remote-control-v3 item 9) de ponta a ponta, sobre a API real: o "app" vincula a máquina
@@ -36,7 +36,8 @@ test('O serviço vinculado publica com o token da máquina e o Desvincular do Bo
   const criado = await request.post(`${API}/api/usuarios`, {
     headers: { Authorization: `Bearer ${admin}` }, data: { login: `vinculo-demo-${Date.now()}`, nome: 'Pessoa Demonstração Vínculo', papel: 'dev' },
   });
-  const { usuario: { login }, senhaTemporaria } = await criado.json();
+  const { usuario: { id: idDoUsuario, login }, senhaTemporaria } = await criado.json();
+  await definirPlano(request, idDoUsuario); // (projeto sync) o Remote control é do Pro
   const temporaria = await (await request.post(`${API}/api/auth/login`, { data: { login, senha: senhaTemporaria } })).json();
   const sessao = await (await request.post(`${API}/api/auth/trocar-senha`, {
     headers: { Authorization: `Bearer ${temporaria.token}` }, data: { senhaAtual: senhaTemporaria, novaSenha: NOVA_SENHA },

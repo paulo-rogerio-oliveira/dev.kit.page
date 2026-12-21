@@ -17,7 +17,7 @@ public sealed class MatrixPersistenciaTests
             var db = sp.GetRequiredService<DevKitPageDb>();
             // Evolução para a frente: o Down da Matrix apaga o journal e não é recuperação.
             await db.GetService<IMigrator>().MigrateAsync("20261108060000_DispositivoDaDecisao");
-            db.Usuarios.Add(new Usuario { Login = "anterior-matrix", SenhaHash = "hash-ficticio", CriadoEmUtc = DateTime.UtcNow });
+            await UsuarioDaBaseAntiga.InserirAsync(db, "anterior-matrix", senhaHash: "hash-ficticio");
             await db.SaveChangesAsync();
             Assert.DoesNotContain("20261110170000_Matrix", await db.Database.GetAppliedMigrationsAsync());
             return true;

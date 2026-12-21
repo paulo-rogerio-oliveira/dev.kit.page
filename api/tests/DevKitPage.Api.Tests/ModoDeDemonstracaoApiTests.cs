@@ -17,9 +17,9 @@ namespace DevKitPage.Api.Tests;
 public sealed class ModoDeDemonstracaoApiTests
 {
     /// <summary>O modo ligado, com o que a configuração de produção traria — e que o modo tem de ignorar.</summary>
-    private static Dictionary<string, string> Demonstracao(params (string Chave, string Valor)[] extras)
+    private static Dictionary<string, string?> Demonstracao(params (string Chave, string Valor)[] extras)
     {
-        var configuracao = new Dictionary<string, string>
+        var configuracao = new Dictionary<string, string?>
         {
             ["Demo:Ativo"] = "true",
             ["Email:Host"] = "smtp.producao.test",

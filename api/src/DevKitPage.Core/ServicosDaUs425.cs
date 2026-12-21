@@ -127,6 +127,26 @@ public interface IPagamentos
     /// </summary>
     Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct);
 
-    /// <summary>Para onde o comprador vai: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
-    CheckoutCriadoV1 Checkout(CheckoutV1 pedido);
+    /// <summary>
+    /// Para onde o comprador vai, com o plano, a periodicidade e o PREÇO GRAVADO pelo admin (projeto sync) — nunca um valor do
+    /// cliente. Os do pedido chegam JÁ resolvidos (<see cref="RegrasDosPlanos.DoCheckout"/>). Com o Asaas configurado
+    /// (pagamento-asaas), cria ou reaproveita o cliente, cria a cobrança na forma pedida e grava a compra pendente; sem ele, o
+    /// checkout do gateway genérico ou o SIMULADO, como antes. Sem o preço gravado, <see cref="FalhaNoGateway.Conflito"/>
+    /// (<c>preco-indefinido</c>).
+    /// </summary>
+    Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct);
+
+    /// <summary>O que a página de compra precisa saber: simulado ou não, as formas habilitadas e se o documento é exigido.</summary>
+    ConfiguracaoDoCheckoutV1 Configuracao();
+
+    /// <summary>A compra pelo código (pagamento-asaas), para a tela acompanhar; nula quando não existe.</summary>
+    Task<CompraV1?> CompraAsync(string codigo, CancellationToken ct);
+
+    /// <summary>
+    /// Processa o webhook do Asaas JÁ conferido pelo token (<see cref="RegrasDosPagamentos.TokenDoWebhookValido"/>): o id do
+    /// evento é gravado em <c>EventosDePagamento</c> na MESMA transação do efeito (o reenvio não duplica); o pagamento
+    /// recebido ou confirmado ativa a compra pelo mesmo caminho do aviso genérico (a conta, a empresa individual e o plano); o
+    /// vencimento, o estorno e a remoção só mudam a situação. Falso quando o evento já tinha sido processado.
+    /// </summary>
+    Task<bool> ProcessarDoAsaasAsync(EventoDoAsaas evento, CancellationToken ct);
 }

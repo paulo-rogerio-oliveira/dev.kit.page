@@ -48,7 +48,7 @@ export function Login() {
       itens={[
         'Agentes que implementam, compilam e testam com as regras do time',
         'Avaliadores com nota mínima antes do commit e do PR',
-        'Você acompanha e aprova pelo Board',
+        'Você acompanha e aprova pelo Remote control',
       ]}
     >
       <form className="cartao formulario formulario-de-acesso" onSubmit={enviar} aria-labelledby="titulo-login">

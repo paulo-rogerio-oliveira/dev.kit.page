@@ -8,7 +8,8 @@ public static class EndpointsDasDecisoes
 {
     public static void MapearDecisoes(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/remoto").WithTags("Decisões remotas").RequireRateLimiting(LimiteDeTaxa.PoliticaDaConversa);
+        var grupo = app.MapGroup("/api/remoto").WithTags("Decisões remotas").RequireRateLimiting(LimiteDeTaxa.PoliticaDaConversa)
+            .ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
         // (correções do board remoto) ?dispensadas=true traz também os cards fechados no site, marcados — o filtro "Dispensadas".
         grupo.MapGet("/maquinas/{maquina}/decisoes", (string maquina, bool? dispensadas, ClaimsPrincipal quem, IDecisoesRemotas decisoes, CancellationToken ct)
             => EndpointsDoRemoto.ComUsuario(quem, async usuario =>

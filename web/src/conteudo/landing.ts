@@ -90,7 +90,7 @@ export interface CartaoComLink extends Beneficio {
   link: LinkDaLanding;
 }
 
-/** Uma das quatro peças do dev.kit — o app desktop, o serviço, o devcli e o Board web —, com onde ela roda. */
+/** Uma das quatro peças do dev.kit — o app desktop, o serviço, o devcli e o Remote control —, com onde ela roda. */
 export interface PecaDoDevKit {
   id: 'desktop' | 'servico' | 'devcli' | 'board-web';
   nome: string;
@@ -99,17 +99,17 @@ export interface PecaDoDevKit {
 }
 
 /**
- * O que um recurso do Board web exige, além do que ele faz: o login no site, a fila do controle remoto (criada quando o
+ * O que um recurso do Remote control exige, além do que ele faz: o login no site, a fila do controle remoto (criada quando o
  * administrador do dev.kit libera a provisão para a conta) ou o suporte do navegador às notificações.
  */
 export type RequisitoDoBoard = 'login' | 'fila' | 'navegador';
 
-/** Um recurso remoto do Board web, com a rota do site em que ele mora e o requisito, dito na etiqueta do cartão. */
+/** Um recurso remoto do Remote control, com a rota do site em que ele mora e o requisito, dito na etiqueta do cartão. */
 export interface RecursoRemoto {
   titulo: string;
   texto: string;
   requisito: RequisitoDoBoard;
-  rota: '/board' | '/projetos' | '/design';
+  rota: '/remote-control' | '/projetos' | '/design';
 }
 
 /** Uma linha de "Um modo para cada duração de trabalho": a duração (a cor da pílula), o modo e quando usar. */
@@ -123,7 +123,7 @@ export interface ModoDeUso {
  * As seções, NA ORDEM da página — a landing e o teste usam esta lista. Desde o landing-2 (item 1, as propostas home
  * v010, home-motivos-e-modos v002, home-mobile v008 e home-recursos v003) a página abre pelo argumento novo: o hero com
  * o vídeo de uso → por que uma fábrica → o que você recebe → por que o dev.kit (os 7 motivos) → os modos de uso → como
- * ajuda; depois, as seções preservadas (plataforma, Board web, como funciona, recursos em cartões, conceitos, fábrica
+ * ajuda; depois, as seções preservadas (plataforma, Remote control, como funciona, recursos em cartões, conceitos, fábrica
  * agêntica, catálogo, comparativo, integrações, segurança, empresas, planos, o Fale com a gente e as perguntas) e, por
  * último, a chamada final.
  */
@@ -135,7 +135,7 @@ export const SECOES: SecaoDaLanding[] = [
   { id: 'modos', rotulo: 'Modos de uso' },
   { id: 'como-ajuda', rotulo: 'Como ajuda' },
   { id: 'plataforma', rotulo: 'Plataforma' },
-  { id: 'board-web', rotulo: 'Board web' },
+  { id: 'board-web', rotulo: 'Remote control' },
   { id: 'como-funciona', rotulo: 'Como funciona' },
   { id: 'recursos', rotulo: 'Recursos' },
   { id: 'conceitos', rotulo: 'Conceitos' },
@@ -268,7 +268,7 @@ export const MOTIVOS = {
       titulo: 'Feito para a sua pilha.',
       texto: 'Skills, regras e agentes para .NET Framework, .NET e React/Angular, e fluxos próprios quando o catálogo não bastar.',
     },
-    { titulo: 'Do seu jeito.', texto: 'Chat, app desktop, board na web, linha de comando (devcli) e controle remoto. O Azure Boards é opcional.' },
+    { titulo: 'Do seu jeito.', texto: 'Chat, app desktop, Remote control no navegador e linha de comando (devcli). O Azure Boards é opcional.' },
   ] satisfies Beneficio[],
 };
 
@@ -312,7 +312,7 @@ export const COMO_AJUDA = {
 
 /**
  * "Recursos do dev.kit.page" (proposta ajustes-2-landing v1): os três cartões com o link para o detalhe e, embaixo, as
- * quatro peças do dev.kit — o app desktop, o serviço do Windows, o devcli e o Board web. Cada promessa tem dono no
+ * quatro peças do dev.kit — o app desktop, o serviço do Windows, o devcli e o Remote control. Cada promessa tem dono no
  * produto: as rotas e as permissões estão em docs/landing-conteudo.md ("Promessas e onde elas moram").
  */
 export const PLATAFORMA = {
@@ -320,7 +320,7 @@ export const PLATAFORMA = {
   titulo: 'O projeto continua com você, onde estiver.',
   cartoes: [
     {
-      titulo: 'Projetos e Board web',
+      titulo: 'Projetos e Remote control',
       texto: 'Acompanhe o plano, os itens e as pendências. Ações remotas respeitam seus acessos.',
       link: { rotulo: 'Conhecer os recursos', destino: '#board-web' },
     },
@@ -336,7 +336,7 @@ export const PLATAFORMA = {
     },
   ] satisfies CartaoComLink[],
   pecas: {
-    titulo: 'Desktop, serviço, devcli e Board web',
+    titulo: 'Desktop, serviço, devcli e Remote control',
     texto: 'Quatro peças com a mesma conta: o trabalho roda na sua máquina, e você acompanha de onde estiver.',
     itens: [
       {
@@ -349,7 +349,7 @@ export const PLATAFORMA = {
         id: 'servico',
         nome: 'Serviço do Windows',
         onde: 'Em segundo plano',
-        texto: 'Roda os agendamentos no horário e mantém a máquina ligada ao Board web, também com o app fechado. Com a fila do controle remoto liberada, é por ele que o Board liga e reinicia o dev.kit.',
+        texto: 'Roda os agendamentos no horário e mantém a máquina ligada ao Remote control, também com o app fechado. Com a fila do controle remoto liberada, é por ele que o Remote control liga e reinicia o dev.kit.',
       },
       {
         id: 'devcli',
@@ -359,7 +359,7 @@ export const PLATAFORMA = {
       },
       {
         id: 'board-web',
-        nome: 'Board web',
+        nome: 'Remote control',
         onde: 'No navegador e no celular',
         texto: 'O dev.kit.page com login: o que as suas máquinas publicam, as decisões com as evidências, os projetos, o Design e, com a fila liberada, a conversa remota.',
       },
@@ -368,12 +368,12 @@ export const PLATAFORMA = {
 };
 
 /**
- * O Board web (dev.kit.page com login): os recursos remotos que existem hoje, cada um com a rota do site e o que ele
+ * O Remote control — o Board do site renomeado no projeto sync — (dev.kit.page com login): os recursos remotos que existem hoje, cada um com a rota do site e o que ele
  * exige — dito na etiqueta, sem prometer o que depende de liberação ou do navegador. Aprovar o plano e disparar um
  * projeto viram pedido à máquina, pela fila do controle remoto, e o dev.kit repete os portões antes de executar.
  */
 export const BOARD_WEB = {
-  rotulo: 'Board web',
+  rotulo: 'Remote control',
   titulo: 'Projetos, decisões e conversa no navegador',
   subtitulo: 'Com login, o dev.kit.page mostra o que as suas máquinas publicam e leva de volta só o que você decide.',
   recursos: [
@@ -381,13 +381,13 @@ export const BOARD_WEB = {
       titulo: 'O retrato de cada máquina',
       texto: 'Os projetos com o andamento por onda, as execuções do dia e o que precisa de você, enviados pela máquina mesmo com o app fechado.',
       requisito: 'login',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Decisões com as evidências',
       texto: 'Responda à pergunta de uma task e aprove a entrega revisando o snapshot: notas por avaliador, testes, regressão e capturas. Sem o snapshot, a aprovação fica no dev.kit.',
       requisito: 'login',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Projetos em ondas',
@@ -405,39 +405,40 @@ export const BOARD_WEB = {
       titulo: 'Conversa remota',
       texto: 'Fale com o Orquestrador e com o agente de uma task, peça um projeto ou um design novo e gere o artefato de um projeto: o pacote .NET ou o preview da página, nunca produção.',
       requisito: 'fila',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Ligar e reiniciar o dev.kit',
       texto: 'Pelo serviço do Windows, com o aviso antes de reiniciar quando há um turno em andamento.',
       requisito: 'fila',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Avisos no dispositivo',
-      texto: 'Uma notificação quando há pergunta ou aprovação pendente, sem o conteúdo da decisão; o toque abre o Board com login.',
+      texto: 'Uma notificação quando há pergunta ou aprovação pendente, sem o conteúdo da decisão; o toque abre o Remote control com login.',
       requisito: 'navegador',
-      rota: '/board',
+      rota: '/remote-control',
     },
   ] satisfies RecursoRemoto[],
   /** O texto da etiqueta de cada requisito. */
   requisitos: {
-    login: 'Com login',
+    login: 'Com login, no Pro',
     fila: 'Com a fila liberada',
     navegador: 'Depende do navegador',
   } satisfies Record<RequisitoDoBoard, string>,
   condicoes: {
     titulo: 'O que é preciso',
     itens: [
+      'O plano Pro: o Remote control, os Projetos e o Design no site são do Pro; no Básico, o dev.kit trabalha só na sua máquina.',
       'Entrar no dev.kit.page com a mesma conta do dev.kit, logado na máquina que você quer acompanhar.',
       'A conversa e os comandos remotos passam pela fila do controle remoto, criada quando o administrador do dev.kit libera a provisão para a sua conta.',
-      'Os avisos dependem do navegador e do sistema (no iPhone, o site adicionado à Tela de Início); sem eles, o Board continua mostrando o estado atual.',
+      'Os avisos dependem do navegador e do sistema (no iPhone, o site adicionado à Tela de Início); sem eles, o Remote control continua mostrando o estado atual.',
       'Aprovar o plano e disparar um projeto viram pedido à máquina, pela fila do controle remoto: o dev.kit repete os portões antes de executar.',
     ],
   },
-  /** As chamadas da seção: o Board pede login (o Entrar diz isso), e a conta vem de um dos planos. */
+  /** As chamadas da seção: o Remote control pede login (o Entrar diz isso), e a conta vem de um dos planos. */
   ctas: {
-    entrar: { rotulo: 'Entrar no Board web', destino: '/board' },
+    entrar: { rotulo: 'Entrar no Remote control', destino: '/remote-control' },
     planos: { rotulo: 'Ver os planos', destino: '#planos' },
   } satisfies Record<string, LinkDaLanding>,
 };
@@ -698,7 +699,7 @@ export const INTEGRACOES: Integracao[] = [
   { nome: 'Azure', texto: 'Fluxos prontos criam e publicam no App Service e no Static Web Apps, em teste; produção só com a sua aprovação.' },
   { nome: 'MCP', texto: 'O devcli como servidor MCP no Claude Code, no VS Code (Copilot) e no Cursor.' },
   { nome: 'TortoiseGit', texto: 'Diffs e o merge de conflitos arquivo por arquivo.' },
-  { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Board web, também com o app fechado.' },
+  { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Remote control, também com o app fechado.' },
 ];
 
 export const SEGURANCA: Beneficio[] = [
@@ -715,12 +716,12 @@ export const SEGURANCA: Beneficio[] = [
     texto: 'O agente trabalha em clones na sua máquina, no branch da task. O código-fonte só sai pelo push do branch, quando a regra do fluxo permite.',
   },
   {
-    titulo: 'O Board web recebe só o retrato',
+    titulo: 'O Remote control recebe só o retrato',
     texto: 'Projetos, execuções e pendências, sem código: a API recusa o envio com token, e-mail, CPF, CNPJ ou telefone em qualquer texto, e a máquina de uma conta não aparece para nenhuma outra, nem para o administrador.',
   },
   {
     titulo: 'Decisões auditadas',
-    texto: 'O texto do chat nunca aprova. A aprovação pelo Board vale para o snapshot revisado, por cinco minutos, e fica registrada com quem, quando e de qual dispositivo.',
+    texto: 'O texto do chat nunca aprova. A aprovação pelo Remote control vale para o snapshot revisado, por cinco minutos, e fica registrada com quem, quando e de qual dispositivo.',
   },
   {
     titulo: 'Telemetria anônima, que você desliga',
@@ -865,6 +866,15 @@ export const PLANOS: Plano[] = [
   },
 ];
 
+/**
+ * (projeto sync) Os planos da assinatura individual: o Básico e o Pro. O preço NÃO mora aqui: a landing e a página Comprar o
+ * leem de /api/planos/precos (o que o admin gravou); sem resposta da API, a chamada aparece sem o valor.
+ */
+export const PLANOS_DO_USUARIO = [
+  { id: 'basico', nome: 'Básico', texto: 'O dev.kit na sua máquina.' },
+  { id: 'pro', nome: 'Pro', texto: 'Projetos e Design sincronizados e o Remote control.' },
+] as const;
+
 export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'Como funciona o teste grátis?',
@@ -903,17 +913,17 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'Onde o código roda?',
     resposta:
-      'Na sua máquina, em clones na pasta da task. O dev.kit não leva o seu código-fonte para servidor nenhum: sai só o que você pede, como o push do branch, um artefato gerado pelo Board ou as capturas do Design.',
+      'Na sua máquina, em clones na pasta da task. O dev.kit não leva o seu código-fonte para servidor nenhum: sai só o que você pede, como o push do branch, um artefato gerado pelo Remote control ou as capturas do Design.',
   },
   {
-    pergunta: 'O que eu faço pelo Board web, longe da máquina?',
+    pergunta: 'O que eu faço pelo Remote control, longe da máquina?',
     resposta:
       'Com login, acompanha os projetos, as execuções e as pendências, responde às perguntas das tasks e aprova as entregas pelo snapshot. A conversa com o Orquestrador e os comandos remotos dependem da fila do controle remoto, que o administrador do dev.kit libera para a sua conta.',
   },
   {
-    pergunta: 'Preciso deixar o dev.kit aberto para o Board web funcionar?',
+    pergunta: 'Preciso deixar o dev.kit aberto para o Remote control funcionar?',
     resposta:
-      'Não. O serviço do Windows mantém a máquina ligada ao site com o app fechado, e o Board liga o dev.kit quando a fila está liberada. Com a máquina desligada, o Board mostra o último retrato e avisa que ela está desconectada.',
+      'Não. O serviço do Windows mantém a máquina ligada ao site com o app fechado, e o Remote control liga o dev.kit quando a fila está liberada. Com a máquina desligada, o Remote control mostra o último retrato e avisa que ela está desconectada.',
   },
   {
     pergunta: 'Como funciona o plano para empresas?',

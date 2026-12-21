@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BOARD_WEB, CABECALHOS, CATALOGO, CHAMADAS, COMO_AJUDA, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, MODOS, MOTIVOS,
-  O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
+  O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLANOS_DO_USUARIO, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
   SECOES, SEGURANCA, VIDEO_DO_HERO,
 } from './landing';
 import { VITRINE } from '../../midia/roteiro.mjs';
@@ -185,31 +185,49 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
 
   it('os recursos do dev.kit.page: os três cartões com destinos que existem e as quatro peças', () => {
     expect(PLATAFORMA.cartoes.map((c) => [c.titulo, c.link.rotulo, c.link.destino])).toEqual([
-      ['Projetos e Board web', 'Conhecer os recursos', '#board-web'],
+      ['Projetos e Remote control', 'Conhecer os recursos', '#board-web'],
       ['Design e avaliação', 'Como funciona o Design', '#recurso-design'],
       ['Catálogo e contexto', 'Explorar o catálogo', '/catalogo'],
     ]);
     const ancoras = [...SECOES.map((s) => s.id), ...RECURSOS.map((r) => `recurso-${r.id}`)];
     for (const { link } of PLATAFORMA.cartoes) if (link.destino.startsWith('#')) expect(ancoras, link.destino).toContain(link.destino.slice(1));
     expect(PLATAFORMA.pecas.itens.map((p) => [p.id, p.nome])).toEqual([
-      ['desktop', 'App desktop'], ['servico', 'Serviço do Windows'], ['devcli', 'devcli'], ['board-web', 'Board web'],
+      ['desktop', 'App desktop'], ['servico', 'Serviço do Windows'], ['devcli', 'devcli'], ['board-web', 'Remote control'],
     ]);
   });
 
-  it('o Board web diz o que cada recurso exige: login, a fila liberada pelo administrador ou o navegador', () => {
+  it('o Remote control (o Board do site renomeado) diz o que cada recurso exige: login no Pro, a fila liberada pelo administrador ou o navegador', () => {
     expect(BOARD_WEB.recursos.map((r) => [r.titulo, r.requisito, r.rota])).toEqual([
-      ['O retrato de cada máquina', 'login', '/board'],
-      ['Decisões com as evidências', 'login', '/board'],
+      ['O retrato de cada máquina', 'login', '/remote-control'],
+      ['Decisões com as evidências', 'login', '/remote-control'],
       ['Projetos em ondas', 'login', '/projetos'],
       ['Design compartilhado', 'login', '/design'],
-      ['Conversa remota', 'fila', '/board'],
-      ['Ligar e reiniciar o dev.kit', 'fila', '/board'],
-      ['Avisos no dispositivo', 'navegador', '/board'],
+      ['Conversa remota', 'fila', '/remote-control'],
+      ['Ligar e reiniciar o dev.kit', 'fila', '/remote-control'],
+      ['Avisos no dispositivo', 'navegador', '/remote-control'],
     ]);
     const condicoes = BOARD_WEB.condicoes.itens.join(' ');
     expect(condicoes).toContain('criada quando o administrador do dev.kit libera a provisão para a sua conta');
     expect(condicoes).toContain('Aprovar o plano e disparar um projeto viram pedido à máquina, pela fila do controle remoto: o dev.kit repete os portões antes de executar.');
     expect(BOARD_WEB.recursos[1].texto).toContain('Sem o snapshot, a aprovação fica no dev.kit.');
+    // (projeto sync) O Remote control, os Projetos e o Design do site são do Pro: a seção diz isso antes de prometer.
+    expect(BOARD_WEB.rotulo).toBe('Remote control');
+    expect(BOARD_WEB.requisitos.login).toBe('Com login, no Pro');
+    expect(condicoes).toContain('o Remote control, os Projetos e o Design no site são do Pro');
+    expect(BOARD_WEB.ctas.entrar).toEqual({ rotulo: 'Entrar no Remote control', destino: '/remote-control' });
+  });
+
+  it('NEGATIVO (projeto sync): nenhum rótulo do Board do site restante — o "Board web" virou Remote control e a rota é /remote-control', () => {
+    const tudo = JSON.stringify(CONTEUDO);
+    expect(tudo).not.toMatch(/Board web/);
+    expect(tudo).not.toMatch(/'\/board'|"\/board"/);
+    // O que fica é o Board do app desktop (que não muda de nome) e o Azure Boards.
+    expect(PLATAFORMA.pecas.itens.find((p) => p.id === 'desktop')!.texto).toContain('o Board com o Orquestrador');
+  });
+
+  it('(projeto sync) os planos Básico e Pro da assinatura individual, sem preço fixo no código', () => {
+    expect(PLANOS_DO_USUARIO.map((p) => [p.id, p.nome])).toEqual([['basico', 'Básico'], ['pro', 'Pro']]);
+    expect(JSON.stringify(PLANOS_DO_USUARIO)).not.toMatch(/R\$|\d/);
   });
 
   it('nenhum texto oferece a conversa ou os comandos remotos sem dizer que dependem da fila liberada', () => {
@@ -242,7 +260,7 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
   it('o código-fonte fica na máquina, e o que sai é o que a pessoa pede: o push, o artefato ou as capturas do Design', () => {
     const codigo = SEGURANCA.find((s) => s.titulo === 'Seu código fica com você')!.texto;
     expect(codigo).toContain('só sai pelo push do branch, quando a regra do fluxo permite');
-    expect(PERGUNTAS.find((p) => p.pergunta === 'Onde o código roda?')!.resposta).toContain('um artefato gerado pelo Board ou as capturas do Design');
+    expect(PERGUNTAS.find((p) => p.pergunta === 'Onde o código roda?')!.resposta).toContain('um artefato gerado pelo Remote control ou as capturas do Design');
   });
 
   it('o como funciona vai do pedido à Pull Request, em sete etapas, sem exigir work item', () => {

@@ -172,7 +172,8 @@ public sealed class Contas(
             usuario.Login, usuario.Nome, usuario.Email, usuario.EhAdmin ? Papeis.Admin : usuario.Papel, empresa?.Nome, individual,
             empresa is not null && empresa.AssinaturaCanceladaEmUtc is null,
             individual && portal.Length > 0 ? portal : null,
-            RegrasDaConta.LoginObrigatorio(empresa?.LoginObrigatorio, login.Value.Obrigatorio));
+            RegrasDaConta.LoginObrigatorio(empresa?.LoginObrigatorio, login.Value.Obrigatorio),
+            usuario.Plano, PlanosV1.Recursos(usuario.Plano, usuario.EhAdmin));
     }
 
     public async Task<bool> LoginObrigatorioAsync(int? empresaId, CancellationToken ct)

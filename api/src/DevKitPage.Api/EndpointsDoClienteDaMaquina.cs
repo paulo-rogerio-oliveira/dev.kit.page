@@ -48,7 +48,7 @@ public static class EndpointsDoClienteDaMaquina
             await clientes.RegistrarAsync(maquina.Id, usuario.Id, pedido!.ChavePublica!, EmissorDeToken.Carimbo(usuario), ct);
             return Results.Ok(new ClienteDaMaquinaRegistradoV1(maquina.MaquinaId, ClientCredentialsV1.Escopo, ClientCredentialsV1.RotaDoToken,
                 TokenDaMaquina.AudienciaDaAssercao(autenticacao.Value), ClientCredentialsV1.Algoritmo, opcoes.Value.ValidadeMaximaDaAssercaoSegundos));
-        });
+        }).ExigirPlanoPro(PlanosV1.RecursoControleRemoto); // (projeto sync) o vínculo da máquina é do controle remoto: só no Pro
 
         grupo.MapPost("/token", async (HttpContext http, IClientesDaMaquina clientes, IUsuarios usuarios, EmissorDeToken emissor,
             IOptions<OpcoesDoClienteDaMaquina> opcoes, IOptions<OpcoesDeAutenticacao> autenticacao, TimeProvider relogio, CancellationToken ct) =>
@@ -96,7 +96,7 @@ public static class EndpointsDoClienteDaMaquina
                 RegrasDoRemoto.MaquinaIdValido(maquinaId) && await clientes.DesvincularAsync(usuario, maquinaId, ct)
                     ? Results.NoContent()
                     : Results.Problem("Máquina sem vínculo, ou não é sua.", statusCode: StatusCodes.Status404NotFound)))
-            .WithTags("Controle remoto");
+            .WithTags("Controle remoto").ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
     }
 
     /// <summary>A recusa no formato da RFC 6749 (5.2), com o <c>no-store</c> já posto.</summary>

@@ -20,7 +20,7 @@ export const PAPEIS: { valor: Papel; rotulo: string; dica: string }[] = [
   { valor: 'admin', rotulo: 'Admin', dica: 'Administra tudo' },
 ];
 
-const NOME_DO_PAPEL: Record<Papel, string> = { dev: 'Dev', gestor: 'Gestor', admin: 'Admin' };
+export const NOME_DO_PAPEL: Record<Papel, string> = { dev: 'Dev', gestor: 'Gestor', admin: 'Admin' };
 const COR_DO_PAPEL: Record<Papel, VarianteDoSelo> = { dev: 'neutro', gestor: 'marca', admin: 'papel' };
 
 /** A senha temporária acabada de gerar: aparece UMA vez, com o login a quem ela pertence. */

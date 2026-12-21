@@ -71,7 +71,7 @@ test('a landing do landing-2 em desktop e celular, com os links chegando ao dest
   await expect(page.locator('#modos table tbody tr')).toHaveCount(5);
   await expect(page.locator('#recursos li[id^="recurso-"]')).toHaveCount(7);
   const plataforma = page.locator('#plataforma');
-  await expect(plataforma.locator('h3')).toContainText(['Projetos e Board web', 'Design e avaliação', 'Catálogo e contexto']);
+  await expect(plataforma.locator('h3')).toContainText(['Projetos e Remote control', 'Design e avaliação', 'Catálogo e contexto']);
   await page.locator('#inicio').getByRole('link', { name: 'Por que o dev.kit' }).click();
   await expect(page).toHaveURL(/#beneficios$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Por que o dev.kit' })).toBeInViewport();
@@ -88,8 +88,8 @@ test('a landing do landing-2 em desktop e celular, com os links chegando ao dest
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Catálogo do dev.kit');
   await page.goBack();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
-  // O Board web pede login: o Entrar dele cai no login, sem prometer o Board sem a conta.
-  await page.locator('#board-web').getByRole('link', { name: 'Entrar no Board web' }).click();
+  // O Remote control (o Board do site renomeado) pede login: o Entrar dele cai no login, sem prometer o recurso sem a conta.
+  await page.locator('#board-web').getByRole('link', { name: 'Entrar no Remote control' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
   // O celular: o menu abre pelo botão, e a página cabe na largura.

@@ -54,7 +54,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.MapOpenApi().AllowAnonymous();
+// O documento OpenAPI (projeto sync) descreve as rotas do admin: só em Development, nunca publicado.
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi().AllowAnonymous();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapearAutenticacao();
 app.MapearClienteDaMaquina();
@@ -64,6 +66,7 @@ app.MapearPainel();
 app.MapearPainelDeUtilidade();
 app.MapearEmpresas();
 app.MapearUsuarios();
+app.MapearPlanos();
 app.MapearVersoes();
 app.MapearDemonstracoes();
 app.MapearPrevia();
@@ -85,6 +88,7 @@ app.MapearLicencas();
 app.MapearLicencaDosUsuarios();
 app.MapearEdicaoDeEmpresas();
 app.MapearPagamentos();
+app.MapearPagamentosDoAsaas();
 app.MapearRemoto();
 app.MapearConversa();
 app.MapearDecisoes();

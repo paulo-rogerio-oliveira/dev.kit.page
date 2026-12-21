@@ -29,9 +29,12 @@ public static class EndpointsDoRemoto
 
     public static void MapearRemoto(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/remoto").WithTags("Controle remoto");
+        // (projeto sync) O heartbeat fica FORA da política do Pro: é por ele que o dev.kit do dono no Básico fica sabendo do plano
+        // (os recursos vazios e o plano na resposta) e para de publicar. Todo o resto do controle remoto é do Pro.
+        var sinal = app.MapGroup("/api/remoto").WithTags("Controle remoto");
+        var grupo = app.MapGroup("/api/remoto").WithTags("Controle remoto").ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
 
-        grupo.MapPost("/heartbeat", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, CancellationToken ct)
+        sinal.MapPost("/heartbeat", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, IPlanos planos, CancellationToken ct)
             => ComUsuario(quem, async usuario =>
             {
                 var (heartbeat, recusa) = await CorpoJson.LerAsync<HeartbeatV1>(http.Request, RemotoV1.TamanhoMaximoDoHeartbeat, ct);
@@ -41,7 +44,10 @@ public static class EndpointsDoRemoto
                     return problema;
                 if (TokenDaMaquina.OutraMaquina(quem, heartbeat.MaquinaId) is { } outra)
                     return outra;
-                return Results.Ok(await remoto.RegistrarHeartbeatAsync(usuario, heartbeat, ct));
+                if (await planos.DoUsuarioAsync(usuario, ct) is not { } plano)
+                    return Results.Forbid();
+                var recebido = await remoto.RegistrarHeartbeatAsync(usuario, heartbeat, ct);
+                return Results.Ok(recebido with { Recursos = RemotoV1.RecursosDoHeartbeat(plano.Plano, plano.EhAdmin), Plano = plano.Plano });
             })).RequireAuthorization(Seguranca.PoliticaRemotoDaMaquina).RequireRateLimiting(LimiteDeTaxa.PoliticaDoRemoto);
 
         grupo.MapPut("/retrato", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, CancellationToken ct)
