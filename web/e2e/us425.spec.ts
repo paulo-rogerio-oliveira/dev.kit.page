@@ -39,12 +39,22 @@ test('catálogo e planos → vitrine → adesão → definir senha → compra �
   await page.route(`${API}/api/catalogo/base/vitrine`, (rota) =>
     rota.fulfill({ json: VITRINE, headers: { 'Access-Control-Allow-Origin': '*' } }));
 
+  // (projeto sync) Os preços dos planos são os que o admin grava: a landing e a página Comprar os leem da API.
+  await garantirSenhaDefinitiva(request);
+  const { token: doAdmin } = (await (await request.post(`${API}/api/auth/login`, { data: { login: 'admin', senha: NOVA_SENHA } })).json()) as { token: string };
+  const precos = await request.put(`${API}/api/planos/precos`, { headers: { Authorization: `Bearer ${doAdmin}` }, data: { precos: [
+    { plano: 'basico', periodicidade: 'mensal', valor: 39 }, { plano: 'basico', periodicidade: 'anual', valor: 390 },
+    { plano: 'pro', periodicidade: 'mensal', valor: 79 }, { plano: 'pro', periodicidade: 'anual', valor: 790 },
+  ] } });
+  expect(precos.ok(), await precos.text()).toBeTruthy();
+
   // 1. A landing com as seções novas.
   await page.goto('/');
   await page.locator('#catalogo').scrollIntoViewIfNeeded();
   await page.locator('#catalogo').screenshot({ path: 'test-results/capturas/40-landing-catalogo.png' });
   await page.locator('#planos').scrollIntoViewIfNeeded();
   await expect(page.locator('#planos')).toContainText('Testar grátis por 14 dias');
+  await expect(page.getByLabel('Planos da assinatura individual')).toContainText('R$ 79/mês ou R$ 790/ano');
   await page.locator('#planos').screenshot({ path: 'test-results/capturas/41-landing-planos.png' });
 
   // 2. A vitrine pública do catálogo básico, agrupada por tecnologia.
@@ -75,6 +85,8 @@ test('catálogo e planos → vitrine → adesão → definir senha → compra �
   // 5. A compra individual: sem gateway configurado, o checkout simulado conclui na página do dev.kit.page.
   await page.goto('/comprar');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assinar o dev.kit');
+  await expect(page.getByRole('option', { name: 'Pro mensal · R$ 79,00/mês' })).toHaveCount(1);
+  await page.getByLabel('Plano').selectOption('pro-mensal');
   await page.screenshot({ path: 'test-results/capturas/45-comprar.png', fullPage: true });
   await page.getByLabel('E-mail').fill(`individual.${Date.now()}@exemplo.com`);
   await page.getByLabel('Nome').fill('Pessoa Individual');

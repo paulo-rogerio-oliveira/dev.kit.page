@@ -21,7 +21,7 @@ async function entrar(browser: Browser, login: string): Promise<Page> {
   await page.getByLabel('Login').fill(login);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.waitForURL(/\/(dashboard|conta)$/);
+  await page.waitForURL(/\/(dashboard|conta)$/); // o início do perfil: a Minha conta para o usuário (projeto sync), o Uso para gestor e admin
   return page;
 }
 
@@ -46,6 +46,9 @@ test('dev grava o próprio contexto → gestor grava empresa e equipe → admin 
 
   // 2. O dev grava o próprio contexto em /conta → Meu contexto.
   const paginaDoDev = await entrar(browser, dev);
+  // O início do usuário é a própria Minha conta (projeto sync): o login já cai nela.
+  await expect(paginaDoDev).toHaveURL(/\/conta$/);
+  await paginaDoDev.goto(`${WEB}/conta`);
   const meuContexto = paginaDoDev.getByRole('region', { name: 'Meu contexto' });
   await meuContexto.getByLabel('Tema', { exact: true }).fill('estilo');
   await meuContexto.getByLabel('Texto', { exact: true }).fill('Respostas curtas, com o porquê.\nSempre com os testes do que mudou.');

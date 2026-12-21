@@ -94,7 +94,7 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
     try {
       const hosts = await api.maquinasRemotas(token, c.signal);
       const host = hosts.find(m => m.maquinaId === consulta.get('maquina')) ?? (hosts.length === 1 ? hosts[0] : undefined);
-      if (!host) throw new Error('Abra o Board e use a máquina do projeto para gerar o pacote.');
+      if (!host) throw new Error('Abra o Remote control e use a máquina do projeto para gerar o pacote.');
       idDoPedido.current ||= crypto.randomUUID().replaceAll('-', '');
       const r = await api.enviarComandoRemoto(token, { id: idDoPedido.current, maquinaId: host.maquinaId, tipo: 'projeto',
         texto: JSON.stringify({ acao: 'artefato', projeto: p.slug }), dispositivo: dispositivoAtual() }, c.signal);

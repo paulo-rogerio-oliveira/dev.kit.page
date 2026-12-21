@@ -197,7 +197,7 @@ describe('Usuários (US #405; visual da US #461)', () => {
     sessionStorage.clear();
 
     renderizar('/usuarios', tokenDoDev());
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sua conta');
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
   });
 });
 

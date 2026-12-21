@@ -17,6 +17,45 @@ export interface LoginResponse {
   /** Ausente numa sessão gravada antes da US #381: vale como admin. */
   papel?: Papel;
   empresa?: string | null;
+  /** (projeto sync) O plano do usuário; ausente numa sessão gravada antes dos planos — vale o Básico, o padrão da API. */
+  plano?: PlanoDoUsuario;
+  /** (projeto sync) O que o plano libera no site; o admin recebe todos. Ausente, sai do plano. */
+  recursos?: RecursoDoPlano[];
+}
+
+/** (projeto sync) Os planos do usuário: o Básico é o dev.kit na máquina; o Pro libera os recursos do site. */
+export type PlanoDoUsuario = 'basico' | 'pro';
+
+/** (projeto sync) Os recursos do Pro: o Remote control (o controle remoto), os Projetos e o Design sincronizados. */
+export type RecursoDoPlano = 'controle-remoto' | 'projetos' | 'design';
+
+/** (projeto sync) A periodicidade da compra. */
+export type PeriodicidadeDoPlano = 'mensal' | 'anual';
+
+/** (projeto sync) O preço de um plano numa periodicidade, em reais, gravado pelo admin (GET /api/planos/precos). */
+export interface PrecoDoPlano {
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  moeda: string;
+  alteradoEm: string;
+  /** Só na resposta ao admin. */
+  alteradoPor?: string | null;
+}
+
+/** (projeto sync) Um usuário na aba Planos do admin (GET /api/planos). */
+export interface UsuarioDoPlano {
+  id: number;
+  login: string;
+  nome: string;
+  papel: Papel;
+  empresaId: number | null;
+  empresa: string | null;
+  plano: PlanoDoUsuario;
+  recursos: RecursoDoPlano[];
+  /** A última troca; nula em quem nunca trocou (o Básico do cadastro ou da migração). */
+  alteradoEm: string | null;
+  alteradoPor: string | null;
 }
 
 export interface MaquinaResumo {
@@ -617,6 +656,10 @@ export interface Conta {
   /** O portal do gateway — só na conta individual. */
   urlGerenciarAssinatura: string | null;
   loginObrigatorio: boolean;
+  /** (projeto sync) O plano do usuário; ausente numa API anterior aos planos. */
+  plano?: PlanoDoUsuario;
+  /** (projeto sync) O que o plano libera; o admin tem todos. */
+  recursos?: RecursoDoPlano[] | null;
 }
 
 /** A empresa vista pelo gestor (GET /api/empresa). */
@@ -692,9 +735,117 @@ export interface Mensagem {
 
 /** Para onde o checkout leva o comprador. */
 export interface CheckoutCriado {
+  /** O simulado (/compra-concluida?simulado=1...) ou, no Asaas, a fatura hospedada (invoiceUrl): o cartão e o recurso das outras formas. */
   url: string;
   /** Sem gateway configurado: o checkout simulado, que vai direto à compra concluída. */
   simulado: boolean;
+  plano?: PlanoDoUsuario | null;
+  periodicidade?: PeriodicidadeDoPlano | null;
+  valor?: number | null;
+  /** (pagamento-asaas) O código da compra, para acompanhar em GET /api/pagamentos/compras/{codigo}; ausente no simulado. */
+  compra?: string | null;
+  forma?: FormaDePagamento | null;
+  /** Na forma Pix: o QR e o copia-e-cola; nulo quando o Asaas não os devolveu (vale a `url`). */
+  pix?: PixDaCompra | null;
+  /** Na forma boleto: a linha digitável, o PDF e o vencimento. */
+  boleto?: BoletoDaCompra | null;
+}
+
+// ----- pagamento-asaas: o checkout com Pix, boleto e cartão e o admin Pagamentos (contrato em docs/pagamentos-asaas.md) -----
+
+/** As formas de pagamento, na ordem da tela (FormasDePagamentoV1). */
+export type FormaDePagamento = 'pix' | 'boleto' | 'cartao';
+
+/** A situação da compra, atualizada pelo webhook do Asaas (SituacoesDaCompraV1). */
+export type SituacaoDaCompra = 'pendente' | 'paga' | 'vencida' | 'estornada' | 'cancelada';
+
+/** Os dados de cobrança que o checkout do Asaas exige (o documento e a forma) ou aceita (o telefone). */
+export interface DadosDeCobranca {
+  /** O CPF ou o CNPJ, com ou sem pontuação. */
+  documento?: string;
+  /** O celular com DDD (10 ou 11 dígitos), opcional. */
+  telefone?: string;
+  forma?: FormaDePagamento;
+}
+
+/** O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração. */
+export interface PixDaCompra {
+  qrCodeBase64: string;
+  copiaECola: string;
+  expiraEm: string | null;
+}
+
+/** O boleto da compra: a linha digitável, o PDF (bankSlipUrl) e o vencimento (yyyy-MM-dd). */
+export interface BoletoDaCompra {
+  linhaDigitavel: string;
+  url: string | null;
+  vencimento: string | null;
+}
+
+/** GET /api/pagamentos/configuracao (anônima): o que a página /comprar mostra. */
+export interface ConfiguracaoDoCheckout {
+  simulado: boolean;
+  formas: FormaDePagamento[];
+  exigeDocumento: boolean;
+}
+
+/** GET /api/pagamentos/compras/{codigo} (anônima pelo código): a situação para a tela acompanhar — sem e-mail, nome ou documento. */
+export interface Compra {
+  codigo: string;
+  situacao: SituacaoDaCompra;
+  forma: FormaDePagamento;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  criadaEm: string;
+  pagaEm: string | null;
+  vencimento: string | null;
+  urlDaFatura: string | null;
+  pixCopiaECola: string | null;
+  boleto: BoletoDaCompra | null;
+}
+
+/** GET /api/admin/pagamentos: o ambiente do gateway — NUNCA a chave nem o token, só se estão configurados. */
+export interface AmbienteDoGateway {
+  gateway: string;
+  modo: 'simulado' | 'sandbox' | 'producao';
+  baseUrl: string;
+  chaveConfigurada: boolean;
+  webhookConfigurado: boolean;
+  formas: FormaDePagamento[];
+  diasDeVencimento: number;
+  rotaDoWebhook: string;
+}
+
+/** Uma chave Pix da conta Asaas (situacao: ACTIVE, AWAITING_ACTIVATION...). */
+export interface ChavePix {
+  id: string;
+  chave: string;
+  tipo: string;
+  situacao: string;
+  criadaEm: string | null;
+}
+
+/** Uma compra na lista do admin (as últimas 100, da mais nova). */
+export interface CompraDoAdmin {
+  codigo: string;
+  email: string;
+  nome: string;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  forma: FormaDePagamento;
+  situacao: SituacaoDaCompra;
+  cobranca: string;
+  criadaEm: string;
+  pagaEm: string | null;
+}
+
+/** A simulação do pagamento no sandbox: o efeito na conta chega pelo webhook, como num pagamento real. */
+export interface SimulacaoDePagamento {
+  compra: string;
+  cobranca: string;
+  situacaoNoGateway: string;
 }
 
 // ----- US #461: os catálogos nomeados, editados e publicados pelo site -----

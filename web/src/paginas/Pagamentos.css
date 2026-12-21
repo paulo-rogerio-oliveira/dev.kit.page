@@ -1,0 +1,110 @@
+/* (pagamento-asaas, item 2) O checkout com os dados de cobrança e as formas (/comprar) e a aba Pagamentos do admin. */
+
+
+/* ----- /comprar: os campos e as formas ----- */
+.campos-lado-a-lado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.campos-lado-a-lado label { min-width: 0; }
+.campos-lado-a-lado input { width: 100%; min-width: 0; }
+.formulario-de-compra input[aria-invalid='true'] { border-color: var(--erro); }
+
+.formas-de-pagamento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.formas-de-pagamento legend { padding: 0; margin-bottom: 8px; font-size: 0.875rem; font-weight: 600; color: var(--texto); }
+label.forma-de-pagamento {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 12px 38px; min-width: 0;
+  border: 1px solid var(--borda-controle); border-radius: 12px; background: var(--superficie); cursor: pointer;
+}
+label.forma-de-pagamento:hover { background: var(--superficie-2); }
+label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var(--primaria-tinta); box-shadow: 0 0 0 1px var(--marca) inset; }
+.forma-de-pagamento input[type='radio'] { position: absolute; left: 12px; top: 14px; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--primaria); }
+.forma-de-pagamento:has(input:focus-visible) { outline: 2px solid var(--primaria); outline-offset: 2px; }
+.forma-nome { font-weight: 800; color: var(--texto); }
+.forma-descricao { font-weight: 400; font-size: 0.76rem; line-height: 1.4; color: var(--texto-2); }
+
+/* ----- /comprar: a cobrança (Pix, boleto, cartão) e a situação ao vivo ----- */
+.situacao-da-cobranca {
+  display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--alerta-borda); background: var(--alerta-tinta); color: var(--alerta); font-size: 0.9rem; font-weight: 600;
+}
+.pulso { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--alerta); animation: pulso-da-cobranca 1.4s ease-in-out infinite; }
+@keyframes pulso-da-cobranca { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .pulso { animation: none; } }
+
+.pix, .boleto, .cartao-hospedado, .fatura-hospedada { display: flex; flex-direction: column; gap: 14px; }
+.pix { align-items: center; }
+.pix-qr {
+  width: 220px; height: 220px; max-width: 100%; padding: 10px; border: 1px solid var(--borda); border-radius: 14px; background: #ffffff;
+  image-rendering: pixelated;
+}
+.pix .campo-copiavel, .pix .nota-do-formulario { align-self: stretch; }
+.cartao-hospedado p, .fatura-hospedada p { margin: 0; color: var(--texto-2); line-height: 1.55; }
+.campo-copiavel { display: flex; flex-direction: column; gap: 6px; }
+.rotulo-copiavel { font-size: 0.875rem; font-weight: 600; color: var(--texto); }
+.codigo-da-cobranca {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--borda-controle); border-radius: 10px; white-space: normal;
+  background: var(--superficie-2);
+}
+.codigo-da-cobranca code {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 0.8rem; font-weight: 500; line-height: 1.5; color: var(--texto);
+  overflow-wrap: anywhere; word-break: break-all;
+}
+.codigo-da-cobranca .copiar { flex: none; flex-direction: column; align-items: flex-end; }
+.boleto .botao { align-self: flex-start; }
+.cobranca-encerrada { line-height: 1.55; }
+.aviso-do-polling { color: var(--alerta); }
+.acoes-da-cobranca { display: flex; flex-wrap: wrap; gap: 10px; }
+.acoes-da-cobranca .botao { flex: 1 1 auto; text-align: center; }
+
+@media (max-width: 520px) {
+  .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+  .formas-de-pagamento { grid-template-columns: minmax(0, 1fr); }
+  .pix-qr { width: 200px; height: 200px; }
+}
+
+/* ----- Admin > Pagamentos ----- */
+.aviso.sucesso.pagamentos-aviso { margin: 0 0 12px; padding: 8px 16px; }
+.pagamentos-cartoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-bottom: 18px; }
+.cartao.pagamentos-cartao { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px; min-width: 0; }
+.pagamentos-cartao-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pagamentos-cartao-topo h2, .pagamentos-tabela-topo h2 { margin: 0; font-size: 1rem; }
+.pagamentos-nota { margin: 0; color: var(--texto-2); font-size: 0.85rem; line-height: 1.55; }
+.pagamentos-cartao .vazio, .pagamentos-cartao .carregando, .pagamentos-cartao .erro { margin: 0; }
+
+.dados-do-ambiente { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 0.9rem; }
+.dados-do-ambiente dt { color: var(--texto-2); }
+.dados-do-ambiente dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.dados-do-ambiente code, .pagamentos-cobranca { font-family: var(--mono); font-size: 0.8rem; }
+
+.lista-de-chaves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-de-chaves li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--borda); }
+.chave-pix { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.chave-pix code { font-family: var(--mono); font-size: 0.82rem; overflow-wrap: anywhere; min-width: 0; }
+.chave-detalhes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chave-detalhes small { color: var(--texto-2); font-size: 0.78rem; }
+
+.pagamentos-tabela-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--borda); }
+.pagamentos-tabela-topo .pagamentos-nota { margin-top: 4px; }
+.tabela.tabela-das-compras td { padding-top: 10px; padding-bottom: 10px; }
+.pagamentos-data { color: var(--texto-2); font-size: 0.85rem; }
+.tabela-das-compras .botao-pequeno { white-space: nowrap; }
+/*
+ * (item 3) Com os dados REAIS do sandbox (ids pay_0_ de 20 caracteres, e-mails longos) e uma compra pendente, a coluna só do
+ * "Simular pagamento" levava a tabela além da largura do cartão a 1440 px: o botão ficava cortado e o valor quebrava em
+ * "R$ / 99,90". A ação passa para baixo do selo da situação; o respiro horizontal fica menor nesta tabela; o plano e o valor
+ * não quebram; o e-mail quebra só quando não cabe. A tabela continua rolável abaixo disso (390 px).
+ */
+.tabela.tabela-das-compras th, .tabela.tabela-das-compras td { padding-left: 14px; padding-right: 14px; }
+.tabela.tabela-das-compras th:first-child, .tabela.tabela-das-compras td:first-child { padding-left: 22px; }
+.tabela.tabela-das-compras th:last-child, .tabela.tabela-das-compras td:last-child { padding-right: 22px; }
+.tabela-das-compras .pagamentos-sem-quebra { white-space: nowrap; }
+.tabela-das-compras .nome-e-login small { overflow-wrap: break-word; }
+.situacao-e-acao { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+@media (max-width: 900px) {
+  .pagamentos-cartoes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .pagamentos-tabela-topo { flex-direction: column; padding: 14px 16px; }
+  .cartao.pagamentos-cartao { padding: 16px; }
+  .dados-do-ambiente { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .dados-do-ambiente dd { margin-bottom: 8px; }
+}

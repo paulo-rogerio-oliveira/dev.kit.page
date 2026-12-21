@@ -34,8 +34,8 @@ export function entraNoPainel(sessao: LoginResponse): boolean {
 
 /**
  * Para onde a sessão vai depois do login (e da troca de senha): a troca pendente primeiro; depois o
- * painel — ou, para o dev, a página da conta (US #425). `de` é a página que pediu o login, e vale quando
- * a sessão pode abri-la.
+ * início do perfil (inicioDaSessao): o Board para o usuário (papel dev), o Uso para o gestor e o admin. `de` é a
+ * página que pediu o login, e vale quando a sessão pode abri-la (destinoSeguro).
  */
 export function destinoDa(sessao: LoginResponse, de?: string | null): string {
   if (sessao.deveTrocarSenha) return '/trocar-senha';

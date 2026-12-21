@@ -9,8 +9,14 @@ public sealed record LoginRequest(string Login, string Senha);
 /// <param name="DeveTrocarSenha">O usuário só acessa a troca de senha enquanto isto for verdade.</param>
 /// <param name="Papel">Um de <see cref="Papeis"/> (US #381): o gestor vê só a empresa dele.</param>
 /// <param name="Empresa">O nome da empresa do gestor; nulo para o admin.</param>
+/// <param name="Plano">(campo novo, projeto sync) O plano do usuário (<see cref="PlanosV1.Todos"/>); o cliente antigo o ignora.</param>
+/// <param name="Recursos">
+/// (campo novo, projeto sync) O que o plano libera (<see cref="PlanosV1.Recursos"/>, ex.: <c>controle-remoto</c>): o admin tem
+/// todos. Ausente numa API anterior aos planos. É informativo: a API confere o plano a cada requisição.
+/// </param>
 public sealed record LoginResponse(
-    string Token, DateTimeOffset ExpiraEm, bool DeveTrocarSenha, string Login, bool EhAdmin, string Papel = Papeis.Admin, string? Empresa = null);
+    string Token, DateTimeOffset ExpiraEm, bool DeveTrocarSenha, string Login, bool EhAdmin, string Papel = Papeis.Admin, string? Empresa = null,
+    string Plano = PlanosV1.Basico, IReadOnlyList<string>? Recursos = null);
 
 /// <summary>
 /// A renovação do login PELA MÁQUINA: o serviço do dev.kit a usa, com a chave da máquina (<c>X-Machine-Key</c>), para ter um

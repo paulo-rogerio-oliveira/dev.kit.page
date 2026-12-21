@@ -31,7 +31,7 @@ public sealed partial class CatalogosApiTests : IDisposable
             """;
 
     /// <summary>O admin cria o catálogo com uma skill e um fluxo que a usa, e publica a versão 1.</summary>
-    private static async Task<PublicacaoDoCatalogoV1> PublicadoAsync(HttpClient admin, string slug)
+    internal static async Task<PublicacaoDoCatalogoV1> PublicadoAsync(HttpClient admin, string slug)
     {
         (await admin.PostAsJsonAsync("/api/catalogos", new CatalogoNovoV1(slug, "Ferramentas UAU", "do time"))).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync($"/api/catalogos/{slug}/itens", new ItemEditadoV1(TiposDeItem.Skill, Skill("compilar-uau")))).EnsureSuccessStatusCode();

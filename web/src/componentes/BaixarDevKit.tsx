@@ -3,25 +3,15 @@ import { api } from '../api/cliente';
 import type { VersaoDoDevKit } from '../api/tipos';
 import { formatar } from '../formatar';
 
-/** O que o link sabe da última versão: ainda perguntando, a versão, ou indisponível (o 503 da API). */
-type Estado = { tipo: 'carregando' } | { tipo: 'pronta'; versao: VersaoDoDevKit } | { tipo: 'indisponivel' };
+/** O que a página sabe da última versão: ainda perguntando, a versão, ou indisponível (o 503 da API). */
+export type EstadoDaVersao = { tipo: 'carregando' } | { tipo: 'pronta'; versao: VersaoDoDevKit } | { tipo: 'indisponivel' };
 
 /**
- * O "Baixar o dev.kit" da landing (US #405). Lê a última versão em `GET /api/versoes/ultima` e aponta para o zip
- * pela API (o proxy da GitHub Release: o visitante nunca vê o GitHub nem o token dele). Desde a US #425 o download
- * é ANÔNIMO — a reversão do login da US #405: quem baixa começa o teste grátis de 14 dias na primeira abertura, e
- * a API limita os downloads por IP.
- *
- * Desde a US #467 (task #471) é um LINK de verdade, e não mais um botão com fetch e blob: o navegador mostra o
- * endereço no hover, o "Copiar endereço do link" funciona e a URL, escrita abaixo, cola na barra de qualquer
- * navegador. O endereço é o alias permanente `/api/versoes/ultima/download`, que continua valendo quando sair a
- * próxima versão. O `rotulo` troca o texto e nomeia o grupo (o "Testar grátis por 14 dias" dos planos); `discreto` é o
- * link de texto do hero, abaixo dos dois botões da proposta, e `texto` troca só o texto do link (o "Baixar o dev.kit
- * para Windows" da proposta ajustes-2-landing v1): a versão, a data e o tamanho seguem na nota ao lado.
+ * A última versão do dev.kit, lida UMA vez em `GET /api/versoes/ultima` pela página que mostra os downloads — a landing
+ * tem o teste grátis no topo, no hero, nos planos e na chamada final, e todos repartem a mesma resposta.
  */
-export function BaixarDevKit({ rotulo, texto, discreto = false }: { rotulo?: string; texto?: string; discreto?: boolean } = {}) {
-  const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
-
+export function useUltimaVersao(): EstadoDaVersao {
+  const [estado, setEstado] = useState<EstadoDaVersao>({ tipo: 'carregando' });
   useEffect(() => {
     let vivo = true;
     api.ultimaVersao()
@@ -31,17 +21,45 @@ export function BaixarDevKit({ rotulo, texto, discreto = false }: { rotulo?: str
       vivo = false;
     };
   }, []);
+  return estado;
+}
 
-  const grupo = rotulo ? `Download do dev.kit: ${rotulo}` : 'Download do dev.kit';
-  const classe = discreto ? 'link-baixar' : 'botao botao-escuro cta';
+/** O porquê do download sem link: ainda consultando ou indisponível. */
+export const motivoSemDownload = (estado: EstadoDaVersao) =>
+  estado.tipo === 'carregando' ? 'Consultando a última versão…' : 'Download indisponível no momento.';
 
+/**
+ * O download do dev.kit (US #405), que é também o TESTE GRÁTIS: o link aponta para o zip pela API (o proxy da GitHub
+ * Release: o visitante nunca vê o GitHub nem o token dele), e desde a US #425 é ANÔNIMO — quem baixa começa os 14 dias
+ * na primeira abertura, e a API limita os downloads por IP. Desde a US #467 é um LINK de verdade para o alias permanente
+ * `/api/versoes/ultima/download`.
+ *
+ * Duas variantes (landing-2, item 1):
+ * - `chamada`: o botão primário "Testar grátis" do topo, do hero e da chamada final — só o link (com a seta decorativa,
+ *   quando pedida). Sem versão, é um botão desabilitado com o motivo no título; quem mostra o motivo por extenso é a
+ *   nota da página (o hero).
+ * - `nota` (padrão): o grupo dos planos, com a versão, a data, o tamanho e o endereço escrito para copiar e colar.
+ */
+export function BaixarDevKit({ estado, texto, variante = 'nota', seta = false }: {
+  estado: EstadoDaVersao;
+  texto: string;
+  variante?: 'chamada' | 'nota';
+  seta?: boolean;
+}) {
+  const conteudo = <>{texto}{seta && <span aria-hidden="true"> →</span>}</>;
+
+  if (variante === 'chamada') {
+    return estado.tipo === 'pronta'
+      ? <a className="botao botao-primario cta" href={api.enderecoDoDownload()}>{conteudo}</a>
+      : <button className="botao botao-primario cta" type="button" disabled title={motivoSemDownload(estado)}>{conteudo}</button>;
+  }
+
+  const grupo = `Download do dev.kit: ${texto}`;
   if (estado.tipo !== 'pronta') {
     return (
-      <div className={`baixar${discreto ? ' baixar-discreto' : ''}`} role="group" aria-label={grupo}>
-        {discreto
-          ? <span className={`${classe} desabilitado`} aria-disabled="true">{texto ?? rotulo ?? 'Baixar o dev.kit'}</span>
-          : <button className={classe} type="button" disabled>{texto ?? rotulo ?? 'Baixar o dev.kit'}</button>}
-        <span className="baixar-nota">{estado.tipo === 'carregando' ? 'Consultando a última versão…' : 'Download indisponível no momento.'}</span>
+      <div className="baixar" role="group" aria-label={grupo}>
+        <button className="botao botao-escuro cta" type="button" disabled>{conteudo}</button>
+        <span className="baixar-nota">{motivoSemDownload(estado)}</span>
       </div>
     );
   }
@@ -51,10 +69,8 @@ export function BaixarDevKit({ rotulo, texto, discreto = false }: { rotulo?: str
   const numero = versao.versaoCompleta || versao.versao;
   const endereco = api.enderecoDoDownload();
   return (
-    <div className={`baixar${discreto ? ' baixar-discreto' : ''}`} role="group" aria-label={grupo}>
-      <a className={classe} href={endereco}>
-        {texto ?? rotulo ?? `Baixar o ${formatar.versaoDoDevKit(numero)}`}
-      </a>
+    <div className="baixar" role="group" aria-label={grupo}>
+      <a className="botao botao-escuro cta" href={endereco}>{conteudo}</a>
       <span className="baixar-nota">
         versão {numero} · {formatar.data(versao.publicadaEm)} · {formatar.megabytes(versao.tamanhoBytes)} · 14 dias grátis, sem login
       </span>

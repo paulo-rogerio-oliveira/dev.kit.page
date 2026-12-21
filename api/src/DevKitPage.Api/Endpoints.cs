@@ -123,7 +123,7 @@ public static class Endpoints
             if (maquinaId.Length is 0 or > 64)
                 return Results.Problem("maquinaId é obrigatório (até 64 caracteres).", statusCode: StatusCodes.Status400BadRequest);
 
-            var admin = quem.Identity?.IsAuthenticated == true && quem.IsInRole("admin") && !quem.HasClaim(Seguranca.ClaimTrocaPendente, "true");
+            var admin = Seguranca.EhAdmin(quem);
             var codigo = opcoes.Value.CodigoDeRegistro ?? string.Empty;
             var porCodigo = codigo.Length > 0 && ChaveDeMaquina.Iguais(codigo, pedido.CodigoRegistro ?? string.Empty);
             if (!admin && !porCodigo)

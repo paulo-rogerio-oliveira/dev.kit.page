@@ -79,11 +79,19 @@ describe('Vitrine do catálogo (US #425; visual da US #461)', () => {
     expect(await screen.findByText(/O catálogo está indisponível no momento/)).toBeInTheDocument();
   });
 
-  it('o dev logado vê só a vitrine, mesmo pedindo a aba Releases', async () => {
-    renderizar('/catalogo?aba=releases', tokenDoDev());
+  it('o gestor logado vê só a vitrine, mesmo pedindo a aba Releases', async () => {
+    renderizar('/catalogo?aba=releases', tokenDoGestor());
 
     expect(await screen.findByRole('region', { name: 'Git' })).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it('NEGATIVO (projeto sync): o usuário logado não abre o Catálogo — volta à Minha conta com o aviso', async () => {
+    renderizar('/catalogo?aba=releases', tokenDoDev());
+
+    expect(await screen.findByText(/Acesso negado à seção solicitada/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Sua conta' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Git' })).not.toBeInTheDocument();
   });
 });
 
@@ -148,13 +156,13 @@ describe('Releases do catálogo (US #425, a antiga /catalogo-base; aba da US #46
     expect(await screen.findByText('Nenhuma release deste catálogo publicada ainda.')).toBeInTheDocument();
   });
 
-  it('o gestor que abre a rota antiga vai ao dashboard; o dev, à conta', async () => {
+  it('o gestor que abre a rota antiga vai ao dashboard; o dev, ao Board', async () => {
     const { unmount } = renderizar('/catalogo-base', tokenDoGestor());
     expect(await screen.findByRole('heading', { name: 'Saúde agora' })).toBeInTheDocument();
     unmount();
     sessionStorage.clear();
 
     renderizar('/catalogo-base', tokenDoDev());
-    expect(await screen.findByRole('heading', { name: 'Sua conta' })).toBeInTheDocument();
+    expect(await screen.findByText('início do usuário')).toBeInTheDocument();
   });
 });

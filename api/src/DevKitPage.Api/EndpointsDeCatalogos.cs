@@ -149,12 +149,17 @@ public static class EndpointsDeCatalogos
     /// <summary>
     /// Quem pede, das claims: o admin, o usuário de uma empresa (o <see cref="EscopoDaEmpresa"/>) ou o anônimo — que é
     /// também quem ainda tem a troca de senha pendente.
+    /// <para>
+    /// (projeto sync, revisão das rotas anônimas que mudam a resposta para o admin) O ramo do admin usa o MESMO critério da
+    /// <see cref="Seguranca.PoliticaAdmin"/> (<see cref="Seguranca.EhAdmin"/>): o dev e o gestor nunca o alcançam, e o que muda
+    /// para o admin é só o conteúdo (os catálogos de todas as empresas); o básico é o mesmo para anônimo, dev, gestor e admin.
+    /// </para>
     /// </summary>
     public static AcessoAoCatalogo Acesso(ClaimsPrincipal quem)
     {
         if (quem.Identity?.IsAuthenticated != true || quem.HasClaim(Seguranca.ClaimTrocaPendente, "true"))
             return AcessoAoCatalogo.Anonimo;
-        return quem.FindFirstValue("role") == Papeis.Admin ? new AcessoAoCatalogo(true, null) : new AcessoAoCatalogo(false, Seguranca.EscopoDaEmpresa(quem));
+        return Seguranca.EhAdmin(quem) ? new AcessoAoCatalogo(true, null) : new AcessoAoCatalogo(false, Seguranca.EscopoDaEmpresa(quem));
     }
 
     /// <summary>O zip da release em streaming, com os cabeçalhos da API (o nome do arquivo é a tag).</summary>

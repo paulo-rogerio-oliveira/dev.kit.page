@@ -19,7 +19,7 @@ public static class EndpointsDaUs693
 {
     public static void MapearExclusaoDeProjetos(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos");
+        var grupo = app.MapGroup("/api/projetos").WithTags("Projetos").ExigirPlanoPro(PlanosV1.RecursoProjetos);
 
         grupo.MapDelete("/{id:long}", (long id, ClaimsPrincipal quem, IProjetosDaEmpresa projetos, CancellationToken ct)
             => ComEscopo(quem, async escopo => EndpointsDaUs425.Resultado(await projetos.ApagarAsync(escopo, id, ct))));

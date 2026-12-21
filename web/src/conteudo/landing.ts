@@ -1,11 +1,11 @@
-// O conteúdo da landing, separado da apresentação: trocar um texto ou uma mídia é mexer aqui, e
-// não nos componentes. A mensagem e o roteiro de cada mídia estão em docs/landing-conteudo.md; as
-// mídias, em public/midia (geradas por `npm run midia` a partir de web/midia/roteiro.mjs).
+// O conteúdo da landing, separado da apresentação: trocar um texto ou a mídia é mexer aqui, e não nos componentes. A
+// mensagem, as promessas e onde cada uma mora estão em docs/landing-conteudo.md; o vídeo do hero, em public/midia (gerado
+// por `npm run midia` a partir de web/midia/roteiro.mjs).
 
 /**
- * Uma mídia animada: o vídeo em dois formatos (WebM primeiro, MP4 como alternativa), o poster (o
- * primeiro quadro, mostrado antes do vídeo carregar e com prefers-reduced-motion) e a captura
- * estática que entra quando não há vídeo ou ele falha.
+ * Uma mídia animada: o vídeo em dois formatos (WebM primeiro, MP4 como alternativa), o poster (o primeiro quadro,
+ * mostrado antes do vídeo carregar e com prefers-reduced-motion) e a captura estática que entra quando não há vídeo ou
+ * ele falha.
  */
 export interface Midia {
   video?: { webm: string; mp4: string };
@@ -16,23 +16,13 @@ export interface Midia {
   altura: number;
 }
 
-/**
- * Um recurso do dev.kit (US #467, a proposta da home): o número e o rótulo curto da aba (01–07), o texto com os
- * marcadores, a mídia numa moldura de janela do app ("dev.kit - Agente") e a legenda curta abaixo dela — a
- * legenda saiu de cima do vídeo e veio para a página. `novo` marca na aba o que chegou na versão 5.
- */
+/** Um recurso do dev.kit, em cartão (proposta home-recursos v003): o número, o título, o texto e os marcadores. */
 export interface Recurso {
   id: string;
   numero: string;
-  aba: string;
-  novo?: boolean;
   titulo: string;
   texto: string;
   marcadores: string[];
-  /** A tela do app mostrada na moldura (o título da janela: "dev.kit - {janela}"). */
-  janela: string;
-  legenda: string;
-  midia: Midia;
 }
 
 export interface Beneficio {
@@ -40,7 +30,7 @@ export interface Beneficio {
   texto: string;
 }
 
-/** Uma etapa nomeada do "como funciona" — do work item à Pull Request (US #381: o fluxo novo). */
+/** Uma etapa nomeada do "como funciona" — do pedido à Pull Request. */
 export interface Passo {
   titulo: string;
   texto: string;
@@ -80,7 +70,7 @@ export interface Conceito {
   exemplo: { arquivo: string; codigo: string };
 }
 
-/** Uma seção da landing: a âncora (id) e o rótulo do menu do topo. */
+/** Uma seção da landing: a âncora (id) e o rótulo do menu do topo e do rodapé. */
 export interface SecaoDaLanding {
   id: string;
   rotulo: string;
@@ -100,7 +90,7 @@ export interface CartaoComLink extends Beneficio {
   link: LinkDaLanding;
 }
 
-/** Uma das quatro peças do dev.kit — o app desktop, o serviço, o devcli e o Board web —, com onde ela roda. */
+/** Uma das quatro peças do dev.kit — o app desktop, o serviço, o devcli e o Remote control —, com onde ela roda. */
 export interface PecaDoDevKit {
   id: 'desktop' | 'servico' | 'devcli' | 'board-web';
   nome: string;
@@ -109,60 +99,45 @@ export interface PecaDoDevKit {
 }
 
 /**
- * O que um recurso do Board web exige, além do que ele faz: o login no site, a fila do controle remoto (criada quando o
+ * O que um recurso do Remote control exige, além do que ele faz: o login no site, a fila do controle remoto (criada quando o
  * administrador do dev.kit libera a provisão para a conta) ou o suporte do navegador às notificações.
  */
 export type RequisitoDoBoard = 'login' | 'fila' | 'navegador';
 
-/** Um recurso remoto do Board web, com a rota do site em que ele mora e o requisito, dito na etiqueta do cartão. */
+/** Um recurso remoto do Remote control, com a rota do site em que ele mora e o requisito, dito na etiqueta do cartão. */
 export interface RecursoRemoto {
   titulo: string;
   texto: string;
   requisito: RequisitoDoBoard;
-  rota: '/board' | '/projetos' | '/design';
+  rota: '/remote-control' | '/projetos' | '/design';
 }
 
-const LARGURA = 1280;
-const ALTURA = 720;
-
-/** A mídia de um recurso pelo nome do arquivo em public/midia (ex.: agente.webm, agente.mp4, agente.jpg). */
-function midia(nome: string, alt: string, captura?: string): Midia {
-  return {
-    video: { webm: `/midia/${nome}.webm`, mp4: `/midia/${nome}.mp4` },
-    poster: `/midia/${nome}.jpg`,
-    captura,
-    alt,
-    largura: LARGURA,
-    altura: ALTURA,
-  };
+/** Uma linha de "Um modo para cada duração de trabalho": a duração (a cor da pílula), o modo e quando usar. */
+export interface ModoDeUso {
+  duracao: 'Curta' | 'Normal' | 'Média' | 'Longa';
+  modo: string;
+  quando: string;
 }
 
 /**
- * Uma mídia que é um GIF pronto do produto (o das Novidades da versão 5): sem vídeo, o GIF entra como a captura
- * animada e o poster é o primeiro quadro dele — o que fica parado com prefers-reduced-motion.
- */
-function gif(nome: string, alt: string, largura: number, altura: number): Midia {
-  return { poster: `/midia/${nome}.jpg`, captura: `/midia/${nome}.gif`, alt, largura, altura };
-}
-
-/** O título da moldura de janela do app ("dev.kit - Agente"), o mesmo na amostra do hero e nos recursos. */
-export const tituloDaJanela = (tela: string) => `dev.kit - ${tela}`;
-
-/**
- * As seções, NA ORDEM da página — a landing e o teste usam esta lista. Desde o ajustes-2 (item 9, a proposta
- * ajustes-2-landing v1) a hierarquia começa pelo hero "Planeje, acompanhe e entregue" → os recursos do dev.kit.page
- * (os três cartões e as quatro peças: desktop, serviço, devcli e Board web) → o Board web, com o que cada recurso
- * remoto exige → como funciona (as sete etapas) → recursos (as demonstrações do app) → por que o dev.kit → as seções
- * que o menu, o rodapé e o "Quero uma demonstração" apontam (catálogo e contexto, comparativo, integrações,
- * segurança, empresas, planos, contato, FAQ) → o CTA final.
+ * As seções, NA ORDEM da página — a landing e o teste usam esta lista. Desde o landing-2 (item 1, as propostas home
+ * v010, home-motivos-e-modos v002, home-mobile v008 e home-recursos v003) a página abre pelo argumento novo: o hero com
+ * o vídeo de uso → por que uma fábrica → o que você recebe → por que o dev.kit (os 7 motivos) → os modos de uso → como
+ * ajuda; depois, as seções preservadas (plataforma, Remote control, como funciona, recursos em cartões, conceitos, fábrica
+ * agêntica, catálogo, comparativo, integrações, segurança, empresas, planos, o Fale com a gente e as perguntas) e, por
+ * último, a chamada final.
  */
 export const SECOES: SecaoDaLanding[] = [
   { id: 'inicio', rotulo: 'Início' },
+  { id: 'por-que-fabrica', rotulo: 'Por que uma fábrica' },
+  { id: 'o-que-recebe', rotulo: 'O que você recebe' },
+  { id: 'beneficios', rotulo: 'Por que o dev.kit' },
+  { id: 'modos', rotulo: 'Modos de uso' },
+  { id: 'como-ajuda', rotulo: 'Como ajuda' },
   { id: 'plataforma', rotulo: 'Plataforma' },
-  { id: 'board-web', rotulo: 'Board web' },
+  { id: 'board-web', rotulo: 'Remote control' },
   { id: 'como-funciona', rotulo: 'Como funciona' },
   { id: 'recursos', rotulo: 'Recursos' },
-  { id: 'beneficios', rotulo: 'Por que o dev.kit' },
   { id: 'conceitos', rotulo: 'Conceitos' },
   { id: 'fabrica', rotulo: 'Fábrica agêntica' },
   { id: 'catalogo', rotulo: 'Catálogo' },
@@ -171,55 +146,173 @@ export const SECOES: SecaoDaLanding[] = [
   { id: 'seguranca', rotulo: 'Segurança' },
   { id: 'empresas', rotulo: 'Empresas' },
   { id: 'planos', rotulo: 'Planos' },
-  { id: 'contato', rotulo: 'Contato' },
+  { id: 'contato', rotulo: 'Fale com a gente' },
   { id: 'faq', rotulo: 'Perguntas' },
   { id: 'comecar', rotulo: 'Começar' },
 ];
 
-/**
- * O menu do topo, na ordem da proposta ajustes-2-landing v1: Como funciona, Recursos, Catálogo e Planos — o Entrar e o
- * Pedir demonstração ficam ao lado. Menos itens no topo, como a proposta pede; nenhuma seção fica sem caminho (RODAPE).
- */
-export const MENU = ['como-funciona', 'recursos', 'catalogo', 'planos'] as const;
+/** O menu do topo (proposta home v010): Por que o dev.kit, Modos de uso, Recursos e Planos — o Entrar e o Testar grátis ao lado. */
+export const MENU = ['beneficios', 'modos', 'recursos', 'planos'] as const;
 
-/** Os links do rodapé: as seções que não estão no menu do topo, na ordem da página (o teste confere a cobertura). */
-export const RODAPE = ['plataforma', 'board-web', 'conceitos', 'fabrica', 'comparativo', 'integracoes', 'seguranca', 'empresas', 'faq'] as const;
+/**
+ * Os links do rodapé: TODAS as seções que não estão no menu do topo, na ordem da página — nenhuma fica sem caminho (o
+ * teste confere). Só o início (a marca leva a ele) e a chamada final (logo acima do rodapé) ficam fora.
+ */
+export const RODAPE = [
+  'por-que-fabrica', 'o-que-recebe', 'como-ajuda', 'plataforma', 'board-web', 'como-funciona', 'conceitos', 'fabrica', 'catalogo',
+  'comparativo', 'integracoes', 'seguranca', 'empresas', 'contato', 'faq',
+] as const;
 
 /** O rótulo de uma seção (o do menu e o do rodapé). */
 export const rotuloDaSecao = (id: string) => SECOES.find((s) => s.id === id)?.rotulo ?? id;
 
-/** O hero da proposta ajustes-2-landing v1: o rótulo pequeno, o título com o destaque na cor da marca e o texto. */
+/**
+ * O texto das chamadas: o teste grátis é a chamada principal (o download do dev.kit, no topo, no hero e na chamada
+ * final). A demonstração saiu dessas três: o pedido fica só no Fale com a gente, para empresas.
+ */
+export const CHAMADAS = {
+  topo: 'Testar grátis',
+  testar: 'Testar grátis por 14 dias',
+  porQue: { rotulo: 'Por que o dev.kit', destino: '#beneficios' },
+  planos: { rotulo: 'Ver os planos', destino: '#planos' },
+  faleConosco: { rotulo: 'Fale com a gente', destino: '#contato' },
+} satisfies Record<string, string | LinkDaLanding>;
+
+/** O hero (proposta home v010): o rótulo, o título com o destaque na cor da marca, o subtítulo e a nota abaixo dos botões. */
 export const HERO = {
-  rotulo: 'Seu trabalho, do plano à entrega',
-  titulo: 'Planeje, acompanhe e entregue com agentes de código.',
+  rotulo: 'Fábrica de software agêntica · .NET e React/Angular',
+  titulo: 'Autonomia de agente, controle de desenvolvedor.',
   /** O trecho do título em destaque (a cor da marca). */
-  destaque: 'agentes de código.',
-  texto: 'O dev.kit conecta o desktop, o serviço, o devcli e o Board web. Você acompanha projetos, Design e entregas em um só lugar.',
-  /** O link discreto de download, abaixo dos dois botões: o dev.kit é um app do Windows. */
-  baixar: 'Baixar o dev.kit para Windows',
+  destaque: 'controle de desenvolvedor.',
+  texto:
+    'O dev.kit é a fábrica de software agêntica para .NET e React/Angular. Ele planeja, implementa, avalia e integra com Claude e Codex, e devolve o controle a você quando precisar.',
+  nota: 'App para Windows. Comece com uma pergunta ao Orquestrador.',
 };
 
 /**
- * A amostra do hero (proposta ajustes-2-landing v1): o cartão "dev.kit · projetos" com o caminho do pedido à entrega de
- * um item de projeto — planejar e conferir as propostas, implementar no branch do item e comparar a proposta com a
- * recaptura. É DEMONSTRAÇÃO (a etiqueta diz): nenhum dado de projeto real.
+ * O VÍDEO do hero, no primeiro enquadramento (no lugar da amostra): o uso do dev.kit da criação do projeto à entrega,
+ * em tema claro, com dados de demonstração e sem som — a vitrine gravada por web/midia/roteiro.mjs. A legenda e os
+ * capítulos ficam na página, abaixo da moldura clara, e nunca por cima do vídeo. Os capítulos são os do roteiro (o
+ * vitrine.test.ts confere que são os mesmos, na mesma ordem).
  */
-export const AMOSTRA_DO_PROJETO = {
-  janela: 'dev.kit · projetos',
-  etiqueta: 'Demonstração',
-  titulo: 'Do pedido à entrega',
-  texto: 'Planejamento em ondas, propostas visuais e impacto por item.',
-  etapas: [
-    { texto: 'Planejar e conferir propostas', papel: 'Planejamento' },
-    { texto: 'Implementar no branch do item', papel: 'Agente' },
-    { texto: 'Comparar proposta e recaptura', papel: 'Avaliação' },
+export const VIDEO_DO_HERO = {
+  janela: 'dev.kit · um projeto do começo ao fim',
+  legenda: 'Do projeto criado ao projeto entregue · cerca de 55 s, sem som',
+  capitulos: ['Criar o projeto', 'Plano em ondas', 'Propostas visuais', 'Aprovar e disparar', 'Avaliadores', 'Projeto entregue'],
+  pausar: 'Pausar',
+  reproduzir: 'Reproduzir',
+  midia: {
+    video: { webm: '/midia/vitrine.webm', mp4: '/midia/vitrine.mp4' },
+    poster: '/midia/vitrine.jpg',
+    alt:
+      'Demonstração do dev.kit em tema claro: criar o projeto e pedir o plano ao Orquestrador, o plano em ondas, as propostas visuais, aprovar e disparar, os fluxos com os avaliadores e o projeto entregue, terminando na chamada para começar.',
+    largura: 1280,
+    altura: 720,
+  } satisfies Midia,
+};
+
+/** Por que uma fábrica (proposta home v010): o pitch e os cartões O que é e Para quem — os textos da definição do projeto. */
+export const POR_QUE_FABRICA = {
+  rotulo: 'Por que uma fábrica',
+  titulo: 'Agentes de IA já escrevem código. O difícil é confiar no resultado sem vigiar cada passo.',
+  texto:
+    'O dev.kit organiza esse trabalho como uma fábrica. Cada entrega passa por avaliadores com nota mínima, e a regressão roda antes de a entrega entrar no branch. O projeto avança em ondas paralelas, sem supervisão, inclusive numa máquina virtual. Quando os tokens acabam, ele retoma de onde parou. Quando você quer o controle, é só pegar: pelo chat, pela interface ou assumindo a tarefa.',
+  cartoes: [
+    {
+      titulo: 'O que é',
+      texto:
+        'O dev.kit é um orquestrador de agentes de IA para desenvolvimento de software, inspirado no conceito de fábrica de software agêntica. Você descreve o trabalho, e ele planeja, implementa, avalia e integra. Você decide quanto controle quer manter.',
+    },
+    {
+      titulo: 'Para quem',
+      texto:
+        'Para desenvolvedores de .NET Framework, .NET e React/Angular que querem a autonomia dos agentes sem abrir mão do controle quando ele importa. O nível de autonomia depende de como a tarefa começa.',
+    },
+  ] satisfies Beneficio[],
+};
+
+/** O que você recebe (proposta home v010): os oito itens da definição do projeto, com o dono de cada um em docs/landing-conteudo.md. */
+export const O_QUE_RECEBE = {
+  rotulo: 'Entrega',
+  titulo: 'O que você recebe',
+  itens: [
+    'Um projeto planejado e entregue do zero aos 100%.',
+    'Artefatos para conferir o trabalho durante o desenvolvimento, sem esperar o fim.',
+    'Execução sem supervisão até o projeto terminar, inclusive numa máquina virtual.',
+    'Retomada automática de onde parou quando os tokens acabam.',
+    'Controle remoto.',
+    'Qualquer recurso pode ser controlado pelo chat ou pelo agente. Para quando clicar é mais rápido, há telas, que não gastam tokens.',
+    'Um catálogo para a sua pilha, com skills, regras e agentes.',
+    'Fluxos de trabalho criados por você.',
   ],
-  nota: 'Você mantém as decisões de aprovação e publicação.',
+};
+
+/** Por que o dev.kit (proposta home-motivos-e-modos v002): os sete motivos da definição, numerados 01–07. */
+export const MOTIVOS = {
+  rotulo: 'Diferenciais',
+  titulo: 'Por que o dev.kit',
+  itens: [
+    { titulo: 'Autonomia na medida certa.', texto: 'De 0% a 100%, conforme o trabalho começa: uma pergunta, uma tarefa, um fluxo ou um projeto.' },
+    {
+      titulo: 'Qualidade com portões.',
+      texto:
+        'Nada entra no branch só porque o agente disse que terminou. Nos fluxos e projetos, avaliadores dão nota e cobram evidências, e a regressão roda antes da integração.',
+    },
+    { titulo: 'Você também é um harness.', texto: 'A tarefa passa entre Claude, Codex e você e continua de onde parou, mesmo com 0 tokens.' },
+    { titulo: 'Não para quando os tokens acabam.', texto: 'A execução retoma sozinha.' },
+    {
+      titulo: 'Você vê antes de estar pronto.',
+      texto: 'Há propostas visuais antes de implementar telas, e pacotes e previews para conferir durante o desenvolvimento.',
+    },
+    {
+      titulo: 'Feito para a sua pilha.',
+      texto: 'Skills, regras e agentes para .NET Framework, .NET e React/Angular, e fluxos próprios quando o catálogo não bastar.',
+    },
+    { titulo: 'Do seu jeito.', texto: 'Chat, app desktop, Remote control no navegador e linha de comando (devcli). O Azure Boards é opcional.' },
+  ] satisfies Beneficio[],
+};
+
+/** Um modo para cada duração de trabalho (proposta home-motivos-e-modos v002): a tabela da definição e a régua de autonomia. */
+export const MODOS = {
+  rotulo: 'Modos de uso',
+  titulo: 'Um modo para cada duração de trabalho',
+  subtitulo: 'O nível de autonomia depende de como a tarefa começa: de uma pergunta ao Orquestrador a um projeto inteiro.',
+  colunas: ['Duração', 'Modo', 'Quando usar'],
+  linhas: [
+    { duracao: 'Curta', modo: 'Orquestrador', quando: 'Tirar dúvidas, pesquisar e planejar pelo chat.' },
+    { duracao: 'Normal', modo: 'Fluxo simples com controle', quando: 'Você sabe o que precisa mudar e quer acompanhar cada ação do agente pela interface.' },
+    { duracao: 'Normal', modo: 'Fluxo simples com autonomia', quando: 'Você sabe o que precisa mudar e só quer o resultado.' },
+    { duracao: 'Média', modo: 'Fluxos', quando: 'Parte do problema é conhecida, e você quer controlar o processo com uma boa dose de autonomia.' },
+    { duracao: 'Longa', modo: 'Projetos', quando: 'Trabalho grande e ainda sem forma definida: estrutura e autonomia, com propostas e mais validação.' },
+  ] satisfies ModoDeUso[],
+  regua: { de: '0% de autonomia', ate: '100% de autonomia' },
+};
+
+/** Como ajuda (proposta home-motivos-e-modos v002): o texto e os cartões Harnesses suportados e dev.kit e backlog. */
+export const COMO_AJUDA = {
+  rotulo: 'Harnesses e backlog',
+  titulo: 'Como ajuda',
+  texto:
+    'O dev.kit já vem com um catálogo de fluxos e skills adaptados à pilha .NET e React/Angular. Eles executam projetos com controle humano e autonomia agêntica na medida que você escolher, de 0% a 100%.',
+  cartoes: [
+    {
+      titulo: 'Harnesses suportados',
+      etiquetas: ['Codex', 'Claude', 'Você'],
+      texto:
+        'Codex, Claude e o próprio desenvolvedor. Para o dev.kit, você também é um harness, ou seja, alguém que executa a tarefa. Uma tarefa iniciada por um agente pode ser concluída por você, mesmo com 0 tokens disponíveis.',
+    },
+    {
+      titulo: 'dev.kit e backlog',
+      etiquetas: ['Azure Boards opcional'],
+      texto:
+        'Você não precisa de um gerenciador de backlog para usar o dev.kit. Se o seu time usa Azure Boards, a integração é forte: work items, sprints, lançamento de horas e o projeto espelhado no board.',
+    },
+  ],
 };
 
 /**
  * "Recursos do dev.kit.page" (proposta ajustes-2-landing v1): os três cartões com o link para o detalhe e, embaixo, as
- * quatro peças do dev.kit — o app desktop, o serviço do Windows, o devcli e o Board web. Cada promessa tem dono no
+ * quatro peças do dev.kit — o app desktop, o serviço do Windows, o devcli e o Remote control. Cada promessa tem dono no
  * produto: as rotas e as permissões estão em docs/landing-conteudo.md ("Promessas e onde elas moram").
  */
 export const PLATAFORMA = {
@@ -227,7 +320,7 @@ export const PLATAFORMA = {
   titulo: 'O projeto continua com você, onde estiver.',
   cartoes: [
     {
-      titulo: 'Projetos e Board web',
+      titulo: 'Projetos e Remote control',
       texto: 'Acompanhe o plano, os itens e as pendências. Ações remotas respeitam seus acessos.',
       link: { rotulo: 'Conhecer os recursos', destino: '#board-web' },
     },
@@ -243,7 +336,7 @@ export const PLATAFORMA = {
     },
   ] satisfies CartaoComLink[],
   pecas: {
-    titulo: 'Desktop, serviço, devcli e Board web',
+    titulo: 'Desktop, serviço, devcli e Remote control',
     texto: 'Quatro peças com a mesma conta: o trabalho roda na sua máquina, e você acompanha de onde estiver.',
     itens: [
       {
@@ -256,17 +349,17 @@ export const PLATAFORMA = {
         id: 'servico',
         nome: 'Serviço do Windows',
         onde: 'Em segundo plano',
-        texto: 'Roda os agendamentos no horário e mantém a máquina ligada ao Board web, também com o app fechado. Com a fila do controle remoto liberada, é por ele que o Board liga e reinicia o dev.kit.',
+        texto: 'Roda os agendamentos no horário e mantém a máquina ligada ao Remote control, também com o app fechado. Com a fila do controle remoto liberada, é por ele que o Remote control liga e reinicia o dev.kit.',
       },
       {
         id: 'devcli',
         nome: 'devcli',
         onde: 'No terminal',
-        texto: 'A linha de comando do dev.kit: o agente e você operam work items, horas, catálogo e o próprio dev.kit com as mesmas credenciais e permissões da tela. O que grava simula antes.',
+        texto: 'A linha de comando do dev.kit: o agente e você operam projetos, horas, catálogo e o próprio dev.kit com as mesmas credenciais e permissões da tela. O que grava simula antes.',
       },
       {
         id: 'board-web',
-        nome: 'Board web',
+        nome: 'Remote control',
         onde: 'No navegador e no celular',
         texto: 'O dev.kit.page com login: o que as suas máquinas publicam, as decisões com as evidências, os projetos, o Design e, com a fila liberada, a conversa remota.',
       },
@@ -275,12 +368,12 @@ export const PLATAFORMA = {
 };
 
 /**
- * O Board web (dev.kit.page com login): os recursos remotos que existem hoje, cada um com a rota do site e o que ele
+ * O Remote control — o Board do site renomeado no projeto sync — (dev.kit.page com login): os recursos remotos que existem hoje, cada um com a rota do site e o que ele
  * exige — dito na etiqueta, sem prometer o que depende de liberação ou do navegador. Aprovar o plano e disparar um
  * projeto viram pedido à máquina, pela fila do controle remoto, e o dev.kit repete os portões antes de executar.
  */
 export const BOARD_WEB = {
-  rotulo: 'Board web',
+  rotulo: 'Remote control',
   titulo: 'Projetos, decisões e conversa no navegador',
   subtitulo: 'Com login, o dev.kit.page mostra o que as suas máquinas publicam e leva de volta só o que você decide.',
   recursos: [
@@ -288,13 +381,13 @@ export const BOARD_WEB = {
       titulo: 'O retrato de cada máquina',
       texto: 'Os projetos com o andamento por onda, as execuções do dia e o que precisa de você, enviados pela máquina mesmo com o app fechado.',
       requisito: 'login',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Decisões com as evidências',
       texto: 'Responda à pergunta de uma task e aprove a entrega revisando o snapshot: notas por avaliador, testes, regressão e capturas. Sem o snapshot, a aprovação fica no dev.kit.',
       requisito: 'login',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Projetos em ondas',
@@ -312,87 +405,68 @@ export const BOARD_WEB = {
       titulo: 'Conversa remota',
       texto: 'Fale com o Orquestrador e com o agente de uma task, peça um projeto ou um design novo e gere o artefato de um projeto: o pacote .NET ou o preview da página, nunca produção.',
       requisito: 'fila',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Ligar e reiniciar o dev.kit',
       texto: 'Pelo serviço do Windows, com o aviso antes de reiniciar quando há um turno em andamento.',
       requisito: 'fila',
-      rota: '/board',
+      rota: '/remote-control',
     },
     {
       titulo: 'Avisos no dispositivo',
-      texto: 'Uma notificação quando há pergunta ou aprovação pendente, sem o conteúdo da decisão; o toque abre o Board com login.',
+      texto: 'Uma notificação quando há pergunta ou aprovação pendente, sem o conteúdo da decisão; o toque abre o Remote control com login.',
       requisito: 'navegador',
-      rota: '/board',
+      rota: '/remote-control',
     },
   ] satisfies RecursoRemoto[],
   /** O texto da etiqueta de cada requisito. */
   requisitos: {
-    login: 'Com login',
+    login: 'Com login, no Pro',
     fila: 'Com a fila liberada',
     navegador: 'Depende do navegador',
   } satisfies Record<RequisitoDoBoard, string>,
   condicoes: {
     titulo: 'O que é preciso',
     itens: [
+      'O plano Pro: o Remote control, os Projetos e o Design no site são do Pro; no Básico, o dev.kit trabalha só na sua máquina.',
       'Entrar no dev.kit.page com a mesma conta do dev.kit, logado na máquina que você quer acompanhar.',
       'A conversa e os comandos remotos passam pela fila do controle remoto, criada quando o administrador do dev.kit libera a provisão para a sua conta.',
-      'Os avisos dependem do navegador e do sistema (no iPhone, o site adicionado à Tela de Início); sem eles, o Board continua mostrando o estado atual.',
+      'Os avisos dependem do navegador e do sistema (no iPhone, o site adicionado à Tela de Início); sem eles, o Remote control continua mostrando o estado atual.',
       'Aprovar o plano e disparar um projeto viram pedido à máquina, pela fila do controle remoto: o dev.kit repete os portões antes de executar.',
     ],
   },
-  /** As chamadas da seção: o Board pede login (o Entrar diz isso), e a conta vem de um dos planos. */
+  /** As chamadas da seção: o Remote control pede login (o Entrar diz isso), e a conta vem de um dos planos. */
   ctas: {
-    entrar: { rotulo: 'Entrar no Board web', destino: '/board' },
+    entrar: { rotulo: 'Entrar no Remote control', destino: '/remote-control' },
     planos: { rotulo: 'Ver os planos', destino: '#planos' },
   } satisfies Record<string, LinkDaLanding>,
 };
 
-/** O cabeçalho de "Como funciona", de "Recursos" e de "Por que o dev.kit" (o rótulo pequeno acima do título). */
+/** O cabeçalho de "Como funciona", de "Recursos", do contato e da chamada final. */
 export const CABECALHOS = {
   comoFunciona: {
     rotulo: 'Como funciona',
-    titulo: 'Do work item à Pull Request, em sete etapas',
+    titulo: 'Do pedido à Pull Request, em sete etapas',
     subtitulo: 'O agente faz o trabalho repetitivo, o Orquestrador acompanha e destrava. A decisão final é sua.',
   },
   recursos: {
     rotulo: 'Recursos',
-    titulo: 'Cada recurso com a sua demonstração',
-    subtitulo: 'Novo na versão 5: o Orquestrador, a escolha do provedor cognitivo e o Design.',
+    titulo: 'Cada recurso em detalhe',
+    subtitulo: 'O vídeo do topo mostra um projeto inteiro; aqui está o que cada parte do dev.kit faz.',
   },
-  porQue: {
-    rotulo: 'Por que o dev.kit',
-    titulo: 'O trabalho repetitivo com o agente. As decisões com o time.',
+  contato: {
+    rotulo: 'Para empresas',
+    titulo: 'Fale com a gente',
+    subtitulo: 'Conte quem é o seu time e o que vocês querem ver do dev.kit. Falamos com você pelo e-mail informado.',
   },
   ctaFinal: {
-    titulo: 'Veja o dev.kit numa task do seu time',
-    texto: 'Uma demonstração com um work item real, do clone à Pull Request.',
+    titulo: 'Comece com uma pergunta ao Orquestrador. Termine com o projeto entregue.',
+    /** O trecho do título em destaque (a cor da marca). */
+    destaque: 'Termine com o projeto entregue.',
   },
   rodape: 'desenvolvido por Paulo Rogério',
 };
-
-/** Os três cartões de "Por que o dev.kit", cada um com o seu ícone. */
-export const BENEFICIOS: (Beneficio & { icone: 'ramo' | 'nota' | 'relogio' })[] = [
-  {
-    icone: 'ramo',
-    titulo: 'Da task à PR sem trocar de janela',
-    texto:
-      'Work item, repositórios, branch, compilação, testes, commit e push no mesmo lugar. O agente faz o trabalho repetitivo; você decide o que entra.',
-  },
-  {
-    icone: 'nota',
-    titulo: 'Qualidade com nota mínima',
-    texto:
-      'Cada entrega passa por avaliadores que dão nota de 0 a 100. O objetivo só é aceito com a nota mínima de cada um, dada depois da última alteração.',
-  },
-  {
-    icone: 'relogio',
-    titulo: 'Horas lançadas sozinhas',
-    texto:
-      'As horas do dia vão para os work items trabalhados, rateadas pelos turnos do agente e divididas entre as tasks filhas — sem planilha no fim do dia.',
-  },
-];
 
 /**
  * A parte CONCEITUAL de trabalhar com agentes: o agente, a skill e a rule, cada um com um exemplo no formato em
@@ -407,16 +481,16 @@ export const CONCEITOS = {
       id: 'agente',
       titulo: 'Agente',
       texto:
-        'Um modelo de IA com ferramentas — ler e editar arquivos, rodar comandos, consultar o board — que trabalha em turnos sobre um pedido. Ele não adivinha o contexto: recebe o work item, o planejamento técnico e as Rules do time.',
+        'Um modelo de IA com ferramentas — ler e editar arquivos, rodar comandos, consultar o projeto — que trabalha em turnos sobre um pedido. Ele não adivinha o contexto: recebe o pedido, o planejamento técnico e as Rules do time.',
       marcadores: [
-        'Recebe um pedido claro: o work item e o planejamento técnico',
+        'Recebe um pedido claro: a tarefa e o planejamento técnico',
         'Age e verifica: implementa, compila e testa antes de dizer que terminou',
         'Chama você só quando precisa: decisão, permissão ou aprovação',
       ],
       exemplo: {
         arquivo: 'pedido.md',
         codigo: [
-          'US #387 — Exportar o ROI em CSV',
+          'Exportar o ROI em CSV',
           '',
           'Planejamento técnico:',
           '- rota GET /api/roi/exportar?formato=csv',
@@ -454,7 +528,7 @@ export const CONCEITOS = {
       texto:
         'Os padrões e os limites do time, que entram no prompt e valem em TODO turno, qualquer que seja o pedido. Onde a skill diz como fazer, a rule diz o limite: o que não se faz, o que sempre se relata, como tratar o encoding.',
       marcadores: [
-        'Entram no arquivo de regras do branch (o CLAUDE.md, no Claude Code) e em toda conversa',
+        'Entram no arquivo de regras do branch (o CLAUDE.md, no Claude) e em toda conversa',
         'As Rules do catálogo somam os padrões do time: arquitetura, nomes, testes, o que entregar',
         'O árbitro confere cada resposta contra elas e cobra o que faltou',
       ],
@@ -474,7 +548,7 @@ export const CONCEITOS = {
   exemplo: {
     titulo: 'Um exemplo, de ponta a ponta',
     passos: [
-      { titulo: 'O pedido', texto: 'O work item #387 chega com o planejamento técnico: exportar o ROI em CSV.' },
+      { titulo: 'O pedido', texto: 'A tarefa chega com o planejamento técnico: exportar o ROI em CSV.' },
       { titulo: 'As rules', texto: 'Entram no primeiro turno: sem commit, encoding preservado, arquivos relatados.' },
       { titulo: 'As skills', texto: 'O agente implementa e roda compilar-projeto e testar-dotnet, do jeito do time.' },
       { titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, o resumo vai para você aprovar.' },
@@ -495,7 +569,7 @@ export const FABRICA = {
     texto:
       'Uma linha de produção de software em que cada estação é um agente com um papel, uma entrada e um critério de aceite. O trabalho passa de estação em estação por gatilhos, e só segue com a nota mínima. No dev.kit, a fábrica é um fluxo salvo: roda pelo Board, por agendamento ou por gatilho.',
     estacoes: [
-      { titulo: 'Planejar', texto: 'Um agente lê o work item e escreve o planejamento técnico e as tasks filhas.' },
+      { titulo: 'Planejar', texto: 'Um agente lê o pedido e escreve o planejamento técnico.' },
       { titulo: 'Implementar', texto: 'Outro agente executa o plano com as rules e as skills do time.' },
       { titulo: 'Verificar', texto: 'Compila e testa o que mudou, no menor escopo que cobre a alteração.' },
       { titulo: 'Avaliar', texto: 'Avaliadores dão nota de 0 a 100; abaixo da mínima, o trabalho volta.' },
@@ -504,8 +578,8 @@ export const FABRICA = {
     ] satisfies Passo[],
     marcadores: [
       'Medida de ponta a ponta: falhas por causa, notas, impasses e custo por objetivo',
-      'Best-of-N: a mesma task em 2 a 4 agentes, e fica a execução de maior nota',
-      'Cada estação é trocável: outro agente, outro provedor cognitivo, outra skill',
+      'A mesma task em mais de um agente, e fica a execução de maior nota',
+      'Cada estação é trocável: outro agente, outro harness, outra skill',
     ],
   },
   time: {
@@ -513,7 +587,7 @@ export const FABRICA = {
     texto:
       'Pessoas e agentes no mesmo time, com papéis claros: o agente executa e se verifica, a pessoa define o pedido e decide o que entra. Ninguém revisa sozinho o próprio trabalho.',
     papeis: [
-      { titulo: 'Desenvolvedor', texto: 'Escreve o pedido e o plano, responde quando é chamado e aprova a entrega.' },
+      { titulo: 'Desenvolvedor', texto: 'Escreve o pedido e o plano, responde quando é chamado, assume a tarefa quando quer e aprova a entrega.' },
       { titulo: 'Agente executor', texto: 'Implementa, compila e testa na task, e relata o que mudou.' },
       { titulo: 'Agente avaliador', texto: 'Dá a nota com um critério escrito. Não altera o código que avalia.' },
       { titulo: 'Árbitro', texto: 'Confere as rules a cada resposta e cobra a correção antes de seguir.' },
@@ -524,32 +598,27 @@ export const FABRICA = {
 };
 
 /**
- * O fluxo em SETE ETAPAS NOMEADAS (US #405, a proposta visual): o que o agente faz em cada uma, do clone
- * à Pull Request. Os avaliadores, os gatilhos e o teto de rodadas são contados no recurso "Fluxos".
+ * O fluxo em SETE ETAPAS NOMEADAS (US #405, a proposta visual): o que o agente faz em cada uma, do pedido à Pull
+ * Request — com ou sem work item. Os avaliadores, os gatilhos e o teto de rodadas são contados no recurso "Fluxos".
  */
 export const PASSOS: Passo[] = [
-  { titulo: 'Clona', texto: 'Os repositórios do work item, no branch certo.' },
-  { titulo: 'Implementa', texto: 'Com o provedor cognitivo que você escolher, as Rules e as skills do seu time.' },
+  { titulo: 'Clona', texto: 'Os repositórios da tarefa, no branch certo.' },
+  { titulo: 'Implementa', texto: 'Com o harness que você escolher, as Rules e as skills do seu time.' },
   { titulo: 'Compila', texto: 'Com o compilador do projeto.' },
   { titulo: 'Testa', texto: 'Roda os testes antes de seguir.' },
   { titulo: 'Avalia', texto: 'Avaliadores dão nota de 0 a 100; abaixo da mínima, refaz.' },
-  { titulo: 'Commit e push', texto: 'Só o que é da task, com a mensagem do board.' },
+  { titulo: 'Commit e push', texto: 'Só o que é da task, com o work item na mensagem quando houver.' },
   { titulo: 'Pull Request', texto: 'Você revisa e aprova: o Orquestrador só traz o que precisa de você.' },
 ];
 
 /**
- * Os recursos da home (US #467, a proposta; a versão 5 trouxe o Orquestrador, a escolha do provedor cognitivo — o
- * Codex entrou como um dos provedores — e o Design): as abas 01–07
- * apontam para eles, e cada um traz a mídia do app atual sem legenda sobreposta — a legenda é a deste arquivo,
- * abaixo da moldura. O Orquestrador usa o GIF das Novidades da versão 5; os demais, os vídeos gravados por
- * web/midia/roteiro.mjs. Agendamento, depurador e devcli saíram da home: continuam no comparativo e nas integrações.
+ * Os recursos da home em CARTÕES (proposta home-recursos v003): o número, o título, o texto e os marcadores — sem
+ * moldura, sem mídia, sem abas e sem o selo "novo". O vídeo do hero mostra o projeto inteiro.
  */
 export const RECURSOS: Recurso[] = [
   {
     id: 'orquestrador',
     numero: '01',
-    aba: 'Orquestrador',
-    novo: true,
     titulo: 'O Orquestrador acompanha todas as tasks',
     texto:
       'O chat no centro do Board vê todos os processos e agentes. Ele responde e destrava as perguntas deles com o que o pedido já diz, abre execuções e fluxos quando você pede e só repassa a você o que precisa de você.',
@@ -558,113 +627,79 @@ export const RECURSOS: Recurso[] = [
       'Os pedidos de comando (Executar, Permitir sempre, Cancelar) aparecem ali mesmo',
       'Abre a execução ou o fluxo que você pede no chat',
     ],
-    janela: 'Orquestrador',
-    legenda: 'Destravou a task e só chamou você para o que é seu',
-    midia: gif('orquestrador', 'O Orquestrador acompanha as tasks no Board, responde ao agente o que o pedido já diz e mostra o pedido de comando para executar ou permitir sempre.', 820, 560),
   },
   {
     id: 'agente',
     numero: '02',
-    aba: 'O agente sobre a task',
     titulo: 'O agente sobre a sua task',
     texto:
       'Escolha a US, o Bug ou uma tarefa avulsa, marque os repositórios e descreva o que precisa ser feito. O agente trabalha turno a turno até o commit, o push e a Pull Request.',
     marcadores: [
       'Clona cada repositório lado a lado e cria o branch',
       'Grava as regras, as skills e o conhecimento comum na pasta da task',
-      'Roda no provedor cognitivo que você escolher: Claude Code, Codex, Kiro, Kimi ou GLM',
+      'Roda com Claude ou Codex, e você pode assumir a tarefa',
     ],
-    janela: 'Agente',
-    legenda: 'Propõe o commit com Ab#1234 — e você aprova',
-    midia: midia('agente', 'O agente pede para executar a compilação, roda a suíte de testes e propõe a mensagem de commit para aprovação.', '/capturas/tela-agente.png'),
   },
   {
-    id: 'provedor',
+    id: 'harness',
     numero: '03',
-    aba: 'Provedor cognitivo',
-    novo: true,
-    titulo: 'Você escolhe o melhor provedor cognitivo',
+    titulo: 'Você escolhe o harness de cada papel',
     texto:
-      'O dev.kit não prende o time a um modelo: escolha o provedor e o modelo de cada papel — o agente que implementa, o avaliador que dá a nota e o Orquestrador. Claude Code, Codex (OpenAI), Kiro, Kimi e GLM estão no mesmo seletor.',
+      'O dev.kit não prende o time a um modelo: escolha o harness e o modelo de cada papel — o agente que implementa, o avaliador que dá a nota e o Orquestrador.',
     marcadores: [
       'Escolhido na pré-execução da task e em cada agente do fluxo',
-      'O dev.kit monta as regras próprias do ambiente de cada provedor: shell, sandbox e skills',
-      'Novo na versão 5: o Codex (OpenAI) entrou entre os provedores',
+      'O dev.kit monta as regras do ambiente de cada harness: shell, sandbox e skills',
     ],
-    janela: 'Tarefa avulsa',
-    legenda: 'O provedor e o modelo da task, no resumo antes de executar',
-    // A mídia segue com o nome do arquivo gravado (codex): é a pré-execução com o seletor de modelo.
-    midia: midia('codex', 'A pré-execução de uma tarefa avulsa: o vínculo, o repositório, o planejamento e o provedor escolhido no seletor de modelo, com o resumo e o botão Executar com o agente.', '/capturas/tela-codex.png'),
   },
   {
     id: 'design',
     numero: '04',
-    aba: 'Design',
-    novo: true,
     titulo: 'Design: da captura real à proposta e à avaliação',
     texto:
-      'Capture as telas reais da web e do desktop, peça a mudança no chat do Orquestrador e receba a proposta visual como versão nova, lado a lado com a original. No projeto, as propostas ficam fixadas no planejamento de cada item.',
+      'Capture as telas reais da web e do desktop, peça a mudança no chat do Orquestrador e receba a proposta visual como versão nova, lado a lado com a original.',
     marcadores: [
       'Capturas reais versionadas por repositório e branch',
-      'Propostas pedidas pelo chat do Orquestrador ou fixadas no plano do projeto',
-      'Depois da implementação, a recaptura é comparada com a proposta na avaliação',
+      'Propostas fixadas no plano do projeto',
+      'A recaptura é comparada com a proposta na avaliação',
     ],
-    janela: 'Orquestrador · Design',
-    legenda: 'A proposta aparece como versão nova, ao lado da captura',
-    midia: midia('design', 'O painel Design do Orquestrador: as telas do projeto, a captura real e a proposta lado a lado, e o agente avisando que gravou as propostas pedidas.', '/capturas/tela-design.png'),
   },
   {
     id: 'fluxos',
     numero: '05',
-    aba: 'Fluxos com avaliadores',
     titulo: 'Fluxos com avaliadores, gatilhos e objetivo',
     texto:
       'Encadeie agentes num fluxo: um planeja, outro implementa e os avaliadores dão nota ao trabalho. Exporte e importe fluxos para levá-los a outro time.',
     marcadores: [
-      'Gatilhos ligam as etapas: ao enviar, ao revisar, ao cumprir o objetivo, ao aprovar',
-      'O objetivo só é aceito com a nota mínima de cada avaliador, dada depois da última alteração',
+      'Gatilhos ligam as etapas',
+      'O objetivo só é aceito com a nota mínima de cada avaliador',
       'Um teto de rodadas para o fluxo em impasse e chama você',
     ],
-    janela: 'Atividades',
-    legenda: 'Com a nota mínima de cada avaliador, o trabalho segue para o push',
-    midia: midia('fluxos', 'A aba Atividades com as tasks do fluxo em execução, aguardando interação e prontas para enviar.', '/capturas/tela-atividades.png'),
   },
   {
     id: 'replicacao',
     numero: '06',
-    aba: 'Cherry-pick',
     titulo: 'Cherry-pick e replicação de branch',
     texto: 'Replique commits entre branches numa cópia temporária, sem trocar o branch do seu projeto.',
-    marcadores: [
-      'Por cherry-pick ou por integração de diff',
-      'Conflito que o git não resolve abre no TortoiseGitMerge, arquivo por arquivo',
-    ],
-    janela: 'Cherry-pick',
-    legenda: 'Marque os commits a replicar',
-    midia: midia('replicacao', 'A tela de cherry-pick: o repositório, os branches de origem e destino e os commits marcados para replicar.', '/capturas/tela-cherry-pick.png'),
+    marcadores: ['Por cherry-pick ou por integração de diff', 'Conflito que o git não resolve abre no TortoiseGitMerge'],
   },
   {
-    id: 'board',
+    id: 'horas',
     numero: '07',
-    aba: 'Horas',
     titulo: 'Horas lançadas sozinhas',
     texto:
-      'As horas do dia vão para os work items trabalhados, rateadas pelos turnos do agente e divididas entre as tasks filhas — sem planilha no fim do dia.',
+      'Com o Azure Boards, as horas do dia vão para os work items trabalhados, rateadas pelos turnos do agente e divididas entre as tasks filhas.',
     marcadores: ['Rateio por turnos do agente', 'Divisão entre as tasks filhas'],
-    janela: 'Board',
-    legenda: 'Horas de hoje, já rateadas',
-    midia: midia('board', 'O Board com as horas de hoje lançadas, os períodos de hoje a mensal e os work items trabalhados que esperam por você.', '/capturas/tela-board.png'),
   },
 ];
 
 export const INTEGRACOES: Integracao[] = [
-  { nome: 'Azure DevOps', texto: 'Boards (work items, iterações, horas), Repos e Pipelines.' },
+  { nome: 'Azure DevOps', texto: 'Opcional: Boards (work items, sprints, lançamento de horas e o projeto espelhado), Repos e Pipelines.' },
   { nome: 'GitHub', texto: 'Clone, push e Pull Request pelo gh, e o GitHub Actions de cada commit.' },
-  { nome: 'Provedores cognitivos', texto: 'Claude Code, Codex (OpenAI), Kiro, Kimi e GLM: o melhor para cada agente, com as regras do ambiente de cada um.' },
+  { nome: 'Harnesses', texto: 'Codex e Claude, com as regras do ambiente de cada um — e você, que também executa a tarefa.' },
   { nome: 'Azure', texto: 'Fluxos prontos criam e publicam no App Service e no Static Web Apps, em teste; produção só com a sua aprovação.' },
   { nome: 'MCP', texto: 'O devcli como servidor MCP no Claude Code, no VS Code (Copilot) e no Cursor.' },
   { nome: 'TortoiseGit', texto: 'Diffs e o merge de conflitos arquivo por arquivo.' },
-  { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Board web, também com o app fechado.' },
+  { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Remote control, também com o app fechado.' },
 ];
 
 export const SEGURANCA: Beneficio[] = [
@@ -681,12 +716,12 @@ export const SEGURANCA: Beneficio[] = [
     texto: 'O agente trabalha em clones na sua máquina, no branch da task. O código-fonte só sai pelo push do branch, quando a regra do fluxo permite.',
   },
   {
-    titulo: 'O Board web recebe só o retrato',
+    titulo: 'O Remote control recebe só o retrato',
     texto: 'Projetos, execuções e pendências, sem código: a API recusa o envio com token, e-mail, CPF, CNPJ ou telefone em qualquer texto, e a máquina de uma conta não aparece para nenhuma outra, nem para o administrador.',
   },
   {
     titulo: 'Decisões auditadas',
-    texto: 'O texto do chat nunca aprova. A aprovação pelo Board vale para o snapshot revisado, por cinco minutos, e fica registrada com quem, quando e de qual dispositivo.',
+    texto: 'O texto do chat nunca aprova. A aprovação pelo Remote control vale para o snapshot revisado, por cinco minutos, e fica registrada com quem, quando e de qual dispositivo.',
   },
   {
     titulo: 'Telemetria anônima, que você desliga',
@@ -709,7 +744,7 @@ export const PRODUTOS_COMPARADOS: { id: ProdutoComparado; nome: string }[] = [
  */
 export const COMPARATIVO: LinhaComparativa[] = [
   { recurso: 'Azure Repos, sem precisar do código no GitHub', valores: { devkit: 'sim', copilot: 'nao', devin: 'parcial', cursor: 'sim' } },
-  { recurso: 'Work item do Azure Boards como ponto de partida', valores: { devkit: 'sim', copilot: 'sim', devin: 'parcial', cursor: 'nao' } },
+  { recurso: 'Work item do Azure Boards como ponto de partida, quando o time usa', valores: { devkit: 'sim', copilot: 'sim', devin: 'parcial', cursor: 'nao' } },
   { recurso: 'Avaliadores que dão nota ao trabalho', valores: { devkit: 'sim', copilot: 'nao', devin: 'nao', cursor: 'nao' } },
   { recurso: 'Nota mínima por avaliador para aceitar o objetivo', valores: { devkit: 'sim', copilot: 'nao', devin: 'nao', cursor: 'nao' } },
   { recurso: 'Gatilhos entre agentes num fluxo salvo', valores: { devkit: 'sim', copilot: 'nao', devin: 'parcial', cursor: 'nao' } },
@@ -728,8 +763,8 @@ export const ROTULO_DA_DISPONIBILIDADE: Record<Disponibilidade, string> = {
 };
 
 /**
- * "Para empresas" (US #381): a venda empresarial — o gestor vê e exporta o uso do time, e o
- * colaborador decide o que compartilha. O contato é o MESMO formulário de demonstração.
+ * "Para empresas" (US #381): a venda empresarial — o gestor vê e exporta o uso do time, e o colaborador decide o que
+ * compartilha. O contato é o Fale com a gente (o mesmo formulário, POST /api/demonstracoes).
  */
 export const EMPRESAS = {
   titulo: 'Para empresas',
@@ -831,6 +866,15 @@ export const PLANOS: Plano[] = [
   },
 ];
 
+/**
+ * (projeto sync) Os planos da assinatura individual: o Básico e o Pro. O preço NÃO mora aqui: a landing e a página Comprar o
+ * leem de /api/planos/precos (o que o admin gravou); sem resposta da API, a chamada aparece sem o valor.
+ */
+export const PLANOS_DO_USUARIO = [
+  { id: 'basico', nome: 'Básico', texto: 'O dev.kit na sua máquina.' },
+  { id: 'pro', nome: 'Pro', texto: 'Projetos e Design sincronizados e o Remote control.' },
+] as const;
+
 export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'Como funciona o teste grátis?',
@@ -852,13 +896,14 @@ export const PERGUNTAS: PerguntaFrequente[] = [
       'As skills, as Rules e os fluxos que o agente usa. O básico vem com o dev.kit e se atualiza sozinho; a sua empresa pode publicar os dela para o time assinar.',
   },
   {
-    pergunta: 'Preciso trocar o meu processo no Azure DevOps?',
-    resposta: 'Não. O dev.kit lê os work items, as iterações e os campos do processo que você já usa, e respeita os campos obrigatórios dele.',
+    pergunta: 'Preciso usar o Azure Boards?',
+    resposta:
+      'Não. Você não precisa de um gerenciador de backlog para usar o dev.kit. Se o seu time usa Azure Boards, o dev.kit lê os work items, as sprints e os campos do processo que vocês já usam, e respeita os campos obrigatórios dele.',
   },
   {
-    pergunta: 'Quais provedores de IA ele usa?',
+    pergunta: 'Quais harnesses ele usa?',
     resposta:
-      'O que você escolher, papel a papel — o agente que implementa, o avaliador e o Orquestrador: Claude Code, Codex (OpenAI), Kiro, Kimi ou GLM. A conta e o plano de cada provedor são os seus.',
+      'Codex e Claude, escolhidos papel a papel — o agente que implementa, o avaliador e o Orquestrador —, e o próprio desenvolvedor: uma tarefa iniciada por um agente pode ser concluída por você, mesmo com 0 tokens disponíveis. A conta e o plano de cada harness são os seus.',
   },
   {
     pergunta: 'O agente faz commit e push sozinho?',
@@ -868,26 +913,26 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'Onde o código roda?',
     resposta:
-      'Na sua máquina, em clones na pasta da task. O dev.kit não leva o seu código-fonte para servidor nenhum: sai só o que você pede, como o push do branch, um artefato gerado pelo Board ou as capturas do Design.',
+      'Na sua máquina, em clones na pasta da task. O dev.kit não leva o seu código-fonte para servidor nenhum: sai só o que você pede, como o push do branch, um artefato gerado pelo Remote control ou as capturas do Design.',
   },
   {
-    pergunta: 'O que eu faço pelo Board web, longe da máquina?',
+    pergunta: 'O que eu faço pelo Remote control, longe da máquina?',
     resposta:
       'Com login, acompanha os projetos, as execuções e as pendências, responde às perguntas das tasks e aprova as entregas pelo snapshot. A conversa com o Orquestrador e os comandos remotos dependem da fila do controle remoto, que o administrador do dev.kit libera para a sua conta.',
   },
   {
-    pergunta: 'Preciso deixar o dev.kit aberto para o Board web funcionar?',
+    pergunta: 'Preciso deixar o dev.kit aberto para o Remote control funcionar?',
     resposta:
-      'Não. O serviço do Windows mantém a máquina ligada ao site com o app fechado, e o Board liga o dev.kit quando a fila está liberada. Com a máquina desligada, o Board mostra o último retrato e avisa que ela está desconectada.',
+      'Não. O serviço do Windows mantém a máquina ligada ao site com o app fechado, e o Remote control liga o dev.kit quando a fila está liberada. Com a máquina desligada, o Remote control mostra o último retrato e avisa que ela está desconectada.',
   },
   {
     pergunta: 'Como funciona o plano para empresas?',
     resposta:
-      'A empresa recebe um código de adesão. Cada pessoa adere com o código e o e-mail, define a senha pelo link que chega e ocupa um assento — o gestor administra os usuários e bloqueia quem sair, liberando o assento. O uso só é compartilhado com o gestor com o aceite do aviso de coleta no dev.kit.',
+      'Fale com a gente pelo formulário da página. A empresa recebe um código de adesão; cada pessoa adere com o código e o e-mail, define a senha pelo link que chega e ocupa um assento — o gestor administra os usuários e bloqueia quem sair, liberando o assento. O uso só é compartilhado com o gestor com o aceite do aviso de coleta no dev.kit.',
   },
   {
-    pergunta: 'O que acontece com os dados do pedido de demonstração?',
+    pergunta: 'O que acontece com os dados do contato?',
     resposta:
-      'Usamos o nome e o e-mail só para o contato. O pedido é apagado em até 365 dias, ou antes, quando você pedir.',
+      'Usamos o nome e o e-mail que você informa no Fale com a gente só para o contato. O pedido é apagado em até 365 dias, ou antes, quando você pedir.',
   },
 ];

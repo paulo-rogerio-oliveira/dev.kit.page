@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA, PORTA_DA_WEB } from './ambiente';
 
 const WEB = `http://localhost:${PORTA_DA_WEB}`;
@@ -21,7 +21,7 @@ async function entrar(browser: Browser, login: string): Promise<Page> {
   await page.getByLabel('Login').fill(login);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.waitForURL(/\/(dashboard|conta)$/);
+  await page.waitForURL(/\/(dashboard|conta|board)$/); // o início do perfil: Board para o usuário, Uso para gestor e admin
   return page;
 }
 
@@ -61,11 +61,14 @@ test('o dono dá e tira acesso no painel Acesso, e o envio sem papel é recusado
   const dev = `bia.acesso.${sufixo}`;
   const criado = (await (await request.post(`${API}/api/usuarios`, { data: { login: dev, nome: 'Bia Lima', papel: 'dev', empresaId: empresa.id }, headers: admin })).json()) as { senhaTemporaria: string };
   const daDev = { Authorization: `Bearer ${await definitiva(request, dev, criado.senhaTemporaria)}` };
+  // (projeto sync) O Design sincronizado é do Pro: o dono e a dev passam ao Pro pelo admin.
+  await definirPlano(request, gestor); await definirPlano(request, dev);
 
   const enviar = (headers: Record<string, string>, numero: number, tipo: string, png: Buffer, base?: number) => request.post(`${API}/api/design/versoes`, {
     headers,
     multipart: {
-      repositorio: 'https://github.com/acme/portal', tela: 'checkout', nome: 'Checkout', numero: String(numero), tipo,
+      // (projeto sync) O compartilhamento com a empresa é pedido: sem o nível, o envio grava no nível do usuário.
+      nivel: 'empresa', repositorio: 'https://github.com/acme/portal', tela: 'checkout', nome: 'Checkout', numero: String(numero), tipo,
       origem: tipo === 'proposta' ? 'proposta' : 'web', alvo: 'http://localhost:5173/checkout', tema: 'light', branch: 'feature/dev/semana7',
       commit: '3f9c2a1', autorTipo: 'agente', runner: 'claude', ...(base ? { base: String(base) } : {}),
       imagem: { name: 'checkout.png', mimeType: 'image/png', buffer: png },
@@ -104,7 +107,8 @@ test('o dono dá e tira acesso no painel Acesso, e o envio sem papel é recusado
 
   // 5. A editora vê o projeto, sem os controles do dono, e o envio dela passa.
   const daEditora = await entrar(browser, dev);
-  await daEditora.goto(`${WEB}/empresa/conhecimento?aba=design`);
+  // (projeto sync) Repositórios e convenções não é do usuário: o Design da dev é o /design (o mesmo componente).
+  await daEditora.goto(`${WEB}/design`);
   const painelDela = daEditora.getByRole('region', { name: 'Acesso' });
   await expect(painelDela.getByText(/Seu papel:/)).toContainText('Editor');
   await expect(painelDela.getByRole('form', { name: 'Dar acesso' })).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import type { DocumentoMatrix, ResultadoDoDesenhoMatrix, ResultadoMatrix } from '../src/api/matrix';
 import { cenarioDoDesenho } from '../src/componentes/matrix/fixtures';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /** Os cabeçalhos do cliente atual: avaliação, matrix-v2 e o cadastro com o desenho (matrix-desenho-v1). */
@@ -12,6 +12,7 @@ async function conta(request: APIRequestContext, admin: string, empresa: number,
     data: { login: `${prefixo}-${Date.now()}`, nome, papel: 'dev', empresaId: empresa } });
   expect(criada.ok(), await criada.text()).toBeTruthy();
   const { usuario, senhaTemporaria } = await criada.json();
+  await definirPlano(request, usuario.id); // (projeto sync) o projeto e o Remote control são do Pro
   const inicial = await (await request.post(`${API}/api/auth/login`, { data: { login: usuario.login, senha: senhaTemporaria } })).json();
   const troca = await request.post(`${API}/api/auth/trocar-senha`, { headers: { Authorization: `Bearer ${inicial.token}` }, data: { senhaAtual: senhaTemporaria, novaSenha: NOVA_SENHA } });
   expect(troca.ok()).toBeTruthy();

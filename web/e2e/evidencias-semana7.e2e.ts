@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { garantirSenhaDefinitiva } from './admin';
+import { definirPlano, garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /**
@@ -30,6 +30,7 @@ async function prepararUsuario(request: APIRequestContext) {
   const criado = await request.post(`${API}/api/usuarios`, { headers: admin, data: { login: LOGIN, nome: 'Pessoa Demonstração', papel: 'dev', empresaId: empresa.id } });
   expect(criado.status(), await criado.text()).toBe(201);
   const { usuario, senhaTemporaria } = await criado.json() as { usuario: { id: number }; senhaTemporaria: string };
+  await definirPlano(request, usuario.id); // (projeto sync) o Remote control é do Pro
   expect((await request.put(`${API}/api/usuarios/${usuario.id}/recursos/provisao`, { headers: admin, data: { liberado: true } })).ok()).toBeTruthy();
   const temporaria = await (await request.post(`${API}/api/auth/login`, { data: { login: LOGIN, senha: senhaTemporaria } })).json() as { token: string };
   const troca = await request.post(`${API}/api/auth/trocar-senha`, {

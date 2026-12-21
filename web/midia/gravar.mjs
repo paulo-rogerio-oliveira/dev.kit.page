@@ -1,21 +1,23 @@
-// Gera as mídias da landing (public/midia: NOME.mp4, NOME.webm e o poster NOME.jpg) e a imagem de
-// compartilhamento (public/compartilhar.jpg) a partir do roteiro.mjs.
+// Gera o vídeo da landing (public/midia: vitrine.mp4, vitrine.webm e o poster vitrine.jpg) e a imagem de
+// compartilhamento (public/compartilhar.jpg, em tema claro) a partir do roteiro.mjs.
 //
-//   npm run midia                     (todas)        npm run midia -- agente fluxos   (só estas)
-//   npm run midia -- codex design --gif=<pasta>       (e também um GIF curto de cada uma, na pasta dada —
-//                                                       fora de public: é para as notas da versão e a entrega)
+//   npm run midia                     (o vídeo e a imagem de compartilhamento)
+//   npm run midia -- vitrine          (só o vídeo)        npm run midia -- compartilhar   (só a imagem)
+//   npm run midia -- vitrine --gif=<pasta>   (e também um GIF curto, na pasta dada — fora de public: é para as notas
+//                                             da versão e a entrega)
 //
 // Requer o Chromium do Playwright (npx playwright install chromium) e um ffmpeg com libx264 e
 // libvpx-vp9 no PATH ou na variável FFMPEG. Cada cena é HTML com animações CSS; o gravador PARA as
 // animações e fotografa quadro a quadro, avançando o relógio delas (24 fps) — o resultado não
 // depende da velocidade da máquina. Ver docs/landing-conteudo.md.
+// Importado por um teste (src/conteudo/vitrine.test.ts), o módulo só expõe o HTML das cenas e o orçamento:
+// grava apenas quando é o ponto de entrada.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
-import { MIDIAS } from './roteiro.mjs';
+import { VITRINE } from './roteiro.mjs';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAPTURAS = join(WEB, 'public', 'capturas');
@@ -26,6 +28,8 @@ const LARGURA = 1280;
 const ALTURA = 720;
 /** A pasta do --gif=<pasta>, quando pedida: além do vídeo, um GIF de cada mídia gravada. */
 const PASTA_DOS_GIFS = process.argv.find((a) => a.startsWith('--gif='))?.slice('--gif='.length);
+/** Tudo o que o gravador grava e conta no orçamento: desde o landing-2, só o vídeo do hero. */
+const GRAVADAS = [VITRINE];
 
 /** O orçamento do repositório (docs/arquitetura.md): por arquivo e no total da pasta. */
 export const ORCAMENTO = { porArquivo: 1.5 * 1024 * 1024, total: 25 * 1024 * 1024 };
@@ -50,7 +54,9 @@ function keyframes(nome, pontos, total) {
 function janela(nome, de, ate, total, fade = 0.35) {
   const pontos = [[0, 'opacity: 0'], [Math.max(0, de - 0.001), 'opacity: 0'], [de, 'opacity: 0'], [de + fade, 'opacity: 1']];
   if (de === 0) pontos.splice(0, 4, [0, 'opacity: 1']);
-  if (ate < total) pontos.push([ate - fade, 'opacity: 1'], [ate, 'opacity: 0'], [total, 'opacity: 0']);
+  // O "visível até começar a sumir" fica 1 ms antes do fim: no mesmo instante do "some", o CSS descarta o primeiro e o
+  // quadro esvaia do início ao fim (acontecia com o quadro inicial de uma mídia com vários slides, que não tem fade).
+  if (ate < total) pontos.push([Math.max(pontos.at(-1)[0], ate - fade - 0.001), 'opacity: 1'], [ate, 'opacity: 0'], [total, 'opacity: 0']);
   else pontos.push([total, 'opacity: 1']);
   return keyframes(nome, pontos, total);
 }
@@ -148,6 +154,9 @@ html, body { margin: 0; width: ${LARGURA}px; height: ${ALTURA}px; overflow: hidd
 .prompt { color: #3987e5; }
 .digitar { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; }
 .mudo { color: #898781; } .ok { color: #4cc38a; } .aviso { color: #ffb547; }
+/* O palco claro da vitrine (fundo: 'claro'): a identidade do tema claro do app, para as capturas claras. */
+.slide-claro { background: radial-gradient(circle at 30% 20%, #ffffff, #f1f1ef 70%); }
+.slide-claro .recorte { box-shadow: 0 0 0 1px rgba(32, 37, 46, 0.06), 0 24px 70px rgba(32, 37, 46, 0.18); }
 `;
 
 /** O HTML da mídia inteira: os slides empilhados, cada um visível na sua janela de tempo. */
@@ -160,7 +169,7 @@ export function html(midia) {
     const id = `s${i}`;
     const parte = slide.tipo === 'tela' ? slideDeTela(slide, id, inicio, total) : slideDeTerminal(slide, id, inicio, total);
     css += janela(`${id}-slide`, inicio, i === midia.slides.length - 1 ? total : inicio + slide.duracao + 0.4, total, inicio === 0 ? 0 : 0.4) + parte.css;
-    corpo += `<section class="slide ${id}-slide">${parte.html}</section>`;
+    corpo += `<section class="slide${midia.fundo === 'claro' ? ' slide-claro' : ''} ${id}-slide">${parte.html}</section>`;
     inicio += slide.duracao;
   });
   return { total, documento: `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${corpo}</body></html>` };
@@ -186,8 +195,9 @@ async function gravar(pagina, midia) {
     }
     const entrada = ['-framerate', String(FPS), '-i', join(quadros, '%04d.png')];
     const destino = (ext) => join(SAIDA, `${midia.nome}.${ext}`);
-    ffmpeg(...entrada, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', destino('mp4'));
-    ffmpeg(...entrada, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '40', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', destino('webm'));
+    // O -crf padrão é o das mídias da home; uma mídia com o orçamento apertado pede outro em `crf: { mp4, webm }`.
+    ffmpeg(...entrada, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(midia.crf?.mp4 ?? 27), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', destino('mp4'));
+    ffmpeg(...entrada, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(midia.crf?.webm ?? 40), '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-an', destino('webm'));
     ffmpeg('-i', join(quadros, '0000.png'), '-q:v', '4', destino('jpg'));
     if (PASTA_DOS_GIFS) {
       // O GIF: metade dos quadros e 800px de largura, com a paleta tirada do próprio vídeo (128 cores).
@@ -201,21 +211,37 @@ async function gravar(pagina, midia) {
   }
 }
 
-/** A imagem de compartilhamento (Open Graph / Twitter card): 1200×630. */
+/** O título e o subtítulo da imagem de compartilhamento: os do hero (landing-2), em tema claro. */
+export const COMPARTILHAR = {
+  titulo: 'Autonomia de agente, controle de desenvolvedor.',
+  destaque: 'controle de desenvolvedor.',
+  texto: 'A fábrica de software agêntica para .NET e React/Angular: planeja, implementa, avalia e integra com Claude e Codex.',
+  tela: 'tela-principal-claro.png',
+};
+
+/** O HTML da imagem de compartilhamento (Open Graph / Twitter card), 1200×630, no tema claro do site. */
+export function htmlDeCompartilhar() {
+  const [antes] = COMPARTILHAR.titulo.split(COMPARTILHAR.destaque);
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; width: 1200px; height: 630px; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #20252e;
+      background: radial-gradient(circle at 20% 15%, #ffffff, #eef1f5 70%); }
+    .texto { position: absolute; left: 64px; top: 70px; width: 540px; }
+    .marca { display: flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 900; letter-spacing: -0.04em; }
+    .marca i { font-style: normal; display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #e2261c;
+      color: #fff; font-size: 19px; } .marca b { color: #c52b23; }
+    h1 { font-size: 54px; line-height: 1.06; font-weight: 900; letter-spacing: -0.035em; margin: 34px 0 22px; } h1 span { color: #c52b23; }
+    p { font-size: 24px; color: #596475; line-height: 1.45; margin: 0; }
+    img { position: absolute; left: 640px; top: 96px; width: 760px; border-radius: 14px; border: 1px solid #dce1e8; box-shadow: 0 24px 60px rgba(32,37,46,.18); }
+  </style></head><body><div class="texto"><div class="marca"><i>dK</i><span>dev<b>.</b>kit</span></div>
+    <h1>${escapar(antes)}<span>${escapar(COMPARTILHAR.destaque)}</span></h1>
+    <p>${escapar(COMPARTILHAR.texto)}</p></div>
+    <img src="${dataUri(COMPARTILHAR.tela)}" alt=""></body></html>`;
+}
+
+/** A imagem de compartilhamento: 1200×630, clara. */
 async function compartilhar(navegador) {
   const pagina = await navegador.newPage({ viewport: { width: 1200, height: 630 } });
-  await pagina.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
-    body { margin: 0; width: 1200px; height: 630px; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff;
-      background: radial-gradient(circle at 20% 20%, #3a1b18, #0d0d0d 65%); }
-    .texto { position: absolute; left: 64px; top: 72px; width: 560px; }
-    .marca { font-size: 44px; font-weight: 700; } .marca b { color: #e8392b; }
-    h1 { font-size: 52px; line-height: 1.12; margin: 28px 0 20px; }
-    p { font-size: 25px; color: #c3c2b7; line-height: 1.45; margin: 0; }
-    img { position: absolute; left: 650px; top: 90px; width: 640px; border-radius: 12px; border: 1px solid #2c2c2a; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
-  </style></head><body><div class="texto"><div class="marca">dev<b>.</b>kit</div>
-    <h1>Do work item à Pull Request, com um agente de IA</h1>
-    <p>Avaliadores com nota mínima, horas lançadas sozinhas e o seu código na sua máquina.</p></div>
-    <img src="${dataUri('tela-agente.png')}" alt=""></body></html>`, { waitUntil: 'load' });
+  await pagina.setContent(htmlDeCompartilhar(), { waitUntil: 'load' });
   await pagina.screenshot({ path: join(WEB, 'public', 'compartilhar.jpg'), type: 'jpeg', quality: 82 });
   await pagina.close();
   console.log('compartilhar.jpg: 1200×630');
@@ -224,7 +250,7 @@ async function compartilhar(navegador) {
 function conferirOrcamento() {
   let total = 0;
   const acima = [];
-  for (const midia of MIDIAS) {
+  for (const midia of GRAVADAS) {
     for (const ext of ['mp4', 'webm', 'jpg']) {
       const arquivo = join(SAIDA, `${midia.nome}.${ext}`);
       if (!existsSync(arquivo)) {
@@ -244,13 +270,23 @@ function conferirOrcamento() {
 }
 
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-mkdirSync(SAIDA, { recursive: true });
-const navegador = await chromium.launch();
-try {
-  const pagina = await navegador.newPage({ viewport: { width: LARGURA, height: ALTURA } });
-  for (const midia of MIDIAS.filter((m) => pedidas.length === 0 || pedidas.includes(m.nome))) await gravar(pagina, midia);
-  if (pedidas.length === 0) await compartilhar(navegador);
-} finally {
-  await navegador.close();
+
+async function main() {
+  // Aqui, e não no topo: importado por um teste, o módulo não carrega o Playwright.
+  const { chromium } = await import('@playwright/test');
+  mkdirSync(SAIDA, { recursive: true });
+  const navegador = await chromium.launch();
+  try {
+    const pagina = await navegador.newPage({ viewport: { width: LARGURA, height: ALTURA } });
+    for (const midia of GRAVADAS.filter((m) => pedidas.length === 0 || pedidas.includes(m.nome))) await gravar(pagina, midia);
+    if (pedidas.length === 0 || pedidas.includes('compartilhar')) await compartilhar(navegador);
+  } finally {
+    await navegador.close();
+  }
+  conferirOrcamento();
 }
-conferirOrcamento();
+
+// Só grava quando é o ponto de entrada (`node midia/gravar.mjs`): `node -e` não tem argv[1] de script, e os
+// argumentos extras do -e viram argv[1] — a comparação por caminho absoluto, sem lançar erro, cobre os dois.
+const entrada = process.argv[1] ? resolve(process.argv[1]).toLowerCase() : '';
+if (entrada === fileURLToPath(import.meta.url).toLowerCase()) await main();

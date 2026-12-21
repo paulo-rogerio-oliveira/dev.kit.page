@@ -144,3 +144,22 @@ public sealed class BaseDeTeste : IAsyncDisposable
         try { File.Delete(_arquivo); } catch (IOException) { }
     }
 }
+
+/// <summary>
+/// O usuário gravado numa base migrada só até uma migration ANTERIOR (os testes de migração): pelo SQL do esquema de então —
+/// o modelo de agora tem colunas que aquela base ainda não tem (o <c>Plano</c> do projeto sync) e não pode gravá-lo. As colunas são
+/// as que existem desde a Us687/UltimoLogin, anteriores a todas as migrations-alvo desses testes.
+/// </summary>
+public static class UsuarioDaBaseAntiga
+{
+    public static async Task<int> InserirAsync(DevKitPageDb db, string login, string papel = "dev", int? empresaId = null, string senhaHash = "")
+    {
+        var criado = DateTime.UtcNow;
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO Usuarios (Login, SenhaHash, EhAdmin, Nome, Email, Papel, EmpresaId, BloqueadoPeloAdmin, DeveTrocarSenha, FalhasSeguidas,
+                CriadoEmUtc, LicencaSemPrazo, LicencaTipo)
+            VALUES ({login}, {senhaHash}, 0, '', '', {papel}, {empresaId}, 0, 0, 0, {criado}, 0, '')
+            """);
+        return await db.Database.SqlQuery<int>($"SELECT Id AS Value FROM Usuarios WHERE Login = {login}").SingleAsync();
+    }
+}
