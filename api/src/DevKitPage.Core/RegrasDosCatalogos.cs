@@ -332,9 +332,34 @@ public static partial class RegrasDosCatalogos
         }
     }
 
+    // ----- new-direction · item 9: o PRODUTO da Rule (a regra de produto) -----
+
+    /// <summary>O teto do produto: é o rótulo do combo do app e da etiqueta da lista.</summary>
+    public const int TamanhoMaximoDoProduto = 80;
+
+    /// <summary>
+    /// A LISTA BRANCA do produto: letras (com acento), números, espaço e a pontuação de nome de produto (<c>. - — – _ / &amp; + ( ) , : '</c>),
+    /// até <see cref="TamanhoMaximoDoProduto"/>. Fora dela (controle, quebra de linha, <c>&lt; &gt; " ; { }</c>…) a Rule é recusada:
+    /// o produto viaja para o prompt e para a tela de toda máquina que sincroniza o catálogo.
+    /// </summary>
+    public static bool ProdutoValido(string? produto)
+        => produto is null || (produto.Length <= TamanhoMaximoDoProduto && ProdutoPermitido().IsMatch(produto));
+
+    /// <summary>A recusa do produto fora da lista branca (a mensagem que o editor mostra).</summary>
+    public static string ProdutoInvalido =>
+        $"Produto inválido: até {TamanhoMaximoDoProduto} caracteres, com letras, números, espaço e . - — – _ / & + ( ) , : ' (vazio = a Rule não é de produto).";
+
+    /// <summary>O produto da Rule (vazio nos outros tipos e na Rule comum).</summary>
+    public static string Produto(string tipo, string conteudo) => tipo == TiposDeItem.Plan ? Plano(conteudo)?.Produto ?? string.Empty : string.Empty;
+
+    [GeneratedRegex(@"^[\p{L}\p{M}\p{N} .\-—–_/&+(),:']+$")]
+    private static partial Regex ProdutoPermitido();
+
     private static ItemConferido Plan(string conteudo)
     {
         var plano = FormatosDoCatalogo.LerPlan(conteudo);
+        if (!ProdutoValido(plano.Produto))
+            throw new FormatException(ProdutoInvalido);
         return new ItemConferido(TiposDeItem.Plan, FormatosDoCatalogo.Chave(plano), plano.Description, FormatosDoCatalogo.ExportarPlan(plano),
             FormatosDoCatalogo.HashDoPlan(plano), [], []);
     }

@@ -42,10 +42,15 @@ public sealed record SkillDoCatalogo(
 /// ao arquivo quando existe: a Rule sem stack sai byte a byte como antes, e o hash dela no manifesto não muda.
 /// </param>
 /// <param name="Tipo">(US #687) O tipo da Rule (<c>impacto</c>, a da US #675), com a mesma regra da stack.</param>
+/// <param name="Produto">
+/// (projeto new-direction · item 9) O PRODUTO da Rule — a regra de produto do <c>TechPlan.Produto</c> do git.kit. Com a mesma
+/// regra da stack: só vai ao arquivo quando existe, e o hash das Rules sem produto não muda. O cliente anterior ignora o campo.
+/// </param>
 public sealed record PlanDoCatalogo(
     string Key, string Description, string Content, string Repository, bool OnlyWithWorkItem, bool IsRequired, bool IsAgentInstruction,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Stack = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tipo = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tipo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Produto = null)
 {
     /// <summary>O tipo da Rule de impacto (o <c>TechPlan.TipoImpacto</c> do git.kit).</summary>
     public const string TipoImpacto = "impacto";
@@ -317,11 +322,13 @@ public static class FormatosDoCatalogo
         var stack = string.Join(", ", Texto(raiz, "stack").Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(s => !s.StartsWith('#')).Select(s => s.ToLowerInvariant()).Distinct());
         var tipo = Texto(raiz, "tipo").Trim().ToLowerInvariant();
+        // O produto (new-direction · item 9) como o TechPlan o guarda: aparado, na grafia digitada; vazio é nulo.
+        var produto = Texto(raiz, "produto").Trim();
         return new PlanDoCatalogo(
             Texto(raiz, "key").Trim() is { Length: > 0 } chave ? chave : ChaveDe(descricao), descricao,
             conteudo.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(), Texto(raiz, "repository").Trim(),
             Flag(raiz, "onlyWithWorkItem"), Flag(raiz, "isRequired"), Flag(raiz, "isAgentInstruction"),
-            stack.Length > 0 ? stack : null, tipo.Length > 0 ? tipo : null);
+            stack.Length > 0 ? stack : null, tipo.Length > 0 ? tipo : null, produto.Length > 0 ? produto : null);
     }
 
     /// <summary>A chave fixa do plano: a dele, ou a derivada da descrição (o <c>TechPlanKeys.Do</c>).</summary>

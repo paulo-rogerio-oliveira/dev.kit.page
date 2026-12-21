@@ -910,6 +910,8 @@ export interface ItemEditavel {
    * global, nulo/ausente na skill sem a marcação, nos outros tipos e na API anterior.
    */
   repositoriosDoPacote?: string[] | null;
+  /** (new-direction · item 9) O produto da Rule (a regra de produto); vazio/ausente na Rule comum, nos outros tipos e na API anterior. */
+  produto?: string | null;
 }
 
 // ----- US #687: a edição de artefato do catálogo -----
