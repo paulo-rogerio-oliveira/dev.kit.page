@@ -23,6 +23,14 @@ public sealed record AdesaoV1(string Codigo, string Email, string? Nome = null);
 /// <summary>O que a adesão (ou o pedido de link) fez: a mensagem para quem pediu — o link vai por e-mail, nunca aqui.</summary>
 public sealed record AdesaoFeitaV1(string Mensagem);
 
+/// <summary>
+/// O CADASTRO AVULSO de quem quer testar o dev.kit (new-direction, item 8: o download exige o login): nome e e-mail, sem
+/// código de empresa. Cria a conta (papel dev, sem empresa) e manda por e-mail o link de definir a senha e o de baixar. A
+/// resposta (<see cref="AdesaoFeitaV1"/>, 202) é a MESMA exista ou não o e-mail — a rota não serve para descobrir quem tem conta.
+/// </summary>
+/// <param name="Aceite">O aceite de receber o link e os avisos do teste (LGPD): sem ele, 400.</param>
+public sealed record CadastroV1(string? Nome, string? Email, bool Aceite = false);
+
 /// <summary>O pedido de um link novo de definir a senha (o "esqueci a senha"): a resposta é a mesma exista ou não o e-mail.</summary>
 public sealed record PedidoDeLinkV1(string Email);
 

@@ -7,8 +7,8 @@ import { destinoDa, useSessao } from '../sessao';
 /**
  * O login: credencial inválida mostra o erro; a troca de senha pendente leva à troca. Depois dele a
  * sessão vai para a página que pediu o login ou para o seu destino — o painel, ou a conta para o dev
- * (US #425). O download do dev.kit não pede mais login (US #425, a reversão da US #405); daqui saem o
- * link novo de senha e a adesão por código. Na tela dividida da marca (versão 5): o painel à esquerda e o
+ * (US #425). O download do dev.kit pede o login desde o new-direction (item 8): quem não tem conta se cadastra pelo
+ * "Baixar o dev.kit" da landing; daqui saem o link novo de senha e a adesão por código. Na tela dividida da marca (versão 5): o painel à esquerda e o
  * formulário maior, num cartão, à direita.
  */
 export function Login() {

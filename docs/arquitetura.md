@@ -336,8 +336,13 @@ cliente:
 - `GET /api/versoes/ultima` (anônima) devolve a `VersaoV1`: o número do dev.kit, a tag, a data, até 5
   destaques (os itens de lista do corpo da release, sem markdown), o tamanho e o SHA-256 do zip (o
   `digest` do asset ou o `<zip>.sha256` publicado ao lado), a `urlDownload` e o `loginObrigatorio`.
-- `GET /api/versoes/{versao}/download` exigia o usuário na US #405; **desde a US #425 é ANÔNIMO** (a
-  reversão: quem baixa começa o trial de 14 dias na primeira abertura), limitado por IP pela
+- `GET /api/versoes/{versao}/download` exigia o usuário na US #405; a US #425 o deixou anônimo; **desde o
+  new-direction (item 8) EXIGE O LOGIN de novo** (`Seguranca.PoliticaAutenticado`: qualquer papel, inclusive com a
+  troca de senha pendente; o anônimo recebe 401 sem a API pedir o asset). Quem não tem conta se cadastra pelo
+  `POST /api/conta/cadastro` (nome, e-mail e o aceite; anônimo, `PoliticaDaConta` por IP, 202 com a MESMA resposta
+  exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnvioDeEmail`; sem SMTP, o log) leva o
+  link de definir a senha e o de baixar (`/?baixar=1`). O app baixa com o token da sessão (`PacoteDaVersao`); a
+  landing baixa pelo `fetch` com o Bearer. Continua limitado por IP pela
   `PoliticaDoDownload` (`Atualizacao:DownloadsPorHora`, padrão 20, 429 acima). Segue um **proxy em streaming**: o `ReleasesDoDevKit` pede
   `releases/assets/{id}` com `Accept: application/octet-stream` e `HttpCompletionOption.ResponseHeadersRead`,
   e a rota copia o stream para a resposta — o zip nunca é bufferizado. O HttpClient nasce **sem
@@ -345,8 +350,8 @@ cliente:
   mão, SEM o `Authorization`, para o token não sair do api.github.com. Os cabeçalhos da resposta são da API
   (`application/zip`, `attachment; filename=devkit-136.zip`, o `Content-Length`).
 - `GET /api/versoes/ultima/download` (US #467) é o **alias permanente** da última estável: o mesmo handler,
-  o mesmo streaming e a mesma cota por IP (503 sem versão estável). É o `href` do "Baixar o dev.kit" da
-  landing — a URL que o visitante copia continua valendo na próxima versão, o que o `/{versao}/download`
+  o mesmo streaming, o mesmo login e a mesma cota por IP (503 sem versão estável). É o que o "Baixar o dev.kit"
+  da landing pede com o token da sessão — continua valendo na próxima versão, o que o `/{versao}/download`
   não faz.
 - **A regra de versão é pura, no Core** (`RegrasDeVersao`): a tag `vNNN` é o número; a legada `vX.Y.Z`
   vale X; prerelease, rascunho e tag ilegível ficam de fora; a ordem é numérica (v136 antes de v99), e duas
