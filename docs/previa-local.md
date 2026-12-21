@@ -108,11 +108,16 @@ npx playwright test -c playwright.previa.config.ts
 As portas padrão são `5299` (API) e `4299` (site), trocáveis por `DEVKIT_PREVIA_API_PORT` e `DEVKIT_PREVIA_WEB_PORT`.
 Para usar o Edge instalado, defina `DEVKIT_E2E_BROWSER_CHANNEL=msedge`.
 
-## O que fica para depois
+## Planos e preços (projeto sync)
 
-- **Planos Básico/Pro com preço gravado e a aba Planos do admin**: esses modelos (`Usuario.Plano`, `PrecoDePlano`) vêm do
-  projeto **sync**, que ainda não está no `develop`. Nesta base, o "Pro" da semente é o assinante individual da US #425
-  (empresa individual com assinatura e licença) e o "gratuito" é a conta sem assinatura. Quando o sync entrar, a semente
-  passa a gravar `Plano = "pro"` no `pro.demo` e os preços (`PrecoDePlano`) para o checkout e a aba Planos.
+- A semente grava `Plano = "pro"` no `pro.demo` (o único que abre o controle remoto, os Projetos e o Design); as demais
+  contas ficam no Básico, o padrão do cadastro — no Board, o `dev.demo` e o `gratis.demo` veem o aviso do plano (403
+  `plano-basico`), e o admin acessa tudo pelo papel.
+- Os preços (`PrecoDePlano`) de Básico e Pro, mensal e anual (39, 390, 79 e 790 reais), entram só quando faltam: o que o
+  admin mudar na aba Planos da prévia não é reescrito. O checkout é sempre o simulado — o modo zera também a chave e o
+  token do Asaas (`Pagamentos:Asaas`).
+
+## Outros contratos
+
 - O `.devkit/preview.json` (anterior) continua sendo o contrato do preview com segredos locais gerados pelo dev.kit. O
   `previa.json` é o da prévia em modo demonstração.

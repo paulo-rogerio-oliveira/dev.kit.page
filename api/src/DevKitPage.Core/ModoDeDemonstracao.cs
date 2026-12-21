@@ -58,6 +58,18 @@ public static class RegrasDoModoDeDemonstracao
     public const string TelaDoPro = "painel-inicial";
 
     /// <summary>
+    /// (projeto sync) Os preços da semente, em reais, para o checkout simulado e a aba Planos do admin: um por plano e
+    /// periodicidade (<see cref="PlanosV1.Todos"/> × <see cref="PlanosV1.Periodicidades"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<(string Plano, string Periodicidade, decimal Valor)> Precos =
+    [
+        (PlanosV1.Basico, PlanosV1.Mensal, 39m),
+        (PlanosV1.Basico, PlanosV1.Anual, 390m),
+        (PlanosV1.Pro, PlanosV1.Mensal, 79m),
+        (PlanosV1.Pro, PlanosV1.Anual, 790m),
+    ];
+
+    /// <summary>
     /// As contas da semente, versionadas: o manifesto <c>.devkit/previa.json</c>, o docs e o aviso do login mostram estas
     /// mesmas. A rota inicial é o início do perfil no site (<c>web/src/navegacao.ts</c>): o painel de Uso para o admin e o
     /// gestor; o Board para o usuário (papel dev).

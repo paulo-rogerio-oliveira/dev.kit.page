@@ -128,6 +128,15 @@ public sealed class ModoDeDemonstracaoApiTests
         var criado = (await checkout.Content.ReadFromJsonAsync<CheckoutCriadoV1>())!;
         Assert.True(criado.Simulado);
         Assert.StartsWith("/compra-concluida?simulado=1", criado.Url);
+
+        // (projeto sync + pagamento-asaas) O Pro anual pelo preço da semente, simulado mesmo com a chave do Asaas configurada.
+        using var comAsaas = new ApiDeTeste(configuracao: Demonstracao(("Pagamentos:Asaas:ApiKey", "chave-do-sandbox-que-o-modo-ignora")));
+        Assert.Equal(string.Empty, comAsaas.Services.GetRequiredService<IOptions<OpcoesDoAsaas>>().Value.ApiKey);
+        var pro = await comAsaas.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", new CheckoutV1("pro@demo.invalid", "Pro", PlanosV1.Pro, PlanosV1.Anual));
+        Assert.Equal(HttpStatusCode.OK, pro.StatusCode);
+        var doPro = (await pro.Content.ReadFromJsonAsync<CheckoutCriadoV1>())!;
+        Assert.True(doPro.Simulado);
+        Assert.Equal((PlanosV1.Pro, PlanosV1.Anual, 790m), (doPro.Plano, doPro.Periodicidade, doPro.Valor));
     }
 
     [Fact]
@@ -151,8 +160,18 @@ public sealed class ModoDeDemonstracaoApiTests
                     Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/api/dashboard/maquinas")).StatusCode);
                     break;
                 case "/board":
-                    Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/api/conta")).StatusCode);
-                    Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/api/remoto/maquinas")).StatusCode);
+                    // (projeto sync) O controle remoto é do Pro: o Básico abre a conta e recebe o 403 do plano no Board.
+                    var conta2 = (await cliente.GetFromJsonAsync<ContaV1>("/api/conta"))!;
+                    var esperado = conta.Login == "pro.demo" ? PlanosV1.Pro : PlanosV1.Basico;
+                    Assert.Equal(esperado, conta2.Plano);
+                    var remoto = await cliente.GetAsync("/api/remoto/maquinas");
+                    if (esperado == PlanosV1.Pro)
+                        Assert.Equal(HttpStatusCode.OK, remoto.StatusCode);
+                    else
+                    {
+                        Assert.Equal(HttpStatusCode.Forbidden, remoto.StatusCode);
+                        Assert.Contains(PlanosV1.CodigoPlanoBasico, await remoto.Content.ReadAsStringAsync());
+                    }
                     break;
                 default:
                     Assert.Fail($"Rota inicial sem conferência: {conta.RotaInicial}");
@@ -169,6 +188,7 @@ public sealed class ModoDeDemonstracaoApiTests
         var contaDoPro = (await pro.GetFromJsonAsync<ContaV1>("/api/conta"))!;
         Assert.True(contaDoPro.Individual);
         Assert.True(contaDoPro.AssinaturaAtiva);
+        Assert.Equal(PlanosV1.Pro, contaDoPro.Plano);
         var projetos = (await pro.GetFromJsonAsync<ProjetoV1[]>("/api/projetos"))!;
         var projeto = Assert.Single(projetos);
         Assert.Equal((RegrasDoModoDeDemonstracao.ProjetoDoPro, 3), (projeto.Slug, projeto.Itens.Count));
@@ -179,7 +199,11 @@ public sealed class ModoDeDemonstracaoApiTests
         var contaGratis = (await gratis.GetFromJsonAsync<ContaV1>("/api/conta"))!;
         Assert.False(contaGratis.AssinaturaAtiva);
         Assert.Null(contaGratis.Empresa);
-        Assert.Empty((await gratis.GetFromJsonAsync<ProjetoV1[]>("/api/projetos"))!);
+        // (projeto sync) Os Projetos são do Pro: o gratuito, no Básico, recebe o 403 do plano.
+        Assert.Equal(PlanosV1.Basico, contaGratis.Plano);
+        var projetosDoGratis = await gratis.GetAsync("/api/projetos");
+        Assert.Equal(HttpStatusCode.Forbidden, projetosDoGratis.StatusCode);
+        Assert.Contains(PlanosV1.CodigoPlanoBasico, await projetosDoGratis.Content.ReadAsStringAsync());
 
         var gestora = await EntrarAsync(api, "gestora.demo");
         var empresa = (await gestora.GetFromJsonAsync<EmpresaDoGestorV1>("/api/empresa"))!;
@@ -191,6 +215,12 @@ public sealed class ModoDeDemonstracaoApiTests
         var relatos = await admin.GetAsync("/api/relatos");
         Assert.Equal(HttpStatusCode.OK, relatos.StatusCode);
         Assert.Contains(SementeDeDemonstracao.TextoDoRelato, await relatos.Content.ReadAsStringAsync());
+
+        // (projeto sync) A aba Planos do admin: os preços da semente e o Pro no plano dele.
+        var precos = (await admin.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/planos/precos")).GetProperty("precos");
+        Assert.Equal(RegrasDoModoDeDemonstracao.Precos.Count, precos.GetArrayLength());
+        var planos = await admin.GetStringAsync("/api/planos");
+        Assert.Contains("pro.demo", planos);
     }
 
     [Fact]
@@ -199,7 +229,7 @@ public sealed class ModoDeDemonstracaoApiTests
         using var api = new ApiDeTeste(configuracao: Demonstracao());
         api.CreateClient();
         var antes = await ContagemAsync(api);
-        Assert.Equal((5, 2, 1, 1, 1, 1), antes);
+        Assert.Equal((5, 2, 1, 1, 1, 1, 4), antes);
 
         // A semente de novo, e a inicialização inteira de novo (a segunda subida): nada duplica.
         using (var escopo = api.Services.CreateScope())
@@ -256,12 +286,13 @@ public sealed class ModoDeDemonstracaoApiTests
         Assert.Equal(RegrasDoModoDeDemonstracao.Contas.Select(c => ((string?)c.Login, (string?)c.Senha, (string?)c.Perfil, (string?)c.Papel, (string?)c.RotaInicial)), contas);
     }
 
-    private static async Task<(int Usuarios, int Empresas, int Projetos, int Telas, int Versoes, int Relatos)> ContagemAsync(ApiDeTeste api)
+    private static async Task<(int Usuarios, int Empresas, int Projetos, int Telas, int Versoes, int Relatos, int Precos)> ContagemAsync(ApiDeTeste api)
     {
         using var escopo = api.Services.CreateScope();
         var db = escopo.ServiceProvider.GetRequiredService<DevKitPageDb>();
         return (await db.Usuarios.CountAsync(), await db.Empresas.CountAsync(), await db.ProjetosCompartilhados.CountAsync(),
-            await db.TelasDeDesign.CountAsync(), await db.VersoesDeDesign.CountAsync(), await db.Relatos.CountAsync());
+            await db.TelasDeDesign.CountAsync(), await db.VersoesDeDesign.CountAsync(), await db.Relatos.CountAsync(),
+            await db.PrecosDosPlanos.CountAsync());
     }
 
     private static async Task<HttpClient> EntrarAsync(ApiDeTeste api, string login)

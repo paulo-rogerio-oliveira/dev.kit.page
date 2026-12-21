@@ -38,6 +38,14 @@ public static class ModoDeDemonstracao
             pagamento.UrlDoCheckout = string.Empty;
             pagamento.UrlDoPortal = string.Empty;
         });
+        // (pagamento-asaas) O gateway também fica de fora: sem a chave, o checkout é o simulado, mesmo que a do sandbox venha.
+        servicos.AddOptions<OpcoesDoAsaas>().PostConfigure<IOptions<OpcoesDoModoDeDemonstracao>>((asaas, demo) =>
+        {
+            if (!demo.Value.Ativo)
+                return;
+            asaas.ApiKey = string.Empty;
+            asaas.TokenDoWebhook = string.Empty;
+        });
         servicos.AddOptions<OpcoesDoRemoto>().PostConfigure<IOptions<OpcoesDoModoDeDemonstracao>>(
             (remoto, demo) => { if (demo.Value.Ativo) remoto.Fila = OpcoesDoRemoto.FilaSimulada; });
         servicos.AddOptions<OpcoesDoDesign>().PostConfigure<IOptions<OpcoesDoModoDeDemonstracao>>(
@@ -104,11 +112,14 @@ public sealed class SementeDeDemonstracao(
             assinatura: RegrasDoModoDeDemonstracao.AssinaturaDoPro, agora, ct);
 
         var contas = RegrasDoModoDeDemonstracao.Contas.ToDictionary(c => c.Login, StringComparer.Ordinal);
-        await ContaAsync(contas["admin"], "Admin da demonstração", null, agora, ct);
-        await ContaAsync(contas["gestora.demo"], "Gestora Demonstração", empresa, agora, ct);
-        var dev = await ContaAsync(contas["dev.demo"], "Dev Demonstração", empresa, agora, ct);
-        var pro = await ContaAsync(contas["pro.demo"], "Pro Demonstração", individual, agora, ct);
-        await ContaAsync(contas["gratis.demo"], "Gratuito Demonstração", null, agora, ct);
+        // (projeto sync) O plano é do usuário: só o Pro abre o controle remoto, os Projetos e o Design; os demais ficam no Básico,
+        // o padrão do cadastro (o admin acessa tudo pelo papel).
+        await ContaAsync(contas["admin"], "Admin da demonstração", null, PlanosV1.Basico, agora, ct);
+        await ContaAsync(contas["gestora.demo"], "Gestora Demonstração", empresa, PlanosV1.Basico, agora, ct);
+        var dev = await ContaAsync(contas["dev.demo"], "Dev Demonstração", empresa, PlanosV1.Basico, agora, ct);
+        var pro = await ContaAsync(contas["pro.demo"], "Pro Demonstração", individual, PlanosV1.Pro, agora, ct);
+        await ContaAsync(contas["gratis.demo"], "Gratuito Demonstração", null, PlanosV1.Basico, agora, ct);
+        await PrecosAsync(agora, ct);
 
         // O Pro assina: a licença de assinante válida (o gratuito fica sem nenhuma, como quem nunca abriu o dev.kit).
         if (pro.LicencaTipo != TiposDeLicenca.Assinatura)
@@ -148,7 +159,7 @@ public sealed class SementeDeDemonstracao(
     /// A conta pelo login: criada com a senha fixa da demonstração, ou, se já existe (a segunda subida, ou o admin do
     /// <c>Seed</c>), realinhada a ela — o papel, a empresa, a senha e SEM a troca obrigatória (só neste modo).
     /// </summary>
-    private async Task<Usuario> ContaAsync(ContaDeDemonstracaoV1 conta, string nome, Empresa? empresa, DateTime agora, CancellationToken ct)
+    private async Task<Usuario> ContaAsync(ContaDeDemonstracaoV1 conta, string nome, Empresa? empresa, string plano, DateTime agora, CancellationToken ct)
     {
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Login == conta.Login, ct);
         if (usuario is null)
@@ -162,6 +173,7 @@ public sealed class SementeDeDemonstracao(
         usuario.Papel = conta.Papel;
         usuario.EhAdmin = conta.Papel == Papeis.Admin;
         usuario.EmpresaId = empresa?.Id;
+        usuario.Plano = plano;
         usuario.DeveTrocarSenha = false;
         usuario.BloqueadoPeloAdmin = false;
         usuario.FalhasSeguidas = 0;
@@ -170,6 +182,22 @@ public sealed class SementeDeDemonstracao(
             || hasher.VerifyHashedPassword(usuario, usuario.SenhaHash, conta.Senha) == PasswordVerificationResult.Failed)
             usuario.SenhaHash = hasher.HashPassword(usuario, conta.Senha);
         return usuario;
+    }
+
+    /// <summary>
+    /// (projeto sync) Os preços de cada plano e periodicidade, para o checkout simulado e a aba Planos do admin: só os que faltam
+    /// (pela chave plano + periodicidade), sem reescrever o que o admin da prévia mudou.
+    /// </summary>
+    private async Task PrecosAsync(DateTime agora, CancellationToken ct)
+    {
+        foreach (var (plano, periodicidade, valor) in RegrasDoModoDeDemonstracao.Precos)
+        {
+            if (await db.PrecosDosPlanos.AnyAsync(p => p.Plano == plano && p.Periodicidade == periodicidade, ct))
+                continue;
+            db.PrecosDosPlanos.Add(new PrecoDePlano { Plano = plano, Periodicidade = periodicidade, Valor = valor, AlteradoEmUtc = agora, AlteradoPor = "admin" });
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task RelatoAsync(Usuario autor, DateTime agora, CancellationToken ct)
