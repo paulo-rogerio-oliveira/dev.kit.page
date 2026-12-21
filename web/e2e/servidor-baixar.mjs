@@ -11,7 +11,7 @@ const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const porta = Number(process.env.DEVKIT_DEMO_BAIXAR_PORTA ?? process.argv[2] ?? 4187);
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2', '.webp': 'image/webp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.webmanifest': 'application/manifest+json' };
-export const ESTADOS = ['sem-login', 'cadastro', 'confirmacao'];
+export const ESTADOS = ['sem-login', 'cadastro', 'entrar', 'confirmacao'];
 const NOME = 'Maria Fernanda Albuquerque de Souza';
 const EMAIL = 'maria.fernanda.albuquerque.de.souza@construtora-exemplo-de-obras.com.br';
 const versao = { versao: 136, tag: 'v136', nome: 'dev.kit 136', publicadaEm: '2026-12-18T18:00:00Z', destaques: ['Demonstração'],
@@ -32,6 +32,14 @@ const roteiro = estado => `<script>
     const testar = await esperar(() => [...document.querySelectorAll('.nav-acoes button.cta')].find((b) => !b.disabled));
     testar.click();
     const dialogo = await esperar(() => document.querySelector('[role=dialog]'));
+    if (estado === 'entrar') {
+      [...dialogo.querySelectorAll('[role=tab]')][1].click();
+      const [login, senha] = await esperar(() => { const c = dialogo.querySelectorAll('input'); return c.length === 2 && dialogo.querySelector('input[type=password]') ? c : null; });
+      digitar(login, ${JSON.stringify(EMAIL)});
+      digitar(senha, 'senha-de-demonstracao');
+      document.activeElement?.blur();
+      return;
+    }
     const [nome, email] = dialogo.querySelectorAll('input:not([type=checkbox])');
     digitar(nome, ${JSON.stringify(NOME)});
     digitar(email, ${JSON.stringify(EMAIL)});

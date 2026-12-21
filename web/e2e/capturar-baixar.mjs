@@ -9,8 +9,9 @@ const estado = process.argv[2] ?? 'sem-login';
 const aplicar = process.argv.includes('--aplicar');
 const opcao = nome => { const i = process.argv.indexOf(nome); return i > 0 ? process.argv[i + 1] : undefined; };
 // A tela de cada estado no projeto de design, ao lado da proposta fixada no planejamento.
-const telas = { 'sem-login': ['nd-baixar-cadastro', 'sem-login'], cadastro: ['nd-baixar-cadastro', 'cadastro'], confirmacao: ['nd-baixar-confirmacao', 'confirmacao'] };
-if (!telas[estado]) throw new Error('Informe o estado: sem-login, cadastro ou confirmacao.');
+const telas = { 'sem-login': ['nd-baixar-cadastro', 'sem-login'], cadastro: ['nd-baixar-cadastro', 'cadastro'], entrar: ['nd-baixar-cadastro', 'entrar'],
+  confirmacao: ['nd-baixar-confirmacao', 'confirmacao'] };
+if (!telas[estado]) throw new Error('Informe o estado: sem-login, cadastro, entrar ou confirmacao.');
 process.env.DEVKIT_DEMO_BAIXAR_PORTA = '4187';
 const { servidor } = await import('./servidor-baixar.mjs');
 if (!servidor.listening) await once(servidor, 'listening');
