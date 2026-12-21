@@ -363,10 +363,12 @@ public static class Endpoints
 
     /// <summary>
     /// As versões do dev.kit (US #405), lidas das GitHub Releases pelo <see cref="IReleasesDoDevKit"/>. A
-    /// última é anônima (a landing e o app a mostram antes do login), e o download também — a US #425 REVERTEU a
-    /// exigência de login da US #405: com o trial de 14 dias quem baixa é quem ainda não tem conta, e a proteção
-    /// passou a ser o limite por IP (<see cref="LimiteDeTaxa.PoliticaDoDownload"/>). Continua um PROXY em streaming
-    /// do zip: o app e a landing nunca veem o token do GitHub, nem o endereço do asset.
+    /// última é anônima (a landing e o app a mostram antes do login, e os clientes antigos leem o campo). O download
+    /// EXIGE o login desde o new-direction (item 8), que reverte a decisão da US #425 (o download anônimo): quem não tem
+    /// conta se cadastra (<c>POST /api/conta/cadastro</c>) e recebe o link por e-mail. Basta estar autenticado
+    /// (<see cref="Seguranca.PoliticaAutenticado"/>: a troca de senha pendente não impede baixar), e o limite por IP
+    /// (<see cref="LimiteDeTaxa.PoliticaDoDownload"/>) continua. Continua um PROXY em streaming do zip: o app e a landing
+    /// nunca veem o token do GitHub, nem o endereço do asset.
     /// </summary>
     public static void MapearVersoes(this IEndpointRouteBuilder app)
     {
@@ -382,13 +384,15 @@ public static class Endpoints
         }).AllowAnonymous();
 
         grupo.MapGet("/{versao:int}/download", (int versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
-            => BaixarVersaoAsync(versao, http, releases, ct)).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
+            => BaixarVersaoAsync(versao, http, releases, ct))
+            .RequireAuthorization(Seguranca.PoliticaAutenticado).RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
 
-        // O ALIAS PERMANENTE da última versão (US #467 · task #471): é o endereço que a landing põe no href do
-        // "Baixar o dev.kit", para o visitante copiar e colar — e que continua valendo quando sair a próxima versão,
-        // o que o /{N}/download não faz. Mesmo handler, mesmo streaming e a MESMA cota por IP: é o mesmo download.
+        // O ALIAS PERMANENTE da última versão (US #467 · task #471): o endereço que continua valendo quando sair a próxima
+        // versão, o que o /{N}/download não faz. Mesmo handler, mesmo streaming, o MESMO login e a MESMA cota por IP: é o
+        // mesmo download (a landing o baixa com o token da sessão).
         grupo.MapGet("/ultima/download", (HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
-            => BaixarVersaoAsync(null, http, releases, ct)).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
+            => BaixarVersaoAsync(null, http, releases, ct))
+            .RequireAuthorization(Seguranca.PoliticaAutenticado).RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
     }
 
     /// <summary>

@@ -158,8 +158,8 @@ export interface VersaoDoDevKit {
   tamanhoBytes: number;
   sha256: string | null;
   /**
-   * A rota da API que entrega o zip DESTA versão — anônima desde a US #425, com limite por IP. A landing aponta para
-   * o alias permanente `/api/versoes/ultima/download` (US #467), que segue a última versão.
+   * A rota da API que entrega o zip DESTA versão — com login desde o new-direction (item 8; a US #425 a tinha deixado
+   * anônima) e limite por IP. A landing baixa, com o token da sessão, o alias permanente `/api/versoes/ultima/download`.
    */
   urlDownload: string;
   loginObrigatorio: boolean;

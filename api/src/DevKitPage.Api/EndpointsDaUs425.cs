@@ -113,6 +113,16 @@ public static class EndpointsDaUs425
             return feita.Valor is { } valor ? Results.Accepted(value: valor) : Falha(feita);
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
+        // O cadastro avulso de quem quer testar (new-direction, item 8): o download do dev.kit exige o login, e quem não tem
+        // conta se cadastra com nome e e-mail. Anônimo, limitado por IP, e com a MESMA resposta exista ou não o e-mail.
+        conta.MapPost("/cadastro", async (CadastroV1? cadastro, IContas contas, CancellationToken ct) =>
+        {
+            var erros = RegrasDaConta.Validar(cadastro);
+            if (erros.Count > 0)
+                return Results.ValidationProblem(erros, "Confira os dados do cadastro.");
+            return Results.Accepted(value: await contas.CadastrarAsync(cadastro!, ct));
+        }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
+
         // A mesma resposta exista ou não o e-mail: a rota não serve para descobrir quem tem conta.
         conta.MapPost("/link", async (PedidoDeLinkV1? pedido, IContas contas, CancellationToken ct) =>
         {

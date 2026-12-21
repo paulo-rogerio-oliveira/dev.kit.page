@@ -715,11 +715,12 @@ export const handlersPadrao = [
     cadastros.gestores.push({ empresa: String(params.id), login });
     return HttpResponse.json({ id: 12, login, senhaInicial: 'DkSENHA1234a1' }, { status: 201 });
   }),
-  // US #405: a versão do dev.kit; o download é anônimo desde a US #425 (guarda o Authorization para o teste
-  // conferir que nenhum foi mandado).
+  // US #405: a versão do dev.kit (anônima). O zip EXIGE o login desde o new-direction (item 8): sem o Bearer, 401 (guarda
+  // o Authorization de cada pedido para o teste conferir o que foi mandado).
   http.get(`${API}/api/versoes/ultima`, () => HttpResponse.json(versao)),
   http.get(`${API}/api/versoes/:versao/download`, ({ request }) => {
     downloads.push(request.headers.get('Authorization'));
+    if (!request.headers.get('Authorization')) return new HttpResponse(null, { status: 401 });
     return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
       headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-136.zip' },
     });
@@ -809,6 +810,13 @@ export const handlersPadrao = [
     escritas.push({ metodo: 'POST', caminho: '/api/conta/adesao', corpo });
     if (corpo.email === 'ana@outra.com') return HttpResponse.json({ detail: 'Este e-mail já está cadastrado em outra empresa. Fale com o gestor dela.' }, { status: 409 });
     return HttpResponse.json({ mensagem: `Pronto: enviamos para ${corpo.email} o link para definir a senha (vale 24 horas).` }, { status: 202 });
+  }),
+  // new-direction, item 8: o cadastro curto (a mesma resposta exista ou não o e-mail; o "recusado" simula o 429 do IP).
+  http.post(`${API}/api/conta/cadastro`, async ({ request }) => {
+    const corpo = (await request.json()) as { nome: string; email: string; aceite: boolean };
+    escritas.push({ metodo: 'POST', caminho: '/api/conta/cadastro', corpo });
+    if (corpo.email === 'recusado@x.com') return HttpResponse.json({ detail: 'Muitos pedidos deste endereço. Tente de novo em um minuto.' }, { status: 429 });
+    return HttpResponse.json({ mensagem: `Enviamos o link de download para ${corpo.email}. Ele vale 24 horas.` }, { status: 202 });
   }),
   http.post(`${API}/api/conta/link`, async ({ request }) => {
     escritas.push({ metodo: 'POST', caminho: '/api/conta/link', corpo: await request.json() });
