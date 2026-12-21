@@ -129,6 +129,33 @@ public sealed class CatalogoRemotoApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, semModelos.StatusCode);
     }
 
+    /// <summary>
+    /// (new-direction, item 10) Os PRODUTOS das Rules da máquina vão e voltam com o catálogo; sem eles (o dev.kit antigo) o
+    /// catálogo vale, e o produto fora da lista branca ou com contagem negativa é recusado com 400 (Rule 27).
+    /// </summary>
+    [Fact]
+    public async Task Os_produtos_vao_e_voltam_e_o_produto_invalido_e_recusado()
+    {
+        var ana = await DevAsync("ana");
+        (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat())).EnsureSuccessStatusCode();
+        var comProdutos = Catalogo() with
+        {
+            Produtos = [new ProdutoNoCatalogoV1("UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", 3), new ProdutoNoCatalogoV1("dev.kit", 4)],
+        };
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", comProdutos)).EnsureSuccessStatusCode();
+
+        var lido = (await ana.GetFromJsonAsync<CatalogoDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/catalogo"))!.Catalogo;
+        Assert.Equal([("UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", 3), ("dev.kit", 4)], lido.Produtos!.Select(p => (p.Nome, p.Rules)));
+
+        foreach (var errado in new[] { new ProdutoNoCatalogoV1("<script>", 1), new ProdutoNoCatalogoV1(new string('a', 81), 1), new ProdutoNoCatalogoV1("dev.kit", -1) })
+        {
+            var recusa = await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(1)) with { Produtos = [errado] });
+            Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+            Assert.Contains("produtos[0]", await recusa.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)))).StatusCode);
+    }
+
     [Fact]
     public async Task O_fluxo_leva_id_parametros_e_agente_padrao_e_as_listas_de_agentes_membros_e_a_miniatura_voltam()
     {

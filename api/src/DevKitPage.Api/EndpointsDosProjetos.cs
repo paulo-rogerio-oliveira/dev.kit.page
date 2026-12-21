@@ -83,7 +83,7 @@ public static class EndpointsDosProjetos
                     atual.Situacao, edicao.VersaoEsperada, atual.Itens, atual.FeatureId, atual.EpicId, atual.Iteracao, atual.Board,
                     atual.BranchesDasTasks, DateTimeOffset.UtcNow, atual.BaseDoBranch, atual.FluxoPadrao, atual.Agente, atual.Modelo,
                     atual.Modelos, atual.PoliticaDeFinalizacao, atual.SkillDoPacote, atual.SkillsDoPacote, edicao.ConfiguracaoDoPacote,
-                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm)
+                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm, atual.Produtos)
                     { EdicaoPeloBoard = true };
                 return await Gravar(quem, request, projetos, id, envio, ct);
             }));
@@ -106,7 +106,7 @@ public static class EndpointsDosProjetos
                     atual.Situacao, edicao.VersaoEsperada, atual.Itens, atual.FeatureId, atual.EpicId, atual.Iteracao, atual.Board,
                     atual.BranchesDasTasks, DateTimeOffset.UtcNow, atual.BaseDoBranch, atual.FluxoPadrao, atual.Agente, atual.Modelo,
                     atual.Modelos, atual.PoliticaDeFinalizacao, nome, atual.SkillsDoPacote, atual.ConfiguracaoDoPacote,
-                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm) { EdicaoPeloBoard = true };
+                    atual.NivelNoBoard, atual.EstadosNoBoard, atual.DisparadoEm, atual.Produtos) { EdicaoPeloBoard = true };
                 return await Gravar(quem, request, projetos, id, envio, ct);
             }));
         grupo.MapPut("/{id:long}/itens/{numero:int}", (long id, int numero, EdicaoRemotaDoItemV1 edicao,

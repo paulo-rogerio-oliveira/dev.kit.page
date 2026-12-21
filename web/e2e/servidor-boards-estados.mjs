@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const porta = Number(process.env.DEVKIT_DEMO_BOARDS_PORTA ?? process.argv[2] ?? 4187);
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
-const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board'];
+const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto'];
 const agora = () => new Date().toISOString();
 const disparo = '2026-11-27T19:40:00Z';
 
@@ -84,7 +84,7 @@ export const servidor = createServer(async (req, res) => {
     if (url.pathname === '/__boards') {
       const sessao = { token: 'token-exclusivo-demonstracao', expiraEm: new Date(Date.now() + 86400_000).toISOString(), deveTrocarSenha: false,
         login: 'admin', ehAdmin: true, papel: 'admin', empresa: null };
-      const destino = estado === 'board' ? `/board?aba=board&demoBoards=board`
+      const destino = estado.startsWith('board') ? `/board?aba=board&demoBoards=${encodeURIComponent(estado)}`
         : `/projetos?slug=boards-estados&visao=ondas&nivel=usuario&demoBoards=${encodeURIComponent(estado)}`;
       res.writeHead(200, { 'Content-Type': 'text/html' });
       return res.end(`<script>sessionStorage.setItem('devkitpage.sessao',${JSON.stringify(JSON.stringify(sessao))});location.replace(${JSON.stringify(destino)});</script>`);
@@ -110,8 +110,14 @@ export const servidor = createServer(async (req, res) => {
         tipo: 'projeto', texto: '', dispositivo: 'navegador', estado: 'na-fila', criadoEm: agora(), expiraEm: agora(), entregueEm: null, concluidoEm: null, erro: '' });
       if (url.pathname.endsWith('/retrato')) return json(res, retrato());
       if (url.pathname.endsWith('/decisoes')) return json(res, []);
+      // (new-direction, item 10) No estado "board", o catálogo traz repositórios e os produtos das Rules: o "+ Novo projeto"
+      // do Board mostra o seletor de produtos para a recaptura.
       if (url.pathname.endsWith('/catalogo')) return json(res, { maquinaId: maquina.maquinaId, recebidoEm: agora(), catalogo: { contrato: 1, maquinaId: maquina.maquinaId,
-        geradoEm: agora(), comandoId: null, workItems: [], repositorios: [], fluxos: [], projetos: [], designs: [], agentes: [], membros: [] } });
+        geradoEm: agora(), comandoId: null, workItems: [], fluxos: [], projetos: [], designs: [], agentes: [], membros: [],
+        repositorios: estado.startsWith('board') ? [{ nome: 'git.kit', branchPadrao: 'develop' }, { nome: 'dev.kit.page', branchPadrao: 'develop' },
+          { nome: 'uau-fiscal-nfse-nacional-reforma-tributaria', branchPadrao: 'main' }] : [],
+        produtos: estado.startsWith('board') ? [{ nome: 'UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', rules: 3 },
+          { nome: 'UAU 2.0 — Financeiro e Contas a Pagar', rules: 1 }, { nome: 'dev.kit', rules: 4 }] : [] } });
       if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], respostas: [], falas: [], ultimoEvento: 0 });
       if (url.pathname.endsWith('/eventos')) { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); return res.end('event: ping\ndata: \n\n'); }
       if (url.pathname.endsWith('/push')) return json(res, { disponivel: false, chavePublica: null });
@@ -130,6 +136,22 @@ export const servidor = createServer(async (req, res) => {
         const enviar=[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar pedido');
         if(fase===1&&enviar&&!enviar.disabled){fase=2;acao.disconnect();enviar.click();}
       });acao.observe(document.body,{childList:true,subtree:true,attributes:true});
+    </script></body>`));
+    // (new-direction, item 10) O "+ Novo projeto" do Board aberto pela ação real da tela, com o nome, o repositório e dois
+    // produtos marcados como o dev faria: a recaptura do seletor "Produtos (catálogo da máquina)" contra a proposta v2.
+    if (arquivo.endsWith('index.html') && estado === 'board-novo-projeto') bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
+      const nomeDaDemo='Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0';
+      const marcar=t=>{const c=[...document.querySelectorAll('[role=dialog] label')].find(l=>l.textContent.includes(t))?.querySelector('input');if(c&&!c.checked)c.click();};
+      let aberto=false,voltas=0;
+      const passo=setInterval(()=>{
+        if(++voltas>60){clearInterval(passo);return;}
+        const novo=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='+ Novo projeto');
+        if(!aberto){if(novo){aberto=true;novo.click();}return;}
+        const nome=document.querySelector('[role=dialog] input[type=text]');
+        if(!nome||!document.querySelector('[role=dialog] input[type=checkbox]'))return;
+        if(nome.value!==nomeDaDemo){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(nome,nomeDaDemo);nome.dispatchEvent(new Event('input',{bubbles:true}));}
+        marcar('uau-fiscal');marcar('Fiscal e NFS-e Nacional');marcar('dev.kit ·');
+      },250);
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
   } catch (e) { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }

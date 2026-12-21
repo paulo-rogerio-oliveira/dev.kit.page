@@ -117,7 +117,11 @@ export interface ComandoRemoto {
 /** (remote-control-v3, item 4) Os comandos de criação pelo site: o formulário vai em JSON no texto. */
 export type TipoDeCriacao = 'projeto' | 'design';
 /** O formulário do Novo projeto (Contracts/V1/CriacaoRemotaV1.cs): os repositórios pelo nome do catálogo da máquina. */
-export interface NovoProjetoRemoto { nome: string; repositorios: string[]; definicao?: string; nivel?: 'usuario' | 'time' | 'empresa' }
+export interface NovoProjetoRemoto {
+  nome: string; repositorios: string[]; definicao?: string; nivel?: 'usuario' | 'time' | 'empresa';
+  /** (new-direction, item 10) Os produtos marcados, pelo nome do catálogo: as Rules deles entram na execução dos itens. */
+  produtos?: string[];
+}
 /** O formulário do Novo design: o repositório pelo nome do catálogo. */
 export interface NovoDesignRemoto { repositorio: string }
 
@@ -168,6 +172,8 @@ export interface CatalogoRemoto {
   agentes?: string[] | null;
   membros?: string[] | null;
   modelos?: Array<{ valor: string; rotulo: string }> | null;
+  /** (new-direction, item 10, campo novo) Os produtos das Rules da máquina e quantas Rules cada um tem. */
+  produtos?: Array<{ nome: string; rules?: number }> | null;
 }
 export interface FluxoDoCatalogo {
   nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null; agente?: string | null;

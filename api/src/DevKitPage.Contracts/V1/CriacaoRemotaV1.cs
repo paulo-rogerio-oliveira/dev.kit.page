@@ -13,7 +13,12 @@ namespace DevKitPage.Contracts.V1;
 /// </param>
 /// <param name="Definicao">O que o dev quer (texto livre, opcional).</param>
 /// <param name="Nivel">O compartilhamento no dev.kit.page: um de <see cref="CriacaoRemotaV1.Niveis"/>; vazio é o padrão do <c>devcli</c>.</param>
-public sealed record NovoProjetoRemotoV1(string Nome, IReadOnlyList<string> Repositorios, string? Definicao = null, string? Nivel = null);
+/// <param name="Produtos">
+/// (campo novo, new-direction item 10) Os produtos do projeto, pelo nome do catálogo da máquina (<see cref="ProdutoNoCatalogoV1.Nome"/>):
+/// as Rules desses produtos entram na execução dos itens. Ausente ou vazio é o projeto sem produto (só as Rules gerais).
+/// </param>
+public sealed record NovoProjetoRemotoV1(
+    string Nome, IReadOnlyList<string> Repositorios, string? Definicao = null, string? Nivel = null, IReadOnlyList<string>? Produtos = null);
 
 /// <summary>
 /// O formulário do NOVO PROJETO DE DESIGN pelo site: o JSON do <c>texto</c> do comando <see cref="ConversaV1.ComandoDesign"/>. O
@@ -28,6 +33,9 @@ public static class CriacaoRemotaV1
 {
     /// <summary>Quantos repositórios um projeto criado pelo site leva.</summary>
     public const int MaximoDeRepositorios = 20;
+
+    /// <summary>(new-direction, item 10) Quantos produtos um projeto criado pelo site leva.</summary>
+    public const int MaximoDeProdutos = 20;
 
     /// <summary>O maior texto da definição (o JSON inteiro cabe no texto do comando, <see cref="ConversaV1.TamanhoMaximoDoTexto"/>).</summary>
     public const int TamanhoMaximoDaDefinicao = 3000;

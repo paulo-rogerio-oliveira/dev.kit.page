@@ -100,6 +100,8 @@ public static partial class RegrasDosProjetos
             return "Envie o projeto.";
         if (EscolhasDosProjetos.ValidarPolitica(envio) is { Length: > 0 } politicaInvalida)
             return politicaInvalida;
+        if (EscolhasDosProjetos.ValidarProdutos(envio.Produtos) is { Length: > 0 } produtosInvalidos)
+            return produtosInvalidos;
         if (!SlugValido(envio.Slug))
             return "O slug do projeto usa minúsculas, dígitos e hífen (até 60), começando por letra ou dígito.";
         var nome = envio.Nome?.Trim() ?? string.Empty;

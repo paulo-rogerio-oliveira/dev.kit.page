@@ -130,6 +130,8 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
             NivelNoBoard = envio.NivelNoBoard is { } nivelNoBoard ? nivelNoBoard.Trim().ToLowerInvariant() : anteriorProjeto?.NivelNoBoard,
             EstadosNoBoard = envio.EstadosNoBoard ?? anteriorProjeto?.EstadosNoBoard,
             DisparadoEm = envio.DisparadoEm ?? anteriorProjeto?.DisparadoEm,
+            // (new-direction, item 10) Os produtos: nulo é o cliente antigo (fica o gravado); a lista vazia remove.
+            Produtos = envio.Produtos ?? anteriorProjeto?.Produtos,
         };
         // O número muda no replanejamento. A proposta acompanha a identidade do item,
         // como no desktop/CLI; o número fica como reserva para renomeações de clientes antigos.
@@ -297,7 +299,7 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         documento?.BaseDoBranch ?? "", documento?.FluxoPadrao, documento?.Agente, documento?.Modelo, documento?.Modelos,
         documento?.PoliticaDeFinalizacao, documento?.SkillDoPacote, documento?.SkillsDoPacote,
         documento?.ConfiguracaoDoPacote ?? "Debug", documento?.NivelNoBoard, documento?.EstadosNoBoard,
-        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null) with
+        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null, documento?.Produtos) with
         {
             Itens = documento?.Itens ?? p.Itens.OrderBy(i => i.Numero).Select(i => new ItemDoProjetoV1(
                 i.Numero, i.Titulo, i.Descricao, i.Fluxo, RegrasDosProjetos.Lista(i.Repositorios),
