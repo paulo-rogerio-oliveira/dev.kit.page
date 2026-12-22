@@ -6,6 +6,8 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
 # Infrastructure incorpora os scripts de verificação do esquema.
 COPY scripts/ scripts/
+# ...e a documentação por tópico (o mesmo assembly a embute; o worker não a serve).
+COPY documentacao/ documentacao/
 RUN dotnet publish src/DevKitPage.Provisao/DevKitPage.Provisao.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

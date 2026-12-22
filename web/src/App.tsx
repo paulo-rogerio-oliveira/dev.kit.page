@@ -23,7 +23,8 @@ import { Board } from './paginas/Board';
 import { Planos } from './paginas/Planos';
 import { PagamentosAdmin } from './paginas/PagamentosAdmin';
 import { RecursoDoPro } from './componentes/Plano';
-import { inicioDaSessao, podeAbrir, ROTA_DO_REMOTE_CONTROL } from './navegacao';
+import { Documentacao } from './paginas/Documentacao';
+import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
@@ -139,6 +140,8 @@ export function App() {
       <Route path="/projetos" element={<RotaProtegida><RecursoDoPro recurso="projetos"><Projetos /></RecursoDoPro></RotaProtegida>} />
       <Route path={ROTA_DO_REMOTE_CONTROL} element={<RotaProtegida><RecursoDoPro recurso="controle-remoto"><Board /></RecursoDoPro></RotaProtegida>} />
       <Route path="/board" element={<BoardAntigo />} />
+      {/* (new-direction, item 6) A documentação por tópico: todo perfil e plano, só com login (GET /api/docs também exige). */}
+      <Route path={ROTA_DA_DOCUMENTACAO} element={<RotaProtegida><Documentacao /></RotaProtegida>} />
       <Route path="/design/:projeto/:tela/:versao" element={<RotaProtegida><RecursoDoPro recurso="design"><VersaoDoDesign /></RecursoDoPro></RotaProtegida>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></>

@@ -1,0 +1,66 @@
+/* (new-direction, item 6) A aba Documentação, conforme a proposta nd-documentacao v2: o índice à esquerda, com a busca e os
+   grupos, separado por uma linha do tópico à direita. Só os tokens do tema (estilo.css). */
+/* O cabeçalho compacto da proposta (o mesmo dos Projetos): título de 26px e o subtítulo pequeno. */
+.documentacao-pagina .painel { gap: 22px; max-width: 1440px; }
+.documentacao-pagina .cabecalho-da-pagina h1 { font-size: 26px; font-weight: 800; letter-spacing: 0; line-height: 1.4; }
+.documentacao-pagina .subtitulo { font-size: .8rem; line-height: 1.4; }
+
+.documentacao { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 0; align-items: start; }
+
+.documentacao-indice { padding-right: 18px; border-right: 1px solid var(--borda); min-height: 100%; }
+.documentacao-busca {
+  width: 100%; margin: 0 0 18px; padding: 14px 12px; border: 1px solid var(--borda); border-radius: 6px;
+  font: inherit; font-size: 0.82rem; color: var(--texto); background: var(--superficie);
+}
+.documentacao-busca::placeholder { color: var(--texto-2); }
+.documentacao-grupo { margin-bottom: 14px; }
+.documentacao-grupo-titulo { display: block; margin: 0 0 6px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
+.documentacao-grupo ul { list-style: none; margin: 0; padding: 0; }
+.documentacao-link {
+  display: block; padding: 7px 10px; border-radius: 6px; color: var(--texto); text-decoration: none; font-size: 0.9rem; overflow-wrap: anywhere;
+}
+.documentacao-link:hover { background: var(--superficie-2); }
+.documentacao-link.ativo { color: var(--marca-texto); background: var(--marca-tinta); font-weight: 600; }
+.documentacao-vazio { margin: 0; color: var(--texto-2); font-size: 0.85rem; }
+
+.documentacao-topico { padding-left: 32px; min-width: 0; color: var(--texto); }
+.documentacao-origem { margin: 0 0 6px; font-size: 0.72rem; color: var(--texto-2); }
+.documentacao-topico .documentacao-titulo { margin: 0 0 10px; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; }
+.documentacao-resumo { margin: 0 0 14px; font-size: 0.95rem; line-height: 1.65; }
+.documentacao-etiquetas { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 22px; padding: 0; }
+.documentacao-etiquetas li {
+  padding: 4px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--texto); font-size: 0.75rem;
+}
+.documentacao-carregando { color: var(--texto-2); }
+
+/* O markdown do tópico. */
+.markdown { font-size: 0.92rem; line-height: 1.65; }
+.markdown h3, .markdown h2 { margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--borda); font-size: 1rem; font-weight: 700; }
+.markdown h4, .markdown h5, .markdown h6 { margin: 18px 0 8px; font-size: 0.92rem; }
+.markdown p { margin: 0 0 12px; }
+.markdown ul { margin: 0 0 12px; padding-left: 20px; }
+.markdown li { margin-bottom: 4px; }
+.markdown code { font-family: var(--mono); font-size: 0.85em; padding: 1px 5px; border-radius: 4px; background: var(--superficie-2); }
+.markdown pre { margin: 0 0 14px; padding: 12px 14px; overflow-x: auto; border-radius: 6px; border: 1px solid var(--borda); background: var(--superficie-2); }
+.markdown pre code { padding: 0; background: none; font-size: 0.8rem; }
+.markdown blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 3px solid var(--borda); color: var(--texto-2); }
+
+/* As etapas (a lista numerada): o número no círculo da marca e a linha entre elas, como na proposta. */
+.markdown-etapas { list-style: none; margin: 0 0 14px; padding: 0; }
+.markdown-etapas li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borda); margin: 0; }
+.markdown-etapas li:last-child { border-bottom: 0; }
+.markdown-etapa-numero {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 1px;
+  border-radius: 50%; background: var(--primaria); color: #ffffff; font-size: 0.75rem; font-weight: 700;
+}
+
+.markdown-tabela { overflow-x: auto; margin: 0 0 14px; }
+.markdown-tabela table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.markdown-tabela th, .markdown-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--borda); text-align: left; vertical-align: top; }
+.markdown-tabela th { font-weight: 700; color: var(--texto-2); }
+
+@media (max-width: 760px) {
+  .documentacao { grid-template-columns: 1fr; gap: 20px; }
+  .documentacao-indice { padding-right: 0; border-right: 0; border-bottom: 1px solid var(--borda); padding-bottom: 12px; }
+  .documentacao-topico { padding-left: 0; }
+}

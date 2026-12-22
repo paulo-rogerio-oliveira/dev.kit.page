@@ -77,6 +77,7 @@ app.MapearContextoPorNivel();
 app.MapearOrigemDoContexto();
 app.MapearContexto();
 app.MapearRelatos();
+app.MapearDocumentacao();
 app.MapearDesign();
 app.MapearArtefatos();
 app.MapearProjetos();
