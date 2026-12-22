@@ -5,6 +5,8 @@ import { liberaRecurso } from './planos';
 export const ROTA_DO_REMOTE_CONTROL = '/remote-control';
 /** O caminho antigo do Board do site: os links, as notificações e o app instalado continuam chegando por ele. */
 export const ROTA_ANTIGA_DO_BOARD = '/board';
+/** (new-direction, item 6) A aba Documentação: o índice por tópico e o conteúdo, só com login. */
+export const ROTA_DA_DOCUMENTACAO = '/documentacao';
 
 /**
  * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
@@ -17,6 +19,8 @@ export const destinos = [
   { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho', recurso: 'projetos' },
   { caminho: '/design', nome: 'Design', grupo: 'trabalho', recurso: 'design' },
   { caminho: '/catalogo', nome: 'Catálogo', papeis: ['admin', 'gestor'], grupo: 'trabalho' },
+  // (new-direction, item 6) A documentação do produto por tópico: todo perfil e plano logado, nunca anônima (GET /api/docs).
+  { caminho: ROTA_DA_DOCUMENTACAO, nome: 'Documentação', grupo: 'trabalho' },
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
@@ -33,8 +37,9 @@ export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
 
 /** O perfil que o topo mostra: o papel dev é o Usuário. */
 export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string; ordem?: readonly string[] }> = {
-  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control.
-  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL] },
+  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control; a Documentação
+  // vem por último (proposta nd-documentacao v2).
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL, ROTA_DA_DOCUMENTACAO] },
   gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
   admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
 };

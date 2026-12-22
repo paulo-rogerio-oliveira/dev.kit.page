@@ -84,6 +84,8 @@ public static class Composicao
         // Os relatos dos usuários do dev.kit (US #602).
         servicos.Configure<OpcoesDosRelatos>(configuracao.GetSection(OpcoesDosRelatos.Secao));
         servicos.AddScoped<IRelatos, Relatos>();
+        // A documentação por tópico (new-direction, item 6): a cópia embutida, lida uma vez e só leitura.
+        servicos.AddSingleton<IDocumentacao>(_ => new DocumentacaoEmbutida());
         // O design compartilhado (US #669): as imagens no Blob Storage em produção, numa pasta fora dela.
         servicos.Configure<OpcoesDoDesign>(configuracao.GetSection(OpcoesDoDesign.Secao));
         servicos.TryAddSingleton<IArmazemDeImagens>(sp =>

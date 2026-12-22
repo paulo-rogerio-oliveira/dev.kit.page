@@ -13,6 +13,7 @@ import type {
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
+import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
 import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
 import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
@@ -500,6 +501,12 @@ export const api = {
     chamar<UsuarioDoPlano>(`/api/usuarios/${usuario}/plano`, { metodo: 'PUT', corpo: { plano }, token }),
   alterarPrecos: (token: string, precos: { plano: PlanoDoUsuario; periodicidade: PeriodicidadeDoPlano; valor: number }[]) =>
     chamar<{ precos: PrecoDoPlano[] }>('/api/planos/precos', { metodo: 'PUT', corpo: { precos }, token }).then((r) => r.precos ?? []),
+
+  // A documentação por tópico (new-direction, item 6): só com login; o tópico fora do índice é 404.
+  indiceDaDocumentacao: (token: string, signal?: AbortSignal) =>
+    chamar<IndiceDaDocumentacao>('/api/docs/indice', { token, signal }),
+  topicoDaDocumentacao: (token: string, id: string, signal?: AbortSignal) =>
+    chamar<ConteudoDaDocumentacao>(rotaDoTopico(id), { token, signal }),
 
   // Os relatos (US #602): quem está logado relata e acompanha os seus; a gestão é do admin geral (todos) e do gestor (os
   // da empresa dele) — o dev recebe 403, e o relato de outra empresa é 404. O filtro de empresa só vale para o admin.
