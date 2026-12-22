@@ -198,8 +198,8 @@ function Rodape({ criacao, pronto }: { criacao: CriacaoDoBoard; pronto: boolean 
 }
 
 /**
- * O formulário do NOVO PROJETO: nome, os repositórios do catálogo da máquina (o handshake do item 1), a definição e o
- * compartilhamento. Nasce em rascunho no dev.kit — o plano, a aprovação e o disparo continuam lá.
+ * O formulário do NOVO PROJETO: nome, os repositórios e os produtos (new-direction, item 10) do catálogo da máquina (o
+ * handshake do item 1), a definição e o compartilhamento. Nasce em rascunho no dev.kit — o plano, a aprovação e o disparo continuam lá.
  */
 export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao: CriacaoDoBoard; catalogo: CatalogoRemoto | null; recebidoEm: string | null }) {
   const { sessao } = useSessao();
@@ -209,14 +209,23 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [definicao, setDefinicao] = useState('');
   const [nivel, setNivel] = useState<'usuario' | 'time' | 'empresa'>(comEmpresa ? 'empresa' : 'usuario');
+  // (new-direction, item 10) Os produtos das Rules da máquina: as Rules dos marcados entram na execução dos itens.
+  const produtos = catalogo?.produtos ?? [];
+  const [produtosMarcados, setProdutosMarcados] = useState<string[]>([]);
   const pronto = nome.trim().length > 0 && escolhidos.length > 0;
   function alternar(repositorio: string) {
     setEscolhidos(atual => atual.includes(repositorio) ? atual.filter(r => r !== repositorio) : [...atual, repositorio]);
   }
+  function alternarProduto(produto: string) {
+    setProdutosMarcados(atual => atual.includes(produto) ? atual.filter(p => p !== produto) : [...atual, produto]);
+  }
   return <Dialogo titulo="Novo projeto no dev.kit" id="br-novo-projeto" fechar={criacao.fechar}>
     <form onSubmit={e => {
       e.preventDefault();
-      if (pronto) void criacao.criar('projeto', { nome: nome.trim(), repositorios: escolhidos, ...(definicao.trim() ? { definicao: definicao.trim() } : {}), nivel });
+      if (pronto) void criacao.criar('projeto', {
+        nome: nome.trim(), repositorios: escolhidos, ...(definicao.trim() ? { definicao: definicao.trim() } : {}), nivel,
+        ...(produtosMarcados.length ? { produtos: produtosMarcados } : {}),
+      });
     }}>
       <p>{criacao.maquina?.nome || 'Máquina'} · o dev.kit cria pelo mesmo caminho do <code>devcli projeto --criar</code>. O projeto nasce em rascunho: o plano, a aprovação e o disparo seguem no dev.kit.</p>
       <label>Nome<input type="text" value={nome} maxLength={200} required onChange={e => setNome(e.target.value)} /></label>
@@ -228,6 +237,16 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
         <span className="br-dica">{repositorios.length
           ? `Catálogo de ${recebidoEm ? new Date(recebidoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} · Atualizar no chat traz os repositórios novos.`
           : 'O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).'}</span>
+      </fieldset>
+      <fieldset>
+        <legend>Produtos (catálogo da máquina)</legend>
+        {produtos.map(p => <label key={p.nome} className="br-opcao">
+          <input type="checkbox" checked={produtosMarcados.includes(p.nome)} onChange={() => alternarProduto(p.nome)} />
+          {`${p.nome} · ${p.rules ?? 0} ${(p.rules ?? 0) === 1 ? 'Rule' : 'Rules'}`}
+        </label>)}
+        <span className="br-dica">{produtos.length
+          ? 'As Rules dos produtos marcados entram na execução dos itens; nenhum marcado, só as Rules gerais.'
+          : 'O catálogo da máquina ainda não trouxe produtos: as Rules de produto são criadas no dev.kit (tela Rules).'}</span>
       </fieldset>
       <label>Definição (opcional)<textarea value={definicao} maxLength={3000} onChange={e => setDefinicao(e.target.value)} /></label>
       <label>Compartilhamento

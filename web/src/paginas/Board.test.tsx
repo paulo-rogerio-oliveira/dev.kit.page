@@ -917,6 +917,9 @@ describe('Board remoto', () => {
       await userEvent.type(dialogo.getByLabelText('Nome'), 'Portal de pedidos');
       await userEvent.click(await dialogo.findByRole('checkbox', { name: 'github.com/acme/api' }));
       await userEvent.type(dialogo.getByLabelText('Definição (opcional)'), 'Pedidos no portal');
+      // (new-direction, item 10) O catálogo sem produtos: a dica e nenhum checkbox de produto; o envio não leva `produtos`.
+      expect(dialogo.getByText('O catálogo da máquina ainda não trouxe produtos: as Rules de produto são criadas no dev.kit (tela Rules).')).toBeInTheDocument();
+      expect(dialogo.getAllByRole('checkbox')).toHaveLength(2);
       expect(criar).toBeEnabled();
       await userEvent.click(criar);
 
@@ -930,6 +933,36 @@ describe('Board remoto', () => {
       await waitFor(() => expect(desfecho).toHaveTextContent("Projeto 'Portal de pedidos' criado"), { timeout: 6000 });
       expect(within(screen.getByRole('log', { name: 'Conversa com o Orquestrador' })).queryByText(/Portal de pedidos/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Aprovar|Disparar/ })).not.toBeInTheDocument();
+    }, 15_000);
+
+    it('o Novo projeto oferece os produtos do catálogo e o comando leva os marcados (new-direction, item 10)', async () => {
+      responder();
+      const enviados = comFila(() => ({ estado: 'concluido', texto: "Projeto 'Fiscal' criado (fiscal)." }));
+      servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => {
+        const base = catalogo();
+        return HttpResponse.json({ ...base, catalogo: { ...base.catalogo, produtos: [
+          { nome: 'UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', rules: 3 },
+          { nome: 'UAU 2.0 — Financeiro e Contas a Pagar', rules: 1 },
+          { nome: 'dev.kit', rules: 4 },
+        ] } });
+      }));
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      await userEvent.click(await painel.findByRole('button', { name: '+ Novo projeto' }));
+      const dialogo = within(screen.getByRole('dialog', { name: 'Novo projeto no dev.kit' }));
+      await userEvent.type(dialogo.getByLabelText('Nome'), 'Fiscal');
+      await userEvent.click(await dialogo.findByRole('checkbox', { name: 'github.com/acme/api' }));
+      // O rótulo leva a contagem, com o singular "1 Rule", e a dica explica o efeito.
+      expect(dialogo.getByRole('checkbox', { name: 'UAU 2.0 — Financeiro e Contas a Pagar · 1 Rule' })).not.toBeChecked();
+      expect(dialogo.getByText('As Rules dos produtos marcados entram na execução dos itens; nenhum marcado, só as Rules gerais.')).toBeInTheDocument();
+      await userEvent.click(dialogo.getByRole('checkbox', { name: 'UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária) · 3 Rules' }));
+      await userEvent.click(dialogo.getByRole('checkbox', { name: 'dev.kit · 4 Rules' }));
+      await userEvent.click(dialogo.getByRole('button', { name: 'Criar no dev.kit' }));
+
+      expect(JSON.parse(unico(enviados).texto)).toEqual({
+        nome: 'Fiscal', repositorios: ['github.com/acme/api'], nivel: 'usuario',
+        produtos: ['UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', 'dev.kit'],
+      });
     }, 15_000);
 
     it('o design mostra o teto de versões cheio e a recusa do dev.kit antigo volta com o motivo', async () => {

@@ -61,6 +61,8 @@ export interface Projeto {
    * espelho e a marca de disparo (nula no aprovado que aguarda o disparo).
    */
   nivelNoBoard?: string | null; estadosNoBoard?: EstadosNoBoard | null; disparadoEm?: string | null;
+  /** (new-direction, item 10) Os produtos do projeto (o Produto das Rules); ausente na API e no dev.kit antigos. */
+  produtos?: string[] | null;
 }
 
 /** A tela recebe somente metadados; conteúdo, comando e argumentos ficam no host. */
