@@ -41,6 +41,8 @@ FilaDeComandos.Validar(app.Services.GetRequiredService<IOptions<OpcoesDoRemoto>>
 KeyRing.Validar(app.Services.GetRequiredService<IOptions<OpcoesDaProtecaoDeDados>>().Value, app.Environment);
 // O client credentials da máquina: a validade do token e da asserção fora da faixa não sobe.
 OpcoesDoClienteDaMaquina.Validar(app.Services.GetRequiredService<IOptions<OpcoesDoClienteDaMaquina>>().Value);
+// A documentação por tópico embutida (new-direction, item 6): a cópia quebrada não sobe, em vez de virar 500 na primeira consulta.
+app.Services.GetRequiredService<IDocumentacao>().Indice();
 using (var escopo = app.Services.CreateScope())
     await escopo.ServiceProvider.GetRequiredService<InicializadorDaBase>().InicializarAsync();
 
