@@ -220,8 +220,9 @@ public sealed class OpcoesDaProvisao
     public int MaximoDeFilasPorUsuario { get; set; } = 1;
 
     /// <summary>
-    /// Os planos da empresa (<c>Empresa.Plano</c>) que liberam a provisão sem a permissão do admin — o tier de assinatura,
-    /// quando existir. Vazio: só a permissão libera.
+    /// Os planos da empresa (<c>Empresa.Plano</c>) que liberam a provisão INTEIRA, com os aplicativos, sem a permissão do admin.
+    /// Vazio: só a permissão libera. Não vale para a empresa individual de quem compra pelo site: o texto do plano dela não
+    /// vence, e a compra do Pro libera só a fila (<see cref="RegrasDoPeriodoPago.ProCompradoEmVigor"/>).
     /// </summary>
     public string[] PlanosQueLiberam { get; set; } = [];
 

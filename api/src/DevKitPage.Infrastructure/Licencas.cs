@@ -119,13 +119,13 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 /// <summary>
 /// A compra individual pelo gateway (US #425, fase 5). O aviso chega JÁ verificado pela API; aqui ficam a idempotência
 /// (o id do evento, gravado na MESMA transação do efeito) e o efeito: o pagamento ativa o plano comprado — na conta que já
-/// existe ou numa nova, com a empresa de um assento — e grava até quando ele vale; o cancelamento marca a empresa — a renovação
-/// para. O checkout e o webhook do Asaas (pagamento-asaas) moram em <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a
-/// mesma aprovação.
+/// existe ou numa nova, com a empresa de um assento — e grava até quando ele vale; o do Pro pede a fila do controle remoto
+/// (<see cref="IFilasDoPro"/>); o cancelamento marca a empresa — a renovação para. O checkout e o webhook do Asaas (pagamento-asaas)
+/// moram em <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a mesma aprovação.
 /// </summary>
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
-    ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas)
+    ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas, IFilasDoPro filas)
     : IPagamentos
 {
     public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -180,6 +180,10 @@ public sealed partial class Pagamentos(
         // O e-mail sai DEPOIS do commit: um aviso que falhou não manda link para uma conta que não existe.
         if (envio is not null)
             await envios.EntregarAsync(envio);
+        // A fila do controle remoto também, e por último: ela não segura o e-mail, e a falha dela não desfaz a compra. Sem o
+        // cancelamento do pedido: o gateway que desistiu de esperar não reenvia o evento já gravado.
+        if (aprovada is { Ativada: true, Plano: PlanosV1.Pro })
+            await filas.PedirAsync(aprovada.Comprador.Id, CancellationToken.None);
         return true;
     }
 
@@ -211,8 +215,8 @@ public sealed partial class Pagamentos(
             Simulado: false, plano, periodicidade, preco.Valor));
     }
 
-    /// <summary>O comprador de um pagamento aprovado, e se o acesso dele foi ativado (senão, o suporte trata).</summary>
-    private sealed record CompraAprovada(Usuario Comprador, bool Ativada);
+    /// <summary>O comprador de um pagamento aprovado, se o acesso dele foi ativado (senão, o suporte trata) e o plano que ele comprou.</summary>
+    private sealed record CompraAprovada(Usuario Comprador, bool Ativada, string Plano);
 
     /// <summary>
     /// O pagamento aprovado: o plano comprado e o fim do período (<see cref="RegrasDoPeriodoPago.Aplicar"/>) na conta do e-mail. O
@@ -243,7 +247,7 @@ public sealed partial class Pagamentos(
             RegrasDoPeriodoPago.Aplicar(novo, null, plano, periodicidade, agora, []);
             novo.Empresa = await EmpresaIndividualAsync(nome.Length > 0 ? nome : email, dados, agora, ct);
             db.Usuarios.Add(novo);
-            return new CompraAprovada(novo, Ativada: true);
+            return new CompraAprovada(novo, Ativada: true, plano);
         }
 
         // Tranca a linha ANTES de ler: dois pagamentos do mesmo comprador ao mesmo tempo somam os dois períodos.
@@ -252,7 +256,7 @@ public sealed partial class Pagamentos(
         if (existente.EhAdmin || existente.Papel == Papeis.Admin || existente.Empresa is { Individual: false })
         {
             log.LogWarning("Pagamento de uma conta de empresa ou de administração ({Usuario}): nada foi ativado, o suporte trata.", existente.Id);
-            return new CompraAprovada(existente, Ativada: false);
+            return new CompraAprovada(existente, Ativada: false, plano);
         }
 
         // Só quem comprou antes de o período ser gravado precisa das compras dele: o que resta delas é somado.
@@ -273,7 +277,7 @@ public sealed partial class Pagamentos(
         var comAcesso = !existente.BloqueadoPeloAdmin && existente.LicencaRevogadaEmUtc is null;
         if (!comAcesso)
             log.LogWarning("Pagamento da conta {Usuario}, bloqueada ou com a licença revogada: o período foi gravado, e o acesso depende do admin.", existente.Id);
-        return new CompraAprovada(existente, comAcesso);
+        return new CompraAprovada(existente, comAcesso, plano);
     }
 
     /// <summary>A empresa de um assento de quem compra para si, acrescentada ao contexto.</summary>

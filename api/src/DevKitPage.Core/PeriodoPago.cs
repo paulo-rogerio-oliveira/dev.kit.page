@@ -80,6 +80,25 @@ public static class RegrasDoPeriodoPago
         => usuario is { Plano: PlanosV1.Pro, ProPagoAteUtc: null } && !ProDoAdmin(usuario, empresa);
 
     /// <summary>
+    /// O Pro COMPRADO que vale agora (assinaturas-e-leads, item 10): é ele que dá a fila do controle remoto sem a liberação do
+    /// admin. Inclui o comprado antes de o fim do período ser gravado. O Pro só dado pelo admin não conta, e a conta bloqueada ou
+    /// revogada espera o admin, como o resto do acesso.
+    /// </summary>
+    /// <param name="comprasPagas">
+    /// As compras pagas que ativaram a conta, usadas só com o Pro do admin: ele não grava o fim do Pro comprado por cima dele.
+    /// </param>
+    public static bool ProCompradoEmVigor(Usuario usuario, Empresa? empresa, IEnumerable<CompraDePagamento> comprasPagas, DateTimeOffset agora, int diasDeTolerancia)
+    {
+        if (usuario.EhAdmin || usuario.BloqueadoPeloAdmin || usuario.LicencaRevogadaEmUtc is not null
+            || DoUsuario(usuario, agora, diasDeTolerancia).Plano != PlanosV1.Pro)
+            return false;
+        if (!ProDoAdmin(usuario, empresa))
+            return true;
+        return empresa is not { Individual: false }
+            && PeriodoPago.Das(comprasPagas).ProAteUtc is { } fim && agora.UtcDateTime < ComTolerancia(fim, diasDeTolerancia);
+    }
+
+    /// <summary>
     /// Quem comprou antes desta versão e ainda espera a decisão do admin: a licença sem fim gravado nem definida por ele, ou o
     /// Pro comprado sem fim. <paramref name="comprouAntes"/> cobre quem pagou e nunca foi ativado (a conta de teste).
     /// </summary>

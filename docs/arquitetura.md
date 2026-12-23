@@ -818,6 +818,23 @@ Azure, por skills e fluxos do dev.kit.
   `ExecutorDaProvisao` com o App Service e o Static Web App, as regras de cota, custo e segundo fator, e os testes deles. A tela
   removida pode ser recuperada do histórico do Git (o item 12 do controle-remoto-v2).
 
+**Fila pela compra do Pro (assinaturas-e-leads, item 10).** Quem compra o Pro recebe a fila sem o admin liberar nada.
+- **Uma regra diz quem a recebe**: `RegrasDoPeriodoPago.ProCompradoEmVigor`, o Pro comprado que vale agora, com a mesma tolerância
+  das rotas do Pro. O Pro só dado pelo admin não entra (segue com a liberação manual), nem a conta bloqueada ou revogada. A
+  permissão, a compra e a conferência usam essa regra.
+- **Dois caminhos, um pedido** (`IFilasDoPro`): logo depois do pagamento gravado (`Pagamentos.RegistrarEventoAsync`, fora da
+  transação do evento) e a conferência a cada 5 minutos (`ConferenciaDasFilasDoPro`). Os dois chamam `IProvisao.PedirFilaAsync` com
+  `soSemNenhuma`: sob a trava do usuário, só cria quando não há nenhuma fila ativa, mesmo com a cota maior que 1. A que falhou no
+  worker continua ativa (não há laço), e a que o admin removeu de quem ainda tem o Pro em vigor é pedida de novo.
+- **A liberação pela compra é parcial** (`LiberacaoDaProvisao.SoAFila`): `GET /api/provisao/permissao` responde liberada, com a origem
+  `plano` e `aplicativos` vazio; abrem o `GET /recursos`, o `GET /recursos/{id}` e o repetir da FILA. `POST /filas`, `DELETE`,
+  `/remover`, `/cota`, `POST /aplicativos` e o repetir de um aplicativo continuam 403 `provisao-nao-liberada` sem o admin.
+- **O fim do Pro** fecha as rotas pelo plano e a permissão, e a fila fica. Em `/usuarios` o admin a vê ao lado do plano e a remove com
+  a ação de hoje: `PUT /api/usuarios/{id}/recursos/provisao` com `liberado=false` e `removerFila=true` (na tela, Liberar e depois
+  Retirar com a caixa marcada).
+- `Provisao:PlanosQueLiberam` continua liberando TUDO pelo plano da empresa, mas não vale para a empresa individual da compra: o
+  texto do plano dela não vence. Sem tabela nem coluna nova.
+
 **A conversa e os comandos remotos (controle remoto v2, item 5).** O site manda o comando a UMA máquina, e o dev.kit
 responde por HTTPS ([contrato](contrato-remoto-v1.md#4-conversa-e-comandos-remotos-fase-2), seção 4).
 - **SQL primeiro, fila depois.** `ConversaRemota` grava o `ComandoRemoto` (`pendente`) e põe a `MensagemDaFilaV1` na fila do

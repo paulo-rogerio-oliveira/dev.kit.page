@@ -15,7 +15,8 @@ namespace DevKitPage.Infrastructure;
 /// dois pedidos não ocupam a mesma vaga.
 /// </para>
 /// </summary>
-public sealed class Provisao(DevKitPageDb db, TimeProvider relogio, IOptions<OpcoesDaProvisao> opcoes, ISegundoFator segundoFator) : IProvisao
+public sealed class Provisao(
+    DevKitPageDb db, TimeProvider relogio, IOptions<OpcoesDaProvisao> opcoes, ISegundoFator segundoFator, IOptions<OpcoesDeLicenca> licencas) : IProvisao
 {
     /// <summary>Quantas vezes o pedido é refeito quando o índice único barra a gravação (o nome sorteado repetido ou a vaga tomada).</summary>
     private const int TentativasDeGravacao = 3;
@@ -23,23 +24,30 @@ public sealed class Provisao(DevKitPageDb db, TimeProvider relogio, IOptions<Opc
     public async Task<PermissaoDeProvisaoV1> PermissaoAsync(int usuarioId, CancellationToken ct)
     {
         var cfg = opcoes.Value;
-        var origem = await OrigemAsync(db, cfg, usuarioId, ct);
-        return new PermissaoDeProvisaoV1(origem != ProvisaoV1.OrigemNenhuma, origem, RegrasDaProvisao.Regioes(cfg), RegrasDaProvisao.RegiaoPadrao(cfg),
-            RegrasDaProvisao.Maximo(ProvisaoV1.TipoFila, cfg), RegrasDaProvisao.Aplicativos(cfg), Math.Max(0m, cfg.LimiteDeCustoMensal),
+        var liberacao = await LiberacaoAsync(usuarioId, ct);
+        return new PermissaoDeProvisaoV1(liberacao.Liberada, liberacao.Origem, RegrasDaProvisao.Regioes(cfg), RegrasDaProvisao.RegiaoPadrao(cfg),
+            RegrasDaProvisao.Maximo(ProvisaoV1.TipoFila, cfg), liberacao.SoAFila ? [] : RegrasDaProvisao.Aplicativos(cfg), Math.Max(0m, cfg.LimiteDeCustoMensal),
             Math.Clamp(cfg.AlertaDeCustoPercentual, 1, 100));
     }
 
     public async Task<CotaDaProvisaoV1> CotaAsync(int usuarioId, CancellationToken ct)
         => RegrasDaProvisao.Cota((await AtivosAsync(usuarioId, ct)).Select(r => (r.Tipo, r.CustoMensal)), opcoes.Value);
 
-    /// <summary>De onde vem a liberação do usuário: a permissão explícita, o plano da empresa, ou nenhuma.</summary>
-    internal static async Task<string> OrigemAsync(DevKitPageDb db, OpcoesDaProvisao cfg, int usuarioId, CancellationToken ct)
+    /// <summary>A permissão explícita e o plano da empresa liberam tudo; o Pro comprado em vigor, só a fila.</summary>
+    public async Task<LiberacaoDaProvisao> LiberacaoAsync(int usuarioId, CancellationToken ct)
     {
+        var cfg = opcoes.Value;
         var permissao = await db.PermissoesDeUsuario.AsNoTracking().AnyAsync(p => p.UsuarioId == usuarioId && p.Recurso == ProvisaoV1.RecursoProvisao, ct);
+        // A empresa individual é a de quem comprou: o plano escrito nela não vence nem acompanha a recompra.
         var plano = permissao || cfg.PlanosQueLiberam.Length == 0
             ? null
-            : await db.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId).Select(u => u.Empresa == null ? null : u.Empresa.Plano).FirstOrDefaultAsync(ct);
-        return RegrasDaProvisao.Origem(permissao, plano, cfg.PlanosQueLiberam);
+            : await db.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId && u.Empresa != null && !u.Empresa.Individual)
+                .Select(u => u.Empresa!.Plano).FirstOrDefaultAsync(ct);
+        var origem = RegrasDaProvisao.Origem(permissao, plano, cfg.PlanosQueLiberam);
+        if (origem != ProvisaoV1.OrigemNenhuma)
+            return new LiberacaoDaProvisao(origem, SoAFila: false);
+        var comprado = await FilasDoPro.EmVigorAsync(db, db.Usuarios.Where(u => u.Id == usuarioId), relogio.GetUtcNow(), licencas.Value.ToleranciaDoPagamentoDias, ct);
+        return comprado.Count > 0 ? new LiberacaoDaProvisao(ProvisaoV1.OrigemPlano, SoAFila: true) : new LiberacaoDaProvisao(origem, SoAFila: false);
     }
 
     public async Task<IReadOnlyList<RecursoProvisionadoV1>> RecursosAsync(int usuarioId, CancellationToken ct)
@@ -57,12 +65,14 @@ public sealed class Provisao(DevKitPageDb db, TimeProvider relogio, IOptions<Opc
         return new DetalheDoRecursoV1(Leitura(recurso), eventos);
     }
 
-    public Task<ResultadoDaGestao<PedidoAceito>> PedirFilaAsync(int usuarioId, string autor, string regiao, CancellationToken ct)
+    public Task<ResultadoDaGestao<PedidoAceito>> PedirFilaAsync(int usuarioId, string autor, string regiao, CancellationToken ct, bool soSemNenhuma = false)
     {
         var cfg = opcoes.Value;
         return PedirAsync(usuarioId, ct, async (ativos, agora) =>
         {
             var filas = ativos.Where(r => r.Tipo == ProvisaoV1.TipoFila).OrderByDescending(r => r.CriadoEmUtc).ThenByDescending(r => r.Id).ToList();
+            if (soSemNenhuma && filas.Count > 0)
+                return new(new PedidoAceito(Leitura(filas[0]), Novo: false));
             // Cota cheia: devolve a fila que já existe — o duplo clique e o reenvio não duplicam recurso pago.
             if (RegrasDaProvisao.Vaga(filas.Select(r => r.Vaga), RegrasDaProvisao.Maximo(ProvisaoV1.TipoFila, cfg)) is not { } vaga)
                 return new(new PedidoAceito(Leitura(filas[0]), Novo: false));
