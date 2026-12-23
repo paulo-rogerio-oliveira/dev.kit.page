@@ -52,6 +52,38 @@ public sealed class ComprasDePagamentoTests : IAsyncLifetime
         Assert.Equal(["PAYMENT_RECEIVED"], await Com(sp => sp.GetRequiredService<DevKitPageDb>().EventosDePagamento.Select(e => e.Tipo).ToListAsync()));
     }
 
+    /// <summary>A falha ao gravar o envio do e-mail não é "já processado": o Asaas tem de reenviar o evento da compra paga.</summary>
+    [Fact]
+    public async Task Pagamento_com_a_gravacao_do_envio_falhando_nao_se_perde_e_o_reenvio_ativa_a_compra()
+    {
+        var codigo = RegrasDosPagamentos.NovoCodigo();
+        await CompraAsync(codigo, "pay_1");
+        Task<bool> Avisar() => Com(sp => sp.GetRequiredService<IPagamentos>().ProcessarDoAsaasAsync(Evento("evt_1", EventosDoAsaas.PagamentoRecebido, "pay_1", codigo), default));
+        await Com(sp => sp.GetRequiredService<DevKitPageDb>().Database.ExecuteSqlRawAsync("ALTER TABLE EnviosDeEmail RENAME TO EnviosGuardados"));
+
+        await Assert.ThrowsAsync<DbUpdateException>(Avisar);
+
+        Assert.False(await Com(sp => sp.GetRequiredService<DevKitPageDb>().EventosDePagamento.AnyAsync()));
+        Assert.Equal(SituacoesDaCompraV1.Pendente, await Com(sp => sp.GetRequiredService<DevKitPageDb>().ComprasDePagamento.Select(c => c.Situacao).SingleAsync()));
+        await Com(sp => sp.GetRequiredService<DevKitPageDb>().Database.ExecuteSqlRawAsync("ALTER TABLE EnviosGuardados RENAME TO EnviosDeEmail"));
+        Assert.True(await Avisar());
+        Assert.Single(_base.Emails.Mensagens, m => m.Para == "rui@solo.com");
+    }
+
+    /// <summary>A duplicidade REAL continua inofensiva: o mesmo evento em pedidos simultâneos é processado uma vez, sem erro.</summary>
+    [Fact]
+    public async Task O_mesmo_evento_em_pedidos_simultaneos_e_processado_uma_vez_sem_erro()
+    {
+        var codigo = RegrasDosPagamentos.NovoCodigo();
+        await CompraAsync(codigo, "pay_1");
+
+        var respostas = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() =>
+            Com(sp => sp.GetRequiredService<IPagamentos>().ProcessarDoAsaasAsync(Evento("evt_1", EventosDoAsaas.PagamentoRecebido, "pay_1", codigo), default)))));
+
+        Assert.Single(respostas, processado => processado);
+        Assert.Single(_base.Emails.Mensagens);
+    }
+
     [Fact]
     public async Task Evento_sem_cobranca_ou_de_outra_cobranca_e_registrado_sem_efeito()
     {

@@ -166,9 +166,13 @@ public sealed partial class Pagamentos(
         }
         catch (DbUpdateException)
         {
-            // O mesmo aviso em dois pedidos ao mesmo tempo: o índice único do evento decide, e o segundo não faz nada.
             await transacao.RollbackAsync(ct);
-            return false;
+            db.ChangeTracker.Clear();
+            // O mesmo aviso em dois pedidos ao mesmo tempo: o índice único do evento decide, e o segundo não faz nada.
+            if (await db.EventosDePagamento.AnyAsync(e => e.EventoId == eventoId, ct))
+                return false;
+            // Qualquer outra falha sobe (500): o gateway só reenvia o que não teve 2xx, e um "já processado" falso perderia a compra paga.
+            throw;
         }
 
         // O e-mail sai DEPOIS do commit: um aviso que falhou não manda link para uma conta que não existe.

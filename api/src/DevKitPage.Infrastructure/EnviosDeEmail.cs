@@ -284,7 +284,9 @@ public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger
             if (cfg.Usuario.Length > 0)
                 smtp.Credentials = new System.Net.NetworkCredential(cfg.Usuario, cfg.Senha);
             using var carta = new MailMessage(remetente, para) { Subject = mensagem.Assunto, Body = mensagem.Texto };
-            await smtp.SendMailAsync(carta, prazo.Token);
+            // O SmtpClient só olha o cancelamento depois de conectar: o WaitAsync faz o limite valer também na conexão. O envio
+            // abandonado não sai depois — ele já está cancelado quando a conexão abre, e o Dispose a derruba.
+            await smtp.SendMailAsync(carta, prazo.Token).WaitAsync(prazo.Token);
             return ResultadoDoEnvioDeEmail.Ok;
         }
         catch (Exception) when (prazo.IsCancellationRequested && !ct.IsCancellationRequested)

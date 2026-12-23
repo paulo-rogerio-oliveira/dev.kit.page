@@ -79,8 +79,9 @@ public sealed class Contas(
         }
         catch (DbUpdateException)
         {
-            // Duas adesões do mesmo e-mail ao mesmo tempo: o índice único do login decide.
-            db.ChangeTracker.Clear();
+            // Duas adesões do mesmo e-mail ao mesmo tempo: o índice único do login decide. Outra falha do banco sobe.
+            if (!await JaCadastradoAsync(endereco, ct))
+                throw;
             return ResultadoDaGestao<AdesaoFeitaV1>.Falhou(FalhaNaGestao.Conflito, "Este e-mail acabou de ser cadastrado. Peça um link novo para definir a senha.");
         }
 
@@ -140,13 +141,22 @@ public sealed class Contas(
         }
         catch (DbUpdateException)
         {
-            // Dois cadastros do mesmo e-mail ao mesmo tempo: o índice único do login decide, e o outro já mandou o link.
-            db.ChangeTracker.Clear();
+            // Dois cadastros do mesmo e-mail ao mesmo tempo: o índice único do login decide, e o outro já mandou o link. Outra
+            // falha do banco sobe: a resposta não promete um link de uma conta que não foi criada.
+            if (!await JaCadastradoAsync(endereco, ct))
+                throw;
             return resposta;
         }
 
         await envios.EntregarAsync(envio);
         return resposta;
+    }
+
+    /// <summary>Depois de uma gravação recusada: a conta existe mesmo (outro pedido chegou antes)? O que não foi gravado sai do contexto.</summary>
+    private Task<bool> JaCadastradoAsync(string endereco, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        return db.Usuarios.AnyAsync(u => u.Login == endereco, ct);
     }
 
     /// <summary>O link de definir a senha para quem já tem conta: o registro salvo e a primeira tentativa na hora.</summary>

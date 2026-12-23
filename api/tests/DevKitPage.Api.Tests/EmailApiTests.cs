@@ -242,6 +242,74 @@ public sealed class EmailApiTests : IDisposable
         Assert.Equal((SituacoesDoEmailV1.Falhou, "O servidor SMTP não respondeu em 1 s."), (teste!.Situacao, teste.Erro));
     }
 
+    /// <summary>
+    /// O limite vale também ANTES de a conexão abrir: 192.0.2.1 (RFC 5737) não responde, e o sistema levaria ~21 s para desistir.
+    /// Numa rede que o recusa na hora, a falha é a da conexão — e continua dentro do limite.
+    /// </summary>
+    [Fact]
+    public async Task O_host_inalcancavel_vira_falha_no_tempo_limite()
+    {
+        using var api = Api(configuracao: _smtp.Configuracao(("Email:Host", "192.0.2.1"), ("Email:Porta", "587"), ("Email:TempoLimiteSegundos", "2")));
+        var admin = await api.AdminAsync();
+
+        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+        var teste = await (await admin.PostAsJsonAsync("/api/admin/email/teste", new TesteDeEmailV1("admin@site.test"))).Content.ReadFromJsonAsync<EnvioDeEmailV1>();
+
+        Assert.True(cronometro.Elapsed < TimeSpan.FromSeconds(10), $"O limite era 2 s e o envio levou {cronometro.Elapsed.TotalSeconds:0.0} s.");
+        Assert.Equal(SituacoesDoEmailV1.Falhou, teste!.Situacao);
+        Assert.Contains(teste.Erro, new[] { "O servidor SMTP não respondeu em 2 s." }.Append(teste.Erro!.StartsWith("Não foi possível conectar", StringComparison.Ordinal) ? teste.Erro : ""));
+    }
+
+    /// <summary>O envio dado como falho no limite não pode sair depois, por trás: a nova tentativa mandaria dois.</summary>
+    [Fact]
+    public async Task O_envio_abandonado_no_limite_nao_sai_quando_o_servidor_acorda()
+    {
+        using var api = Api(configuracao: _smtp.Configuracao(("Email:TempoLimiteSegundos", "1")));
+        var admin = await api.AdminAsync();
+        _smtp.Modo = ModoDoSmtp.Lento;
+
+        var teste = await (await admin.PostAsJsonAsync("/api/admin/email/teste", new TesteDeEmailV1("admin@site.test"))).Content.ReadFromJsonAsync<EnvioDeEmailV1>();
+        Assert.Equal(SituacoesDoEmailV1.Falhou, teste!.Situacao);
+        await Task.Delay(TimeSpan.FromSeconds(4));
+
+        Assert.Empty(_smtp.Cartas);
+    }
+
+    /// <summary>
+    /// A falha ao GRAVAR o envio (a tabela que o deploy esqueceu) não se disfarça de duplicidade: a rota responde 500 e nada fica
+    /// pela metade. O gateway só repete o que não teve 2xx — com um 200 aqui a compra paga se perderia. Com a tabela no lugar, o
+    /// MESMO pedido entrega.
+    /// </summary>
+    [Theory]
+    [InlineData(TiposDeEmailV1.Adesao)]
+    [InlineData(TiposDeEmailV1.Cadastro)]
+    [InlineData(TiposDeEmailV1.Compra)]
+    public async Task Sem_a_tabela_dos_envios_a_rota_responde_500_nao_grava_nada_e_o_mesmo_pedido_vale_depois(string tipo)
+    {
+        using var api = Api();
+        var admin = await api.AdminAsync();
+        await ComBancoAsync(api, db => db.Database.ExecuteSqlRawAsync("ALTER TABLE EnviosDeEmail RENAME TO EnviosGuardados"));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, (await PedirAsync(api, admin, tipo, "ana@solo.com")).StatusCode);
+
+        Assert.Equal(0, await ComBancoAsync(api, db => db.Usuarios.CountAsync(u => u.Email == "ana@solo.com")));
+        Assert.Equal(0, await ComBancoAsync(api, db => db.EventosDePagamento.CountAsync()));
+        Assert.Empty(_smtp.Cartas);
+
+        await ComBancoAsync(api, db => db.Database.ExecuteSqlRawAsync("ALTER TABLE EnviosGuardados RENAME TO EnviosDeEmail"));
+        var depois = await PedirAsync(api, admin, tipo, "ana@solo.com");
+        Assert.Equal(Esperado(tipo), depois.StatusCode);
+        if (tipo == TiposDeEmailV1.Compra)
+            Assert.True((await depois.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("processado").GetBoolean());
+        await DefinirSenhaAsync(api, Assert.Single(_smtp.Cartas).Token);
+    }
+
+    private static async Task<T> ComBancoAsync<T>(ApiDeTeste api, Func<DevKitPageDb, Task<T>> acao)
+    {
+        using var escopo = api.Services.CreateScope();
+        return await acao(escopo.ServiceProvider.GetRequiredService<DevKitPageDb>());
+    }
+
     [Fact]
     public async Task Dev_e_gestor_recebem_403_na_administracao_do_email()
     {

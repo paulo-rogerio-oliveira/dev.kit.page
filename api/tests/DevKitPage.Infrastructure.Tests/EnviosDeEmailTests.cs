@@ -131,6 +131,15 @@ public sealed class EnviosDeEmailTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task O_mesmo_cadastro_em_pedidos_simultaneos_cria_uma_conta_e_responde_sem_erro()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => CadastrarAsync(_base))));
+
+        Assert.Equal(1, await _base.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().Usuarios.CountAsync(u => u.Email == Ana)));
+        Assert.NotEmpty(_base.Emails.Mensagens);
+    }
+
+    [Fact]
     public async Task O_link_que_chegou_vale_ate_outro_sair_e_o_novo_invalida_o_anterior()
     {
         await CadastrarAsync(_base);

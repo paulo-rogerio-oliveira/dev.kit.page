@@ -22,6 +22,9 @@ public enum ModoDoSmtp
 
     /// <summary>Aceita a conexão e não diz nada.</summary>
     Mudo,
+
+    /// <summary>Cumprimenta só depois de 3 s e então aceita tudo: quem desistiu antes não pode mais entregar.</summary>
+    Lento,
 }
 
 /// <summary>Uma mensagem que chegou ao servidor falso, já decodificada.</summary>
@@ -98,6 +101,8 @@ public sealed partial class ServidorSmtpDeMentira : IDisposable
                     return;
                 }
 
+                if (Modo == ModoDoSmtp.Lento)
+                    await Task.Delay(TimeSpan.FromSeconds(3), _fim.Token);
                 await escritor.WriteLineAsync("220 smtp.de.mentira ESMTP");
                 string de = string.Empty, para = string.Empty;
                 while (await leitor.ReadLineAsync(_fim.Token) is { } linha)
