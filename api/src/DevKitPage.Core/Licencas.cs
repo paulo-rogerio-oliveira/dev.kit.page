@@ -81,7 +81,7 @@ public enum RecusaDaRenovacao
     /// </summary>
     SemEmpresa,
 
-    /// <summary>A assinatura da empresa foi cancelada no gateway (402).</summary>
+    /// <summary>A assinatura foi cancelada e o período pago terminou (402).</summary>
     AssinaturaCancelada,
 
     /// <summary>A licença atual ainda não chegou ao dia da renovação (409).</summary>
@@ -158,9 +158,16 @@ public static partial class RegrasDeLicenca
         var licenca = Licenca(usuario, empresa, diasDoTeste, diasDeTolerancia);
         if (licenca.Revogada)
             return RecusaDaRenovacao.LicencaRevogada;
+        var cancelada = empresa?.AssinaturaCanceladaEmUtc is not null;
         if (licenca.ValidaAte is { } fim && fim <= agora)
+        {
+            if (cancelada && !licenca.DefinidaPeloAdmin && usuario.PagoAteUtc is not null)
+                return RecusaDaRenovacao.AssinaturaCancelada;
             return empresa is null && !licenca.DefinidaPeloAdmin && usuario.PagoAteUtc is null ? RecusaDaRenovacao.TesteEncerrado : RecusaDaRenovacao.LicencaVencida;
-        if (empresa?.AssinaturaCanceladaEmUtc is not null)
+        }
+
+        // Cancelada, a licença segue até o fim do que foi pago (assinaturas-e-leads, item 3); sem período pago, para na hora.
+        if (cancelada && (empresa is not { Individual: true } || usuario.PagoAteUtc is not { } pago || Utc(pago) <= agora))
             return RecusaDaRenovacao.AssinaturaCancelada;
         if (atual is { Tipo: TiposDeLicenca.Assinatura } && !NaJanela(atual.EmitidaEm, atual.ValidaAte, agora, aPartirDoDia)
             && !AlteradaDepois(usuario, empresa, atual.EmitidaEm))
@@ -203,7 +210,7 @@ public static partial class RegrasDeLicenca
         if (empresa?.ContratoAteUtc is { } contrato)
             return new LicencaDoUsuario(tipo, Utc(contrato), false, false, DefinidaPeloAdmin: false);
         if (usuario.PagoAteUtc is { } pago && empresa is null or { Individual: true })
-            return new LicencaDoUsuario(tipo, Utc(RegrasDoPeriodoPago.ComTolerancia(pago, diasDeTolerancia)), false, false, false);
+            return new LicencaDoUsuario(tipo, Utc(RegrasDoPeriodoPago.ComTolerancia(pago, RegrasDoPeriodoPago.Tolerancia(usuario.RenovacaoEncerrada, diasDeTolerancia))), false, false, false);
         if (empresa is null)
             return new LicencaDoUsuario(tipo, FimDoTeste(usuario.CriadoEmUtc, diasDoTeste), false, false, false);
         return new LicencaDoUsuario(tipo, null, false, false, false);

@@ -43,7 +43,28 @@ public sealed class CompraDePagamento
     /// <summary>A cobrança no gateway (<c>pay_...</c>).</summary>
     public string CobrancaExterna { get; set; } = string.Empty;
 
-    /// <summary>A fatura hospedada (<c>invoiceUrl</c>): a página do cartão e o recurso das outras formas.</summary>
+    /// <summary>
+    /// A compra contrata ou renova uma assinatura (assinaturas-e-leads, item 3). Falsa nas compras de antes: pagas, valem só pelo
+    /// período delas.
+    /// </summary>
+    public bool Recorrente { get; set; }
+
+    /// <summary>A assinatura que esta cobrança RENOVA; nula na compra feita pelo checkout, que a contrata.</summary>
+    public long? AssinaturaId { get; set; }
+
+    /// <summary>O fim do período que esta cobrança renova: há uma cobrança em aberto por período.</summary>
+    public DateTime? RenovaDeUtc { get; set; }
+
+    /// <summary>A sessão do Asaas Checkout (o cartão); vazia nas outras formas.</summary>
+    public string CheckoutExterno { get; set; } = string.Empty;
+
+    /// <summary>A assinatura do Asaas que gerou esta cobrança (<c>sub_...</c>); vazia fora do cartão.</summary>
+    public string AssinaturaExterna { get; set; } = string.Empty;
+
+    /// <summary>A cobrança do Asaas ainda precisa ser removida (substituída, ou de assinatura cancelada): a rotina tenta até conseguir.</summary>
+    public DateTime? RemocaoPedidaEmUtc { get; set; }
+
+    /// <summary>A página de pagamento do Asaas: a do Asaas Checkout no cartão, a fatura hospedada (<c>invoiceUrl</c>) nas outras.</summary>
     public string UrlDaFatura { get; set; } = string.Empty;
 
     public string PixCopiaECola { get; set; } = string.Empty;
@@ -64,7 +85,7 @@ public sealed class CompraDePagamento
     public string Ativacao { get; set; } = string.Empty;
 }
 
-/// <summary>Os eventos de cobrança do webhook do Asaas que a API trata (o resto é registrado e ignorado).</summary>
+/// <summary>Os eventos do webhook do Asaas que a API trata (o resto é registrado e ignorado).</summary>
 public static class EventosDoAsaas
 {
     public const string PagamentoRecebido = "PAYMENT_RECEIVED";
@@ -72,6 +93,26 @@ public static class EventosDoAsaas
     public const string PagamentoVencido = "PAYMENT_OVERDUE";
     public const string PagamentoEstornado = "PAYMENT_REFUNDED";
     public const string PagamentoRemovido = "PAYMENT_DELETED";
+
+    /// <summary>O cartão não foi capturado.</summary>
+    public const string CartaoRecusado = "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED";
+
+    /// <summary>A análise de risco do Asaas reprovou a cobrança no cartão.</summary>
+    public const string ReprovadoNaAnalise = "PAYMENT_REPROVED_BY_RISK_ANALYSIS";
+
+    public const string AssinaturaCriada = "SUBSCRIPTION_CREATED";
+    public const string AssinaturaAtualizada = "SUBSCRIPTION_UPDATED";
+    public const string AssinaturaInativada = "SUBSCRIPTION_INACTIVATED";
+    public const string AssinaturaRemovida = "SUBSCRIPTION_DELETED";
+    public const string CheckoutPago = "CHECKOUT_PAID";
+    public const string CheckoutCancelado = "CHECKOUT_CANCELED";
+    public const string CheckoutExpirado = "CHECKOUT_EXPIRED";
+
+    /// <summary>O evento diz que o dinheiro entrou (o cartão confirma e, semanas depois, recebe).</summary>
+    public static bool Paga(string? evento) => evento is PagamentoRecebido or PagamentoConfirmado;
+
+    /// <summary>O evento diz que a cobrança no cartão não passou.</summary>
+    public static bool NaoPassou(string? evento) => evento is PagamentoVencido or CartaoRecusado or ReprovadoNaAnalise;
 }
 
 /// <summary>
@@ -136,12 +177,15 @@ public static class RegrasDosPagamentos
         _ => throw new ArgumentOutOfRangeException(nameof(forma), forma, "Forma de pagamento desconhecida."),
     };
 
-    /// <summary>As formas habilitadas em <see cref="OpcoesDoAsaas.Formas"/>, na ordem da tela; os nomes desconhecidos são ignorados.</summary>
+    /// <summary>
+    /// As formas habilitadas em <see cref="OpcoesDoAsaas.Formas"/>, na ordem da tela. O boleto, que saiu da venda, e os nomes
+    /// desconhecidos são ignorados.
+    /// </summary>
     public static IReadOnlyList<string> FormasHabilitadas(OpcoesDoAsaas opcoes)
     {
         var tipos = (opcoes.Formas ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(t => t.ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
-        return FormasDePagamentoV1.Todas.Where(f => tipos.Contains(TipoDeCobranca(f))).ToArray();
+        return FormasDePagamentoV1.AVenda.Where(f => tipos.Contains(TipoDeCobranca(f))).ToArray();
     }
 
     /// <summary>O modo: <c>simulado</c> sem a chave; <c>sandbox</c> quando a URL base é a do sandbox; senão <c>producao</c>.</summary>
@@ -155,8 +199,30 @@ public static class RegrasDosPagamentos
     }
 
     /// <summary>O vencimento: hoje em Brasília mais os dias configurados (no mínimo 1).</summary>
-    public static DateOnly Vencimento(DateTimeOffset agora, int dias)
-        => DateOnly.FromDateTime(agora.ToOffset(Brasilia).DateTime).AddDays(Math.Max(1, dias));
+    public static DateOnly Vencimento(DateTimeOffset agora, int dias) => Hoje(agora).AddDays(Math.Max(1, dias));
+
+    /// <summary>O dia de hoje em Brasília: o do vencimento das cobranças e o dos avisos.</summary>
+    public static DateOnly Hoje(DateTimeOffset agora) => DateOnly.FromDateTime(agora.ToOffset(Brasilia).DateTime);
+
+    /// <summary>Os minutos da página do cartão, dentro do que o Asaas aceita.</summary>
+    public static int MinutosDoCheckout(OpcoesDoAsaas opcoes) => Math.Clamp(opcoes.MinutosDoCheckout, 10, 1440);
+
+    /// <summary>O <c>cycle</c> do Asaas de cada periodicidade.</summary>
+    public static string Ciclo(string periodicidade) => periodicidade == PlanosV1.Anual ? "YEARLY" : "MONTHLY";
+
+    /// <summary>
+    /// A página do Asaas Checkout quando a resposta não traz o <c>link</c>
+    /// (docs.asaas.com/docs/checkout-link-and-customer-redirection).
+    /// </summary>
+    public static string UrlDoCheckout(OpcoesDoAsaas opcoes, string id)
+        => $"https://{(Modo(opcoes) == ModosDoGatewayV1.Sandbox ? "sandbox." : string.Empty)}asaas.com/checkoutSession/show?id={Uri.EscapeDataString(id)}";
+
+    /// <summary>Os quatro últimos dígitos do cartão, do que o webhook trouxer; vazio quando não são dígitos. Nada além deles é guardado.</summary>
+    public static string FinalDoCartao(string? numero)
+    {
+        var digitos = new string((numero ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        return digitos.Length >= 4 ? digitos[^4..] : string.Empty;
+    }
 
     /// <summary>
     /// O token do header confere com o configurado? Em tempo constante (o SHA-256 dos dois, comparado por
@@ -278,13 +344,31 @@ public sealed class ErroDoAsaas(int? status, string mensagem) : Exception(mensag
 }
 
 /// <summary>Um cliente no Asaas.</summary>
-public sealed record ClienteNoAsaas(string Id, string? Nome, string? Email, string? CpfCnpj);
+/// <param name="ReferenciaExterna">O <c>externalReference</c>: o e-mail, nos clientes criados por esta API.</param>
+/// <param name="SemNotificacoes">O <c>notificationDisabled</c>: os avisos de cobrança do Asaas estão desligados.</param>
+public sealed record ClienteNoAsaas(string Id, string? Nome, string? Email, string? CpfCnpj, string? ReferenciaExterna = null, bool SemNotificacoes = false);
 
 /// <summary>O cliente a criar no Asaas (<c>POST /v3/customers</c>).</summary>
 public sealed record NovoClienteNoAsaas(string Nome, string CpfCnpj, string Email, string? Celular, string? ReferenciaExterna);
 
 /// <summary>A cobrança a criar no Asaas (<c>POST /v3/payments</c>).</summary>
 public sealed record NovaCobrancaNoAsaas(string Cliente, string TipoDeCobranca, decimal Valor, DateOnly Vencimento, string Descricao, string ReferenciaExterna);
+
+/// <summary>
+/// O Asaas Checkout do cartão a criar (<c>POST /v3/checkouts</c>): a página hospedada em que o comprador digita o cartão e contrata
+/// a assinatura. Não leva nenhum dado do cartão.
+/// </summary>
+/// <param name="Ciclo"><c>MONTHLY</c> ou <c>YEARLY</c>.</param>
+/// <param name="PrimeiraCobranca">O <c>nextDueDate</c>: hoje, na contratação.</param>
+public sealed record NovoCheckoutNoAsaas(
+    string Cliente, string Item, string Descricao, decimal Valor, string Ciclo, DateOnly PrimeiraCobranca, string ReferenciaExterna, int Minutos,
+    string UrlDeSucesso, string UrlDeCancelamento, string UrlDeExpiracao);
+
+/// <summary>A sessão do Asaas Checkout: o id e a página (nula quando a resposta não a traz).</summary>
+public sealed record CheckoutNoAsaas(string Id, string? Link);
+
+/// <summary>Uma assinatura no Asaas (<c>GET /v3/subscriptions/{id}</c>): o que a liga à compra desta API.</summary>
+public sealed record AssinaturaNoAsaas(string Id, string? Cliente, string? Situacao, bool Removida, string? ReferenciaExterna, string? Checkout, DateOnly? ProximaCobranca);
 
 /// <summary>Uma cobrança no Asaas: o id, a situação (PENDING, RECEIVED...), a fatura, o PDF do boleto e o vencimento.</summary>
 public sealed record CobrancaNoAsaas(string Id, string Status, string? UrlDaFatura, string? UrlDoBoleto, DateOnly? Vencimento);
@@ -316,8 +400,25 @@ public interface IGatewayAsaas
     /// <summary><c>GET /v3/payments/{id}/pixQrCode</c>.</summary>
     Task<PixNoAsaas> PixAsync(string cobranca, CancellationToken ct);
 
-    /// <summary><c>GET /v3/payments/{id}/identificationField</c>: a linha digitável do boleto.</summary>
-    Task<string> LinhaDigitavelAsync(string cobranca, CancellationToken ct);
+    /// <summary><c>PUT /v3/customers/{id}</c> com <c>notificationDisabled</c>: o site é quem avisa, e o cliente não recebe em dobro.</summary>
+    Task DesligarNotificacoesAsync(string cliente, CancellationToken ct);
+
+    /// <summary><c>GET /v3/payments?externalReference=</c>: a cobrança já criada com o código da compra, ou nula.</summary>
+    Task<CobrancaNoAsaas?> CobrancaPorReferenciaAsync(string referencia, CancellationToken ct);
+
+    /// <summary><c>DELETE /v3/payments/{id}</c>; falso quando ela já não existe.</summary>
+    Task<bool> RemoverCobrancaAsync(string cobranca, CancellationToken ct);
+
+    /// <summary><c>POST /v3/checkouts</c>: a página do cartão, com a assinatura.</summary>
+    Task<CheckoutNoAsaas> CriarCheckoutAsync(NovoCheckoutNoAsaas checkout, CancellationToken ct);
+
+    /// <summary><c>GET /v3/subscriptions/{id}</c>; nula quando não existe.</summary>
+    Task<AssinaturaNoAsaas?> AssinaturaAsync(string assinatura, CancellationToken ct);
+
+    /// <summary>
+    /// <c>DELETE /v3/subscriptions/{id}</c>, que remove também as cobranças pendentes ou vencidas dela; falso quando já não existe.
+    /// </summary>
+    Task<bool> RemoverAssinaturaAsync(string assinatura, CancellationToken ct);
 
     /// <summary><c>GET /v3/pix/addressKeys</c>.</summary>
     Task<IReadOnlyList<ChavePixNoAsaas>> ChavesPixAsync(CancellationToken ct);
@@ -330,10 +431,24 @@ public interface IGatewayAsaas
 }
 
 /// <summary>A cobrança no corpo do webhook do Asaas (os campos que a API usa; os outros são ignorados).</summary>
-public sealed record CobrancaNoEventoDoAsaas(string? Id, string? Customer, string? Status, string? BillingType, decimal? Value, string? ExternalReference);
+/// <param name="Subscription">A assinatura que gerou a cobrança (<c>sub_...</c>); nula na avulsa.</param>
+/// <param name="CheckoutSession">A sessão do Asaas Checkout, quando o Asaas a informa.</param>
+public sealed record CobrancaNoEventoDoAsaas(
+    string? Id, string? Customer, string? Status, string? BillingType, decimal? Value, string? ExternalReference,
+    string? Subscription = null, string? CheckoutSession = null, string? InvoiceUrl = null, CartaoNoEventoDoAsaas? CreditCard = null);
 
-/// <summary>O corpo do webhook de cobrança do Asaas: o id do evento (a chave da idempotência), o evento e a cobrança.</summary>
-public sealed record EventoDoAsaas(string? Id, string? Event, CobrancaNoEventoDoAsaas? Payment);
+/// <summary>O cartão no webhook: só o final, já mascarado pelo Asaas. O token do cartão, que o corpo também traz, não é lido.</summary>
+public sealed record CartaoNoEventoDoAsaas(string? CreditCardNumber = null);
+
+/// <summary>A assinatura no corpo do webhook (<c>SUBSCRIPTION_*</c>, docs.asaas.com/docs/subscription-events).</summary>
+public sealed record AssinaturaNoEventoDoAsaas(string? Id, string? Customer = null, decimal? Value = null, string? ExternalReference = null, string? CheckoutSession = null);
+
+/// <summary>A sessão do Asaas Checkout no corpo do webhook (<c>CHECKOUT_*</c>, docs.asaas.com/docs/checkout-events).</summary>
+public sealed record CheckoutNoEventoDoAsaas(string? Id, string? Customer = null, string? ExternalReference = null);
+
+/// <summary>O corpo do webhook do Asaas: o id do evento (a chave da idempotência), o evento e o objeto dele.</summary>
+public sealed record EventoDoAsaas(
+    string? Id, string? Event, CobrancaNoEventoDoAsaas? Payment, AssinaturaNoEventoDoAsaas? Subscription = null, CheckoutNoEventoDoAsaas? Checkout = null);
 
 /// <summary>
 /// A administração do gateway pelo admin (pagamento-asaas): o ambiente configurado (sem a chave), as chaves Pix da conta, as

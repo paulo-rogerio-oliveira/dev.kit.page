@@ -237,7 +237,8 @@ public sealed class LicencasApiTests : IDisposable
 
         (await AvisarAsync(new AvisoDoGatewayV1("evt_2", TiposDeAviso.AssinaturaCancelada, new DadosDoAvisoV1(null, null, "sub_1", null)))).EnsureSuccessStatusCode();
 
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await rui.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).StatusCode);
+        // Cancelada, a licença ainda renova até o fim do período pago (assinaturas-e-leads, item 3).
+        Assert.Equal(HttpStatusCode.OK, (await rui.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).StatusCode);
         Assert.False((await rui.GetFromJsonAsync<ContaV1>("/api/conta"))!.AssinaturaAtiva);
     }
 

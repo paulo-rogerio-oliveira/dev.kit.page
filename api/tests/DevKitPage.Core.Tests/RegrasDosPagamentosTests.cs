@@ -43,7 +43,8 @@ public sealed class RegrasDosPagamentosTests
     [Fact]
     public void Formas_habilitadas_seguem_os_billing_types_na_ordem_da_tela()
     {
-        Assert.Equal(FormasDePagamentoV1.Todas, RegrasDosPagamentos.FormasHabilitadas(new OpcoesDoAsaas()));
+        Assert.Equal([FormasDePagamentoV1.Pix, FormasDePagamentoV1.Cartao], RegrasDosPagamentos.FormasHabilitadas(new OpcoesDoAsaas()));
+        Assert.Equal([FormasDePagamentoV1.Pix], RegrasDosPagamentos.FormasHabilitadas(new OpcoesDoAsaas { Formas = "BOLETO,PIX" })); // fora da venda
         Assert.Equal([FormasDePagamentoV1.Pix, FormasDePagamentoV1.Cartao],
             RegrasDosPagamentos.FormasHabilitadas(new OpcoesDoAsaas { Formas = " credit_card , PIX, OUTRA" }));
         Assert.Empty(RegrasDosPagamentos.FormasHabilitadas(new OpcoesDoAsaas { Formas = "" }));

@@ -13,7 +13,7 @@ namespace DevKitPage.Api.Tests;
 
 /// <summary>
 /// O gateway Asaas (pagamento-asaas, item 1), ponta a ponta na API com o Asaas DE MENTIRA (<see cref="AsaasDeMentira"/>, sem
-/// rede): o checkout das três formas com o preço gravado, o reaproveitamento do cliente, o acompanhamento da compra, o
+/// rede): o checkout do Pix e do cartão com o preço gravado, o reaproveitamento do cliente, o acompanhamento da compra, o
 /// webhook (token, idempotência, ativação da conta e as outras situações), o admin (ambiente sem a chave, chaves Pix e a
 /// simulação no sandbox), a recusa sem o papel admin, o modo simulado preservado e nenhuma chave no repositório.
 /// </summary>
@@ -28,12 +28,15 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
 
     private readonly List<IDisposable> _apis = [];
 
+    /// <summary>O Asaas da última API criada por <see cref="Nova"/>.</summary>
+    private AsaasDeMentira _asaas = new();
+
     public void Dispose() => _apis.ForEach(a => a.Dispose());
 
     private (ApiDeTeste Api, AsaasDeMentira Asaas) Nova(bool comChave = true, string baseUrl = Sandbox, string? formas = null, bool comToken = true,
         TimeProvider? relogio = null, Dictionary<string, string?>? extra = null)
     {
-        var asaas = new AsaasDeMentira();
+        var asaas = _asaas = new AsaasDeMentira();
         var configuracao = new Dictionary<string, string?>
         {
             ["Pagamentos:Asaas:BaseUrl"] = baseUrl,
@@ -147,40 +150,92 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await api.CreateClient().GetAsync("/api/pagamentos/compras/nao-e-codigo")).StatusCode);
     }
 
+    /// <summary>O boleto saiu da venda, mesmo com a configuração que ainda o lista: a recusa não chega ao Asaas nem grava compra.</summary>
     [Fact]
-    public async Task Checkout_boleto_devolve_a_linha_digitavel_o_pdf_e_o_vencimento()
+    public async Task Compra_nova_com_boleto_e_recusada_mesmo_que_a_configuracao_o_liste()
+    {
+        var (api, asaas) = Nova(formas: "PIX,BOLETO,CREDIT_CARD");
+        await ComPrecosAsync(api);
+
+        var recusa = await api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", Pedido(FormasDePagamentoV1.Boleto));
+
+        Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+        Assert.Contains(CodigosDePagamentoV1.FormaDesabilitada, await recusa.Content.ReadAsStringAsync());
+        Assert.Empty(asaas.Pedidos);
+        Assert.Equal(0, NoBanco(api, db => db.ComprasDePagamento.Count()));
+        Assert.Equal([FormasDePagamentoV1.Pix, FormasDePagamentoV1.Cartao], (await api.CreateClient().GetFromJsonAsync<ConfiguracaoDoCheckoutV1>("/api/pagamentos/configuracao"))!.Formas);
+    }
+
+    /// <summary>O boleto emitido antes desta versão e pago depois ainda ativa a conta, e continua no histórico do admin; não vira assinatura.</summary>
+    [Fact]
+    public async Task Boleto_antigo_pago_depois_ainda_ativa_a_conta()
+    {
+        var (api, _) = Nova();
+        var admin = await ComPrecosAsync(api);
+        var codigo = RegrasDosPagamentos.NovoCodigo();
+        NoBanco(api, db =>
+        {
+            db.ComprasDePagamento.Add(new CompraDePagamento
+            {
+                Codigo = codigo, Gateway = RegrasDosPagamentos.Asaas, Email = "rui@solo.com", Nome = "Rui", Documento = CpfLimpo, Plano = PlanosV1.Pro, Periodicidade = PlanosV1.Mensal,
+                Valor = 99m, Forma = FormasDePagamentoV1.Boleto, ClienteExterno = "cus_1", CobrancaExterna = "pay_boleto", LinhaDigitavel = AsaasDeMentira.LinhaDigitavel,
+                UrlDoBoleto = "https://sandbox.asaas.com/b/pdf/pay_boleto", CriadaEmUtc = DateTime.UtcNow, AtualizadaEmUtc = DateTime.UtcNow,
+            });
+            return db.SaveChanges();
+        });
+        Assert.Equal(AsaasDeMentira.LinhaDigitavel, (await CompraAsync(api, codigo)).Boleto!.LinhaDigitavel);
+
+        (await WebhookAsync(api, Evento("evt_v", EventosDoAsaas.PagamentoVencido, "pay_boleto", codigo, "OVERDUE"))).EnsureSuccessStatusCode();
+        (await WebhookAsync(api, Evento("evt_b", EventosDoAsaas.PagamentoRecebido, "pay_boleto", codigo))).EnsureSuccessStatusCode();
+
+        Assert.Equal(PlanosV1.Pro, (await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!.Single(u => u.Login == "rui@solo.com").Plano);
+        var doAdmin = Assert.Single((await admin.GetFromJsonAsync<CompraDoAdminV1[]>("/api/admin/pagamentos/compras"))!);
+        Assert.Equal((FormasDePagamentoV1.Boleto, SituacoesDaCompraV1.Paga, AtivacoesDaCompraV1.Ativada), (doAdmin.Forma, doAdmin.Situacao, doAdmin.Ativacao));
+        Assert.Equal(0, NoBanco(api, db => db.Assinaturas.Count()));
+    }
+
+    /// <summary>O cartão é contratado na página do Asaas Checkout: o pedido leva o plano, o ciclo e o retorno, e nenhum dado do cartão.</summary>
+    [Theory]
+    [InlineData(PlanosV1.Pro, PlanosV1.Anual, "YEARLY", 990)]
+    [InlineData(PlanosV1.Basico, PlanosV1.Mensal, "MONTHLY", 49.90)]
+    public async Task Checkout_cartao_abre_o_asaas_checkout_recorrente_sem_dado_de_cartao(string plano, string periodicidade, string ciclo, decimal valor)
     {
         var (api, asaas) = Nova();
         await ComPrecosAsync(api);
 
-        var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Boleto, plano: PlanosV1.Basico, periodicidade: PlanosV1.Mensal));
+        var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao, plano: plano, periodicidade: periodicidade));
 
-        Assert.Equal(("BOLETO", 49.90m), (asaas.Pedidos.Single(p => p is { Metodo: "POST", Rota: "payments" }).Json!["billingType"]!.GetValue<string>(), criado.Valor));
-        Assert.Equal(AsaasDeMentira.LinhaDigitavel, criado.Boleto!.LinhaDigitavel);
-        Assert.StartsWith("https://sandbox.asaas.com/b/pdf/pay_", criado.Boleto.Url);
-        Assert.NotNull(criado.Boleto.Vencimento);
-        Assert.Null(criado.Pix);
-        Assert.Contains(asaas.Pedidos, p => p.Rota.EndsWith("/identificationField", StringComparison.Ordinal));
-        var compra = await CompraAsync(api, criado.Compra!);
-        Assert.Equal((AsaasDeMentira.LinhaDigitavel, criado.Boleto.Vencimento), (compra.Boleto!.LinhaDigitavel, compra.Vencimento));
+        Assert.StartsWith("https://sandbox.asaas.com/checkoutSession/show?id=", criado.Url);
+        Assert.Equal((FormasDePagamentoV1.Cartao, (PixDaCompraV1?)null, (BoletoDaCompraV1?)null, valor), (criado.Forma, criado.Pix, criado.Boleto, criado.Valor!.Value));
+        var pedido = asaas.Pedidos.Single(p => p is { Metodo: "POST", Rota: "checkouts" }).Json!;
+        Assert.Equal(("[\"CREDIT_CARD\"]", "[\"RECURRENT\"]"), (pedido["billingTypes"]!.ToJsonString(), pedido["chargeTypes"]!.ToJsonString()));
+        Assert.Equal((ciclo, RegrasDosPagamentos.Hoje(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+            (pedido["subscription"]!["cycle"]!.GetValue<string>(), pedido["subscription"]!["nextDueDate"]!.GetValue<string>()));
+        Assert.Equal((criado.Compra, "cus_000001", 60), (pedido["externalReference"]!.GetValue<string>(), pedido["customer"]!.GetValue<string>(), pedido["minutesToExpire"]!.GetValue<int>()));
+        var item = Assert.Single(pedido["items"]!.AsArray())!;
+        Assert.Equal((valor, 1), (item["value"]!.GetValue<decimal>(), item["quantity"]!.GetValue<int>()));
+        Assert.InRange(item["name"]!.GetValue<string>().Length, 1, 30); // o limite do Asaas
+        Assert.InRange(item["description"]!.GetValue<string>().Length, 1, 150);
+        Assert.Equal($"{ApiDeTeste.UrlDoSite}/compra-concluida?compra={criado.Compra}", pedido["callback"]!["successUrl"]!.GetValue<string>());
+        Assert.Equal($"{ApiDeTeste.UrlDoSite}/comprar?plano={plano}-{periodicidade}", pedido["callback"]!["cancelUrl"]!.GetValue<string>());
+        // Os dados do cartão são digitados na página do Asaas: nenhum pedido os leva, e não há cobrança avulsa.
+        Assert.DoesNotContain(asaas.Pedidos, p => p.Corpo.Contains("creditCard", StringComparison.OrdinalIgnoreCase) || p.Rota == "payments");
+        var compra = NoBanco(api, db => db.ComprasDePagamento.AsNoTracking().Single());
+        Assert.Equal((true, string.Empty, string.Empty), (compra.Recorrente, compra.CobrancaExterna, compra.AssinaturaExterna));
+        Assert.EndsWith(compra.CheckoutExterno, criado.Url);
     }
 
     [Fact]
-    public async Task Checkout_cartao_vai_para_a_fatura_hospedada_sem_dado_de_cartao()
+    public async Task Cartao_sem_o_endereco_do_site_e_503_e_o_pix_continua()
     {
-        var (api, asaas) = Nova();
+        var (api, asaas) = Nova(extra: new() { ["Conta:UrlDoSite"] = "" });
         await ComPrecosAsync(api);
 
-        var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao));
+        var recusa = await api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", Pedido(FormasDePagamentoV1.Cartao));
 
-        Assert.StartsWith("https://sandbox.asaas.com/i/pay_", criado.Url);
-        Assert.Equal((FormasDePagamentoV1.Cartao, (PixDaCompraV1?)null, (BoletoDaCompraV1?)null), (criado.Forma, criado.Pix, criado.Boleto));
-        var cobranca = asaas.Pedidos.Single(p => p is { Metodo: "POST", Rota: "payments" });
-        Assert.Equal("CREDIT_CARD", cobranca.Json!["billingType"]!.GetValue<string>());
-        // Os dados do cartão não passam pela API: a cobrança não leva creditCard nem creditCardHolderInfo.
-        Assert.Null(cobranca.Json["creditCard"]);
-        Assert.Null(cobranca.Json["creditCardHolderInfo"]);
-        Assert.DoesNotContain(asaas.Pedidos, p => p.Rota.EndsWith("/pixQrCode", StringComparison.Ordinal) || p.Rota.EndsWith("/identificationField", StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recusa.StatusCode);
+        Assert.Empty(asaas.Pedidos);
+        Assert.NotNull((await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Pix))).Pix);
     }
 
     [Fact]
@@ -229,7 +284,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
 
         var configuracao = (await anonimo.GetFromJsonAsync<ConfiguracaoDoCheckoutV1>("/api/pagamentos/configuracao"))!;
         Assert.Equal((false, true), (configuracao.Simulado, configuracao.ExigeDocumento));
-        Assert.Equal([FormasDePagamentoV1.Pix, FormasDePagamentoV1.Boleto], configuracao.Formas);
+        Assert.Equal([FormasDePagamentoV1.Pix], configuracao.Formas); // o boleto listado é ignorado
     }
 
     [Fact]
@@ -258,7 +313,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         // A rede fora: 502 também, e nenhuma compra gravada.
         asaas.Falha = null;
         asaas.SemRede = true;
-        var semRede = await api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", Pedido(FormasDePagamentoV1.Boleto));
+        var semRede = await api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", Pedido(FormasDePagamentoV1.Cartao));
         Assert.Equal(HttpStatusCode.BadGateway, semRede.StatusCode);
         Assert.DoesNotContain("aact", await semRede.Content.ReadAsStringAsync());
         Assert.Equal(0, NoBanco(api, db => db.ComprasDePagamento.Count()));
@@ -311,7 +366,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         var (api, _) = Nova();
         var admin = await ComPrecosAsync(api);
         var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao));
-        var cobranca = NoBanco(api, db => db.ComprasDePagamento.Single().CobrancaExterna);
+        const string cobranca = "pay_0_wrc4s9d5b9iv12";
 
         var primeiro = await WebhookAsync(api, Evento("evt_1&1", EventosDoAsaas.PagamentoConfirmado, cobranca, criado.Compra, "CONFIRMED"));
         Assert.Equal(HttpStatusCode.OK, primeiro.StatusCode);
@@ -368,7 +423,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         var (api, _) = Nova();
         var admin = await ComPrecosAsync(api);
         var criado = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao));
-        var cobranca = NoBanco(api, db => db.ComprasDePagamento.Single().CobrancaExterna);
+        const string cobranca = "pay_0_wrc4s9d5b9iv12";
 
         async Task<bool> Enviar(string id, string evento, string status, string? confirmada = null)
         {
@@ -402,8 +457,8 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
     {
         var (api, _) = Nova();
         await ComPrecosAsync(api);
-        var vence = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Boleto));
-        var remove = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Boleto, email: "lia@solo.com"));
+        var vence = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Pix));
+        var remove = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Pix, email: "lia@solo.com"));
         var estorna = await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Pix, email: "ana@solo.com"));
 
         (await WebhookAsync(api, Evento("evt_v", EventosDoAsaas.PagamentoVencido, "pay_?", vence.Compra, "OVERDUE"))).EnsureSuccessStatusCode();
@@ -452,7 +507,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         var ambiente = (await resposta.Content.ReadFromJsonAsync<AmbienteDoGatewayV1>())!;
         Assert.Equal(("asaas", ModosDoGatewayV1.Sandbox, Sandbox, true, true, "/api/pagamentos/asaas/webhook"),
             (ambiente.Gateway, ambiente.Modo, ambiente.BaseUrl, ambiente.ChaveConfigurada, ambiente.WebhookConfigurado, ambiente.RotaDoWebhook));
-        Assert.Equal(FormasDePagamentoV1.Todas, ambiente.Formas);
+        Assert.Equal(FormasDePagamentoV1.AVenda, ambiente.Formas);
 
         var chaves = (await admin.GetFromJsonAsync<ChavesPixV1>("/api/admin/pagamentos/chaves-pix"))!.Chaves;
         Assert.Equal(("key_1", "EVP", "ACTIVE"), (chaves.Single().Id, chaves.Single().Tipo, chaves.Single().Situacao));
@@ -555,7 +610,8 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
 
         var configuracao = (await api.CreateClient().GetFromJsonAsync<ConfiguracaoDoCheckoutV1>("/api/pagamentos/configuracao"))!;
         Assert.Equal((true, false), (configuracao.Simulado, configuracao.ExigeDocumento));
-        Assert.Equal(FormasDePagamentoV1.Todas, configuracao.Formas);
+        Assert.Equal(FormasDePagamentoV1.AVenda, configuracao.Formas);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.CreateClient().PostAsJsonAsync("/api/pagamentos/checkout", Pedido(FormasDePagamentoV1.Boleto))).StatusCode);
 
         var ambiente = (await admin.GetFromJsonAsync<AmbienteDoGatewayV1>("/api/admin/pagamentos"))!;
         Assert.Equal((ModosDoGatewayV1.Simulado, false), (ambiente.Modo, ambiente.ChaveConfigurada));

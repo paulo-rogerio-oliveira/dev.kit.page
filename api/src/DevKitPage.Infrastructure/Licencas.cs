@@ -125,7 +125,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 /// </summary>
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
-    ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas)
+    ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLicenca> licencas)
     : IPagamentos
 {
     public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -134,7 +134,7 @@ public sealed partial class Pagamentos(
             switch (aviso.Tipo)
             {
                 case TiposDeAviso.PagamentoAprovado:
-                    return await AprovarAsync(aviso.Dados, agora, ct);
+                    return RegistrarEmail(await AprovarAsync(aviso.Dados, agora, ct));
                 case TiposDeAviso.AssinaturaCancelada:
                     await CancelarAsync(aviso.Dados, agora, ct);
                     break;
@@ -145,11 +145,11 @@ public sealed partial class Pagamentos(
 
     /// <summary>
     /// A idempotência dos avisos dos gateways: o id do evento é gravado na MESMA transação do <paramref name="efeito"/> (o índice
-    /// único decide a corrida de dois reenvios). O e-mail da compra aprovada é REGISTRADO na mesma transação — o gateway não repete
+    /// único decide a corrida de dois reenvios). O e-mail que o efeito pede é REGISTRADO na mesma transação — o gateway não repete
     /// o evento já gravado, então a API que cair depois do commit ainda tem o que enviar — e sai só depois dela. Falso quando o
     /// evento já tinha sido processado.
     /// </summary>
-    private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<CompraAprovada?>> efeito, CancellationToken ct)
+    private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<RegistroDeEmail?>> efeito, CancellationToken ct)
     {
         var eventoId = id.Trim();
         if (await db.EventosDePagamento.AnyAsync(e => e.EventoId == eventoId, ct))
@@ -158,11 +158,11 @@ public sealed partial class Pagamentos(
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(tipo, 50), RecebidoEmUtc = agora });
-        var aprovada = await efeito(agora);
-        var envio = aprovada is null ? null : envios.Registrar(aprovada.Comprador, aprovada.Ativada ? TiposDeEmailV1.Compra : TiposDeEmailV1.CompraSemAtivacao);
+        RegistroDeEmail? envio;
 
         try
         {
+            envio = await efeito(agora);
             await db.SaveChangesAsync(ct);
             await transacao.CommitAsync(ct);
         }
@@ -189,8 +189,12 @@ public sealed partial class Pagamentos(
         if (ValidarDadosDeCobranca(pedido, exigir: opcoesDoAsaas.Value.Configurado) is { } recusa)
             return recusa;
 
-        // O preço é SEMPRE o gravado pelo admin agora (projeto sync): a compra nova e a próxima renovação pagam o de hoje, e a
-        // cobrança já feita (o aviso do gateway, EventosDePagamento) não é tocada.
+        // O boleto saiu da venda (assinaturas-e-leads, item 3), também no simulado: quem o pede precisa escolher outra forma.
+        if (RegrasDosPagamentos.Forma(pedido.Forma) == FormasDePagamentoV1.Boleto)
+            return FormaRecusada();
+
+        // O preço é SEMPRE o gravado pelo admin agora (projeto sync): a compra nova paga o de hoje e o contrata, e a renovação da
+        // assinatura continua no valor contratado.
         if (await planos.PrecoAsync(plano, periodicidade, ct) is not { } preco)
             return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Conflito, "O preço deste plano ainda não foi definido. Tente de novo mais tarde.",
                 PlanosV1.CodigoPrecoIndefinido);
@@ -212,7 +216,12 @@ public sealed partial class Pagamentos(
     }
 
     /// <summary>O comprador de um pagamento aprovado, e se o acesso dele foi ativado (senão, o suporte trata).</summary>
-    private sealed record CompraAprovada(Usuario Comprador, bool Ativada);
+    /// <param name="PeriodoGravado">O período foi somado à conta; falso na de empresa e na de administração.</param>
+    private sealed record CompraAprovada(Usuario Comprador, bool Ativada, bool PeriodoGravado = true);
+
+    /// <summary>O e-mail da compra aprovada, no contexto: é gravado com ela.</summary>
+    private RegistroDeEmail? RegistrarEmail(CompraAprovada? aprovada)
+        => aprovada is null ? null : envios.Registrar(aprovada.Comprador, aprovada.Ativada ? TiposDeEmailV1.Compra : TiposDeEmailV1.CompraSemAtivacao);
 
     /// <summary>
     /// O pagamento aprovado: o plano comprado e o fim do período (<see cref="RegrasDoPeriodoPago.Aplicar"/>) na conta do e-mail. O
@@ -220,7 +229,9 @@ public sealed partial class Pagamentos(
     /// reativada. A conta de uma empresa do plano empresarial, ou de administração, não muda. A bloqueada e a revogada guardam o
     /// período pago, mas só o admin devolve o acesso. Nulo sem um e-mail válido.
     /// </summary>
-    private async Task<CompraAprovada?> AprovarAsync(DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct)
+    /// <param name="usuarioId">O dono da assinatura, na renovação: a conta é a dele, mesmo que o e-mail tenha mudado.</param>
+    /// <param name="inicio">De quando o período conta, na renovação; nulo, de agora.</param>
+    private async Task<CompraAprovada?> AprovarAsync(DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct, int? usuarioId = null, DateTime? inicio = null)
     {
         var email = RegrasDaConta.Email(dados?.Email);
         if (!ValidadorDeDemonstracao.EmailValido(email))
@@ -230,7 +241,7 @@ public sealed partial class Pagamentos(
         }
 
         var (plano, periodicidade) = RegrasDosPlanos.DaCompra(dados?.Plano, dados?.Periodicidade);
-        var id = await db.Usuarios.Where(u => u.Email == email || u.Login == email).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
+        var id = usuarioId ?? await db.Usuarios.Where(u => u.Email == email || u.Login == email).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
         if (id is null)
         {
             var nome = (dados?.Nome ?? string.Empty).Trim();
@@ -247,19 +258,19 @@ public sealed partial class Pagamentos(
         }
 
         // Tranca a linha ANTES de ler: dois pagamentos do mesmo comprador ao mesmo tempo somam os dois períodos.
-        await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.PagoAteUtc, u => u.PagoAteUtc), ct);
+        await DadosDaAssinatura.TrancarContaAsync(db, id.Value, ct);
         var existente = await db.Usuarios.Include(u => u.Empresa).SingleAsync(u => u.Id == id, ct);
         if (existente.EhAdmin || existente.Papel == Papeis.Admin || existente.Empresa is { Individual: false })
         {
             log.LogWarning("Pagamento de uma conta de empresa ou de administração ({Usuario}): nada foi ativado, o suporte trata.", existente.Id);
-            return new CompraAprovada(existente, Ativada: false);
+            return new CompraAprovada(existente, Ativada: false, PeriodoGravado: false);
         }
 
         // Só quem comprou antes de o período ser gravado precisa das compras dele: o que resta delas é somado.
         IReadOnlyList<CompraDePagamento> anteriores = existente.PagoAteUtc is not null ? []
             : await db.ComprasDePagamento.AsNoTracking()
                 .Where(c => c.Email == email && c.Situacao == SituacoesDaCompraV1.Paga && c.PagaEmUtc != null && c.Ativacao == string.Empty).ToListAsync(ct);
-        RegrasDoPeriodoPago.Aplicar(existente, existente.Empresa, plano, periodicidade, agora, anteriores);
+        RegrasDoPeriodoPago.Aplicar(existente, existente.Empresa, plano, periodicidade, agora, anteriores, inicio);
         if (existente.Empresa is { } propria)
         {
             propria.AssinaturaCanceladaEmUtc = null;
@@ -302,7 +313,13 @@ public sealed partial class Pagamentos(
         if (assinatura.Length == 0)
             return;
         foreach (var empresa in await db.Empresas.Where(e => e.AssinaturaExterna == assinatura).ToListAsync(ct))
+        {
             empresa.AssinaturaCanceladaEmUtc ??= agora;
+            // A mesma regra da assinatura do Asaas: o acesso vai até o fim do período pago, sem a tolerância do atraso.
+            if (empresa.Individual)
+                foreach (var usuario in await db.Usuarios.Where(u => u.EmpresaId == empresa.Id).ToListAsync(ct))
+                    usuario.RenovacaoEncerrada = true;
+        }
     }
 
     private static string Cortar(string? texto, int tamanho)

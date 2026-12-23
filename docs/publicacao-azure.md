@@ -68,7 +68,9 @@ No App Service, além das variáveis da tabela abaixo:
 | `Pagamentos__Asaas__ApiKey` | **Segredo** (pagamento-asaas): a chave de API do Asaas (`$aact_hmlg_…` no sandbox, `$aact_prod_…` na produção), gravada como app setting ou referência ao Key Vault — nunca num appsettings versionado. Sem ela, o checkout segue SIMULADO. Veja [pagamentos-asaas.md](pagamentos-asaas.md) |
 | `Pagamentos__Asaas__TokenDoWebhook` | **Segredo**: o token (32 a 255 caracteres) cadastrado no webhook do Asaas e enviado no header `asaas-access-token`. Sem ele, o webhook do Asaas responde 401 |
 | `Pagamentos__Asaas__BaseUrl` | `https://api-sandbox.asaas.com/v3` (o padrão, sandbox) ou `https://api.asaas.com/v3` (produção) — do MESMO ambiente da chave |
-| `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento` | Os `billingType` habilitados (`PIX,BOLETO,CREDIT_CARD`, o padrão) e os dias até o vencimento (3) |
+| `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento` | Os `billingType` habilitados (`PIX,CREDIT_CARD`, o padrão; o `BOLETO` saiu da venda e é ignorado mesmo que a variável o liste) e os dias até o vencimento do Pix (3) |
+| `Pagamentos__Asaas__MinutosDoCheckout` | Por quantos minutos a página do Asaas para assinar no cartão vale (60; de 10 a 1440) |
+| `Renovacao__DiasDoAviso`, `Renovacao__DiasDoLink`, `Renovacao__IntervaloMinutos` | A renovação do Pix: quantos dias antes do vencimento sai o primeiro aviso (5), por quantos dias o link do e-mail vale (30) e de quantos em quantos minutos a rotina roda (5; de 1 a 60) |
 | `Atualizacao__DownloadsPorHora` | 20 — downloads anônimos do dev.kit por hora por IP (US #425; 429 acima) |
 | `Proxy__RedesConfiaveis__0` | A rede (CIDR) do proxy na frente da API — no Container Apps, a sub-rede do ambiente (ex.: `100.100.0.0/16`, confira em *Networking* do ambiente). Sem ela o `X-Forwarded-For` é ignorado e todos os visitantes dividem a cota do IP do proxy |
 
@@ -556,6 +558,12 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     convive com ele, e vai no job `sql` dos **dois** workflows (o do `develop` ganhou também os passos 14 e 15, de que ele
     depende). Ninguém perde o acesso com a publicação: quem comprou antes fica sem fim gravado, e **depois do deploy o admin
     lê `GET /api/planos/sem-periodo` e decide** ([pagamentos-asaas.md](pagamentos-asaas.md)).
+19. `Assinaturas.sql` — a assinatura e a renovação (assinaturas-e-leads, item 3): as tabelas `Assinaturas`, `FormasDaAssinatura`,
+    `AvisosDaAssinatura` e `LinksDeRenovacao` (só o hash do token do link), a coluna `Usuarios.RenovacaoEncerrada` e, em
+    `ComprasDePagamento`, `Recorrente`, `AssinaturaId`, `RenovaDeUtc`, `CheckoutExterno`, `AssinaturaExterna` e
+    `RemocaoPedidaEmUtc`. Rode-o depois dos passos 15 e 18 e **antes** da API que cria a assinatura: sem ele, o login, a conta, a
+    compra e o webhook respondem 500. É aditivo e idempotente, a API anterior convive com ele, e vai nos **dois** workflows. As
+    compras já pagas não viram assinatura. O cartão exige o `Conta__UrlDoSite` (o Asaas volta para ele): sem ele, o checkout do cartão responde 503.
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -575,7 +583,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```

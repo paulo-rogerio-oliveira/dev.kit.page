@@ -167,6 +167,78 @@ public static class RegrasDoEmail
             O suporte do dev.kit já vê a sua compra e vai tratar com você por este e-mail. Você não precisa pagar de novo.
             """);
 
+    /// <summary>
+    /// O aviso da renovação do Pix (assinaturas-e-leads, item 3), com o link que abre a cobrança sem login. As datas vão escritas:
+    /// a nova tentativa de um aviso pode sair dias depois dele.
+    /// </summary>
+    public static MensagemDeEmail Renovacao(string tipo, Usuario usuario, Assinatura assinatura, OpcoesDaConta conta, string token, int diasDeTolerancia)
+    {
+        var plano = RegrasDosPlanos.Titulo(assinatura.Plano);
+        var fim = assinatura.PeriodoAteUtc!.Value;
+        var dia = RegrasDaAssinatura.Dia(fim);
+        var corte = RegrasDaAssinatura.Dia(RegrasDoPeriodoPago.ComTolerancia(fim, diasDeTolerancia));
+        var (assunto, situacao) = tipo switch
+        {
+            TiposDeEmailV1.RenovacaoAntes => ($"Renove o seu plano {plano} do dev.kit até {dia}", $"O seu plano {plano} do dev.kit está pago até {dia}."),
+            TiposDeEmailV1.RenovacaoNoVencimento => ($"O seu plano {plano} do dev.kit vence em {dia}",
+                $"O período pago do seu plano {plano} do dev.kit termina em {dia}." + (diasDeTolerancia > 0 ? $" Sem o pagamento, o acesso para depois de {corte}." : string.Empty)),
+            TiposDeEmailV1.RenovacaoNoFim => ($"Último aviso: o seu acesso ao plano {plano} do dev.kit termina em {corte}",
+                $"O período pago do seu plano {plano} do dev.kit terminou em {dia}, e o acesso para depois de {corte}."),
+            _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, "Tipo de aviso sem mensagem."),
+        };
+        return new MensagemDeEmail(Destinatario(usuario), assunto, $"""
+            {Saudacao(usuario)}
+
+            {situacao}
+
+            Para renovar por {RegrasDaAssinatura.Reais(assinatura.Valor)} {RegrasDaAssinatura.PorPeriodo(assinatura.Periodicidade)}, abra o link abaixo e pague com Pix. Não precisa entrar na conta:
+
+            {RegrasDaAssinatura.Link(conta.UrlDoSite, token)}
+
+            Pagando antes do fim do período, você não perde nenhum dia. Para trocar a forma de pagamento ou cancelar, entre na sua conta em {Pagina(conta, "conta")}.
+            Se você já pagou, ignore este e-mail.
+            """);
+    }
+
+    /// <summary>O cartão que não passou na renovação: pagar a fatura (a página do Asaas) ou trocar a forma, na conta.</summary>
+    public static MensagemDeEmail CartaoRecusado(Usuario usuario, Assinatura assinatura, OpcoesDaConta conta, string urlDaFatura, int diasDeTolerancia)
+    {
+        var plano = RegrasDosPlanos.Titulo(assinatura.Plano);
+        var corte = assinatura.PeriodoAteUtc is { } fim
+            ? $" O acesso continua até {RegrasDaAssinatura.Dia(RegrasDoPeriodoPago.ComTolerancia(fim, diasDeTolerancia))}; sem o pagamento, ele para depois disso."
+            : string.Empty;
+        var pagar = urlDaFatura.Length > 0 ? $"Para pagar esta renovação agora, abra a fatura no Asaas:\n\n{urlDaFatura}\n\n" : string.Empty;
+        return new MensagemDeEmail(Destinatario(usuario), $"O cartão do seu plano {plano} do dev.kit não foi cobrado", $"""
+            {Saudacao(usuario)}
+
+            A renovação do seu plano {plano} do dev.kit, de {RegrasDaAssinatura.Reais(assinatura.Valor)}, não passou no cartão.{corte}
+
+            {pagar}Para trocar o cartão ou a forma de pagamento, entre na sua conta: {Pagina(conta, "conta")}
+            Se você já pagou, ignore este e-mail.
+            """);
+    }
+
+    /// <summary>A assinatura cancelada: até quando vai o acesso, e que não haverá outra cobrança.</summary>
+    public static MensagemDeEmail AssinaturaCancelada(Usuario usuario, Assinatura assinatura, DateTime agora)
+    {
+        var plano = RegrasDosPlanos.Titulo(assinatura.Plano);
+        var acesso = assinatura.PeriodoAteUtc switch
+        {
+            { } fim when fim > agora => $"O seu acesso continua até {RegrasDaAssinatura.Dia(fim)}, o fim do período pago.",
+            { } fim => $"O período pago terminou em {RegrasDaAssinatura.Dia(fim)}.",
+            _ => "O acesso da sua conta não muda.",
+        };
+        return new MensagemDeEmail(Destinatario(usuario), "A sua assinatura do dev.kit foi cancelada", $"""
+            {Saudacao(usuario)}
+
+            A assinatura do plano {plano} do dev.kit foi cancelada, e não haverá outra cobrança. {acesso}
+
+            Para voltar, é só assinar de novo no site. Se não foi você quem cancelou, troque a senha da sua conta.
+            """);
+    }
+
+    private static string Pagina(OpcoesDaConta conta, string rota) => $"{(conta.UrlDoSite ?? string.Empty).TrimEnd('/')}/{rota}";
+
     private static string Saudacao(Usuario usuario) => $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
 
     private static string CompraAprovada(Usuario usuario, DateTime agora) => $"O seu pagamento foi aprovado. {RegrasDoPeriodoPago.Descrever(usuario, agora)}".TrimEnd();

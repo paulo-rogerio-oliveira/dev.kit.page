@@ -21,6 +21,24 @@ public static class TiposDeEmailV1
     /// <summary>O pagamento aprovado que não ativou a conta (a de uma empresa, por exemplo): o suporte vai tratar. Sem link.</summary>
     public const string CompraSemAtivacao = "compra-suporte";
 
+    /// <summary>A renovação do Pix, dias antes do vencimento (assinaturas-e-leads, item 3): o link que abre a cobrança sem login.</summary>
+    public const string RenovacaoAntes = "renovacao-antes";
+
+    /// <summary>A renovação do Pix no dia do vencimento, com o link.</summary>
+    public const string RenovacaoNoVencimento = "renovacao-vencimento";
+
+    /// <summary>A renovação do Pix no último dia da tolerância, com o link.</summary>
+    public const string RenovacaoNoFim = "renovacao-fim";
+
+    /// <summary>O cartão que não foi cobrado na renovação: pagar a fatura ou trocar a forma.</summary>
+    public const string CartaoRecusado = "cartao-recusado";
+
+    /// <summary>A assinatura cancelada: até quando vai o acesso. Sem link.</summary>
+    public const string Cancelamento = "cancelamento";
+
+    /// <summary>Os três avisos da renovação do Pix, na ordem.</summary>
+    public static readonly IReadOnlyList<string> Renovacoes = [RenovacaoAntes, RenovacaoNoVencimento, RenovacaoNoFim];
+
     /// <summary>O teste do admin: não leva link e não é reenviado.</summary>
     public const string Teste = "teste";
 }
