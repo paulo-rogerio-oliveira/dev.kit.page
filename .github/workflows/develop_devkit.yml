@@ -160,6 +160,20 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/Matrix.sql
 
+      # Os planos do usuário e as compras do Asaas: o PeriodoPago.sql acrescenta colunas às duas tabelas. Aditivos.
+      - name: PlanosDoUsuario.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/PlanosDoUsuario.sql
+
+      # As compras pelo gateway Asaas (pagamento-asaas, item 1).
+      - name: ComprasDePagamento.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ComprasDePagamento.sql
+
       # Os envios de e-mail (assinaturas-e-leads, item 1): a tabela EnviosDeEmail, aditiva; a API nova não envia sem ela.
       - name: EnviosDeEmail.sql
         uses: azure/sql-action@v2.3
@@ -173,6 +187,13 @@ jobs:
         with:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/LinksDeDownload.sql
+
+      # O período pago (assinaturas-e-leads, item 2): colunas em Usuarios e ComprasDePagamento, aditivas; vem depois das duas tabelas.
+      - name: PeriodoPago.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/PeriodoPago.sql
 
   deploy:
     runs-on: ubuntu-latest

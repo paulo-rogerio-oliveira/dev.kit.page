@@ -22,26 +22,17 @@ public sealed class RegrasDosPlanosTests
     public void O_checkout_recusa_o_que_nao_conhece(string plano, string? periodicidade)
         => Assert.Null(RegrasDosPlanos.DoCheckout(plano, periodicidade));
 
-    /// <summary>A recompra nunca rebaixa: o individual-* e o aviso sem plano não mexem; o "basico" não tira o Pro; o "pro" sobe.</summary>
+    /// <summary>O aviso incompleto nunca libera mais do que se sabe que foi pago: sem plano é o Básico, sem periodicidade é o mensal.</summary>
     [Theory]
-    [InlineData("individual-mensal", "pro", null)]
-    [InlineData("individual-anual", "basico", null)]
-    [InlineData(null, "pro", null)]
-    [InlineData("Individual", "pro", null)]
-    [InlineData("basico", "pro", null)]
-    [InlineData("pro", "basico", "pro")]
-    [InlineData("pro", "pro", "pro")]
-    [InlineData("basico", "basico", "basico")]
-    public void A_recompra_so_aplica_o_plano_nomeado_e_nunca_rebaixa(string? doAviso, string atual, string? esperado)
-        => Assert.Equal(esperado, RegrasDosPlanos.DaRecompra(doAviso, atual));
-
-    [Theory]
-    [InlineData("pro", "pro")]
-    [InlineData("individual-mensal", "basico")]
-    [InlineData(null, "basico")]
-    [InlineData("Individual", "basico")]
-    public void A_compra_nova_nasce_no_plano_do_aviso_ou_no_basico(string? doAviso, string esperado)
-        => Assert.Equal(esperado, RegrasDosPlanos.DaCompra(doAviso));
+    [InlineData("pro", "anual", "pro", "anual")]
+    [InlineData("pro", null, "pro", "mensal")]
+    [InlineData("pro", "semanal", "pro", "mensal")]
+    [InlineData("individual-anual", null, "basico", "anual")]
+    [InlineData("individual-mensal", null, "basico", "mensal")]
+    [InlineData(null, "anual", "basico", "anual")]
+    [InlineData("Individual", null, "basico", "mensal")]
+    public void A_compra_vale_o_plano_e_o_periodo_do_aviso_ou_o_basico_mensal(string? doAviso, string? periodicidade, string plano, string periodo)
+        => Assert.Equal((plano, periodo), RegrasDosPlanos.DaCompra(doAviso, periodicidade));
 
     [Fact]
     public void Os_precos_sao_positivos_com_ate_duas_casas_e_sem_repeticao()

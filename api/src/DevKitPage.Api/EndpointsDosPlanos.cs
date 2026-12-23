@@ -24,6 +24,9 @@ public static class EndpointsDosPlanos
 
         admin.MapGet("/", (IPlanos planos, CancellationToken ct) => planos.ListarAsync(ct));
 
+        // Quem comprou antes de o fim do período ser gravado: o acesso não muda até o admin decidir (assinaturas-e-leads, item 2).
+        admin.MapGet("/sem-periodo", (IPlanos planos, CancellationToken ct) => planos.SemPeriodoAsync(ct));
+
         admin.MapPut("/precos", async (AlteracaoDePrecosV1? alteracao, ClaimsPrincipal quem, IPlanos planos, CancellationToken ct)
             => EndpointsDaUs425.Resultado(await planos.AlterarPrecosAsync(alteracao, Autor(quem), ct)));
 

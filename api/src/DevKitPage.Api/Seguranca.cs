@@ -169,7 +169,7 @@ public static class Seguranca
 }
 
 /// <summary>Emite o JWT do usuário.</summary>
-public sealed class EmissorDeToken(IOptions<OpcoesDeAutenticacao> opcoes, TimeProvider relogio)
+public sealed class EmissorDeToken(IOptions<OpcoesDeAutenticacao> opcoes, TimeProvider relogio, IOptions<OpcoesDeLicenca>? licencas = null)
 {
     public LoginResponse Emitir(Usuario usuario)
     {
@@ -203,9 +203,10 @@ public sealed class EmissorDeToken(IOptions<OpcoesDeAutenticacao> opcoes, TimePr
             SigningCredentials = new SigningCredentials(Seguranca.Chave(cfg), SecurityAlgorithms.HmacSha256),
         });
 
-        // O plano (projeto sync) vai na RESPOSTA, e não no token: a API o confere no banco a cada requisição das rotas do Pro.
+        // O plano que VALE agora (projeto sync) vai na RESPOSTA, e não no token: a API o confere no banco a cada requisição das rotas do Pro.
+        var plano = RegrasDoPeriodoPago.DoUsuario(usuario, agora, licencas?.Value.ToleranciaDoPagamentoDias ?? RegrasDoPeriodoPago.DiasDeTolerancia);
         return new LoginResponse(token, expira, usuario.DeveTrocarSenha, usuario.Login, usuario.EhAdmin, papel, usuario.Empresa?.Nome,
-            usuario.Plano, PlanosV1.Recursos(usuario.Plano, usuario.EhAdmin));
+            plano.Plano, plano.Recursos);
     }
 
     /// <summary>

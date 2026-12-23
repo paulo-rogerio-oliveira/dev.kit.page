@@ -100,7 +100,8 @@ public sealed class ComprasDePagamentoTests : IAsyncLifetime
         var script = BaseDeTeste.ScriptDoAzureSql("ComprasDePagamento.sql");
 
         Assert.Contains("OBJECT_ID(N'[dbo].[ComprasDePagamento]', N'U') IS NULL", script);
-        foreach (var coluna in BaseDeTeste.ColunasNoSqlServer("ComprasDePagamento"))
+        // A Ativacao vem depois, do PeriodoPago.sql.
+        foreach (var coluna in BaseDeTeste.ColunasNoSqlServer("ComprasDePagamento").Where(c => !c.StartsWith("[Ativacao]", StringComparison.Ordinal)))
             Assert.Contains(coluna, script);
         Assert.Contains("CREATE UNIQUE INDEX [IX_ComprasDePagamento_Codigo]", script);
         Assert.Contains("CREATE INDEX [IX_ComprasDePagamento_CobrancaExterna]", script);

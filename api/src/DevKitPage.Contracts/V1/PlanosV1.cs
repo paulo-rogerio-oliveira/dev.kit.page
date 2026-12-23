@@ -66,13 +66,23 @@ public static class PlanosV1
 
 /// <summary>Um usuário na aba Planos do admin (<c>GET /api/planos</c>).</summary>
 /// <param name="Papel">Um de <see cref="Papeis"/>.</param>
-/// <param name="Plano">Um de <see cref="PlanosV1.Todos"/>.</param>
+/// <param name="Plano">O plano que vale agora, um de <see cref="PlanosV1.Todos"/>: o Pro comprado e vencido aparece como Básico.</param>
 /// <param name="Recursos">O que o plano libera (<see cref="PlanosV1.Recursos"/>): o admin tem todos.</param>
 /// <param name="AlteradoEm">A última troca de plano; nula em quem nunca trocou (o Básico do cadastro ou da migração).</param>
-/// <param name="AlteradoPor">O login do admin que trocou; nulo em quem nunca trocou.</param>
+/// <param name="AlteradoPor">O login do admin que trocou, ou <c>pagamento</c>; nulo em quem nunca trocou.</param>
+/// <param name="PagoAte">(campo novo, assinaturas-e-leads) O fim do período pago; nulo sem compra ou com a compra anterior ao campo.</param>
+/// <param name="ProPagoAte">(campo novo, assinaturas-e-leads) O fim do Pro comprado; nulo no Pro dado pelo admin, que não vence.</param>
 public sealed record UsuarioDoPlanoV1(
     int Id, string Login, string Nome, string Papel, int? EmpresaId, string? Empresa, string Plano, IReadOnlyList<string> Recursos,
-    DateTimeOffset? AlteradoEm, string? AlteradoPor);
+    DateTimeOffset? AlteradoEm, string? AlteradoPor, DateTimeOffset? PagoAte = null, DateTimeOffset? ProPagoAte = null);
+
+/// <summary>
+/// Quem comprou antes de o fim do período ser gravado (<c>GET /api/planos/sem-periodo</c>, só o admin). O acesso continua como
+/// estava até o admin decidir pelo plano (<c>PUT /api/usuarios/{id}/plano</c>) e pela licença (<c>PUT /api/usuarios/{id}/licenca</c>).
+/// </summary>
+/// <param name="Compras">As compras pagas dele, da mais nova; vazia quando o pagamento não veio pelo Asaas.</param>
+/// <param name="PeriodoEstimadoAte">Até quando iria o período somado dessas compras; nulo sem nenhuma.</param>
+public sealed record CompradorSemPeriodoV1(UsuarioDoPlanoV1 Usuario, IReadOnlyList<CompraDoAdminV1> Compras, DateTimeOffset? PeriodoEstimadoAte);
 
 /// <summary>A troca de plano pelo admin (<c>PUT /api/usuarios/{id}/plano</c>).</summary>
 public sealed record AlteracaoDePlanoV1(string Plano);

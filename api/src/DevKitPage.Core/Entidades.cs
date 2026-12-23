@@ -66,16 +66,29 @@ public sealed class Usuario
     public DateTime? LicencaRevogadaEmUtc { get; set; }
 
     /// <summary>
-    /// A última alteração da licença pelo admin (US #687): abre a janela de renovação — a licença emitida ANTES dela
-    /// renova já no próximo pedido do dev.kit, sem esperar o 7º dia.
+    /// A última alteração da licença pelo admin (US #687) ou por um pagamento (assinaturas-e-leads): abre a janela de renovação
+    /// — a licença emitida ANTES dela renova já no próximo pedido do dev.kit, sem esperar o 7º dia.
     /// </summary>
     public DateTime? LicencaAlteradaEmUtc { get; set; }
 
     /// <summary>
     /// O plano do usuário (projeto sync): <c>basico</c> (o padrão do cadastro e da migração dos existentes) ou <c>pro</c>
-    /// (<c>PlanosV1</c>). Só o admin troca, e a API o confere a cada requisição das rotas do Pro — o token não o carrega.
+    /// (<c>PlanosV1</c>), dado pelo admin ou comprado. É o plano GRAVADO: o que vale agora sai de
+    /// <see cref="RegrasDoPeriodoPago.Vigente"/>, conferido a cada requisição das rotas do Pro — o token não o carrega.
     /// </summary>
     public string Plano { get; set; } = "basico";
+
+    /// <summary>
+    /// O fim do período pago, de qualquer plano (assinaturas-e-leads, item 2): a validade que a renovação da licença respeita
+    /// quando o admin não definiu outra. Nulo em quem nunca comprou ou comprou antes desta coluna.
+    /// </summary>
+    public DateTime? PagoAteUtc { get; set; }
+
+    /// <summary>O fim do Pro COMPRADO; nulo no Pro dado pelo admin, que não vence, e em quem não tem Pro.</summary>
+    public DateTime? ProPagoAteUtc { get; set; }
+
+    /// <summary>Quando a pessoa definiu ou trocou a senha; nulo em quem ainda não o fez desde esta coluna.</summary>
+    public DateTime? SenhaDefinidaEmUtc { get; set; }
 
     /// <summary>A última troca de plano pelo admin; nula em quem nunca trocou.</summary>
     public DateTime? PlanoAlteradoEmUtc { get; set; }

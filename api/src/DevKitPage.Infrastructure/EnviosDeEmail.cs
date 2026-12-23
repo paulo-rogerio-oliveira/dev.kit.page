@@ -219,8 +219,13 @@ public sealed class EnviosDeEmail(
             return (await smtp.EnviarAsync(RegrasDoEmail.Teste(registro.Destinatario), CancellationToken.None), null, null);
 
         var usuario = registro.Usuario!;
+        if (registro.Tipo == TiposDeEmailV1.CompraSemAtivacao)
+            return (await smtp.EnviarAsync(RegrasDoEmail.CompraSemAtivacao(usuario), CancellationToken.None), null, null);
         if (usuario.BloqueadoPeloAdmin)
             return (ResultadoDoEnvioDeEmail.Falhou("A conta foi bloqueada pelo admin: o link não é enviado.", definitiva: true), null, null);
+        // Conferido a cada tentativa: quem definiu a senha enquanto o e-mail esperava recebe a confirmação, e não outro link.
+        if (registro.Tipo == TiposDeEmailV1.Compra && RegrasDaConta.TemSenha(usuario))
+            return (await smtp.EnviarAsync(RegrasDoEmail.CompraConfirmada(usuario, agora), CancellationToken.None), null, null);
         // Em Development o link relativo serve ao log; fora dele, um e-mail com link que não abre é pior que a falha visível.
         if (!RegrasDoEmail.SiteValido(conta.Value.UrlDoSite) && ambiente?.IsDevelopment() != true)
             return (ResultadoDoEnvioDeEmail.Falhou("Conta:UrlDoSite não configurada: o link do e-mail não abriria."), null, null);
@@ -240,7 +245,7 @@ public sealed class EnviosDeEmail(
         }
 
         await db.SaveChangesAsync();
-        return (await smtp.EnviarAsync(RegrasDoEmail.ComLink(registro.Tipo, usuario, conta.Value, token, tokenDoDownload), CancellationToken.None), link, download);
+        return (await smtp.EnviarAsync(RegrasDoEmail.ComLink(registro.Tipo, usuario, conta.Value, token, agora, tokenDoDownload), CancellationToken.None), link, download);
     }
 
     private IQueryable<RegistroDeEmail> Minha(long id, string reserva)

@@ -721,7 +721,9 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
   admin)` e recusa a licença vencida ou revogada (403). A janela de renovação é a MESMA regra nos dois lados — `agora >=
   emitida + 7 dias` ou `agora >= validade − 7 dias`, e a alteração do admin depois da emissão abre a janela —,
   conferida pelo mesmo arquivo de casos (`ContratoDaRenovacao/casos.json`) nos testes da API e do dev.kit. Sem licença
-  definida pelo admin vale a da empresa (o contrato até) ou, sem ela, os 30 dias corridos de antes. O usuário SEM
+  definida pelo admin vale a da empresa (o contrato até), depois o fim do período pago com a tolerância do atraso
+  (`Usuarios.PagoAteUtc` e `Licencas:ToleranciaDoPagamentoDias`; [pagamentos-asaas.md](pagamentos-asaas.md)) ou, sem nenhum
+  deles, os 30 dias corridos de antes. O usuário SEM
   empresa e sem licença definida é o do TESTE grátis (bug de 26/10: antes ele levava 403 "não é de uma empresa" e nunca
   renovava): a validade dele é o fim do teste, `Licencas:TrialDias` (14) dias do cadastro, a renovação emite sem passar
   dela e, depois, recusa com `TesteEncerrado` (403, "assine em dev.kit.page").

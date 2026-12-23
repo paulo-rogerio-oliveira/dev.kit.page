@@ -147,11 +147,38 @@ public static class RegrasDoEmail
             Este é o e-mail de teste do dev.kit, pedido na administração do site. Se ele chegou, o envio está funcionando.
             """);
 
-    /// <summary>A mensagem que leva o link de definir a senha; a do cadastro leva também o de baixar, com o token dele.</summary>
-    public static MensagemDeEmail ComLink(string tipo, Usuario usuario, OpcoesDaConta conta, string token, string tokenDoDownload = "")
+    /// <summary>A confirmação da compra para quem já tem senha: o plano e a validade, sem link (assinaturas-e-leads, item 2).</summary>
+    public static MensagemDeEmail CompraConfirmada(Usuario usuario, DateTime agora)
+        => new(Destinatario(usuario), "Pagamento aprovado: o seu plano do dev.kit está ativo", $"""
+            {Saudacao(usuario)}
+
+            {CompraAprovada(usuario, agora)}
+
+            Entre com o login {usuario.Login} e a sua senha de sempre. No dev.kit já aberto, o plano novo vale na próxima renovação da sessão; para usar já, saia e entre de novo.
+            """);
+
+    /// <summary>A compra paga de uma conta que ela não muda (a de uma empresa, por exemplo): o suporte trata.</summary>
+    public static MensagemDeEmail CompraSemAtivacao(Usuario usuario)
+        => new(Destinatario(usuario), "Pagamento aprovado: o suporte do dev.kit vai tratar a sua compra", $"""
+            {Saudacao(usuario)}
+
+            O pagamento da sua compra do dev.kit foi aprovado, mas a sua conta não pode ser ativada automaticamente: ela é de uma empresa, é de administração ou está com o acesso suspenso. O acesso da sua conta continua como estava.
+
+            O suporte do dev.kit já vê a sua compra e vai tratar com você por este e-mail. Você não precisa pagar de novo.
+            """);
+
+    private static string Saudacao(Usuario usuario) => $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
+
+    private static string CompraAprovada(Usuario usuario, DateTime agora) => $"O seu pagamento foi aprovado. {RegrasDoPeriodoPago.Descrever(usuario, agora)}".TrimEnd();
+
+    /// <summary>
+    /// A mensagem que leva o link de definir a senha; a do cadastro leva também o de baixar, com o token dele, e a da compra, o
+    /// plano e a validade.
+    /// </summary>
+    public static MensagemDeEmail ComLink(string tipo, Usuario usuario, OpcoesDaConta conta, string token, DateTime agora, string tokenDoDownload = "")
     {
         var link = RegrasDaConta.Link(conta.UrlDoSite, token);
-        var saudacao = $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
+        var saudacao = Saudacao(usuario) + (tipo == TiposDeEmailV1.Compra ? $"\n\n{CompraAprovada(usuario, agora)}" : string.Empty);
         var texto = tipo == TiposDeEmailV1.Cadastro
             ? $"""
             {saudacao}

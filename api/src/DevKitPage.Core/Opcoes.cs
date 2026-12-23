@@ -469,6 +469,12 @@ public sealed class OpcoesDeLicenca
 
     /// <summary>A partir de qual dia da licença atual a renovação vale: antes disto, a renovação é recusada (409).</summary>
     public int RenovaAPartirDoDia { get; set; } = 7;
+
+    /// <summary>
+    /// Os dias de atraso do pagamento (assinaturas-e-leads, item 2) em que o acesso pago continua depois do fim do período: a
+    /// licença renova e o Pro abre. 0 corta no fim do período.
+    /// </summary>
+    public int ToleranciaDoPagamentoDias { get; set; } = RegrasDoPeriodoPago.DiasDeTolerancia;
 }
 
 /// <summary>
