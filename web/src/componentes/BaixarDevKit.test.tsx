@@ -1,13 +1,20 @@
-import { render, screen } from '@testing-library/react';
+import { render as renderizarNaTela, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { BaixarDevKit, useUltimaVersao } from './BaixarDevKit';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { BaixarDevKit, useDownloadDoDevKit, useUltimaVersao } from './BaixarDevKit';
+import { SessaoProvider } from '../sessao';
 import { API, servidor, versao } from '../testes/servidor';
 
 /** A página que consulta a última versão UMA vez e reparte o estado com o download (como a Landing faz). */
 function Pagina() {
   const estado = useUltimaVersao();
-  return <BaixarDevKit estado={estado} texto="Testar grátis" />;
+  const download = useDownloadDoDevKit();
+  return <>{download.dialogo}<BaixarDevKit estado={estado} texto="Testar grátis" download={download} /></>;
 }
+
+/** O download com login (new-direction, item 8) lê a sessão e navega: a página roda dentro da sessão e do roteador. */
+const render = (pagina: ReactElement) => renderizarNaTela(<MemoryRouter><SessaoProvider>{pagina}</SessaoProvider></MemoryRouter>);
 
 /** O download do dev.kit com a versão maior.menor (projeto versoes-e-novidades, item 2). */
 describe('BaixarDevKit — versão completa', () => {
@@ -19,7 +26,7 @@ describe('BaixarDevKit — versão completa', () => {
 
     render(<Pagina />);
 
-    expect(await screen.findByRole('link', { name: 'Testar grátis' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Testar grátis' })).toBeInTheDocument();
     expect(grupo()).toHaveTextContent('versão 9.1 · 09/10/2026 · 50,0 MB');
     expect(grupo()).not.toHaveTextContent('versão 9 ·');
   });
@@ -27,7 +34,7 @@ describe('BaixarDevKit — versão completa', () => {
   it('com a versão sem menor, mostra o inteiro como sempre', async () => {
     render(<Pagina />);
 
-    await screen.findByRole('link', { name: 'Testar grátis' });
+    await screen.findByRole('button', { name: 'Testar grátis' });
     expect(grupo()).toHaveTextContent('versão 136 ·');
   });
 
@@ -38,7 +45,7 @@ describe('BaixarDevKit — versão completa', () => {
 
     render(<Pagina />);
 
-    await screen.findByRole('link', { name: 'Testar grátis' });
+    await screen.findByRole('button', { name: 'Testar grátis' });
     expect(grupo()).toHaveTextContent('versão 136 ·');
   });
 });

@@ -6,8 +6,8 @@ namespace DevKitPage.Api.Tests;
 
 /// <summary>
 /// As versões do dev.kit pelas GitHub Releases (US #405, #406), de ponta a ponta no processo com o GitHub
-/// de mentira: a última estável anônima, o download em streaming — anônimo e limitado por IP desde a US #425,
-/// que reverteu o login exigido pela US #405 —, o token que vai ao api.github.com e NUNCA ao cliente nem ao
+/// de mentira: a última estável anônima, o download em streaming — COM LOGIN desde o new-direction (item 8), que
+/// reverteu o download anônimo da US #425, e limitado por IP —, o token que vai ao api.github.com e NUNCA ao cliente nem ao
 /// armazenamento, o 503 genérico e o 404.
 /// </summary>
 public sealed class VersoesApiTests : IDisposable
@@ -51,27 +51,60 @@ public sealed class VersoesApiTests : IDisposable
         Assert.Single(_api.GitHub.Pedidos, p => p.Endereco.AbsolutePath.EndsWith("/releases", StringComparison.Ordinal));
     }
 
+    /// <summary>O dev logado (papel dev, sem empresa nem painel): é quem baixa o dev.kit desde o new-direction (item 8).</summary>
+    private async Task<HttpClient> DevAsync(ApiDeTeste api)
+        => (await api.UsuarioAsync(await api.AdminAsync(), "ana.dev", Papeis.Dev)).Cliente;
+
     /// <summary>
-    /// A REVERSÃO da US #405 (US #425): com o trial de 14 dias, quem baixa o dev.kit ainda não tem conta — o download
-    /// voltou a ser anônimo, e a proteção é o limite por IP.
+    /// new-direction, item 8 (reverte a US #425): o download EXIGE o login — o anônimo recebe 401 nas duas rotas, sem a API
+    /// pedir o asset ao GitHub; a última versão (o número, o tamanho, o sha) continua anônima para os clientes antigos.
     /// </summary>
     [Fact]
-    public async Task Download_e_anonimo_desde_a_us_425()
+    public async Task Download_anonimo_recebe_401_e_nao_chega_ao_github()
     {
-        var resposta = await _api.CreateClient().GetAsync("/api/versoes/136/download");
+        var anonimo = _api.CreateClient();
+
+        var porNumero = await anonimo.GetAsync("/api/versoes/136/download");
+        var alias = await anonimo.GetAsync("/api/versoes/ultima/download");
+        var ultima = await anonimo.GetAsync("/api/versoes/ultima");
+
+        Assert.Equal((HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized), (porNumero.StatusCode, alias.StatusCode));
+        Assert.Equal(HttpStatusCode.OK, ultima.StatusCode);
+        // O /ultima lê o .sha256 publicado ao lado (o asset 12); o ZIP (o asset 11 e o .zip no armazenamento) nunca é pedido.
+        Assert.DoesNotContain(_api.GitHub.Pedidos, p => p.Endereco.AbsolutePath.EndsWith("/releases/assets/11", StringComparison.Ordinal));
+        Assert.DoesNotContain(_api.GitHub.Pedidos, p => p.Endereco.AbsolutePath.EndsWith(".zip", StringComparison.Ordinal));
+        Assert.Empty(await porNumero.Content.ReadAsByteArrayAsync());
+    }
+
+    /// <summary>O token inválido (assinatura de outro segredo, ou lixo) também é 401: só o login de verdade baixa.</summary>
+    [Fact]
+    public async Task Download_com_token_invalido_recebe_401()
+    {
+        var falso = _api.CreateClient();
+        falso.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "nao-e-um-jwt");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await falso.GetAsync("/api/versoes/ultima/download")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Download_logado_recebe_200_com_o_zip()
+    {
+        var dev = await DevAsync(_api);
+
+        var resposta = await dev.GetAsync("/api/versoes/136/download");
 
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
         Assert.Equal(_api.GitHub.Zip, await resposta.Content.ReadAsByteArrayAsync());
     }
 
     /// <summary>
-    /// O ALIAS PERMANENTE (US #467 · task #471): o endereço que a landing põe no link "Baixar o dev.kit" — anônimo,
-    /// e sempre o zip da ÚLTIMA estável, com o nome dela; a URL copiada continua valendo na próxima versão.
+    /// O ALIAS PERMANENTE (US #467 · task #471): o endereço que continua valendo na próxima versão — com login desde o
+    /// new-direction (item 8), e sempre o zip da ÚLTIMA estável, com o nome dela.
     /// </summary>
     [Fact]
-    public async Task Ultima_download_e_o_alias_anonimo_do_zip_da_ultima_estavel()
+    public async Task Ultima_download_e_o_alias_logado_do_zip_da_ultima_estavel()
     {
-        var resposta = await _api.CreateClient().GetAsync("/api/versoes/ultima/download");
+        var resposta = await (await DevAsync(_api)).GetAsync("/api/versoes/ultima/download");
 
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
         Assert.Equal("application/zip", resposta.Content.Headers.ContentType!.MediaType);
@@ -86,8 +119,8 @@ public sealed class VersoesApiTests : IDisposable
         _api.GitHub.Releases = """[ { "tag_name": "v137", "draft": false, "prerelease": true, "published_at": "2026-10-10T12:00:00Z", "assets": [ { "id": 21, "name": "devkit-137.zip", "size": 1 } ] } ]""";
         using var semChave = new ApiDeTeste(repoKey: null);
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _api.CreateClient().GetAsync("/api/versoes/ultima/download")).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await semChave.CreateClient().GetAsync("/api/versoes/ultima/download")).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await (await DevAsync(_api)).GetAsync("/api/versoes/ultima/download")).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await (await DevAsync(semChave)).GetAsync("/api/versoes/ultima/download")).StatusCode);
         Assert.Empty(semChave.GitHub.Pedidos);
     }
 
@@ -96,7 +129,7 @@ public sealed class VersoesApiTests : IDisposable
     public async Task Ultima_download_divide_o_limite_por_ip_com_o_download_por_numero()
     {
         using var limitada = new ApiDeTeste(downloadsPorHora: 2);
-        var cliente = limitada.CreateClient();
+        var cliente = await DevAsync(limitada);
 
         var respostas = new[]
         {
@@ -109,17 +142,17 @@ public sealed class VersoesApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Download_anonimo_tem_limite_por_ip()
+    public async Task Download_logado_continua_com_limite_por_ip()
     {
         using var limitada = new ApiDeTeste(downloadsPorHora: 2);
-        var cliente = limitada.CreateClient();
+        var cliente = await DevAsync(limitada);
 
         var respostas = new List<HttpStatusCode>();
         for (var i = 0; i < 3; i++)
             respostas.Add((await cliente.GetAsync("/api/versoes/135/download")).StatusCode);
 
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests }, respostas);
-        // O catálogo divide a mesma cota: é o mesmo download anônimo.
+        // O catálogo (anônimo) divide a mesma cota por IP.
         Assert.Equal(HttpStatusCode.TooManyRequests, (await cliente.GetAsync("/api/catalogo/base/download")).StatusCode);
     }
 
@@ -217,7 +250,8 @@ public sealed class VersoesApiTests : IDisposable
             Assert.True(raiz.TryGetProperty(campo, out _), $"o campo {campo} do contrato antigo sumiu");
         Assert.Equal("9.1", raiz.GetProperty("versaoCompleta").GetString());
 
-        var download = await cliente.GetAsync(raiz.GetProperty("urlDownload").GetString());
+        // O zip exige o login desde o new-direction (item 8); a última versão (acima) continua anônima.
+        var download = await (await DevAsync(_api)).GetAsync(raiz.GetProperty("urlDownload").GetString());
         Assert.Equal(HttpStatusCode.OK, download.StatusCode);
         Assert.Equal("devkit-9.1.zip", download.Content.Headers.ContentDisposition!.FileName);
         Assert.Equal(_api.GitHub.Zip, await download.Content.ReadAsByteArrayAsync());
@@ -227,9 +261,9 @@ public sealed class VersoesApiTests : IDisposable
     public async Task Download_pela_versao_completa_e_exato_e_pelo_inteiro_e_a_mais_nova_da_linha()
     {
         UsarLinha9();
-        var cliente = _api.CreateClient();
+        var cliente = await DevAsync(_api);
 
-        var completa = await cliente.GetAsync("/api/versoes/9.1/download");
+        var completa =await cliente.GetAsync("/api/versoes/9.1/download");
         var inteira = await cliente.GetAsync("/api/versoes/9/download");   // a rota inteira de sempre: a mais nova da 9
         var exataDa9 = await cliente.GetAsync("/api/versoes/9.0/download"); // a 9 exata
 
@@ -255,7 +289,8 @@ public sealed class VersoesApiTests : IDisposable
     {
         UsarLinha9();
 
-        var resposta = await _api.CreateClient().GetAsync($"/api/versoes/{pedida}/download");
+        // Logado (o anônimo é 401 antes de a versão ser lida): o 404 é da versão, não do login.
+        var resposta = await (await DevAsync(_api)).GetAsync($"/api/versoes/{pedida}/download");
 
         Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
@@ -325,8 +360,12 @@ public sealed class VersoesApiTests : IDisposable
         Assert.True((await politica.Content.ReadFromJsonAsync<PoliticaDeLoginV1>())!.LoginObrigatorio);
     }
 
+    /// <summary>
+    /// Basta estar AUTENTICADO (new-direction, item 8): qualquer papel baixa, e a troca de senha pendente não impede — o
+    /// convidado com a senha temporária já entrou com a conta dele.
+    /// </summary>
     [Fact]
-    public async Task Download_nao_depende_do_usuario_nem_da_troca_pendente_desde_a_us_425()
+    public async Task Download_logado_vale_para_o_dev_e_para_a_troca_pendente()
     {
         var admin = await _api.AdminAsync();
         var (dev, login) = await _api.UsuarioAsync(admin, "ana.dev", Papeis.Dev);
@@ -337,7 +376,7 @@ public sealed class VersoesApiTests : IDisposable
 
         Assert.Equal(Papeis.Dev, login.Papel);
         Assert.Equal(HttpStatusCode.OK, (await dev.GetAsync("/api/versoes/136/download")).StatusCode);
-        // A rota é anônima: o token com a troca pendente não atrapalha (a US #405 o recusava com 403).
+        // O token com a troca pendente é um login (a US #405 o recusava com 403; aqui só o anônimo é recusado).
         Assert.Equal(HttpStatusCode.OK, (await comTroca.GetAsync("/api/versoes/136/download")).StatusCode);
     }
 }

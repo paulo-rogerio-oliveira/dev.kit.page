@@ -17,12 +17,19 @@ namespace DevKitPage.Contracts.V1;
 /// (campo novo) Os membros do time do board, pelo nome de exibição — o seletor do parâmetro de usuário do fluxo. Até
 /// <see cref="RemotoV1.MaximoNoCatalogo"/>.
 /// </param>
+/// <param name="Produtos">
+/// (campo novo, new-direction item 10) Os PRODUTOS das Rules da máquina, com quantas Rules cada um tem: o seletor de produtos do
+/// Novo projeto do Board. Até <see cref="RemotoV1.MaximoNoCatalogo"/>. O dev.kit antigo não o manda.
+/// </param>
 public sealed record CatalogoRemotoV1(
     int Contrato, string MaquinaId, DateTimeOffset GeradoEm, string? ComandoId,
     IReadOnlyList<WorkItemNoCatalogoV1>? WorkItems, IReadOnlyList<RepositorioNoCatalogoV1>? Repositorios,
     IReadOnlyList<FluxoNoCatalogoV1>? Fluxos, IReadOnlyList<ProjetoNoCatalogoV1>? Projetos, IReadOnlyList<DesignNoCatalogoV1>? Designs,
     IReadOnlyList<string>? Agentes = null, IReadOnlyList<string>? Membros = null,
-    IReadOnlyList<ModeloNoCatalogoV1>? Modelos = null);
+    IReadOnlyList<ModeloNoCatalogoV1>? Modelos = null, IReadOnlyList<ProdutoNoCatalogoV1>? Produtos = null);
+
+/// <summary>Um produto das Rules da máquina (new-direction, item 10): o nome (o Produto da Rule) e quantas Rules dele a máquina tem.</summary>
+public sealed record ProdutoNoCatalogoV1(string Nome, int Rules = 0);
 
 /// <summary>Um work item em andamento do dev: o número que o atalho <c>#</c> leva, o título, o tipo e o estado.</summary>
 public sealed record WorkItemNoCatalogoV1(int Id, string Titulo, string? Tipo = null, string? Estado = null);

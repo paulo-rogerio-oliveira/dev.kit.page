@@ -490,6 +490,34 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.Contains("não é conhecido por esta versão", conversa.Respostas.Single(r => r.ComandoId == "d-1").Texto, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// (new-direction, item 10) Os PRODUTOS do Novo projeto vão na fila como o site mandou; o produto fora da lista branca, longo
+    /// ou a lista acima do teto é recusado antes da fila (Rule 27: negativo HTTP).
+    /// </summary>
+    [Fact]
+    public async Task A_criacao_de_projeto_leva_os_produtos_e_o_produto_invalido_e_recusado_com_400()
+    {
+        var (_, ana) = await DevComFilaAsync();
+
+        var projeto = new NovoProjetoRemotoV1("Projetos com produto", ["github.com/org/dev.kit.page"], Produtos: ["UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", "dev.kit"]);
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("pp-1", ConversaV1.ComandoProjeto, projeto))).StatusCode);
+        var naFila = JsonSerializer.Deserialize<MensagemDaFilaV1>(Assert.Single(_api.Fila.Enviadas).Mensagem, Json)!;
+        var lido = JsonSerializer.Deserialize<NovoProjetoRemotoV1>(naFila.Texto, Json)!;
+        Assert.Equal(["UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", "dev.kit"], lido.Produtos);
+
+        var errados = new IReadOnlyList<string>[]
+        {
+            ["<script>"], [new string('a', RegrasDosCatalogos.TamanhoMaximoDoProduto + 1)],
+            Enumerable.Range(1, CriacaoRemotaV1.MaximoDeProdutos + 1).Select(i => $"Produto {i}").ToArray(),
+        };
+        foreach (var (produtos, i) in errados.Select((p, i) => (p, i)))
+        {
+            var recusa = await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao($"pp-x{i}", ConversaV1.ComandoProjeto, projeto with { Produtos = produtos }));
+            Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+        }
+        Assert.Single(_api.Fila.Enviadas);
+    }
+
     [Fact]
     public async Task A_acao_artefato_no_projeto_vai_pela_fila_no_comando_projeto_sem_tipo_novo()
     {

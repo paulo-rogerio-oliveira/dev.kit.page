@@ -27,8 +27,8 @@ public static class LimiteDeTaxa
     public const string PoliticaDaExportacao = "Exportacao";
 
     /// <summary>
-    /// A política dos downloads ANÔNIMOS (US #425, a reversão da US #405): o zip do dev.kit e o do catálogo
-    /// básico, por IP do cliente, com <see cref="OpcoesDeAtualizacao.DownloadsPorHora"/> numa janela de uma hora.
+    /// A política dos downloads (US #425): o zip do dev.kit (com login desde o new-direction, item 8) e o do catálogo
+    /// básico (anônimo), por IP do cliente, com <see cref="OpcoesDeAtualizacao.DownloadsPorHora"/> numa janela de uma hora.
     /// </summary>
     public const string PoliticaDoDownload = "Download";
 

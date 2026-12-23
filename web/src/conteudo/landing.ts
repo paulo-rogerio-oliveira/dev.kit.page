@@ -815,7 +815,7 @@ export const CATALOGO = {
 /**
  * O CONTEXTO do time (US #491, #550 e #663), na seção do catálogo: o que os agentes recebem em toda task além do pedido.
  * Mora no site — em Minha conta e em Repositórios e convenções — para quem é de uma empresa no dev.kit.page (a
- * assinatura individual é uma empresa de um assento); o teste grátis, sem login, não tem contexto no site.
+ * assinatura individual é uma empresa de um assento); a conta do teste grátis (o cadastro curto, sem empresa) não tem contexto no site.
  */
 export const CONTEXTO = {
   titulo: 'O contexto do time, perto do código',
@@ -849,7 +849,7 @@ export const PLANOS: Plano[] = [
   {
     id: 'teste',
     nome: 'Teste grátis',
-    resumo: '14 dias, contados da primeira abertura. Sem cartão e sem login.',
+    resumo: '14 dias, contados da primeira abertura. Sem cartão: só um cadastro curto, e o link chega no seu e-mail.',
     itens: ['Todos os recursos do dev.kit', 'Catálogo básico atualizado', 'Reinstalar não reinicia o prazo'],
   },
   {
@@ -879,7 +879,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'Como funciona o teste grátis?',
     resposta:
-      'Baixe o dev.kit sem cadastro: os 14 dias contam da primeira abertura e ficam registrados também no servidor, então reinstalar não reinicia o prazo.',
+      'Faça um cadastro curto (nome e e-mail) e enviamos o link de download para o seu e-mail. Os 14 dias contam da primeira abertura e ficam registrados também no servidor, então reinstalar não reinicia o prazo.',
   },
   {
     pergunta: 'Como compro só para mim?',

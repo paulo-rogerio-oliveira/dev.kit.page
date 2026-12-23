@@ -36,4 +36,14 @@
     <EmbeddedResource Include="..\..\scripts\sqlserver\*.sql" LogicalName="sqlserver/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!--
+    A documentação por tópico (projeto new-direction, item 6): a cópia do dev.kit.docs num commit fixo (api/documentacao,
+    fonte.json diz qual), embutida na publicação e servida só com login por GET /api/docs. Ver docs/documentacao-por-topico.md.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\documentacao\fonte.json" LogicalName="documentacao/fonte.json" />
+    <EmbeddedResource Include="..\..\documentacao\topicos\indice.json" LogicalName="documentacao/topicos/indice.json" />
+    <EmbeddedResource Include="..\..\documentacao\topicos\**\*.md" LogicalName="documentacao/topicos/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

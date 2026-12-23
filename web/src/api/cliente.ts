@@ -13,6 +13,7 @@ import type {
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
+import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
 import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
 import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
@@ -315,14 +316,18 @@ export const api = {
   convidarGestor: (token: string, empresa: number, login: string) =>
     chamar<GestorCriado>(`/api/empresas/${empresa}/gestores`, { metodo: 'POST', corpo: { login }, token }),
 
-  // A versão do dev.kit (US #405): a última é anônima, e o zip também desde a US #425 (a reversão do login
-  // da US #405, com o trial de 14 dias).
+  // A versão do dev.kit (US #405): a última é anônima (os clientes antigos leem o campo). O zip EXIGE o login desde o
+  // new-direction (item 8), que reverte o download anônimo da US #425.
   ultimaVersao: () => chamar<VersaoDoDevKit>('/api/versoes/ultima'),
 
-  // O endereço ABSOLUTO do zip da última versão (US #467 · task #471), para o href do link: o alias permanente da
-  // API, e não o /{N}/download, para que a URL copiada continue valendo na próxima versão. Sem VITE_API_URL (a
-  // mesma origem), o endereço é completado pela página — o que se copia tem de colar em outra aba.
-  enderecoDoDownload: () => new URL(`${baseDaApi}/api/versoes/ultima/download`, window.location.href).href,
+  // O zip da última versão pelo alias permanente (US #467), baixado COM o token da sessão (new-direction, item 8): um link
+  // direto para a rota não levaria o Bearer, então o conteúdo vem pelo fetch e o salvarArquivo o entrega ao navegador.
+  baixarDevKit: (token: string) => baixar('/api/versoes/ultima/download', token, 'devkit.zip'),
+
+  // O cadastro curto de quem quer testar (new-direction, item 8): nome e e-mail; o link de download vai por e-mail, e a
+  // resposta é a mesma exista ou não o e-mail.
+  cadastrar: (nome: string, email: string, aceite: boolean) =>
+    chamar<Mensagem>('/api/conta/cadastro', { metodo: 'POST', corpo: { nome, email, aceite } }),
 
   // O catálogo (US #425): a vitrine pública do básico e o catálogo da empresa.
   vitrine: () => chamar<Vitrine>('/api/catalogo/base/vitrine'),
@@ -496,6 +501,12 @@ export const api = {
     chamar<UsuarioDoPlano>(`/api/usuarios/${usuario}/plano`, { metodo: 'PUT', corpo: { plano }, token }),
   alterarPrecos: (token: string, precos: { plano: PlanoDoUsuario; periodicidade: PeriodicidadeDoPlano; valor: number }[]) =>
     chamar<{ precos: PrecoDoPlano[] }>('/api/planos/precos', { metodo: 'PUT', corpo: { precos }, token }).then((r) => r.precos ?? []),
+
+  // A documentação por tópico (new-direction, item 6): só com login; o tópico fora do índice é 404.
+  indiceDaDocumentacao: (token: string, signal?: AbortSignal) =>
+    chamar<IndiceDaDocumentacao>('/api/docs/indice', { token, signal }),
+  topicoDaDocumentacao: (token: string, id: string, signal?: AbortSignal) =>
+    chamar<ConteudoDaDocumentacao>(rotaDoTopico(id), { token, signal }),
 
   // Os relatos (US #602): quem está logado relata e acompanha os seus; a gestão é do admin geral (todos) e do gestor (os
   // da empresa dele) — o dev recebe 403, e o relato de outra empresa é 404. O filtro de empresa só vale para o admin.

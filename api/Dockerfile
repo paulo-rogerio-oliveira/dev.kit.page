@@ -6,6 +6,8 @@ COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY src/ src/
 # Os scripts do Azure SQL vão embutidos na Infrastructure: a verificação do esquema na subida diz qual aplicar.
 COPY scripts/ scripts/
+# A documentação por tópico (o dev.kit.docs num commit fixo) também vai embutida: GET /api/docs a serve só com login.
+COPY documentacao/ documentacao/
 RUN dotnet publish src/DevKitPage.Api/DevKitPage.Api.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

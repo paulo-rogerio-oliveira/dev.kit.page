@@ -47,11 +47,11 @@ describe('Destinos e retorno seguro', () => {
     expect(recursoDoCaminho('/board')).toBe('controle-remoto');
   });
   it.each([
-    [tokenDoDev(), [['Trabalho', ['Projetos', 'Design', 'Remote control']], ['Conta', ['Minha conta']]]],
+    [tokenDoDev(), [['Trabalho', ['Projetos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]]],
     [tokenDoGestor(), [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
-      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]]],
+      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
     [tokenValido(), [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Relatos']],
-      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]]],
+      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
   ] as const)('agrupa o menu na ordem do perfil (%#), só com o que podeAbrir autoriza', (sessao, esperado) => {
     const menu = menuDaSessao(sessao);
     expect(menu.map(g => [g.titulo, g.destinos.map(d => d.nome)])).toEqual(esperado);
