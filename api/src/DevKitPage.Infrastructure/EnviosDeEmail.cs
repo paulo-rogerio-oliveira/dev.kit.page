@@ -175,7 +175,7 @@ public sealed class EnviosDeEmail(
                 return false;
             var registro = await db.EnviosDeEmail.AsNoTracking().Include(r => r.Usuario).SingleAsync(r => r.Id == id);
 
-            var (resultado, link) = await EnviarAsync(registro, inicio);
+            var (resultado, link, download) = await EnviarAsync(registro, inicio);
             var fim = Agora;
             if (resultado.Enviado)
             {
@@ -185,6 +185,13 @@ public sealed class EnviosDeEmail(
                 if (link is not null)
                     await db.LinksDeSenha.Where(l => l.UsuarioId == registro.UsuarioId && l.Id < link.Id && l.UsadoEmUtc == null)
                         .ExecuteUpdateAsync(s => s.SetProperty(l => l.UsadoEmUtc, fim));
+                if (download is not null)
+                {
+                    await db.LinksDeDownload.Where(l => l.Id == download.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.EnviadoEmUtc, fim));
+                    await db.LinksDeDownload.Where(l => l.UsuarioId == registro.UsuarioId && l.Id < download.Id && l.SubstituidoEmUtc == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(l => l.SubstituidoEmUtc, fim));
+                }
+
                 return true;
             }
 
@@ -206,23 +213,34 @@ public sealed class EnviosDeEmail(
         return false;
     }
 
-    private async Task<(ResultadoDoEnvioDeEmail Resultado, LinkDeSenha? Link)> EnviarAsync(RegistroDeEmail registro, DateTime agora)
+    private async Task<(ResultadoDoEnvioDeEmail Resultado, LinkDeSenha? Link, LinkDeDownload? Download)> EnviarAsync(RegistroDeEmail registro, DateTime agora)
     {
         if (registro.Tipo == TiposDeEmailV1.Teste)
-            return (await smtp.EnviarAsync(RegrasDoEmail.Teste(registro.Destinatario), CancellationToken.None), null);
+            return (await smtp.EnviarAsync(RegrasDoEmail.Teste(registro.Destinatario), CancellationToken.None), null, null);
 
         var usuario = registro.Usuario!;
         if (usuario.BloqueadoPeloAdmin)
-            return (ResultadoDoEnvioDeEmail.Falhou("A conta foi bloqueada pelo admin: o link não é enviado.", definitiva: true), null);
+            return (ResultadoDoEnvioDeEmail.Falhou("A conta foi bloqueada pelo admin: o link não é enviado.", definitiva: true), null, null);
         // Em Development o link relativo serve ao log; fora dele, um e-mail com link que não abre é pior que a falha visível.
         if (!RegrasDoEmail.SiteValido(conta.Value.UrlDoSite) && ambiente?.IsDevelopment() != true)
-            return (ResultadoDoEnvioDeEmail.Falhou("Conta:UrlDoSite não configurada: o link do e-mail não abriria."), null);
+            return (ResultadoDoEnvioDeEmail.Falhou("Conta:UrlDoSite não configurada: o link do e-mail não abriria."), null, null);
 
         var (token, hash) = RegrasDaConta.TokenDoLink();
-        var link = new LinkDeSenha { UsuarioId = usuario.Id, TokenHash = hash, CriadoEmUtc = agora, ExpiraEmUtc = agora.AddHours(conta.Value.HorasDoLink) };
+        var expira = agora.AddHours(conta.Value.HorasDoLink);
+        var link = new LinkDeSenha { UsuarioId = usuario.Id, TokenHash = hash, CriadoEmUtc = agora, ExpiraEmUtc = expira };
         db.LinksDeSenha.Add(link);
+        // O e-mail do cadastro leva também o link do download, com um token próprio: um não serve no lugar do outro.
+        var tokenDoDownload = string.Empty;
+        LinkDeDownload? download = null;
+        if (registro.Tipo == TiposDeEmailV1.Cadastro)
+        {
+            (tokenDoDownload, var hashDoDownload) = RegrasDaConta.TokenDoLink();
+            download = new LinkDeDownload { UsuarioId = usuario.Id, TokenHash = hashDoDownload, CriadoEmUtc = agora, ExpiraEmUtc = expira };
+            db.LinksDeDownload.Add(download);
+        }
+
         await db.SaveChangesAsync();
-        return (await smtp.EnviarAsync(RegrasDoEmail.ComLink(registro.Tipo, usuario, conta.Value, token), CancellationToken.None), link);
+        return (await smtp.EnviarAsync(RegrasDoEmail.ComLink(registro.Tipo, usuario, conta.Value, token, tokenDoDownload), CancellationToken.None), link, download);
     }
 
     private IQueryable<RegistroDeEmail> Minha(long id, string reserva)

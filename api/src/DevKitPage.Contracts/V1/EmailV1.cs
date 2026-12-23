@@ -6,7 +6,10 @@ public static class TiposDeEmailV1
     /// <summary><c>POST /api/conta/adesao</c>: o dev que entra na empresa pelo código.</summary>
     public const string Adesao = "adesao";
 
-    /// <summary><c>POST /api/conta/cadastro</c>: quem quer testar — o link da senha e o de baixar.</summary>
+    /// <summary>
+    /// <c>POST /api/conta/cadastro</c>: quem quer testar — o link da senha e o de baixar. É também o e-mail de quem pede outro
+    /// link de download (<c>POST /api/versoes/link</c> e <c>/link/reenviar</c>).
+    /// </summary>
     public const string Cadastro = "cadastro";
 
     /// <summary><c>POST /api/conta/link</c>: o link novo de definir a senha.</summary>

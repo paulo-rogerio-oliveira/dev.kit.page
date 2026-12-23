@@ -104,7 +104,7 @@ public sealed class EmailApiTests : IDisposable
         Assert.Equal(("nao-responda@site.test", "ana@solo.com", assunto), (carta.De, carta.Para, carta.Assunto));
         Assert.Contains($"{ApiDeTeste.UrlDoSite}/definir-senha?token=", carta.Texto);
         Assert.Contains("Olá, Ana!", carta.Texto);
-        Assert.Equal(tipo == TiposDeEmailV1.Cadastro, carta.Texto.Contains($"{ApiDeTeste.UrlDoSite}/?baixar=1", StringComparison.Ordinal));
+        Assert.Equal(tipo == TiposDeEmailV1.Cadastro, carta.Texto.Contains($"{ApiDeTeste.UrlDoSite}/baixar?token=", StringComparison.Ordinal));
         await DefinirSenhaAsync(api, carta.Token);
 
         var envio = Assert.Single((await EstadoAsync(admin)).Envios.Itens);
@@ -381,8 +381,12 @@ public sealed class EmailApiTests : IDisposable
             _smtp.Modo = ModoDoSmtp.Aceita;
             Assert.Equal(1, await VoltaDoWorkerAsync(api));
 
-            var token = Assert.Single(_smtp.Cartas).Token;
+            var (token, doDownload) = (Assert.Single(_smtp.Cartas).Token, Assert.Single(_smtp.Cartas).TokenDoDownload);
             Assert.NotEmpty(token);
+            // As rotas do link também não o escrevem: o token vai no corpo, inclusive quando a rota falha (o GitHub fora do ar).
+            Assert.Equal(HttpStatusCode.OK, (await api.CreateClient().PostAsJsonAsync("/api/versoes/link/abrir", new TokenDoDownloadV1(doDownload))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await api.CreateClient().PostAsJsonAsync("/api/versoes/link/download", new TokenDoDownloadV1(doDownload))).StatusCode);
+            Assert.DoesNotContain(_logs.Linhas, l => l.Contains(doDownload, StringComparison.Ordinal) || l.Contains("/baixar?", StringComparison.Ordinal));
             Assert.DoesNotContain(_logs.Linhas, l => l.Contains("token=", StringComparison.OrdinalIgnoreCase)
                 || l.Contains("definir-senha?", StringComparison.Ordinal) || l.Contains(token, StringComparison.Ordinal));
         }

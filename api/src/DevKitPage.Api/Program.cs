@@ -69,6 +69,7 @@ app.MapearEmpresas();
 app.MapearUsuarios();
 app.MapearPlanos();
 app.MapearVersoes();
+app.MapearLinkDeDownload();
 app.MapearDemonstracoes();
 app.MapearCatalogoBase();
 app.MapearCatalogoDaEmpresa();

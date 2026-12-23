@@ -363,12 +363,13 @@ public static class RegrasDaConta
         => $"Enviamos o link de download para {Email(email)}. Ele vale {horas} horas.";
 
     /// <summary>
-    /// O link de BAIXAR do e-mail do cadastro: a landing com <c>?baixar=1</c>, que abre o "Baixar o dev.kit" — sem login, no
-    /// Entrar; logado, o download sai direto pelo botão. O zip continua exigindo o login (nada assinado vai no e-mail).
+    /// O link de BAIXAR do e-mail do cadastro (assinaturas-e-leads, item 4): a página <c>/baixar</c> do site com o token dela. Abrir
+    /// a página não baixa nada; o download sai do botão, que manda o token no corpo de <c>POST /api/versoes/link/download</c>.
     /// </summary>
-    public static string LinkDoDownload(string urlDoSite) => $"{(urlDoSite ?? string.Empty).TrimEnd('/')}/?baixar=1";
+    public static string LinkDoDownload(string urlDoSite, string token)
+        => $"{(urlDoSite ?? string.Empty).TrimEnd('/')}/baixar?token={Uri.EscapeDataString(token)}";
 
-    /// <summary>O token do link de definir a senha (vai no e-mail) e o hash dele (vai para o banco) — a mesma geração da chave da máquina.</summary>
+    /// <summary>O token de um link do e-mail (vai na mensagem) e o hash dele (vai para o banco) — a mesma geração da chave da máquina.</summary>
     public static (string Token, string Hash) TokenDoLink() => ChaveDeMaquina.Gerar();
 
     /// <summary>O link do e-mail: a raiz do site (sem barra no fim) e o token na query.</summary>

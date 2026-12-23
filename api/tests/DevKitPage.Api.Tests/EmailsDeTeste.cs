@@ -34,6 +34,16 @@ public sealed partial class EmailsDeTeste : IEnvioDeEmail
         return Uri.UnescapeDataString(Token().Match(mensagem.Texto).Groups[1].Value);
     }
 
+    /// <summary>O token do ÚLTIMO link de baixar o teste mandado ao e-mail.</summary>
+    public string TokenDoDownloadPara(string email)
+    {
+        var mensagem = Mensagens.Last(m => string.Equals(m.Para, email, StringComparison.OrdinalIgnoreCase) && m.Texto.Contains("/baixar?token=", StringComparison.Ordinal));
+        return Uri.UnescapeDataString(TokenDoDownload().Match(mensagem.Texto).Groups[1].Value);
+    }
+
+    [GeneratedRegex(@"/baixar\?token=(\S+)")]
+    private static partial Regex TokenDoDownload();
+
     [GeneratedRegex(@"/definir-senha\?token=(\S+)")]
     private static partial Regex Token();
 }
