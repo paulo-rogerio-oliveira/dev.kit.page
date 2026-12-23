@@ -184,8 +184,10 @@ public sealed partial class PagamentosAsaasApiTests
         var somado = relogio.Hoje.AddDays(-10).AddMonths(1).AddMonths(1);
         Assert.Equal((somado, somado), (NoBancoRui(api).PagoAteUtc!.Value.Date, NoBancoRui(api).ProPagoAteUtc!.Value.Date));
 
+        // Cancelada, a licença segue até o fim do que foi pago (item 3); a compra nova reativa.
         NoBanco(api, db => db.Empresas.Where(e => e.Individual).ExecuteUpdate(s => s.SetProperty(e => e.AssinaturaCanceladaEmUtc, DateTime.UtcNow)));
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await RenovarAsync(rui)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await RenovarAsync(rui)).Status);
+        Assert.False((await rui.GetFromJsonAsync<ContaV1>("/api/conta"))!.AssinaturaAtiva);
         await ComprarAsync(api, PlanosV1.Pro, PlanosV1.Anual);
         Assert.Equal(HttpStatusCode.OK, (await RenovarAsync(rui)).Status);
         await ValeAsync(rui, admin, api, PlanosV1.Pro);

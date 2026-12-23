@@ -440,12 +440,15 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
   `TiposDeEmailV1` e em `RegrasDoEmail` (o assunto e o texto).
 - **Licenças** (`/api/licencas/renovar`): exige o JWT E o `X-Machine-Key`; emite a licença `DKL2` (Ed25519,
   `LicencaAssinada`, chave privada `Licencas:ChavePrivada` na app setting `Licencas__ChavePrivada`, sem Key Vault) de 30 dias, a partir do 7º dia da
-  atual; bloqueado, sem assento ou assinatura cancelada não renovam (`RecusaDaRenovacao`). O registro da
+  atual; bloqueado, sem assento ou assinatura cancelada não renovam (`RecusaDaRenovacao`) — na conta individual, a
+  cancelada renova até o fim do período pago. O registro da
   máquina com a impressão (`/api/maquinas/registrar`) devolve o TRIAL assinado, contado do primeiro registro
   daquela impressão.
 - **Pagamentos** (`/api/pagamentos`): o checkout da compra individual (simulado sem gateway configurado) e o
   webhook assinado (`X-Gateway-Assinatura: t=..,v1=hmac`, `RegrasDoGateway`), que cria a empresa individual
-  ou marca a assinatura cancelada.
+  ou marca a assinatura cancelada. Com o Asaas, a compra é uma assinatura (`IAssinaturas`, `/api/conta/assinatura`;
+  assinaturas-e-leads, item 3): o cartão é cobrado pelo Asaas, e o Pix, renovado por e-mail pelo `WorkerDeAssinaturas`. Quem
+  escreve na assinatura tranca antes a linha do usuário. Ver [pagamentos-asaas.md](pagamentos-asaas.md).
 
 Tabelas novas: migration `Us425CatalogoContaELicenca` e `api/scripts/sqlserver/Us425.sql`.
 

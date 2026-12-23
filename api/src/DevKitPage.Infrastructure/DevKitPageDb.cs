@@ -32,6 +32,10 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<LicencaEmitida> LicencasEmitidas => Set<LicencaEmitida>();
     public DbSet<EventoDePagamento> EventosDePagamento => Set<EventoDePagamento>();
     public DbSet<CompraDePagamento> ComprasDePagamento => Set<CompraDePagamento>();
+    public DbSet<Assinatura> Assinaturas => Set<Assinatura>();
+    public DbSet<FormaDaAssinatura> FormasDaAssinatura => Set<FormaDaAssinatura>();
+    public DbSet<AvisoDaAssinatura> AvisosDaAssinatura => Set<AvisoDaAssinatura>();
+    public DbSet<LinkDeRenovacao> LinksDeRenovacao => Set<LinkDeRenovacao>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
@@ -482,9 +486,60 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(c => c.UrlDoBoleto).HasMaxLength(500);
             // Vem depois, de api/scripts/sqlserver/PeriodoPago.sql, com as colunas do período pago em Usuarios.
             e.Property(c => c.Ativacao).HasMaxLength(20);
+            // As da assinatura vêm depois, de api/scripts/sqlserver/Assinaturas.sql. Sem chave estrangeira: a compra é o registro do
+            // que foi cobrado, e fica mesmo que a conta saia.
+            e.Property(c => c.CheckoutExterno).HasMaxLength(100);
+            e.Property(c => c.AssinaturaExterna).HasMaxLength(100);
             // O código é o que a tela consulta e o externalReference do webhook; a cobrança é o recurso do webhook sem ele.
             e.HasIndex(c => c.Codigo).IsUnique();
             e.HasIndex(c => c.CobrancaExterna);
+            e.HasIndex(c => c.AssinaturaExterna);
+            e.HasIndex(c => c.AssinaturaId);
+        });
+
+        // A assinatura e a renovação (assinaturas-e-leads, item 3). No Azure SQL vêm de api/scripts/sqlserver/Assinaturas.sql.
+        modelBuilder.Entity<Assinatura>(e =>
+        {
+            e.ToTable("Assinaturas");
+            e.Property(a => a.Plano).HasMaxLength(20);
+            e.Property(a => a.Periodicidade).HasMaxLength(20);
+            e.Property(a => a.Valor).HasPrecision(12, 2);
+            e.Property(a => a.Situacao).HasMaxLength(20);
+            e.Property(a => a.ClienteExterno).HasMaxLength(100);
+            e.Property(a => a.CanceladaPor).HasMaxLength(100);
+            e.Property(a => a.MotivoDoCancelamento).HasMaxLength(RegrasDaAssinatura.TamanhoMaximoDoMotivo);
+            e.Ignore(a => a.FormaAtiva);
+            e.HasIndex(a => a.UsuarioId).IsUnique();
+            e.HasIndex(a => new { a.Situacao, a.PeriodoAteUtc });
+            e.HasOne(a => a.Usuario).WithMany().HasForeignKey(a => a.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<FormaDaAssinatura>(e =>
+        {
+            e.ToTable("FormasDaAssinatura");
+            e.Property(f => f.Forma).HasMaxLength(20);
+            e.Property(f => f.AssinaturaExterna).HasMaxLength(100);
+            e.Property(f => f.FinalDoCartao).HasMaxLength(4);
+            e.Property(f => f.Compra).HasMaxLength(32);
+            // Uma forma ativa por assinatura; as encerradas são o histórico.
+            e.HasIndex(f => f.AssinaturaId).IsUnique().HasFilter("[FimEmUtc] IS NULL");
+            e.HasIndex(f => f.AssinaturaExterna);
+            e.HasOne(f => f.Assinatura).WithMany(a => a.Formas).HasForeignKey(f => f.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AvisoDaAssinatura>(e =>
+        {
+            e.ToTable("AvisosDaAssinatura");
+            e.Property(a => a.Tipo).HasMaxLength(20);
+            // É este índice que faz cada aviso sair uma vez por período.
+            e.HasIndex(a => new { a.AssinaturaId, a.PeriodoAteUtc, a.Tipo }).IsUnique();
+            e.HasOne<Assinatura>().WithMany().HasForeignKey(a => a.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<LinkDeRenovacao>(e =>
+        {
+            e.ToTable("LinksDeRenovacao");
+            e.Property(l => l.TokenHash).HasMaxLength(64);
+            e.HasIndex(l => l.TokenHash).IsUnique();
+            e.HasIndex(l => l.AssinaturaId);
+            e.HasOne(l => l.Assinatura).WithMany().HasForeignKey(l => l.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Os planos do usuário e os preços (projeto sync). No Azure SQL vêm de api/scripts/sqlserver/PlanosDoUsuario.sql.

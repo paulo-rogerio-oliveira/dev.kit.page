@@ -23,6 +23,27 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     /// <summary>Os clientes que já existem na conta: (id, cpfCnpj, e-mail).</summary>
     public List<(string Id, string CpfCnpj, string Email)> Clientes { get; } = [];
 
+    /// <summary>As cobranças criadas aqui, pelo id: o corpo que o Asaas devolveu. A removida sai.</summary>
+    public Dictionary<string, JsonObject> Cobrancas { get; } = [];
+
+    /// <summary>As assinaturas que existem no Asaas, pelo id; a removida sai, e a segunda remoção é 404.</summary>
+    public Dictionary<string, JsonObject> Assinaturas { get; } = [];
+
+    /// <summary>Quando definido, falha só os pedidos que ele aponta (o status), com o <see cref="CorpoDaFalha"/>.</summary>
+    public Func<Pedido, HttpStatusCode?>? FalhaEm { get; set; }
+
+    /// <summary>
+    /// A assinatura que o comprador contrata na página do cartão, no formato de docs.asaas.com/reference/retrieve-a-single-subscription.
+    /// </summary>
+    public void Contratar(string id, string cliente, decimal valor, string? referencia = null, string? checkout = null) => Assinaturas[id] = new JsonObject
+    {
+        ["object"] = "subscription", ["id"] = id, ["dateCreated"] = "2026-12-23", ["customer"] = cliente, ["paymentLink"] = null, ["billingType"] = "CREDIT_CARD",
+        ["cycle"] = "MONTHLY", ["value"] = valor, ["nextDueDate"] = "2027-01-23", ["endDate"] = null, ["description"] = "dev.kit Pro mensal", ["status"] = "ACTIVE",
+        ["discount"] = new JsonObject { ["value"] = 0, ["limitDate"] = null, ["dueDateLimitDays"] = 0, ["type"] = "FIXED" },
+        ["fine"] = new JsonObject { ["value"] = 0, ["type"] = "FIXED" }, ["interest"] = new JsonObject { ["value"] = 0, ["type"] = "PERCENTAGE" },
+        ["deleted"] = false, ["maxPayments"] = null, ["externalReference"] = referencia, ["checkoutSession"] = checkout, ["split"] = null,
+    };
+
     /// <summary>As chaves Pix da conta: (id, chave, tipo, status).</summary>
     public List<(string Id, string Chave, string Tipo, string Status)> ChavesPix { get; } = [];
 
@@ -65,13 +86,21 @@ public sealed class AsaasDeMentira : HttpMessageHandler
             throw new HttpRequestException("Conexão recusada (teste).");
         if (Falha is { } falha)
             return Resposta(falha, CorpoDaFalha);
+        if (FalhaEm?.Invoke(pedido) is { } soEsta)
+            return Resposta(soEsta, CorpoDaFalha);
 
         var partes = rota.Split('/');
         return (pedido.Metodo, partes) switch
         {
             ("GET", ["customers"]) => ListarClientes(request.RequestUri),
             ("POST", ["customers"]) => CriarCliente(pedido.Json!),
+            ("PUT", ["customers", var id]) => Ok(new JsonObject { ["object"] = "customer", ["id"] = id, ["notificationDisabled"] = pedido.Json!["notificationDisabled"]!.GetValue<bool>() }),
             ("POST", ["payments"]) => CriarCobranca(pedido.Json!),
+            ("GET", ["payments"]) => ListarCobrancas(request.RequestUri),
+            ("DELETE", ["payments", var id]) => Remover(Cobrancas, id),
+            ("POST", ["checkouts"]) => CriarCheckout(pedido.Json!),
+            ("GET", ["subscriptions", var id]) => Achar(Assinaturas, id) is { } assinatura ? Ok(assinatura) : NaoAchado(),
+            ("DELETE", ["subscriptions", var id]) => Remover(Assinaturas, id),
             ("GET", ["payments", _, "pixQrCode"]) => PixFalha
                 ? Resposta(HttpStatusCode.BadRequest, """{"errors":[{"code":"invalid_action","description":"Não há chave Pix ativa."}]}""")
                 : Ok(new JsonObject { ["encodedImage"] = ImagemDoQr, ["payload"] = CopiaECola, ["expirationDate"] = "2026-12-21 23:59:59" }),
@@ -110,15 +139,54 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     {
         var id = $"pay_{Interlocked.Increment(ref _sequencia):D6}";
         var boleto = corpo["billingType"]!.GetValue<string>() == "BOLETO";
-        return Ok(new JsonObject
+        var criada = new JsonObject
         {
             ["object"] = "payment", ["id"] = id, ["customer"] = corpo["customer"]!.GetValue<string>(), ["status"] = "PENDING",
             ["billingType"] = corpo["billingType"]!.GetValue<string>(), ["value"] = corpo["value"]!.GetValue<decimal>(),
             ["dueDate"] = corpo["dueDate"]!.GetValue<string>(), ["externalReference"] = corpo["externalReference"]?.GetValue<string>(),
             ["invoiceUrl"] = $"https://sandbox.asaas.com/i/{id}",
             ["bankSlipUrl"] = boleto ? $"https://sandbox.asaas.com/b/pdf/{id}" : null,
+        };
+        lock (_pedidos)
+            Cobrancas[id] = criada;
+        return Ok(criada);
+    }
+
+    private HttpResponseMessage ListarCobrancas(Uri url)
+    {
+        var referencia = System.Web.HttpUtility.ParseQueryString(url.Query)["externalReference"];
+        JsonNode[] achadas;
+        lock (_pedidos)
+            achadas = Cobrancas.Values.Where(c => c["externalReference"]?.GetValue<string>() == referencia).Select(c => c.DeepClone()).ToArray();
+        return Ok(new JsonObject { ["object"] = "list", ["hasMore"] = false, ["totalCount"] = achadas.Length, ["limit"] = 10, ["offset"] = 0, ["data"] = new JsonArray(achadas) });
+    }
+
+    /// <summary>A página do cartão, no formato de docs.asaas.com/reference/create-new-checkout.</summary>
+    private HttpResponseMessage CriarCheckout(JsonNode corpo)
+    {
+        var id = $"5bfa8bd6-0000-4000-8000-{Interlocked.Increment(ref _sequencia):D12}";
+        return Ok(new JsonObject
+        {
+            ["id"] = id, ["link"] = $"https://sandbox.asaas.com/checkoutSession/show?id={id}", ["status"] = "ACTIVE",
+            ["minutesToExpire"] = corpo["minutesToExpire"]!.GetValue<int>(), ["billingTypes"] = corpo["billingTypes"]!.DeepClone(),
+            ["chargeTypes"] = corpo["chargeTypes"]!.DeepClone(), ["callback"] = corpo["callback"]!.DeepClone(), ["items"] = corpo["items"]!.DeepClone(),
+            ["subscription"] = corpo["subscription"]!.DeepClone(), ["externalReference"] = corpo["externalReference"]!.GetValue<string>(),
         });
     }
+
+    private JsonObject? Achar(Dictionary<string, JsonObject> onde, string id)
+    {
+        lock (_pedidos)
+            return onde.GetValueOrDefault(id);
+    }
+
+    private HttpResponseMessage Remover(Dictionary<string, JsonObject> onde, string id)
+    {
+        lock (_pedidos)
+            return onde.Remove(id) ? Ok(new JsonObject { ["deleted"] = true, ["id"] = id }) : NaoAchado();
+    }
+
+    private static HttpResponseMessage NaoAchado() => Resposta(HttpStatusCode.NotFound, """{"errors":[{"code":"not_found","description":"Não encontrado."}]}""");
 
     private HttpResponseMessage CriarChave(JsonNode corpo)
     {

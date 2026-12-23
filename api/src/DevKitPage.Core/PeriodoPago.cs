@@ -63,7 +63,10 @@ public static class RegrasDoPeriodoPago
 
     /// <summary>O plano que vale agora para o usuário, com o que ele libera.</summary>
     public static PlanoDoUsuario DoUsuario(Usuario usuario, DateTimeOffset agora, int diasDeTolerancia)
-        => new(usuario.Id, Vigente(usuario.Plano, usuario.ProPagoAteUtc, usuario.PagoAteUtc, agora, diasDeTolerancia), usuario.EhAdmin);
+        => new(usuario.Id, Vigente(usuario.Plano, usuario.ProPagoAteUtc, usuario.PagoAteUtc, agora, Tolerancia(usuario.RenovacaoEncerrada, diasDeTolerancia)), usuario.EhAdmin);
+
+    /// <summary>A tolerância que vale: nenhuma para quem cancelou ou foi estornado, porque não há pagamento atrasado a esperar.</summary>
+    public static int Tolerancia(bool renovacaoEncerrada, int diasDeTolerancia) => renovacaoEncerrada ? 0 : diasDeTolerancia;
 
     public static DateTime ComTolerancia(DateTime fim, int diasDeTolerancia) => fim.AddDays(Math.Max(0, diasDeTolerancia));
 
@@ -94,11 +97,14 @@ public static class RegrasDoPeriodoPago
     /// </summary>
     /// <param name="empresa">A empresa individual do usuário ANTES da compra; nula na conta de teste.</param>
     /// <param name="anteriores">As compras pagas antes de o período ser gravado: o que resta delas não se perde.</param>
-    public static void Aplicar(Usuario usuario, Empresa? empresa, string plano, string periodicidade, DateTime agora, IEnumerable<CompraDePagamento> anteriores)
+    /// <param name="inicio">De quando o período novo conta (<see cref="RegrasDaAssinatura.InicioDaRenovacao"/>); nulo, de agora.</param>
+    public static void Aplicar(
+        Usuario usuario, Empresa? empresa, string plano, string periodicidade, DateTime agora, IEnumerable<CompraDePagamento> anteriores, DateTime? inicio = null)
     {
+        usuario.RenovacaoEncerrada = false;
         var doAdmin = ProDoAdmin(usuario, empresa);
         var atual = usuario.PagoAteUtc is null ? PeriodoPago.Das(anteriores) : new PeriodoPago(usuario.ProPagoAteUtc, usuario.PagoAteUtc);
-        var novo = atual.Somar(plano, periodicidade, agora);
+        var novo = atual.Somar(plano, periodicidade, inicio ?? agora);
         usuario.PagoAteUtc = novo.AteUtc;
         // O Pro sem fim conhecido e sem compra registrada que diga qual é continua como está: é da lista do admin.
         var proDesconhecido = plano != PlanosV1.Pro && usuario.Plano == PlanosV1.Pro && novo.ProAteUtc is null;

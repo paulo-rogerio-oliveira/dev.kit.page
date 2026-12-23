@@ -1,13 +1,16 @@
-# Pagamento pelo Asaas (Pix, boleto e cartão)
+# Pagamento pelo Asaas (Pix e cartão)
 
 O dev.kit.page cobra a compra individual (plano Básico ou Pro, mensal ou anual) pelo [Asaas](https://docs.asaas.com/docs).
-O fluxo segue o do próprio Asaas: **cliente → cobrança → pagamento → webhook → conta ativa**.
+A compra vira uma **assinatura** (assinaturas-e-leads, item 3), renovada de um jeito em cada forma:
 
-- **Pix** e **boleto** aparecem no próprio site: o QR Code com o copia-e-cola, e a linha digitável com o PDF.
-- O **cartão** é pago na página hospedada do Asaas (a `invoiceUrl` da cobrança). Os dados do cartão não passam pela API,
-  então o dev.kit.page fica fora do escopo PCI.
-- A cobrança é **avulsa por período** e usa o preço gravado pelo admin na aba Planos. A licença renova pelo login até
-  o fim do período pago. A assinatura recorrente do Asaas fica para depois.
+- **Cartão**: é uma assinatura **do Asaas**, contratada na página dele (o Asaas Checkout). O Asaas cobra sozinho a cada período. Os
+  dados do cartão não passam pela API nem pelo log, então o dev.kit.page fica fora do escopo PCI.
+- **Pix**: é o Pix de sempre, uma cobrança avulsa com QR Code e copia-e-cola no próprio site. Quem renova é o **site**: ele manda por
+  e-mail o link da cobrança de cada período. Não usa o Pix Automático nem o `POST /v3/subscriptions`.
+- O **boleto saiu da venda** (decisão de 23/12/2026): a compra nova com ele é recusada, mesmo que a configuração o liste. O já emitido
+  continua reconhecido: pago depois, ele ativa a conta, e segue no histórico do admin.
+- O preço é o gravado pelo admin na aba Planos **na hora da compra**. A mudança de preço vale só para compras novas: a renovação cobra
+  o valor contratado.
 - **Sem a chave de API, o checkout continua SIMULADO**, exatamente como antes. É o modo de desenvolvimento e do e2e.
 
 ## Configuração (seção `Pagamentos:Asaas`)
@@ -17,10 +20,16 @@ O fluxo segue o do próprio Asaas: **cliente → cobrança → pagamento → web
 | `ApiKey` | A chave de API do Asaas (o header `access_token`). As de sandbox começam com `$aact_hmlg_`, as de produção com `$aact_prod_` | **Segredo**: app setting `Pagamentos__Asaas__ApiKey` do App Service (ou referência ao Key Vault); em desenvolvimento, `dotnet user-secrets` |
 | `TokenDoWebhook` | O token que o Asaas manda no header `asaas-access-token` de cada webhook (o `authToken` do cadastro do webhook: 32 a 255 caracteres, sem espaços e diferente da chave de API) | **Segredo**: `Pagamentos__Asaas__TokenDoWebhook` |
 | `BaseUrl` | A URL da API v3. O padrão é `https://api-sandbox.asaas.com/v3` (sandbox); a produção é `https://api.asaas.com/v3` | App setting comum |
-| `Formas` | Os `billingType` habilitados, separados por vírgula: `PIX,BOLETO,CREDIT_CARD` (o padrão) | App setting comum |
+| `Formas` | Os `billingType` habilitados, separados por vírgula: `PIX,CREDIT_CARD` (o padrão). O `BOLETO` é ignorado | App setting comum |
 | `DiasDeVencimento` | Quantos dias, contados de hoje no horário de Brasília, até o vencimento da cobrança (padrão 3) | App setting comum |
+| `MinutosDoCheckout` | Por quantos minutos a página do cartão vale (padrão 60; o Asaas aceita de 10 a 1440) | App setting comum |
 | `TimeoutSegundos` | O tempo máximo de cada chamada ao Asaas (padrão 30, limitado entre 5 e 120) | App setting comum |
 | `UserAgent` | O `User-Agent` das chamadas (padrão `dev.kit.page/1.0`). O Asaas exige esse header nas contas criadas a partir de 13/06/2024 | App setting comum |
+
+A renovação do Pix fica na seção `Renovacao`: `DiasDoAviso` (o primeiro aviso, 5 dias antes; 0 o desliga), `DiasDoLink` (por quantos
+dias o link do e-mail vale, 30) e `IntervaloMinutos` (de quantos em quantos minutos a rotina roda, 5; de 1 a 60). O último aviso sai no
+fim de `Licencas:ToleranciaDoPagamentoDias` (3). O cartão precisa do `Conta:UrlDoSite`, para onde o Asaas devolve o comprador: sem
+ele, o checkout do cartão responde 503.
 
 **Os segredos nunca entram no repositório, num log ou numa resposta.** Nenhum `appsettings*.json` versionado tem a
 `ApiKey` ou o `TokenDoWebhook`, e o teste `Nenhuma_chave_do_asaas_no_repositorio` reprova uma chave real em qualquer
@@ -59,7 +68,10 @@ Asaas, que a API devolve como 502 com a mensagem acima. Por isso o padrão é o 
    - **Token de autenticação**: o mesmo valor de `Pagamentos:Asaas:TokenDoWebhook`;
    - **Tipo de envio**: *sequencial* (`SEQUENTIALLY`), que preserva a ordem dos eventos;
    - **Eventos de cobrança**: pelo menos `PAYMENT_RECEIVED`, `PAYMENT_CONFIRMED`, `PAYMENT_OVERDUE`, `PAYMENT_REFUNDED` e
-     `PAYMENT_DELETED`. Os outros eventos são aceitos, registrados e ignorados.
+     `PAYMENT_DELETED`, e as recusas do cartão, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e `PAYMENT_REPROVED_BY_RISK_ANALYSIS`;
+   - **Eventos de assinatura**: `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_INACTIVATED` e `SUBSCRIPTION_DELETED`;
+   - **Eventos de checkout**: `CHECKOUT_PAID`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`.
+     Os outros eventos são aceitos, registrados e ignorados.
 2. O cadastro também pode ser feito pela API (`POST /v3/webhooks`, com `authToken`). Não há rota nossa para isso: o token é
    um segredo do desenvolvedor.
 3. Confira com um checkout no sandbox e a simulação do pagamento pelo admin. A compra deve passar a `paga`, e a conta do
@@ -77,26 +89,28 @@ sem `id` e `event`, recebe **400**.
    Depois:
    - **cliente**: busca o cliente pelo CPF/CNPJ (`GET /v3/customers?cpfCnpj=`). Se não achar, busca pelo e-mail
      (`GET /v3/customers?email=`) e só o reaproveita quando o documento dele é o mesmo, para não cobrar outra pessoa. Se
-     ainda não houver cliente, cria um (`POST /v3/customers`, com `name`, `cpfCnpj`, `email`, `mobilePhone` e
-     `externalReference`);
-   - **cobrança**: cria a cobrança (`POST /v3/payments`) com o `billingType` da forma, o `value` gravado em `PrecosDosPlanos`
-     (um valor mandado pelo cliente é ignorado), o `dueDate`, a `description` e o `externalReference` igual ao **código da
-     compra**;
-   - **detalhes por forma**: no Pix, `GET /v3/payments/{id}/pixQrCode` (`encodedImage`, `payload`, `expirationDate`); no
-     boleto, `GET /v3/payments/{id}/identificationField` (`identificationField`) e a `bankSlipUrl` da cobrança; no cartão,
-     só a `invoiceUrl`. Se o QR ou a linha falharem (por exemplo, a conta sem chave Pix ativa), a compra segue com a
-     `invoiceUrl`, que também mostra o Pix e o boleto;
+     ainda não houver cliente, cria um (`POST /v3/customers`, com `name`, `cpfCnpj`, `email`, `mobilePhone`,
+     `externalReference` e `notificationDisabled`, porque quem avisa é o site; o cliente que esta API criou antes tem os avisos do
+     Asaas desligados na compra seguinte, por `PUT /v3/customers/{id}`);
+   - **Pix**: cria a cobrança (`POST /v3/payments`) com o `value` gravado em `PrecosDosPlanos` (um valor mandado pelo cliente é
+     ignorado), o `dueDate`, a `description` e o `externalReference` igual ao **código da compra**, e busca o QR em
+     `GET /v3/payments/{id}/pixQrCode` (`encodedImage`, `payload`, `expirationDate`). Se o QR falhar (por exemplo, a conta sem
+     chave Pix ativa), a compra segue com a `invoiceUrl`, que também mostra o Pix;
+   - **cartão**: cria a página (`POST /v3/checkouts`) com `billingTypes: ["CREDIT_CARD"]`, `chargeTypes: ["RECURRENT"]`, o `cycle` da
+     periodicidade, o `nextDueDate` de hoje e o código da compra no `externalReference`. O comprador digita o cartão lá;
    - grava a compra **pendente** em `ComprasDePagamento`.
 2. **Acompanhamento** (`GET /api/pagamentos/compras/{codigo}`): a situação da compra para a tela consultar a cada
    intervalo. A situação é atualizada pelo webhook.
 3. **Webhook** (`POST /api/pagamentos/asaas/webhook`): o `id` do evento é gravado em `EventosDePagamento` (índice único) na
    mesma transação do efeito, então o reenvio não duplica nada. A compra é achada pelo `externalReference` ou, sem ele,
-   pelo id da cobrança.
+   pelo id da cobrança; a do cartão, também pela assinatura (a seção da assinatura, abaixo).
    - `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED` levam a compra a `paga` e **ativam o plano comprado** na conta do e-mail, até o
      fim do período (a seção seguinte). O cartão manda `CONFIRMED` e depois `RECEIVED`, e só o primeiro ativa, mesmo que os
      dois cheguem ao mesmo tempo.
    - `PAYMENT_OVERDUE` leva a compra a `vencida`, `PAYMENT_REFUNDED` a `estornada` e `PAYMENT_DELETED` a `cancelada`.
-     Nenhum dos três cria conta. A licença continua seguindo a renovação pelo login.
+     Nenhum dos três cria conta. O estorno, feito no painel do Asaas, tira o período daquela compra. Se ela é da forma que renova
+     hoje (a que a contratou ou uma renovação dela), também cancela a assinatura. A compra que outra já substituiu pode ser
+     estornada: a assinatura nova segue ativa.
 4. **Admin** (somente o papel admin):
    - ver o ambiente: o modo, a URL e se a chave e o token estão configurados, sem os valores;
    - listar as chaves Pix da conta (`GET /v3/pix/addressKeys`) e criar a aleatória (`POST /v3/pix/addressKeys` com
@@ -135,6 +149,54 @@ sem `id` e `event`, recebe **400**.
   quando iria o período delas, e decide pela licença (`PUT /api/usuarios/{id}/licenca`) e pelo plano
   (`PUT /api/usuarios/{id}/plano`). Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
 
+### A assinatura (assinaturas-e-leads, item 3)
+
+Há **uma assinatura por usuário** (`Assinaturas`): o plano, a periodicidade, o valor contratado, o período pago e a situação (`ativa`,
+`vencida` ou `cancelada`). Ela tem **uma forma ativa** (`FormasDaAssinatura`), e as anteriores ficam no histórico. Assinar de novo usa a
+mesma linha. As compras de antes desta versão valem pelo período pago e **não** viram assinatura.
+
+**Cartão.** O pagamento na página do Asaas cria a assinatura lá, e cada cobrança dela chega pelo webhook:
+
+- a ligação entre a assinatura do Asaas e a compra é feita, nesta ordem, pelo id já gravado, pelo `externalReference` e pela sessão do
+  checkout (`checkoutSession`), do evento ou de `GET /v3/subscriptions/{id}`. Se nada disso vier, vale o cliente com uma compra no
+  cartão do mesmo valor ainda sem assinatura, com um aviso no log;
+- a consulta que falha por credencial (401, 403), limite, demora ou queda responde **erro** ao webhook, e o Asaas reenvia o evento: a
+  compra paga não se perde. Só o 400 e o 404 são definitivos. Com a chave errada, os eventos esperam na fila do Asaas até ela ser
+  corrigida;
+- cada renovação vira uma compra própria, e é ela que só é paga uma vez: o `CONFIRMED` e o `RECEIVED` somam **um** período;
+- a cobrança que não passa (`PAYMENT_OVERDUE` ou as recusas do cartão) manda **um** e-mail por período, com a fatura para pagar e a conta
+  para trocar a forma. Ninguém conta com uma nova tentativa automática do Asaas.
+
+**Pix.** O `WorkerDeAssinaturas` roda a cada 5 minutos, e tudo o que ele já fez está no banco:
+
+- os três avisos saem 5 dias antes, no dia do vencimento e no último dia da tolerância, no horário de Brasília. O índice único de
+  `AvisosDaAssinatura` faz cada um sair uma vez por período, com reinício ou com duas instâncias. A API que ficou parada manda só o
+  último devido;
+- o link (`<site>/renovar?token=…`) dispensa o login. O banco guarda só o **hash** do token, e a resposta tem o plano, o valor, as
+  datas e o Pix, sem nome, e-mail nem documento;
+- a cobrança nasce na **primeira abertura** do link, ou no "Renovar agora" da conta, com o cliente do Asaas já gravado. É uma por
+  período: abrir de novo mostra a mesma. A vencida é trocada por outra e removida (`DELETE /v3/payments/{id}`);
+- paga com acesso (antes do vencimento ou na tolerância), a renovação soma a partir do fim do período atual, e os avisos que
+  faltavam não saem. Paga depois disso, conta a partir do pagamento;
+- sem pagamento até o fim da tolerância, a assinatura fica `vencida`. Pagar depois a reativa.
+
+**Cancelar** (`POST /api/conta/assinatura/cancelar`):
+
+- no cartão, primeiro `DELETE /v3/subscriptions/{id}`. Se o Asaas falhar, **nada é gravado** e a pessoa vê o motivo;
+- no Pix, os avisos param, os links deixam de valer e a cobrança em aberto é removida;
+- o acesso vai até o fim do período pago, **sem a tolerância** (não há atraso a esperar). Depois, a renovação da licença responde 402;
+- ficam gravados quando, por quem e o motivo opcional, e sai um e-mail com a data final;
+- a assinatura removida no painel do Asaas (`SUBSCRIPTION_DELETED` ou `SUBSCRIPTION_INACTIVATED`) marca o mesmo cancelamento aqui;
+- quem assina de novo e troca de forma tem a assinatura anterior do cartão removida no Asaas pela rotina, que tenta até conseguir.
+
+**A confirmar no sandbox** (a documentação não diz, ou se contradiz; nada disto foi testado contra o Asaas real no item 3):
+
+- qual campo do `SUBSCRIPTION_CREATED` e da cobrança liga a assinatura ao checkout (por isso os quatro caminhos acima);
+- o formato do `subscription.nextDueDate` do checkout: a referência diz `yyyy-MM-dd`, que é o usado, e o guia mostra data e hora;
+- se o `customer` é aceito no checkout (está no guia, e não no schema da referência) e se o item pode ir sem `imageBase64`;
+- se o `notificationDisabled` cala todos os e-mails do Asaas, inclusive os da assinatura no cartão;
+- qual evento chega quando o cartão é recusado na renovação. O `PAYMENT_OVERDUE` é o documentado.
+
 ### Endpoints do Asaas usados (documentação oficial)
 
 | Uso | Endpoint | Referência |
@@ -144,8 +206,18 @@ sem `id` e `event`, recebe **400**.
 | Criar cliente | `POST /v3/customers` | https://docs.asaas.com/reference/create-new-customer |
 | Criar cobrança | `POST /v3/payments` | https://docs.asaas.com/reference/create-new-payment |
 | QR Code Pix | `GET /v3/payments/{id}/pixQrCode` | https://docs.asaas.com/reference/get-qr-code-for-pix-payments |
-| Linha digitável | `GET /v3/payments/{id}/identificationField` | https://docs.asaas.com/reference/get-digitable-bill-line |
-| Fatura hospedada (cartão) | `invoiceUrl` da cobrança | https://docs.asaas.com/reference/create-new-payment |
+| Desligar os avisos do Asaas | `PUT /v3/customers/{id}` (`notificationDisabled`) | https://docs.asaas.com/reference/update-existing-customer |
+| Achar a cobrança pelo código da compra | `GET /v3/payments?externalReference=` | https://docs.asaas.com/reference/list-payments |
+| Remover a cobrança Pix | `DELETE /v3/payments/{id}` | https://docs.asaas.com/reference/delete-payment |
+| Página do cartão (Asaas Checkout) | `POST /v3/checkouts` | https://docs.asaas.com/reference/create-new-checkout, https://docs.asaas.com/docs/asaas-checkout |
+| Checkout com assinatura | `chargeTypes: ["RECURRENT"]`, `subscription` | https://docs.asaas.com/docs/checkout-with-subscription-recurring |
+| Endereço da página e retorno ao site | `link`, `callback` | https://docs.asaas.com/docs/checkout-link-and-customer-redirection |
+| Cliente no checkout | `customer` | https://docs.asaas.com/docs/how-to-provide-customer-data |
+| Consultar a assinatura | `GET /v3/subscriptions/{id}` | https://docs.asaas.com/reference/retrieve-a-single-subscription |
+| Cancelar a assinatura | `DELETE /v3/subscriptions/{id}` | https://docs.asaas.com/reference/remove-subscription |
+| Webhook das cobranças (`subscription`, recusas do cartão) | `PAYMENT_*` | https://docs.asaas.com/docs/payment-events |
+| Webhook das assinaturas | `SUBSCRIPTION_*` | https://docs.asaas.com/docs/subscription-events |
+| Webhook do checkout | `CHECKOUT_*` | https://docs.asaas.com/docs/checkout-events |
 | Chaves Pix | `GET` / `POST /v3/pix/addressKeys` | https://docs.asaas.com/reference/list-keys, https://docs.asaas.com/reference/create-a-key |
 | Webhook (eventos e corpo) | `PAYMENT_*` | https://docs.asaas.com/docs/webhook-para-cobrancas |
 | Webhook (token `asaas-access-token`) | — | https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook |
@@ -161,10 +233,10 @@ seguem o ProblemDetails, com o campo `codigo` quando há.
 ### `GET /api/pagamentos/configuracao` (anônima)
 
 ```json
-{ "simulado": false, "formas": ["pix", "boleto", "cartao"], "exigeDocumento": true }
+{ "simulado": false, "formas": ["pix", "cartao"], "exigeDocumento": true }
 ```
 
-No simulado, `simulado` é `true`, `formas` traz as três (a tela é a mesma) e `exigeDocumento` é `false`.
+No simulado, `simulado` é `true`, `formas` traz as duas (a tela é a mesma) e `exigeDocumento` é `false`.
 
 ### `POST /api/pagamentos/checkout` (anônima, limitada por IP)
 
@@ -175,7 +247,7 @@ No simulado, `simulado` é `true`, `formas` traz as três (a tela é a mesma) e 
 
 - `documento` é o CPF ou CNPJ, com ou sem pontuação. É obrigatório com o Asaas e conferido no simulado quando vem.
 - `telefone` é opcional, com 10 ou 11 dígitos.
-- `forma` é `pix`, `boleto` ou `cartao`. É obrigatória com o Asaas e ignorada no simulado.
+- `forma` é `pix` ou `cartao`. É obrigatória com o Asaas e ignorada no simulado, menos o `boleto`, que é recusado nos dois.
 
 Resposta **200**:
 
@@ -186,8 +258,8 @@ Resposta **200**:
   "boleto": null }
 ```
 
-- No **boleto**, `boleto` vem como `{ "linhaDigitavel", "url" (o PDF), "vencimento": "2026-12-21" }` e `pix` vem nulo.
-- No **cartão**, `pix` e `boleto` vêm nulos: redirecione para a `url` (a página do Asaas).
+- No **cartão**, `pix` vem nulo: abra a `url` (a página do Asaas Checkout), que vale por `MinutosDoCheckout`.
+- `boleto` vem sempre nulo. O campo fica pelo site publicado antes.
 - `pix` nulo numa compra Pix quer dizer que o Asaas não devolveu o QR: mostre a `url`.
 - No **simulado**, a resposta é a de antes (`url` = `/compra-concluida?simulado=1&plano=...&periodicidade=...`,
   `simulado: true`), sem `compra`.
@@ -198,10 +270,11 @@ Recusas:
 |---|---|---|
 | 400 | — | E-mail, plano, periodicidade, nome ou telefone inválidos |
 | 400 | `documento-invalido` | CPF/CNPJ ausente (com o Asaas) ou com dígito errado |
-| 400 | `forma-desabilitada` | Forma ausente, desconhecida ou fora de `Pagamentos:Asaas:Formas` |
+| 400 | `forma-desabilitada` | Forma ausente, desconhecida ou fora de `Pagamentos:Asaas:Formas`; o `boleto`, sempre |
 | 409 | `preco-indefinido` | O admin ainda não gravou o preço do plano e da periodicidade |
 | 429 | — | Limite por IP |
 | 502 | `gateway-indisponivel` | O Asaas recusou o pedido ou não respondeu. A mensagem diz o porquê, sem a chave |
+| 503 | `gateway-nao-configurado` | Cartão sem o `Conta:UrlDoSite` |
 
 ### `GET /api/pagamentos/compras/{codigo}` (anônima pelo código aleatório de 32 hexadecimais)
 
@@ -215,6 +288,49 @@ Recusas:
   para em `paga`, que é quando a compra foi tratada e o e-mail com o resultado foi enviado.
 - A resposta não traz e-mail, nome nem documento.
 - Uma compra que não existe recebe **404**.
+- A compra de uma renovação vem sem `urlDaFatura`: a página da fatura mostra quem paga.
+
+### `GET /api/conta`, campo `assinatura` (a do próprio usuário)
+
+```json
+{ "situacao": "ativa", "plano": "pro", "periodicidade": "mensal", "valor": 49.90, "forma": "pix", "acessoAte": "2027-01-23T23:59:59Z",
+  "proximaCobranca": "2027-01-23", "finalDoCartao": null, "canceladaEm": null, "cobrancaEnviadaEm": "...", "proximoAvisoEm": "2027-01-23" }
+```
+
+Nulo em quem não tem assinatura. `situacao` é `ativa`, `vencida` ou `cancelada`, e `acessoAte` é o fim do período pago, sem a tolerância.
+`proximaCobranca` é nula na cancelada e na vencida. `finalDoCartao` só vem quando o Asaas o informa.
+
+### `POST /api/conta/assinatura/cancelar` (com login)
+
+Corpo opcional: `{ "motivo": "..." }`, até 500 caracteres. Responde **200** com a assinatura (o mesmo formato de `GET /api/conta`), e
+repetir devolve o mesmo, sem outro e-mail. A rota não recebe número de assinatura: é sempre a de quem está logado.
+
+| Status | Código | Quando |
+|---|---|---|
+| 404 | `sem-assinatura` | O usuário não tem assinatura |
+| 409 | `assinatura-em-confirmacao` | O cartão acabou de ser contratado, e o Asaas ainda não informou a assinatura |
+| 502 | `gateway-indisponivel` | O Asaas não confirmou: **nada foi cancelado**, e a mensagem diz o motivo |
+
+### `POST /api/conta/assinatura/renovar` (com login) e `POST /api/pagamentos/renovacao/abrir` (anônima, limitada por IP)
+
+A segunda recebe `{ "token": "..." }`, o do link do e-mail, **no corpo**: o endereço que chega ao log não leva o token, e o leitor de
+e-mail que segue o link não gera cobrança. As duas respondem **200**:
+
+```json
+{ "situacao": "aberta", "plano": "pro", "periodicidade": "mensal", "valor": 49.90, "acessoAte": "2027-01-23", "novoAcessoAte": "2027-02-23",
+  "compra": "3f2a...", "vencimento": "2027-01-23", "pix": { "qrCodeBase64": "iVBOR...", "copiaECola": "00020101...", "expiraEm": null } }
+```
+
+Com `situacao: "paga"`, o período do link já foi pago: só o plano, o valor e o `acessoAte`. Acompanhe o pagamento por
+`GET /api/pagamentos/compras/{compra}`.
+
+| Status | Código | Quando |
+|---|---|---|
+| 404 | `link-invalido` | O token não existe ou foi adulterado |
+| 410 | `link-vencido` | Passou a validade do link (`Renovacao:DiasDoLink`) |
+| 410 | `link-cancelado` | A assinatura foi cancelada, ou renova no cartão |
+| 404 / 409 | `sem-assinatura` / `assinatura-cancelada`, `renova-no-cartao` | As recusas da rota com login |
+| 502 | `gateway-indisponivel` | O Asaas não gerou o Pix agora |
 
 ### `POST /api/pagamentos/asaas/webhook` (o Asaas; header `asaas-access-token`)
 
@@ -233,7 +349,10 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 Sem a chave configurada, as chaves Pix e a simulação respondem **503** `gateway-nao-configurado`. Quando o Asaas recusa
 ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhecida na simulação recebe **404**.
 
-## O site (item 2)
+## O site (item 2 do pagamento-asaas)
+
+A tela ainda é a de antes da assinatura: a compra sem boleto e a página `/renovar` são do item 6 de assinaturas-e-leads, e a
+assinatura em `/conta`, do item 7.
 
 - **`/comprar`** lê `GET /api/pagamentos/configuracao`. Com o Asaas, pede o nome, o e-mail, o **CPF ou CNPJ** (máscara e
   dígitos verificadores, inclusive o CNPJ alfanumérico — as mesmas regras da API em `web/src/pagamentos.ts`), o telefone
@@ -258,7 +377,9 @@ ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhec
   contra a API falsa (`web/e2e/servidor-pagamentos.mjs`, sem chamar o Asaas): `npx playwright test -c playwright.pagamentos.config.ts`,
   que grava as capturas em `web/test-results/pagamentos-asaas/`.
 
-## Validação ponta a ponta no sandbox (item 3)
+## Validação ponta a ponta no sandbox (item 3 do pagamento-asaas)
+
+É a validação da cobrança avulsa, de antes da assinatura: o boleto ainda era vendido, e o cartão usava a fatura hospedada.
 
 Feita em 19/12/2026 com a chave do sandbox cadastrada como segredo do dev.kit (exposta só como variável de ambiente da API
 local, nunca em arquivo), a API do branch rodando local com `Pagamentos:Asaas:BaseUrl` no sandbox e o site (`vite dev`)
@@ -307,5 +428,6 @@ criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
 
 A tabela `ComprasDePagamento` vem da migration `ComprasDePagamento` no SQLite e do script
 `api/scripts/sqlserver/ComprasDePagamento.sql` no Azure SQL. A coluna `Ativacao` e as datas do período em `Usuarios` vêm da
-migration `PeriodoPago` e do `PeriodoPago.sql`. Os scripts rodam no job `sql` do `main_devkit.yml` e do `develop_devkit.yml`. Ver
+migration `PeriodoPago` e do `PeriodoPago.sql`; as tabelas da assinatura, os links (só o hash) e as colunas dela nas compras, da
+migration `Assinaturas` e do `Assinaturas.sql`. Os scripts rodam no job `sql` do `main_devkit.yml` e do `develop_devkit.yml`. Ver
 [publicacao-azure.md](publicacao-azure.md).
