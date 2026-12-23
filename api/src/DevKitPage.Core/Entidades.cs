@@ -87,6 +87,12 @@ public sealed class Usuario
     /// <summary>O fim do Pro COMPRADO; nulo no Pro dado pelo admin, que não vence, e em quem não tem Pro.</summary>
     public DateTime? ProPagoAteUtc { get; set; }
 
+    /// <summary>
+    /// A assinatura foi cancelada ou estornada (assinaturas-e-leads, item 3): não há pagamento a esperar, e o acesso para no fim do
+    /// período pago, sem a tolerância do atraso. O próximo pagamento a desliga.
+    /// </summary>
+    public bool RenovacaoEncerrada { get; set; }
+
     /// <summary>Quando a pessoa definiu ou trocou a senha; nulo em quem ainda não o fez desde esta coluna.</summary>
     public DateTime? SenhaDefinidaEmUtc { get; set; }
 
@@ -99,7 +105,7 @@ public sealed class Usuario
 
 /// <summary>
 /// O preço de um plano numa periodicidade (projeto sync), em reais, gravado pelo admin. O checkout lê daqui — nunca do cliente
-/// —, e a mudança vale para as compras novas e a próxima renovação: a cobrança já feita (o aviso do gateway) não muda.
+/// —, e a mudança vale só para as compras novas: a assinatura renova pelo valor contratado (<see cref="Assinatura.Valor"/>).
 /// </summary>
 public sealed class PrecoDePlano
 {

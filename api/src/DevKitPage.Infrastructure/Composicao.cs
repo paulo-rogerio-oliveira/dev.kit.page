@@ -166,6 +166,9 @@ public static class Composicao
         // A licença por usuário na gestão do admin (US #687): o que a renovação acima respeita.
         servicos.AddScoped<ILicencasDosUsuarios, LicencasDosUsuarios>();
         servicos.AddScoped<IPagamentos, Pagamentos>();
+        // A assinatura (assinaturas-e-leads, item 3): cancelar, renovar pelo Pix e a rotina dos avisos.
+        servicos.Configure<OpcoesDaRenovacao>(configuracao.GetSection(OpcoesDaRenovacao.Secao));
+        servicos.AddScoped<IAssinaturas, Assinaturas>();
         // O gateway Asaas (pagamento-asaas): o HttpClient tipado com nome fixo (o teste troca o handler por este nome), sem
         // redirecionamento (o access_token não segue para outro host) e sem os loggers do HttpClient (a URL da busca de
         // cliente leva o CPF/CNPJ e o e-mail). A chave e o token do webhook são segredos (docs/pagamentos-asaas.md).

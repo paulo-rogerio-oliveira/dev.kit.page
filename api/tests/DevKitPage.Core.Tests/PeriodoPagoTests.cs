@@ -126,6 +126,12 @@ public sealed class PeriodoPagoTests
             Assert.False(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Basico)));
             Assert.True(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Pro)));
             Assert.False(EmVigor(doAdmin, empresa, fim.AddDays(4), Paga(PlanosV1.Pro)));
+
+            // Na tolerância só quem ainda vai renovar: a assinatura cancelada (item 3) para no fim do período pago.
+            Assert.True(EmVigor(doAdmin, empresa, fim.AddDays(2), Paga(PlanosV1.Pro)));
+            doAdmin.RenovacaoEncerrada = true;
+            Assert.True(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Pro)));
+            Assert.False(EmVigor(doAdmin, empresa, fim.AddDays(2), Paga(PlanosV1.Pro)));
         }
         Assert.False(EmVigor(Comprador(PlanosV1.Pro, por: "admin"), empresarial, Agora, Paga(PlanosV1.Pro)));
 

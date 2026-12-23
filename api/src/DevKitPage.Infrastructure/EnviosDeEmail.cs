@@ -24,7 +24,7 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 public sealed class EnviosDeEmail(
     DevKitPageDb db, IEnvioDeEmail smtp, IOptions<OpcoesDeEmail> opcoes, IOptions<OpcoesDaConta> conta, TimeProvider relogio,
-    ILogger<EnviosDeEmail> log, IHostEnvironment? ambiente = null) : IEnviosDeEmail
+    ILogger<EnviosDeEmail> log, IOptions<OpcoesDaRenovacao> renovacao, IOptions<OpcoesDeLicenca> licencas, IHostEnvironment? ambiente = null) : IEnviosDeEmail
 {
     /// <summary>Quantos envios uma volta do worker tenta: o resto fica para a próxima.</summary>
     private const int Lote = 20;
@@ -221,6 +221,8 @@ public sealed class EnviosDeEmail(
         var usuario = registro.Usuario!;
         if (registro.Tipo == TiposDeEmailV1.CompraSemAtivacao)
             return (await smtp.EnviarAsync(RegrasDoEmail.CompraSemAtivacao(usuario), CancellationToken.None), null, null);
+        if (registro.Tipo is TiposDeEmailV1.Cancelamento or TiposDeEmailV1.CartaoRecusado)
+            return (await EnviarDaAssinaturaAsync(registro.Tipo, usuario, agora), null, null);
         if (usuario.BloqueadoPeloAdmin)
             return (ResultadoDoEnvioDeEmail.Falhou("A conta foi bloqueada pelo admin: o link não é enviado.", definitiva: true), null, null);
         // Conferido a cada tentativa: quem definiu a senha enquanto o e-mail esperava recebe a confirmação, e não outro link.
@@ -229,6 +231,9 @@ public sealed class EnviosDeEmail(
         // Em Development o link relativo serve ao log; fora dele, um e-mail com link que não abre é pior que a falha visível.
         if (!RegrasDoEmail.SiteValido(conta.Value.UrlDoSite) && ambiente?.IsDevelopment() != true)
             return (ResultadoDoEnvioDeEmail.Falhou("Conta:UrlDoSite não configurada: o link do e-mail não abriria."), null, null);
+
+        if (TiposDeEmailV1.Renovacoes.Contains(registro.Tipo))
+            return (await EnviarRenovacaoAsync(registro.Tipo, usuario, agora), null, null);
 
         var (token, hash) = RegrasDaConta.TokenDoLink();
         var expira = agora.AddHours(conta.Value.HorasDoLink);
@@ -246,6 +251,44 @@ public sealed class EnviosDeEmail(
 
         await db.SaveChangesAsync();
         return (await smtp.EnviarAsync(RegrasDoEmail.ComLink(registro.Tipo, usuario, conta.Value, token, agora, tokenDoDownload), CancellationToken.None), link, download);
+    }
+
+    /// <summary>
+    /// O aviso da renovação do Pix. Conferido a cada tentativa: quem pagou ou cancelou enquanto o e-mail esperava não o recebe. Cada
+    /// tentativa leva um token novo, e os anteriores do mesmo período continuam valendo — todos abrem a mesma cobrança.
+    /// </summary>
+    private async Task<ResultadoDoEnvioDeEmail> EnviarRenovacaoAsync(string tipo, Usuario usuario, DateTime agora)
+    {
+        var assinatura = await db.Assinaturas.AsNoTracking().Include(a => a.Formas).FirstOrDefaultAsync(a => a.UsuarioId == usuario.Id);
+        if (assinatura is not { Situacao: SituacoesDaAssinaturaV1.Ativa, PeriodoAteUtc: { } fim, FormaAtiva.Forma: FormasDePagamentoV1.Pix }
+            || !await db.AvisosDaAssinatura.AnyAsync(a => a.AssinaturaId == assinatura.Id && a.PeriodoAteUtc == fim && a.Tipo == tipo))
+            return ResultadoDoEnvioDeEmail.Falhou("A assinatura foi renovada, cancelada ou venceu: o aviso não é mais enviado.", definitiva: true);
+
+        var (token, hash) = RegrasDaConta.TokenDoLink();
+        db.LinksDeRenovacao.Add(new LinkDeRenovacao
+        {
+            AssinaturaId = assinatura.Id, TokenHash = hash, PeriodoAteUtc = fim, CriadoEmUtc = agora, ExpiraEmUtc = agora.AddDays(renovacao.Value.ValidadeDoLinkDias),
+        });
+        await db.SaveChangesAsync();
+        return await smtp.EnviarAsync(
+            RegrasDoEmail.Renovacao(tipo, usuario, assinatura, conta.Value, token, licencas.Value.ToleranciaDoPagamentoDias), CancellationToken.None);
+    }
+
+    /// <summary>O cancelamento e o cartão recusado: sem token. O que deixou de ser verdade enquanto o e-mail esperava não sai.</summary>
+    private async Task<ResultadoDoEnvioDeEmail> EnviarDaAssinaturaAsync(string tipo, Usuario usuario, DateTime agora)
+    {
+        var assinatura = await db.Assinaturas.AsNoTracking().Include(a => a.Formas).FirstOrDefaultAsync(a => a.UsuarioId == usuario.Id);
+        var cancelada = assinatura?.Situacao == SituacoesDaAssinaturaV1.Cancelada;
+        if (tipo == TiposDeEmailV1.Cancelamento)
+            return cancelada
+                ? await smtp.EnviarAsync(RegrasDoEmail.AssinaturaCancelada(usuario, assinatura!, agora), CancellationToken.None)
+                : ResultadoDoEnvioDeEmail.Falhou("A assinatura voltou a valer: o aviso do cancelamento não é mais enviado.", definitiva: true);
+
+        var recusada = assinatura is null || cancelada ? null : await db.ComprasDePagamento.AsNoTracking()
+            .Where(c => c.AssinaturaId == assinatura.Id && c.Forma == FormasDePagamentoV1.Cartao).OrderByDescending(c => c.Id).FirstOrDefaultAsync();
+        return recusada is { Situacao: SituacoesDaCompraV1.Pendente or SituacoesDaCompraV1.Vencida }
+            ? await smtp.EnviarAsync(RegrasDoEmail.CartaoRecusado(usuario, assinatura!, conta.Value, recusada.UrlDaFatura, licencas.Value.ToleranciaDoPagamentoDias), CancellationToken.None)
+            : ResultadoDoEnvioDeEmail.Falhou("A renovação foi paga ou cancelada: o aviso do cartão não é mais enviado.", definitiva: true);
     }
 
     private IQueryable<RegistroDeEmail> Minha(long id, string reserva)

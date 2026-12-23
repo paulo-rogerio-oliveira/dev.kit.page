@@ -73,6 +73,40 @@ public sealed class FilasDoProTests
         Assert.Equal((ProvisaoV1.EventoPedido, "pagamento", (long?)fila.Id), (evento.Evento, evento.Autor, evento.RecursoId));
     }
 
+    /// <summary>
+    /// A assinatura (item 3): a renovação paga pede a fila de quem ficou sem, uma vez só; e o estorno, que tira o acesso na hora,
+    /// deixa a fila como está e não pede outra.
+    /// </summary>
+    [Fact]
+    public async Task A_renovacao_da_assinatura_pede_a_fila_que_falta_e_o_estorno_nao_a_apaga_nem_pede_outra()
+    {
+        await using var b = await BaseAsync();
+        await CompraAsync(b, "c1");
+        await SqlAsync(b, "UPDATE ComprasDePagamento SET Recorrente = 1");
+        await PagarAsync(b, "evt_c1", "c1");
+        await SqlAsync(b, "DELETE FROM RecursosProvisionados");
+
+        foreach (var renovacao in new[] { "c2", "c3" })
+        {
+            await CompraAsync(b, renovacao);
+            Assert.Equal(1, await SqlAsync(b, $"UPDATE ComprasDePagamento SET Recorrente = 1, AssinaturaId = (SELECT Id FROM Assinaturas) WHERE Codigo = '{renovacao}'"));
+            Assert.True(await PagarAsync(b, "evt_" + renovacao, renovacao));
+        }
+
+        var fila = Assert.Single(await FilasAsync(b)).Id;
+        var rui = await IdAsync(b);
+        Assert.True((await LiberacaoAsync(b, rui)).SoAFila);
+
+        foreach (var estornada in new[] { "c3", "c2", "c1" })
+            await PagarAsync(b, "evt_estorno_" + estornada, estornada, EventosDoAsaas.PagamentoEstornado);
+
+        Assert.False((await LiberacaoAsync(b, rui)).Liberada);
+        Assert.Equal(0, await ConferirAsync(b));
+        Assert.Equal(fila, Assert.Single(await FilasAsync(b)).Id);
+        await SqlAsync(b, "DELETE FROM RecursosProvisionados");
+        Assert.Equal(0, await ConferirAsync(b));
+    }
+
     [Theory]
     [InlineData("1")]
     [InlineData("2")]

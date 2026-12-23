@@ -531,13 +531,17 @@ public sealed class OpcoesDoAsaas
     public string TokenDoWebhook { get; set; } = string.Empty;
 
     /// <summary>
-    /// Os <c>billingType</c> habilitados, separados por vírgula: <c>PIX</c>, <c>BOLETO</c>, <c>CREDIT_CARD</c> (o padrão, as três).
-    /// Texto, e não lista, para a app setting <c>Pagamentos__Asaas__Formas</c> substituir o padrão em vez de somar a ele.
+    /// Os <c>billingType</c> habilitados, separados por vírgula: <c>PIX</c> e <c>CREDIT_CARD</c> (o padrão, os dois). Um
+    /// <c>BOLETO</c> que ainda esteja na configuração é ignorado: ele saiu da venda. Texto, e não lista, para a app setting
+    /// <c>Pagamentos__Asaas__Formas</c> substituir o padrão em vez de somar a ele.
     /// </summary>
-    public string Formas { get; set; } = "PIX,BOLETO,CREDIT_CARD";
+    public string Formas { get; set; } = "PIX,CREDIT_CARD";
 
     /// <summary>Em quantos dias, contados de hoje (horário de Brasília), a cobrança vence.</summary>
     public int DiasDeVencimento { get; set; } = 3;
+
+    /// <summary>Por quantos minutos a página do cartão (Asaas Checkout) fica aberta; o Asaas aceita de 10 a 1440.</summary>
+    public int MinutosDoCheckout { get; set; } = 60;
 
     /// <summary>O tempo máximo de cada chamada ao Asaas.</summary>
     public int TimeoutSegundos { get; set; } = 30;
@@ -547,6 +551,27 @@ public sealed class OpcoesDoAsaas
 
     /// <summary>O Asaas está ligado (há chave)? Sem ela, o checkout é o simulado.</summary>
     public bool Configurado => !string.IsNullOrWhiteSpace(ApiKey);
+}
+
+/// <summary>
+/// A renovação da assinatura pelo Pix (seção <c>Renovacao</c>, assinaturas-e-leads, item 3). O último aviso sai no fim da
+/// tolerância, que é a do acesso: <see cref="OpcoesDeLicenca.ToleranciaDoPagamentoDias"/>.
+/// </summary>
+public sealed class OpcoesDaRenovacao
+{
+    public const string Secao = "Renovacao";
+
+    /// <summary>Quantos dias antes do fim do período sai o primeiro aviso; 0 o desliga.</summary>
+    public int DiasDoAviso { get; set; } = 5;
+
+    /// <summary>Por quantos dias o link do e-mail abre a renovação, contados do envio: quem deixou vencer ainda paga por ele.</summary>
+    public int DiasDoLink { get; set; } = 30;
+
+    /// <summary>A validade que vale: a configurada, nunca menos de um dia.</summary>
+    public int ValidadeDoLinkDias => Math.Max(1, DiasDoLink);
+
+    /// <summary>De quantos em quantos minutos a rotina roda (1 a 60).</summary>
+    public int IntervaloMinutos { get; set; } = 5;
 }
 
 /// <summary>A base embarcada (seção <c>Banco</c>): o provider é configuração, não código.</summary>

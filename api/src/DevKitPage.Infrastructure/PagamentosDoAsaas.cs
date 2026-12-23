@@ -13,19 +13,19 @@ using Microsoft.Extensions.Options;
 namespace DevKitPage.Infrastructure;
 
 /// <summary>
-/// O checkout, o acompanhamento e o webhook do Asaas (pagamento-asaas — docs/pagamentos-asaas.md). O cliente é criado ou
-/// reaproveitado pelo CPF/CNPJ, a cobrança leva o código da compra no <c>externalReference</c> e o pagamento confirmado ativa a
-/// conta pela MESMA aprovação do aviso genérico (<see cref="AprovarAsync"/>), com a mesma idempotência por id do evento.
+/// O checkout e o acompanhamento do Asaas (pagamento-asaas — docs/pagamentos-asaas.md). O cliente é criado ou reaproveitado pelo
+/// CPF/CNPJ, e a cobrança Pix ou a página do cartão leva o código da compra no <c>externalReference</c>: o elo do webhook, que está
+/// em <c>PagamentosDasAssinaturas.cs</c>.
 /// </summary>
 public sealed partial class Pagamentos
 {
     public ConfiguracaoDoCheckoutV1 Configuracao()
     {
         var asaasLigado = opcoesDoAsaas.Value.Configurado;
-        // No simulado as três formas aparecem (a tela do e2e é a mesma da real); o checkout simulado ignora a forma.
+        // No simulado aparecem as mesmas formas da venda real; o checkout simulado não cobra nenhuma.
         return new ConfiguracaoDoCheckoutV1(
             Simulado: !asaasLigado && string.IsNullOrWhiteSpace(opcoes.Value.UrlDoCheckout),
-            Formas: asaasLigado ? RegrasDosPagamentos.FormasHabilitadas(opcoesDoAsaas.Value) : FormasDePagamentoV1.Todas,
+            Formas: asaasLigado ? RegrasDosPagamentos.FormasHabilitadas(opcoesDoAsaas.Value) : FormasDePagamentoV1.AVenda,
             ExigeDocumento: asaasLigado);
     }
 
@@ -39,40 +39,10 @@ public sealed partial class Pagamentos
             compra.Codigo, compra.Situacao, compra.Forma, compra.Plano, compra.Periodicidade, compra.Valor,
             DevKitPageDb.Utc(compra.CriadaEmUtc), compra.PagaEmUtc is { } paga ? DevKitPageDb.Utc(paga) : null,
             compra.Vencimento is { } dia ? DateOnly.FromDateTime(dia) : null,
-            Vazio(compra.UrlDaFatura), Vazio(compra.PixCopiaECola),
+            // A fatura do Asaas mostra quem paga: a renovação, que abre sem login pelo link do e-mail, não a leva.
+            compra.AssinaturaId is null ? Vazio(compra.UrlDaFatura) : null, Vazio(compra.PixCopiaECola),
             compra.LinhaDigitavel.Length > 0 ? new BoletoDaCompraV1(compra.LinhaDigitavel, Vazio(compra.UrlDoBoleto), compra.Vencimento is { } v ? DateOnly.FromDateTime(v) : null) : null);
     }
-
-    public Task<bool> ProcessarDoAsaasAsync(EventoDoAsaas evento, CancellationToken ct)
-        => RegistrarEventoAsync(evento.Id ?? string.Empty, evento.Event ?? string.Empty, async agora =>
-        {
-            if (evento.Payment is not { } cobranca)
-                return null;
-            var compra = await CompraDaCobrancaAsync(cobranca, ct);
-            if (compra is null)
-            {
-                // Uma cobrança que não é desta API (a mesma conta Asaas usada por outro sistema): registrada e ignorada.
-                log.LogInformation("Webhook do Asaas {Evento} da cobrança {Cobranca} sem compra correspondente: ignorado.", evento.Event, cobranca.Id);
-                return null;
-            }
-
-            // Tranca a compra e a relê: o CONFIRMED e o RECEIVED ao mesmo tempo são eventos diferentes da MESMA compra, e só um a paga.
-            await db.ComprasDePagamento.Where(c => c.Id == compra.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Situacao, c => c.Situacao), ct);
-            await db.Entry(compra).ReloadAsync(ct);
-            if (RegrasDosPagamentos.SituacaoDepoisDe(evento.Event ?? string.Empty, compra.Situacao) is not { } nova)
-                return null;
-            log.LogInformation("Compra {Compra}: {Antes} → {Depois} pelo {Evento}.", compra.Codigo, compra.Situacao, nova, evento.Event);
-            compra.Situacao = nova;
-            compra.AtualizadaEmUtc = agora;
-            if (nova != SituacoesDaCompraV1.Paga)
-                return null;
-
-            compra.PagaEmUtc = agora;
-            // O caminho de sempre: a conta (nova, de teste ou individual) no plano comprado até o fim do período, e o e-mail.
-            var aprovada = await AprovarAsync(new DadosDoAvisoV1(compra.Email, compra.Nome, compra.ClienteExterno, compra.Plano, compra.Periodicidade), agora, ct);
-            compra.Ativacao = aprovada?.Ativada == true ? AtivacoesDaCompraV1.Ativada : AtivacoesDaCompraV1.SemAtivacao;
-            return aprovada;
-        }, ct);
 
     /// <summary>O CPF/CNPJ (exigido com o Asaas, conferido se vier) e o telefone opcional; nula quando estão em ordem.</summary>
     private static ResultadoDoGateway<CheckoutCriadoV1>? ValidarDadosDeCobranca(CheckoutV1 pedido, bool exigir)
@@ -91,8 +61,14 @@ public sealed partial class Pagamentos
         var cfg = opcoesDoAsaas.Value;
         var forma = RegrasDosPagamentos.Forma(pedido.Forma);
         if (forma is null || !RegrasDosPagamentos.FormasHabilitadas(cfg).Contains(forma))
-            return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
-                $"Escolha a forma de pagamento: {string.Join(", ", RegrasDosPagamentos.FormasHabilitadas(cfg))}.", CodigosDePagamentoV1.FormaDesabilitada);
+            return FormaRecusada();
+        // O Asaas devolve o comprador do cartão ao site: sem o endereço dele, a página do cartão não abre.
+        if (forma == FormasDePagamentoV1.Cartao && !RegrasDoEmail.SiteValido(conta.Value.UrlDoSite))
+        {
+            log.LogError("Compra no cartão recusada: Conta:UrlDoSite não é uma URL http(s), e o Asaas Checkout exige os endereços de volta.");
+            return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.NaoConfigurado,
+                "O pagamento com cartão não está disponível agora. Use o Pix ou tente mais tarde.", CodigosDePagamentoV1.GatewayNaoConfigurado);
+        }
 
         var documento = RegrasDosPagamentos.Documento(pedido.Documento)!;
         var email = RegrasDaConta.Email(pedido.Email);
@@ -102,18 +78,19 @@ public sealed partial class Pagamentos
         var compra = new CompraDePagamento
         {
             Codigo = RegrasDosPagamentos.NovoCodigo(), Gateway = RegrasDosPagamentos.Asaas, Email = email, Nome = nome, Documento = documento,
-            Telefone = telefone, Plano = plano, Periodicidade = periodicidade, Valor = valor, Forma = forma, Situacao = SituacoesDaCompraV1.Pendente,
+            Telefone = telefone, Plano = plano, Periodicidade = periodicidade, Valor = valor, Forma = forma, Situacao = SituacoesDaCompraV1.Pendente, Recorrente = true,
             CriadaEmUtc = agora.UtcDateTime, AtualizadaEmUtc = agora.UtcDateTime,
         };
 
-        CobrancaNoAsaas cobranca;
+        PixDaCompraV1? pix = null;
         try
         {
-            var cliente = await ClienteAsync(nome, documento, email, telefone, ct);
-            compra.ClienteExterno = cliente.Id;
-            cobranca = await asaas.CriarCobrancaAsync(new NovaCobrancaNoAsaas(
-                cliente.Id, RegrasDosPagamentos.TipoDeCobranca(forma), valor, RegrasDosPagamentos.Vencimento(agora, cfg.DiasDeVencimento),
-                $"dev.kit — plano {RegrasDosPlanos.Titulo(plano)} ({periodicidade})", compra.Codigo), ct);
+            compra.ClienteExterno = (await ClienteAsync(nome, documento, email, telefone, ct)).Id;
+            if (forma == FormasDePagamentoV1.Cartao)
+                await AbrirCheckoutDoCartaoAsync(compra, agora, ct);
+            else
+                pix = await CobrancaPix.CriarAsync(asaas, compra, RegrasDosPagamentos.Vencimento(agora, cfg.DiasDeVencimento),
+                    $"dev.kit — plano {RegrasDosPlanos.Titulo(plano)} ({periodicidade})", log, ct);
         }
         catch (ErroDoAsaas ex)
         {
@@ -122,40 +99,35 @@ public sealed partial class Pagamentos
                 $"Não foi possível criar a cobrança agora. {ex.Message}", CodigosDePagamentoV1.GatewayIndisponivel);
         }
 
-        compra.CobrancaExterna = cobranca.Id;
-        compra.UrlDaFatura = cobranca.UrlDaFatura ?? string.Empty;
-        compra.UrlDoBoleto = cobranca.UrlDoBoleto ?? string.Empty;
-        compra.Vencimento = cobranca.Vencimento?.ToDateTime(TimeOnly.MinValue);
-
-        // O QR Code e a linha digitável vêm em chamadas próprias; sem elas, a fatura hospedada (invoiceUrl) mostra os dois.
-        PixDaCompraV1? pix = null;
-        BoletoDaCompraV1? boleto = null;
-        try
-        {
-            if (forma == FormasDePagamentoV1.Pix)
-            {
-                var qr = await asaas.PixAsync(cobranca.Id, ct);
-                compra.PixCopiaECola = qr.CopiaECola;
-                pix = new PixDaCompraV1(qr.ImagemBase64, qr.CopiaECola, qr.ExpiraEm);
-            }
-            else if (forma == FormasDePagamentoV1.Boleto)
-            {
-                compra.LinhaDigitavel = await asaas.LinhaDigitavelAsync(cobranca.Id, ct);
-                boleto = new BoletoDaCompraV1(compra.LinhaDigitavel, Vazio(compra.UrlDoBoleto), cobranca.Vencimento);
-            }
-        }
-        catch (ErroDoAsaas ex)
-        {
-            log.LogWarning("Cobrança {Cobranca} criada, mas o Asaas não devolveu o {Forma} ({Status}): {Mensagem}. A fatura hospedada fica de recurso.",
-                cobranca.Id, forma, ex.Status, ex.Message);
-        }
-
         db.ComprasDePagamento.Add(compra);
         await db.SaveChangesAsync(ct);
-        log.LogInformation("Compra {Compra} criada no Asaas: cobrança {Cobranca}, {Forma}, plano {Plano} {Periodicidade}.",
-            compra.Codigo, cobranca.Id, forma, plano, periodicidade);
+        log.LogInformation("Compra {Compra} criada no Asaas: {Cobranca}, {Forma}, plano {Plano} {Periodicidade}.",
+            compra.Codigo, forma == FormasDePagamentoV1.Cartao ? compra.CheckoutExterno : compra.CobrancaExterna, forma, plano, periodicidade);
         return ResultadoDoGateway<CheckoutCriadoV1>.Ok(new CheckoutCriadoV1(
-            compra.UrlDaFatura, Simulado: false, plano, periodicidade, valor, compra.Codigo, forma, pix, boleto));
+            compra.UrlDaFatura, Simulado: false, plano, periodicidade, valor, compra.Codigo, forma, pix));
+    }
+
+    private ResultadoDoGateway<CheckoutCriadoV1> FormaRecusada()
+        => ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
+            $"Escolha a forma de pagamento: {string.Join(", ", Configuracao().Formas)}.", CodigosDePagamentoV1.FormaDesabilitada);
+
+    /// <summary>
+    /// A página do cartão no Asaas Checkout, que contrata a assinatura: a primeira cobrança é hoje, e as outras o Asaas faz sozinho.
+    /// O comprador digita o cartão lá; aqui só ficam o id da sessão e o endereço dela.
+    /// </summary>
+    private async Task AbrirCheckoutDoCartaoAsync(CompraDePagamento compra, DateTimeOffset agora, CancellationToken ct)
+    {
+        var cfg = opcoesDoAsaas.Value;
+        var site = conta.Value.UrlDoSite.Trim().TrimEnd('/');
+        var comprar = $"{site}/comprar?plano={Uri.EscapeDataString($"{compra.Plano}-{compra.Periodicidade}")}";
+        var titulo = RegrasDosPlanos.Titulo(compra.Plano);
+        var checkout = await asaas.CriarCheckoutAsync(new NovoCheckoutNoAsaas(
+            compra.ClienteExterno, $"dev.kit {titulo} {compra.Periodicidade}",
+            $"Plano {titulo} do dev.kit, renovado {(compra.Periodicidade == PlanosV1.Anual ? "todo ano" : "todo mês")} no cartão.",
+            compra.Valor, RegrasDosPagamentos.Ciclo(compra.Periodicidade), RegrasDosPagamentos.Hoje(agora), compra.Codigo, RegrasDosPagamentos.MinutosDoCheckout(cfg),
+            $"{site}/compra-concluida?compra={compra.Codigo}", comprar, comprar), ct);
+        compra.CheckoutExterno = checkout.Id;
+        compra.UrlDaFatura = string.IsNullOrWhiteSpace(checkout.Link) ? RegrasDosPagamentos.UrlDoCheckout(cfg, checkout.Id) : checkout.Link;
     }
 
     /// <summary>
@@ -164,21 +136,35 @@ public sealed partial class Pagamentos
     /// </summary>
     private async Task<ClienteNoAsaas> ClienteAsync(string nome, string documento, string email, string telefone, CancellationToken ct)
     {
-        if (await asaas.ClientePorDocumentoAsync(documento, ct) is { } porDocumento)
-            return porDocumento;
-        if (await asaas.ClientePorEmailAsync(email, ct) is { } porEmail && RegrasDosPagamentos.Documento(porEmail.CpfCnpj) == documento)
-            return porEmail;
+        var existente = await asaas.ClientePorDocumentoAsync(documento, ct);
+        if (existente is null && await asaas.ClientePorEmailAsync(email, ct) is { } porEmail && RegrasDosPagamentos.Documento(porEmail.CpfCnpj) == documento)
+            existente = porEmail;
+        if (existente is not null)
+        {
+            await SemAvisosDoAsaasAsync(existente, email, ct);
+            return existente;
+        }
+
         return await asaas.CriarClienteAsync(new NovoClienteNoAsaas(nome, documento, email, telefone.Length > 0 ? telefone : null, email), ct);
     }
 
-    /// <summary>A compra da cobrança do webhook: pelo <c>externalReference</c> (o código) ou, sem ele, pelo id da cobrança.</summary>
-    private async Task<CompraDePagamento?> CompraDaCobrancaAsync(CobrancaNoEventoDoAsaas cobranca, CancellationToken ct)
+    /// <summary>
+    /// Desliga os avisos do Asaas no cliente que ESTA API criou antes de o cadastro os desligar (o <c>externalReference</c> é o
+    /// e-mail dele): o de outro sistema da mesma conta Asaas não é tocado. Sem isto o comprador só recebe um e-mail a mais, e por
+    /// isso a falha não impede a compra.
+    /// </summary>
+    private async Task SemAvisosDoAsaasAsync(ClienteNoAsaas cliente, string email, CancellationToken ct)
     {
-        var referencia = (cobranca.ExternalReference ?? string.Empty).Trim();
-        if (referencia.Length > 0 && await db.ComprasDePagamento.FirstOrDefaultAsync(c => c.Codigo == referencia, ct) is { } pelaReferencia)
-            return pelaReferencia;
-        var id = (cobranca.Id ?? string.Empty).Trim();
-        return id.Length == 0 ? null : await db.ComprasDePagamento.FirstOrDefaultAsync(c => c.CobrancaExterna == id, ct);
+        if (cliente.SemNotificacoes || !string.Equals(cliente.ReferenciaExterna, email, StringComparison.OrdinalIgnoreCase))
+            return;
+        try
+        {
+            await asaas.DesligarNotificacoesAsync(cliente.Id, ct);
+        }
+        catch (ErroDoAsaas ex)
+        {
+            log.LogWarning("Os avisos do Asaas do cliente {Cliente} não foram desligados ({Status}): {Mensagem}", cliente.Id, ex.Status, ex.Message);
+        }
     }
 
     private static string? Vazio(string texto) => string.IsNullOrEmpty(texto) ? null : texto;
@@ -212,9 +198,14 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
         var criado = await EnviarAsync<ClienteJson>(HttpMethod.Post, "customers", new
         {
             name = cliente.Nome, cpfCnpj = cliente.CpfCnpj, email = cliente.Email, mobilePhone = cliente.Celular, externalReference = cliente.ReferenciaExterna,
+            // Quem avisa da compra e da renovação é o site: sem isto, o Asaas manda os avisos dele ao mesmo e-mail.
+            notificationDisabled = true,
         }, ct);
         return Cliente(criado) ?? throw new ErroDoAsaas(null, "O Asaas não devolveu o id do cliente criado.");
     }
+
+    public Task DesligarNotificacoesAsync(string cliente, CancellationToken ct)
+        => EnviarAsync<ClienteJson>(HttpMethod.Put, $"customers/{Uri.EscapeDataString(cliente)}", new { notificationDisabled = true }, ct);
 
     public async Task<CobrancaNoAsaas> CriarCobrancaAsync(NovaCobrancaNoAsaas cobranca, CancellationToken ct)
         => Cobranca(await EnviarAsync<CobrancaJson>(HttpMethod.Post, "payments", new
@@ -232,12 +223,57 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
         return new PixNoAsaas(pix.EncodedImage, pix.Payload, RegrasDosPagamentos.DataDoAsaas(pix.ExpirationDate));
     }
 
-    public async Task<string> LinhaDigitavelAsync(string cobranca, CancellationToken ct)
+    public async Task<CobrancaNoAsaas?> CobrancaPorReferenciaAsync(string referencia, CancellationToken ct)
+        => (await EnviarAsync<Lista<CobrancaJson>>(HttpMethod.Get, $"payments?externalReference={Uri.EscapeDataString(referencia)}&limit=10", null, ct))
+            .Data?.Find(c => c.Deleted != true && !string.IsNullOrWhiteSpace(c.Id)) is { } achada ? Cobranca(achada) : null;
+
+    public Task<bool> RemoverCobrancaAsync(string cobranca, CancellationToken ct) => RemoverAsync($"payments/{Uri.EscapeDataString(cobranca)}", ct);
+
+    public async Task<CheckoutNoAsaas> CriarCheckoutAsync(NovoCheckoutNoAsaas checkout, CancellationToken ct)
     {
-        var linha = await EnviarAsync<LinhaJson>(HttpMethod.Get, $"payments/{Uri.EscapeDataString(cobranca)}/identificationField", null, ct);
-        return string.IsNullOrEmpty(linha.IdentificationField)
-            ? throw new ErroDoAsaas(null, "O Asaas não devolveu a linha digitável do boleto.")
-            : linha.IdentificationField;
+        var criado = await EnviarAsync<CheckoutJson>(HttpMethod.Post, "checkouts", new
+        {
+            billingTypes = new[] { "CREDIT_CARD" }, chargeTypes = new[] { "RECURRENT" }, minutesToExpire = checkout.Minutos,
+            externalReference = checkout.ReferenciaExterna, customer = checkout.Cliente,
+            callback = new { successUrl = checkout.UrlDeSucesso, cancelUrl = checkout.UrlDeCancelamento, expiredUrl = checkout.UrlDeExpiracao },
+            items = new[] { new { name = checkout.Item, description = checkout.Descricao, quantity = 1, value = checkout.Valor } },
+            subscription = new
+            {
+                cycle = checkout.Ciclo, nextDueDate = checkout.PrimeiraCobranca.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            },
+        }, ct);
+        return string.IsNullOrWhiteSpace(criado.Id) ? throw new ErroDoAsaas(null, "O Asaas não devolveu o id do checkout.") : new CheckoutNoAsaas(criado.Id, criado.Link);
+    }
+
+    public async Task<AssinaturaNoAsaas?> AssinaturaAsync(string assinatura, CancellationToken ct)
+    {
+        try
+        {
+            var lida = await EnviarAsync<AssinaturaJson>(HttpMethod.Get, $"subscriptions/{Uri.EscapeDataString(assinatura)}", null, ct);
+            return string.IsNullOrWhiteSpace(lida.Id) ? null : new AssinaturaNoAsaas(lida.Id, lida.Customer, lida.Status, lida.Deleted == true,
+                lida.ExternalReference, lida.CheckoutSession, RegrasDosPagamentos.DiaDoAsaas(lida.NextDueDate));
+        }
+        catch (ErroDoAsaas ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public Task<bool> RemoverAssinaturaAsync(string assinatura, CancellationToken ct) => RemoverAsync($"subscriptions/{Uri.EscapeDataString(assinatura)}", ct);
+
+    /// <summary>O que o Asaas não encontra já não cobra ninguém: repetir a remoção é inofensivo.</summary>
+    private async Task<bool> RemoverAsync(string rota, CancellationToken ct)
+    {
+        try
+        {
+            return (await EnviarAsync<RemocaoJson>(HttpMethod.Delete, rota, null, ct)).Deleted == true
+                ? true
+                : throw new ErroDoAsaas(null, "O Asaas não confirmou a remoção.");
+        }
+        catch (ErroDoAsaas ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return false;
+        }
     }
 
     public async Task<IReadOnlyList<ChavePixNoAsaas>> ChavesPixAsync(CancellationToken ct)
@@ -327,7 +363,7 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
         => lista.Data?.Where(c => c.Deleted != true).Select(Cliente).FirstOrDefault(c => c is not null);
 
     private static ClienteNoAsaas? Cliente(ClienteJson c)
-        => string.IsNullOrWhiteSpace(c.Id) ? null : new ClienteNoAsaas(c.Id, c.Name, c.Email, c.CpfCnpj);
+        => string.IsNullOrWhiteSpace(c.Id) ? null : new ClienteNoAsaas(c.Id, c.Name, c.Email, c.CpfCnpj, c.ExternalReference, c.NotificationDisabled == true);
 
     private static CobrancaNoAsaas Cobranca(CobrancaJson c)
         => string.IsNullOrWhiteSpace(c.Id)
@@ -339,13 +375,19 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
 
     private sealed record Lista<T>(List<T>? Data);
 
-    private sealed record ClienteJson(string? Id, string? Name, string? Email, string? CpfCnpj, bool? Deleted);
+    private sealed record ClienteJson(string? Id, string? Name, string? Email, string? CpfCnpj, bool? Deleted, string? ExternalReference, bool? NotificationDisabled);
 
-    private sealed record CobrancaJson(string? Id, string? Status, string? InvoiceUrl, string? BankSlipUrl, string? DueDate);
+    private sealed record CobrancaJson(string? Id, string? Status, string? InvoiceUrl, string? BankSlipUrl, string? DueDate, bool? Deleted);
+
+    private sealed record CheckoutJson(string? Id, string? Link);
+
+    private sealed record AssinaturaJson(
+        string? Id, string? Customer, string? Status, bool? Deleted, string? ExternalReference, string? CheckoutSession, string? NextDueDate);
+
+    private sealed record RemocaoJson(bool? Deleted);
 
     private sealed record PixJson(string? EncodedImage, string? Payload, string? ExpirationDate);
 
-    private sealed record LinhaJson(string? IdentificationField, string? NossoNumero, string? BarCode);
 
     private sealed record ChaveJson(string? Id, string? Key, string? Type, string? Status, string? DateCreated);
 
@@ -395,8 +437,11 @@ public sealed class GestaoDoAsaas(DevKitPageDb db, IGatewayAsaas asaas, IOptions
 
         var chave = (codigo ?? string.Empty).Trim().ToLowerInvariant();
         var compra = await db.ComprasDePagamento.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == chave, ct);
-        if (compra is null || compra.CobrancaExterna.Length == 0)
+        if (compra is null)
             return ResultadoDoGateway<SimulacaoDePagamentoV1>.Falhou(FalhaNoGateway.NaoEncontrado, "Compra não encontrada.");
+        if (compra.CobrancaExterna.Length == 0)
+            return ResultadoDoGateway<SimulacaoDePagamentoV1>.Falhou(FalhaNoGateway.Conflito,
+                "Esta compra ainda não tem cobrança no Asaas: a do cartão nasce quando o comprador paga na página do Asaas, com um cartão de teste.");
 
         return await NoAsaasAsync(async () =>
         {

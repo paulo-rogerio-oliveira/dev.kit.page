@@ -25,6 +25,7 @@ builder.Services.AddHostedService<ExpurgoDiario>();
 builder.Services.AddHostedService<WorkerDePush>();
 builder.Services.AddHostedService<WorkerDeEmail>();
 builder.Services.AddHostedService<ConferenciaDasFilasDoPro>();
+builder.Services.AddHostedService<WorkerDeAssinaturas>();
 
 // CORS por configuração: em Development, o Vite; no Azure, a origem do Static Web App.
 builder.Services.AddCors(opcoes => opcoes.AddDefaultPolicy(politica =>
@@ -92,6 +93,7 @@ app.MapearLicencaDosUsuarios();
 app.MapearEdicaoDeEmpresas();
 app.MapearPagamentos();
 app.MapearPagamentosDoAsaas();
+app.MapearAssinatura();
 app.MapearEmail();
 app.MapearRemoto();
 app.MapearConversa();

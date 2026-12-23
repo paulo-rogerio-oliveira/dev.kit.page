@@ -16,9 +16,10 @@ public sealed class Planos(DevKitPageDb db, TimeProvider relogio, IOptions<Opcoe
 
     public async Task<PlanoDoUsuario?> DoUsuarioAsync(int usuarioId, CancellationToken ct)
         => await db.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId)
-            .Select(u => new { u.Id, u.Plano, u.ProPagoAteUtc, u.PagoAteUtc, u.EhAdmin })
+            .Select(u => new { u.Id, u.Plano, u.ProPagoAteUtc, u.PagoAteUtc, u.RenovacaoEncerrada, u.EhAdmin })
             .FirstOrDefaultAsync(ct) is { } u
-            ? new PlanoDoUsuario(u.Id, RegrasDoPeriodoPago.Vigente(u.Plano, u.ProPagoAteUtc, u.PagoAteUtc, relogio.GetUtcNow(), Tolerancia), u.EhAdmin)
+            ? new PlanoDoUsuario(u.Id, RegrasDoPeriodoPago.Vigente(u.Plano, u.ProPagoAteUtc, u.PagoAteUtc, relogio.GetUtcNow(),
+                RegrasDoPeriodoPago.Tolerancia(u.RenovacaoEncerrada, Tolerancia)), u.EhAdmin)
             : null;
 
     public async Task<IReadOnlyList<UsuarioDoPlanoV1>> ListarAsync(CancellationToken ct)

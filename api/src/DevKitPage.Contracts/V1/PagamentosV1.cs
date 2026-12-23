@@ -1,8 +1,9 @@
 namespace DevKitPage.Contracts.V1;
 
 /// <summary>
-/// As formas de pagamento do checkout (pagamento-asaas). No Asaas: Pix e boleto mostrados no próprio site; o cartão na
-/// página hospedada do Asaas (a <c>invoiceUrl</c>) — os dados do cartão não passam pela API.
+/// As formas de pagamento (pagamento-asaas). A compra nova usa as de <see cref="AVenda"/>: o Pix mostrado no próprio site e o
+/// cartão na página do Asaas Checkout — os dados do cartão não passam pela API. O boleto saiu da venda (assinaturas-e-leads, item
+/// 3) e continua aqui pelo que já foi emitido: o webhook o reconhece e o histórico do admin o mostra.
 /// </summary>
 public static class FormasDePagamentoV1
 {
@@ -10,8 +11,11 @@ public static class FormasDePagamentoV1
     public const string Boleto = "boleto";
     public const string Cartao = "cartao";
 
-    /// <summary>As formas, na ordem da tela.</summary>
+    /// <summary>As formas conhecidas, inclusive a que só existe no histórico.</summary>
     public static IReadOnlyList<string> Todas { get; } = [Pix, Boleto, Cartao];
+
+    /// <summary>As formas de uma compra nova, na ordem da tela.</summary>
+    public static IReadOnlyList<string> AVenda { get; } = [Pix, Cartao];
 }
 
 /// <summary>A situação de uma compra pelo gateway, atualizada pelo webhook.</summary>
@@ -36,7 +40,7 @@ public static class SituacoesDaCompraV1
 /// <summary>Os códigos (<c>codigo</c> do ProblemDetails) das recusas das rotas de pagamento.</summary>
 public static class CodigosDePagamentoV1
 {
-    /// <summary>400: a forma pedida não está habilitada em <c>Pagamentos:Asaas:Formas</c>.</summary>
+    /// <summary>400: a forma pedida não está habilitada em <c>Pagamentos:Asaas:Formas</c>, ou é o boleto, que saiu da venda.</summary>
     public const string FormaDesabilitada = "forma-desabilitada";
 
     /// <summary>400: CPF/CNPJ ausente ou com dígitos verificadores inválidos.</summary>
@@ -55,7 +59,7 @@ public static class CodigosDePagamentoV1
 /// <summary>O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração.</summary>
 public sealed record PixDaCompraV1(string QrCodeBase64, string CopiaECola, DateTimeOffset? ExpiraEm);
 
-/// <summary>O boleto da compra: a linha digitável, o PDF (<c>bankSlipUrl</c>) e o vencimento.</summary>
+/// <summary>O boleto de uma compra antiga: a linha digitável, o PDF (<c>bankSlipUrl</c>) e o vencimento.</summary>
 public sealed record BoletoDaCompraV1(string LinhaDigitavel, string? Url, DateOnly? Vencimento);
 
 /// <summary>
