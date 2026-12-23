@@ -59,8 +59,9 @@ No App Service, além das variáveis da tabela abaixo:
 | `Atualizacao__CacheMinutos` | 5 — por quanto tempo a lista de releases fica em memória (o GitHub limita as chamadas por token) |
 | `DEVKIT_LOGIN_OBRIGATORIO` | `true` (ou `1`) liga a política de login do app (US #405), devolvida em `GET /api/auth/politica` e no `loginObrigatorio` da última versão; ausente, desligada |
 | `Licencas__ChavePrivada` | **Segredo** (US #425): a semente Ed25519 (32 bytes em base64) que assina as licenças, gravada DIRETO na app setting do App Service `devkit` (o dev.kit.page não usa Key Vault; uma referência `@Microsoft.KeyVault(...)` também funciona, se um dia houver cofre). Confira o valor antes de gravar: a pública derivada dele tem de ser a do git.kit (comando abaixo). A PÚBLICA correspondente está embutida no git.kit (`LicencaAssinada.ChavePublicaDeProducao`): trocar a chave exige um dev.kit novo. Sem ela, a renovação responde 503 (dizendo que falta a chave), o `/health` fica `Degraded` (check `licencas`) e o registro da máquina sai sem o trial assinado (o app conta o trial local) |
-| `Conta__UrlDoSite` | A URL da web, para o link de definir a senha (US #425) |
-| `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Remetente` | O SMTP dos e-mails da conta (US #425). Sem `Email__Host`, o e-mail vai só para o log — serve para teste, não para produção |
+| `Conta__UrlDoSite` | A URL da web (`https://…`), para o link de definir a senha (US #425). Sem ela o e-mail com link **não sai** (fica registrado como falha) e o `/health` fica `Degraded` |
+| `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Remetente` | O SMTP dos e-mails da conta (US #425). Sem `Email__Host` nenhum e-mail sai: o envio fica registrado como falha, o `/health` fica `Degraded` e o admin vê o motivo em `GET /api/admin/email`. Configurado depois, o que tem menos de 72 h sai sozinho |
+| `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` | Opcionais: `true`, 20 (de 1 a 60, por tentativa) e 90 (por quantos dias o registro de cada envio fica guardado) |
 | `Email__Senha` | **Segredo**: a senha do SMTP. Referência ao Key Vault (`Email--Senha`) |
 | `Pagamentos__SegredoDoWebhook` | **Segredo** (US #425): o segredo HMAC do webhook do gateway. Referência ao Key Vault (`Pagamentos--SegredoDoWebhook`) |
 | `Pagamentos__UrlDoCheckout`, `Pagamentos__UrlDoPortal` | O checkout e o portal do gateway. Sem o checkout, a compra é SIMULADA (o fluxo conclui na própria página) |
@@ -541,6 +542,10 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     código da compra, o comprador, o plano e o preço cobrados, a forma, a cobrança no Asaas e a situação que o webhook
     atualiza). Aplique antes da API com o checkout do Asaas; é aditivo e não muda nada existente. A configuração do
     gateway (a chave, o token do webhook e a URL do sandbox ou da produção) está em [pagamentos-asaas.md](pagamentos-asaas.md).
+16. `EnviosDeEmail.sql` — os envios de e-mail (assinaturas-e-leads, item 1): a tabela `EnviosDeEmail` (o destinatário, o
+    tipo, a situação, as tentativas, o último erro e as datas; nunca o corpo nem o token do link). Aplique **antes** da API
+    que registra os envios: sem a tabela, a adesão, o cadastro, o link de senha e a compra respondem 500. É aditivo e
+    idempotente, e a API anterior convive com ele. Vai no job `sql` dos **dois** workflows (`main` e `develop`).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -560,7 +565,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```
@@ -597,7 +602,8 @@ O que **segura** o deploy (a API ou o WebJob da provisão recusam subir em Produ
 | `Artefatos__ConexaoDoBlob` (ou, sem ela, `Design__ConexaoDoBlob`) | Com o armazém `blob`: ausente, ou sem a `AccountKey` (a SAS do link de download é assinada com ela). A referência ao Key Vault vale (o conteúdo não se confere daqui). |
 | `Artefatos__TamanhoMaximoMb` · `RetencaoDias` · `LinkHoras` · `MaximoPorProjeto` | Presentes e não inteiros: as rotas dos artefatos respondem 500 ao ler a configuração. |
 
-O que só **avisa** (o deploy segue; o recurso fica degradado): `Licencas__ChavePrivada` (o `/health` fica `Degraded`),
+O que só **avisa** (o deploy segue; o recurso fica degradado): `Licencas__ChavePrivada`, o
+`Email__Host` e o `Conta__UrlDoSite` (sem eles o `/health` fica `Degraded`),
 as três `Push__*`, o `REPO_KEY`, o `Provisao__IdentidadeClientId` vazio (o worker usa a identidade do sistema), o
 `ASPNETCORE_ENVIRONMENT` diferente de `Production`, o armazém dos artefatos em **disco** sem um `Artefatos__Pasta`
 absoluto (a pasta padrão cai em `wwwroot`, somente leitura no deploy por pacote) e os números `Artefatos__*` abaixo de 1

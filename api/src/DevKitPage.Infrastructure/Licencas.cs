@@ -122,7 +122,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 /// <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a mesma aprovação.
 /// </summary>
 public sealed partial class Pagamentos(
-    DevKitPageDb db, IContas contas, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
+    DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
     ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas)
     : IPagamentos
 {
@@ -143,8 +143,9 @@ public sealed partial class Pagamentos(
 
     /// <summary>
     /// A idempotência dos avisos dos gateways: o id do evento é gravado na MESMA transação do <paramref name="efeito"/> (o índice
-    /// único decide a corrida de dois reenvios), e o e-mail do usuário criado sai só depois do commit. Falso quando o evento já
-    /// tinha sido processado.
+    /// único decide a corrida de dois reenvios). O e-mail do usuário criado é REGISTRADO na mesma transação — o gateway não repete
+    /// o evento já gravado, então a API que cair depois do commit ainda tem o que enviar — e sai só depois dela. Falso quando o
+    /// evento já tinha sido processado.
     /// </summary>
     private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<Usuario?>> efeito, CancellationToken ct)
     {
@@ -156,6 +157,7 @@ public sealed partial class Pagamentos(
         var agora = relogio.GetUtcNow().UtcDateTime;
         db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(tipo, 50), RecebidoEmUtc = agora });
         var novo = await efeito(agora);
+        var envio = novo is null ? null : envios.Registrar(novo, TiposDeEmailV1.Compra);
 
         try
         {
@@ -164,14 +166,18 @@ public sealed partial class Pagamentos(
         }
         catch (DbUpdateException)
         {
-            // O mesmo aviso em dois pedidos ao mesmo tempo: o índice único do evento decide, e o segundo não faz nada.
             await transacao.RollbackAsync(ct);
-            return false;
+            db.ChangeTracker.Clear();
+            // O mesmo aviso em dois pedidos ao mesmo tempo: o índice único do evento decide, e o segundo não faz nada.
+            if (await db.EventosDePagamento.AnyAsync(e => e.EventoId == eventoId, ct))
+                return false;
+            // Qualquer outra falha sobe (500): o gateway só reenvia o que não teve 2xx, e um "já processado" falso perderia a compra paga.
+            throw;
         }
 
         // O e-mail sai DEPOIS do commit: um aviso que falhou não manda link para uma conta que não existe.
-        if (novo is not null)
-            await contas.EnviarLinkAsync(novo, "Bem-vindo ao dev.kit: defina a sua senha", ct);
+        if (envio is not null)
+            await envios.EntregarAsync(envio);
         return true;
     }
 

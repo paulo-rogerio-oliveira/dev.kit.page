@@ -101,6 +101,9 @@ publica os resultados.
 | `Remoto:TtlPadraoSegundos` · `TtlMinimoSegundos` · `TtlMaximoSegundos` · `SasMinutos` | 900 · 60 · 86400 · 15 | O TTL do comando (vencido antes da entrega, volta `expirado`) e a validade da SAS de consumo do serviço. |
 | `Remoto:ComandosPorHora` · `EnviosDaConversaPorMinuto` · `RetencaoDaConversaDias` | 30 · 60 · 30 | O limite de comandos por usuário (no SQL, 429 com `Retry-After`), o de escritas por minuto e a retenção do histórico da conversa. |
 | `Remoto:FalasPorMinuto` | 60 | O limite das falas do chat do dev.kit (`POST /api/remoto/conversa/falas`) por usuário, separado das escritas da conversa. |
+| `Conta:UrlDoSite` · `ValidadeDoLinkHoras` | — · 24 | A URL pública do site, de onde sai o link dos e-mails (**obrigatória para o e-mail sair** fora de Development), e a validade do link de definir a senha. |
+| `Email:Host` · `Porta` · `Ssl` · `Usuario` · `Senha` · `Remetente` | — · 587 · `true` · — · — · `dev.kit <nao-responda@devkit.app>` | O SMTP (a senha é **segredo**). Sem `Host`: em Development o e-mail vai para o log; em Production o `/health` fica `Degraded` e o envio, registrado como falha. |
+| `Email:TempoLimiteSegundos` · `RetencaoDias` | 20 · 90 | O tempo limite de cada tentativa (1 a 60 s) e por quantos dias o registro dos envios fica guardado. |
 | `ProtecaoDeDados:Blob` · `ChaveDoCofre` · `Pasta` · `IdentidadeClientId` | — | O key ring do DataProtection (push e segundo fator): o blob com a identidade da API, protegido pela chave do Key Vault quando houver, ou uma pasta compartilhada. **Obrigatório em Production** (a API não sobe sem o `Blob` ou a `Pasta`). |
 | `Push:ChavePublica` · `ChavePrivada` · `Assunto` | — | O par VAPID do push do board (`dotnet run --project api/src/DevKitPage.Api -- --gerar-chaves-vapid`) e o contato; a privada é **segredo**. |
 | `Jwt:RenovacaoDaMaquinaDias` | 30 | A validade da renovação do login pela máquina (o serviço do dev.kit renova sem o app aberto). |

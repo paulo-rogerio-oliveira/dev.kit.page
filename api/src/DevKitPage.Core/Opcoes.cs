@@ -414,13 +414,16 @@ public sealed class OpcoesDaConta
     /// <summary>Por quantas horas o link de definir a senha vale (uso único).</summary>
     public int ValidadeDoLinkHoras { get; set; } = 24;
 
+    /// <summary>A validade que vale: a configurada, nunca menos de uma hora.</summary>
+    public int HorasDoLink => Math.Max(1, ValidadeDoLinkHoras);
+
     /// <summary>Quantos pedidos anônimos da conta (adesão, link, senha, checkout) um mesmo IP faz por minuto; acima, 429.</summary>
     public int LimitePorMinuto { get; set; } = 10;
 }
 
 /// <summary>
-/// O envio de e-mail (seção <c>Email</c>, US #425) por SMTP. Sem <see cref="Host"/>, nada sai: o e-mail vai para o
-/// log (desenvolvimento) — a senha do SMTP vem do Key Vault, como o segredo do JWT.
+/// O envio de e-mail (seção <c>Email</c>, US #425) por SMTP. Sem <see cref="Host"/>, nada sai: em Development o e-mail
+/// vai inteiro para o log; fora dele o envio fica registrado como falha, e o <c>/health</c> de Production, Degraded.
 /// </summary>
 public sealed class OpcoesDeEmail
 {
@@ -432,6 +435,12 @@ public sealed class OpcoesDeEmail
     public string Usuario { get; set; } = string.Empty;
     public string Senha { get; set; } = string.Empty;
     public string Remetente { get; set; } = "dev.kit <nao-responda@devkit.app>";
+
+    /// <summary>Quanto esperar pelo servidor SMTP em cada tentativa (de 1 a 60 s): quem pediu o e-mail espera a primeira.</summary>
+    public int TempoLimiteSegundos { get; set; } = 20;
+
+    /// <summary>Por quantos dias o registro de cada envio (o destinatário e a situação) fica guardado.</summary>
+    public int RetencaoDias { get; set; } = 90;
 }
 
 /// <summary>

@@ -340,7 +340,7 @@ cliente:
   new-direction (item 8) EXIGE O LOGIN de novo** (`Seguranca.PoliticaAutenticado`: qualquer papel, inclusive com a
   troca de senha pendente; o anônimo recebe 401 sem a API pedir o asset). Quem não tem conta se cadastra pelo
   `POST /api/conta/cadastro` (nome, e-mail e o aceite; anônimo, `PoliticaDaConta` por IP, 202 com a MESMA resposta
-  exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnvioDeEmail`; sem SMTP, o log) leva o
+  exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnviosDeEmail`, abaixo) leva o
   link de definir a senha e o de baixar (`/?baixar=1`). O app baixa com o token da sessão (`PacoteDaVersao`); a
   landing baixa pelo `fetch` com o Bearer. Continua limitado por IP pela
   `PoliticaDoDownload` (`Atualizacao:DownloadsPorHora`, padrão 20, 429 acima). Segue um **proxy em streaming**: o `ReleasesDoDevKit` pede
@@ -401,12 +401,24 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
 - **Catálogo da empresa** (`/api/catalogo/empresa`): o gestor e o dev publicam, listam, assinam e retiram
   itens da empresa DELES — o isolamento entre empresas fica num ponto só (`CatalogoDaEmpresa.DaEmpresaAsync`).
 - **Conta** (`/api/conta`, `/api/empresa`): a adesão por código e e-mail cria o dev e manda o link de definir
-  a senha (uso único, 24 h, só o hash no banco) pelo `IEnvioDeEmail` (SMTP; sem SMTP, o log); o assento
+  a senha (uso único, 24 h, só o hash no banco) pelo `IEnviosDeEmail`; o assento
   conta por USUÁRIO (`Assentos.DentroAsync`: os primeiros devs ativos da empresa) e o login além dele é 403
   `sem-assento`; o gestor bloqueia (libera o assento), gera código novo e define a política de login da
   empresa, que sobrepõe o `DEVKIT_LOGIN_OBRIGATORIO` (agora só o padrão). Cada recusa do login leva o seu
   `codigo` (`CodigosDeRecusa`), e `POST /api/auth/renovar` troca o token válido por um novo com as MESMAS
   recusas — o app renova sozinho, e o corte do gestor vale também ali.
+- **E-mail** (`IEnviosDeEmail`, `/api/admin/email`; assinaturas-e-leads, item 1): quem precisa mandar um e-mail chama
+  `Registrar` (acrescenta a linha de `EnviosDeEmail` ao contexto, salva na MESMA transação da operação) e, depois do
+  commit, `EntregarAsync` (a primeira tentativa, na hora, que nunca lança). A tabela guarda o destinatário, o tipo, a
+  situação (`pendente`, `enviado`, `falhou`), as tentativas, o último erro e as datas — nunca o corpo nem o token. O
+  `WorkerDeEmail` (a cada 30 s) tenta de novo a falha temporária em 1 min, 5 min, 15 min, 1 h, 4 h e 12 h (7 tentativas, e
+  nada depois de 72 h do pedido); a recusa do destinatário (5xx) é definitiva. Cada tentativa gera um link novo, que
+  invalida os anteriores só quando SAI. A troca atômica da `Reserva` (5 min) decide quem envia: a API que cai no meio não
+  perde o envio, duas instâncias não o repetem, e o enviado não volta à fila. Sobra um caso, próprio do SMTP: se o servidor
+  aceitar e a conexão ou o processo morrer antes da resposta, a pessoa recebe um segundo e-mail, com o link que vale.
+  O admin vê o que está configurado (nunca os valores), os envios e as falhas em `GET /api/admin/email`, testa em
+  `POST /api/admin/email/teste` e reenvia em `POST /api/admin/email/envios/{id}/reenviar`. Um tipo novo entra em
+  `TiposDeEmailV1` e em `RegrasDoEmail` (o assunto e o texto).
 - **Licenças** (`/api/licencas/renovar`): exige o JWT E o `X-Machine-Key`; emite a licença `DKL2` (Ed25519,
   `LicencaAssinada`, chave privada `Licencas:ChavePrivada` na app setting `Licencas__ChavePrivada`, sem Key Vault) de 30 dias, a partir do 7º dia da
   atual; bloqueado, sem assento ou assinatura cancelada não renovam (`RecusaDaRenovacao`). O registro da

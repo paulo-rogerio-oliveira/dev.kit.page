@@ -6,12 +6,12 @@ namespace DevKitPage.Core;
 public sealed record MensagemDeEmail(string Para, string Assunto, string Texto);
 
 /// <summary>
-/// O envio de e-mail (US #425) — não havia nenhum antes desta US. A implementação é configurável (SMTP, ou o log
-/// quando não há SMTP), e os testes usam um falso que guarda as mensagens.
+/// A entrega de UMA mensagem ao servidor SMTP (US #425), com o resultado: a falha não lança. Quem precisa mandar um e-mail usa o
+/// <see cref="IEnviosDeEmail"/>, que registra e reenvia. Os testes usam um falso que guarda as mensagens.
 /// </summary>
 public interface IEnvioDeEmail
 {
-    Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct);
+    Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct);
 }
 
 /// <summary>
@@ -72,12 +72,6 @@ public interface IContas
 
     /// <summary>Define a senha pelo token do link (uso único, dentro da validade). Devolve o erro, ou vazio.</summary>
     Task<string> DefinirSenhaAsync(string token, string novaSenha, CancellationToken ct);
-
-    /// <summary>
-    /// Cria o link de definir a senha de um usuário que já existe e o manda por e-mail — o que a adesão e a compra
-    /// individual fazem depois de criá-lo.
-    /// </summary>
-    Task EnviarLinkAsync(Usuario usuario, string assunto, CancellationToken ct);
 
     /// <summary>A conta de quem está logado; nula quando o usuário não existe mais.</summary>
     Task<ContaV1?> ContaAsync(int usuarioId, CancellationToken ct);

@@ -160,6 +160,13 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/Matrix.sql
 
+      # Os envios de e-mail (assinaturas-e-leads, item 1): a tabela EnviosDeEmail, aditiva; a API nova não envia sem ela.
+      - name: EnviosDeEmail.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/EnviosDeEmail.sql
+
   deploy:
     runs-on: ubuntu-latest
     needs: [build, worker, configuracao, sql]

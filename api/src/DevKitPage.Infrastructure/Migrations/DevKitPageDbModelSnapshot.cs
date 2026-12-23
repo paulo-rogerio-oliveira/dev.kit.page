@@ -34,6 +34,27 @@ namespace DevKitPage.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.RegistroDeEmail", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Destinatario").IsRequired().HasMaxLength(254).HasColumnType("TEXT");
+                    b.Property<DateTime?>("EnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ProximaTentativaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Reserva").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<int>("Tentativas").HasColumnType("INTEGER");
+                    b.Property<string>("Tipo").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("UltimaTentativaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("UltimoErro").IsRequired().HasMaxLength(300).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("CriadoEmUtc");
+                    b.HasIndex("ProximaTentativaEmUtc");
+                    b.HasIndex("UsuarioId", "Tipo");
+                    b.ToTable("EnviosDeEmail", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.RevisaoMatrixNoBanco", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
@@ -2817,6 +2838,17 @@ namespace DevKitPage.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Maquina");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.RegistroDeEmail", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("DevKitPage.Core.LinkDeSenha", b =>
