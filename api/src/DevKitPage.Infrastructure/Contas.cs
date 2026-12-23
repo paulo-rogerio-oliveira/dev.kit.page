@@ -36,7 +36,7 @@ internal static class Assentos
 /// </summary>
 public sealed class Contas(
     DevKitPageDb db, IPasswordHasher<Usuario> hasher, IEnviosDeEmail envios, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLogin> login,
-    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio) : IContas
+    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas) : IContas
 {
     public async Task<ResultadoDaGestao<AdesaoFeitaV1>> AderirAsync(AdesaoV1 adesao, CancellationToken ct)
     {
@@ -189,6 +189,7 @@ public sealed class Contas(
         var usuario = link.Usuario;
         usuario.SenhaHash = hasher.HashPassword(usuario, novaSenha);
         usuario.DeveTrocarSenha = false;
+        usuario.SenhaDefinidaEmUtc = agora;
         usuario.FalhasSeguidas = 0;
         usuario.BloqueadoAteUtc = null;
         await db.SaveChangesAsync(ct);
@@ -203,12 +204,14 @@ public sealed class Contas(
         var empresa = usuario.Empresa;
         var individual = empresa?.Individual == true;
         var portal = pagamento.Value.UrlDoPortal;
+        var plano = RegrasDoPeriodoPago.DoUsuario(usuario, relogio.GetUtcNow(), licencas.Value.ToleranciaDoPagamentoDias);
         return new ContaV1(
             usuario.Login, usuario.Nome, usuario.Email, usuario.EhAdmin ? Papeis.Admin : usuario.Papel, empresa?.Nome, individual,
             empresa is not null && empresa.AssinaturaCanceladaEmUtc is null,
             individual && portal.Length > 0 ? portal : null,
             RegrasDaConta.LoginObrigatorio(empresa?.LoginObrigatorio, login.Value.Obrigatorio),
-            usuario.Plano, PlanosV1.Recursos(usuario.Plano, usuario.EhAdmin));
+            plano.Plano, plano.Recursos,
+            usuario.PagoAteUtc is { } pago ? DevKitPageDb.Utc(pago) : null, usuario.ProPagoAteUtc is { } pro ? DevKitPageDb.Utc(pro) : null);
     }
 
     public async Task<bool> LoginObrigatorioAsync(int? empresaId, CancellationToken ct)

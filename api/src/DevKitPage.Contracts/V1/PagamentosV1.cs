@@ -94,10 +94,23 @@ public sealed record ChavePixV1(string Id, string Chave, string Tipo, string Sit
 /// <summary>As chaves Pix da conta (<c>GET /api/admin/pagamentos/chaves-pix</c>).</summary>
 public sealed record ChavesPixV1(IReadOnlyList<ChavePixV1> Chaves);
 
+/// <summary>O que a compra PAGA fez na conta do comprador.</summary>
+public static class AtivacoesDaCompraV1
+{
+    /// <summary>O plano comprado foi aplicado à conta.</summary>
+    public const string Ativada = "ativada";
+
+    /// <summary>Paga e sem ativação: a conta é de uma empresa, é de administração, ou está bloqueada ou revogada. O suporte trata.</summary>
+    public const string SemAtivacao = "sem-ativacao";
+}
+
 /// <summary>Uma compra na lista do admin (<c>GET /api/admin/pagamentos/compras</c>): as últimas 100, da mais nova.</summary>
+/// <param name="Ativacao">
+/// (campo novo, assinaturas-e-leads) Uma de <see cref="AtivacoesDaCompraV1"/>; nula na compra não paga e na paga antes do campo.
+/// </param>
 public sealed record CompraDoAdminV1(
     string Codigo, string Email, string Nome, string Plano, string Periodicidade, decimal Valor, string Forma, string Situacao,
-    string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm);
+    string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, string? Ativacao = null);
 
 /// <summary>
 /// A simulação do pagamento no sandbox (<c>POST /api/admin/pagamentos/compras/{codigo}/simular</c>): a cobrança e a situação

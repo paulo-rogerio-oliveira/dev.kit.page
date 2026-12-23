@@ -6,8 +6,8 @@ O fluxo segue o do próprio Asaas: **cliente → cobrança → pagamento → web
 - **Pix** e **boleto** aparecem no próprio site: o QR Code com o copia-e-cola, e a linha digitável com o PDF.
 - O **cartão** é pago na página hospedada do Asaas (a `invoiceUrl` da cobrança). Os dados do cartão não passam pela API,
   então o dev.kit.page fica fora do escopo PCI.
-- A cobrança é **avulsa por período** e usa o preço gravado pelo admin na aba Planos. A renovação continua pelo login, como
-  hoje. A assinatura recorrente do Asaas fica para depois.
+- A cobrança é **avulsa por período** e usa o preço gravado pelo admin na aba Planos. A licença renova pelo login até
+  o fim do período pago. A assinatura recorrente do Asaas fica para depois.
 - **Sem a chave de API, o checkout continua SIMULADO**, exatamente como antes. É o modo de desenvolvimento e do e2e.
 
 ## Configuração (seção `Pagamentos:Asaas`)
@@ -92,9 +92,9 @@ sem `id` e `event`, recebe **400**.
 3. **Webhook** (`POST /api/pagamentos/asaas/webhook`): o `id` do evento é gravado em `EventosDePagamento` (índice único) na
    mesma transação do efeito, então o reenvio não duplica nada. A compra é achada pelo `externalReference` ou, sem ele,
    pelo id da cobrança.
-   - `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED` levam a compra a `paga` e **ativam a conta pelo caminho existente**: a empresa
-     individual com um assento, o usuário no plano comprado e o e-mail para definir a senha (ou a reativação de quem já é
-     cliente). O cartão manda `CONFIRMED` e depois `RECEIVED`, e só o primeiro ativa.
+   - `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED` levam a compra a `paga` e **ativam o plano comprado** na conta do e-mail, até o
+     fim do período (a seção seguinte). O cartão manda `CONFIRMED` e depois `RECEIVED`, e só o primeiro ativa, mesmo que os
+     dois cheguem ao mesmo tempo.
    - `PAYMENT_OVERDUE` leva a compra a `vencida`, `PAYMENT_REFUNDED` a `estornada` e `PAYMENT_DELETED` a `cancelada`.
      Nenhum dos três cria conta. A licença continua seguindo a renovação pelo login.
 4. **Admin** (somente o papel admin):
@@ -104,6 +104,36 @@ sem `id` e `event`, recebe **400**.
    - listar as últimas 100 compras;
    - no sandbox, **simular o pagamento** de uma compra (`POST /v3/sandbox/payment/{id}/confirm`). Nenhum dinheiro é movido, e
      o efeito chega pelo webhook, como num pagamento real.
+
+### A ativação do plano comprado (assinaturas-e-leads, item 2)
+
+| Quem compra | O que a compra faz |
+|---|---|
+| E-mail novo | Cria a conta e a empresa individual (um assento) no plano comprado |
+| Conta de teste (sem empresa), no prazo ou vencida | Cria a empresa individual, liga a conta a ela e aplica o plano |
+| Conta individual, ativa ou cancelada | Reativa e aplica o plano; a recompra soma o período ao que ainda resta |
+| Conta de uma empresa, ou de administração | Não muda nada: a compra fica `paga` com `ativacao: "sem-ativacao"` na lista do admin, e o comprador recebe um e-mail dizendo que o suporte vai tratar |
+| Conta bloqueada ou com a licença revogada pelo admin | Grava o período, mas não devolve o acesso: também fica `sem-ativacao` |
+
+- **O período**: um mês ou um ano, até o fim do dia (UTC). `Usuarios.PagoAteUtc` é o fim de tudo o que foi pago, e
+  `Usuarios.ProPagoAteUtc`, o fim do Pro comprado.
+- **Básico comprado com o Pro**: com o Pro comprado no prazo, ele vale até o fim e o Básico pago começa depois; com o Pro
+  vencido, o Básico vale na hora. O Pro **dado pelo admin** não vence nem é rebaixado por compra.
+- **Pro comprado com Básico no prazo**: o Pro vale na hora, e os dias de Básico que restavam vêm depois dele.
+- **O fim do período**: a licença renova e o Pro abre por mais `Licencas:ToleranciaDoPagamentoDias` dias (3; app setting
+  opcional `Licencas__ToleranciaDoPagamentoDias`). Depois, a renovação responde a recusa `LicencaVencida` (403) e as rotas do
+  Pro, 403 `plano-basico`. O plano comprado continua gravado, e um novo pagamento devolve tudo. Entre o Pro e um Básico já
+  pago não há tolerância: não há atraso.
+- **A validade do admin vem antes** do período pago. A compra só retira a que já passou e a extensão do teste que terminaria
+  antes do período pago.
+- **Uma regra só** (`RegrasDoPeriodoPago.Vigente`) diz o plano que vale agora: as rotas do Pro, o heartbeat, o login, a renovação
+  da sessão, `GET /api/conta` (com `pagoAte` e `proPagoAte`) e as listas do admin.
+- **O e-mail** sai em toda compra aprovada, com o plano e a validade: quem ainda não tem senha recebe o link para defini-la;
+  quem já tem recebe a confirmação, sem link.
+- **Quem comprou antes desta versão** não tem o fim do período gravado e continua com o acesso que tinha. O admin vê a lista em
+  `GET /api/planos/sem-periodo` — inclusive quem pagou com uma conta de teste e nunca foi ativado —, com as compras pagas e até
+  quando iria o período delas, e decide pela licença (`PUT /api/usuarios/{id}/licenca`) e pelo plano
+  (`PUT /api/usuarios/{id}/plano`). Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
 
 ### Endpoints do Asaas usados (documentação oficial)
 
@@ -182,7 +212,7 @@ Recusas:
 ```
 
 - `situacao` é uma de `pendente`, `paga`, `vencida`, `estornada` ou `cancelada`. A tela consulta a cada poucos segundos e
-  para em `paga`, que é quando a conta está ativa e o e-mail de definir a senha foi enviado.
+  para em `paga`, que é quando a compra foi tratada e o e-mail com o resultado foi enviado.
 - A resposta não traz e-mail, nome nem documento.
 - Uma compra que não existe recebe **404**.
 
@@ -197,7 +227,7 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 | `GET /api/admin/pagamentos` | `{ gateway: "asaas", modo: "simulado"\|"sandbox"\|"producao", baseUrl, chaveConfigurada, webhookConfigurado, formas, diasDeVencimento, rotaDoWebhook }` |
 | `GET /api/admin/pagamentos/chaves-pix` | `{ chaves: [{ id, chave, tipo, situacao, criadaEm }] }`, com `situacao` igual ao status do Asaas: `ACTIVE`, `AWAITING_ACTIVATION`... |
 | `POST /api/admin/pagamentos/chaves-pix` | A chave EVP criada (`ChavePixV1`) |
-| `GET /api/admin/pagamentos/compras` | As últimas 100 compras (`CompraDoAdminV1`: código, e-mail, nome, plano, periodicidade, valor, forma, situação, cobrança, datas) |
+| `GET /api/admin/pagamentos/compras` | As últimas 100 compras (`CompraDoAdminV1`: código, e-mail, nome, plano, periodicidade, valor, forma, situação, cobrança, datas e `ativacao`: `ativada`, `sem-ativacao` ou nula na não paga e na anterior ao campo) |
 | `POST /api/admin/pagamentos/compras/{codigo}/simular` | `{ compra, cobranca, situacaoNoGateway }`. Só no sandbox; em produção, **409** `apenas-sandbox` |
 
 Sem a chave configurada, as chaves Pix e a simulação respondem **503** `gateway-nao-configurado`. Quando o Asaas recusa
@@ -276,5 +306,6 @@ criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
 ## Banco
 
 A tabela `ComprasDePagamento` vem da migration `ComprasDePagamento` no SQLite e do script
-`api/scripts/sqlserver/ComprasDePagamento.sql` no Azure SQL, que roda no job `sql` do `main_devkit.yml`. Ver
+`api/scripts/sqlserver/ComprasDePagamento.sql` no Azure SQL. A coluna `Ativacao` e as datas do período em `Usuarios` vêm da
+migration `PeriodoPago` e do `PeriodoPago.sql`. Os scripts rodam no job `sql` do `main_devkit.yml` e do `develop_devkit.yml`. Ver
 [publicacao-azure.md](publicacao-azure.md).

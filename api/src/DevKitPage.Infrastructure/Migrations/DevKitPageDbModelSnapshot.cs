@@ -368,6 +368,11 @@ namespace DevKitPage.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Ativacao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("AtualizadaEmUtc")
                         .HasColumnType("TEXT");
 
@@ -2393,6 +2398,9 @@ namespace DevKitPage.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PagoAteUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Papel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -2409,6 +2417,12 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.Property<string>("PlanoAlteradoPor")
                         .IsRequired()
                         .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ProPagoAteUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SenhaDefinidaEmUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SenhaHash")

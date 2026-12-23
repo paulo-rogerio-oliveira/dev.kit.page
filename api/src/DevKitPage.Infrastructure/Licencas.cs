@@ -57,7 +57,8 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
             atual = null;
 
         var diasDoTeste = opcoes.Value.TrialDias;
-        var recusa = RegrasDeLicenca.Avaliar(usuario, usuario.Empresa, atual, agora, opcoes.Value.RenovaAPartirDoDia, diasDoTeste);
+        var tolerancia = opcoes.Value.ToleranciaDoPagamentoDias;
+        var recusa = RegrasDeLicenca.Avaliar(usuario, usuario.Empresa, atual, agora, opcoes.Value.RenovaAPartirDoDia, diasDoTeste, tolerancia);
         if (recusa == RecusaDaRenovacao.Nenhuma && !await Assentos.DentroAsync(db, usuario, ct))
             recusa = RecusaDaRenovacao.SemAssento;
         if (recusa != RecusaDaRenovacao.Nenhuma)
@@ -67,9 +68,9 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
             return (null, recusa);
         }
 
-        // A validade do admin (US #687) é o TETO da licença emitida: os 30 dias de sempre, sem passar dela — e, para o
-        // usuário do teste (sem empresa), sem passar do fim do teste.
-        var validaAte = RegrasDeLicenca.ValidadeEmitida(RegrasDeLicenca.Licenca(usuario, usuario.Empresa, diasDoTeste), agora, opcoes.Value.ValidadeDias);
+        // A validade do admin (US #687) é o TETO da licença emitida: os 30 dias de sempre, sem passar dela — e, para quem
+        // comprou, sem passar do fim do período pago com a tolerância; no teste (sem empresa), do fim do teste.
+        var validaAte = RegrasDeLicenca.ValidadeEmitida(RegrasDeLicenca.Licenca(usuario, usuario.Empresa, diasDoTeste, tolerancia), agora, opcoes.Value.ValidadeDias);
         var licenca = await EmitirAsync(maquina, usuario, TiposDeLicenca.Assinatura, validaAte, ct);
         log.LogInformation("Licença renovada: usuário {Usuario}, máquina {Maquina}, prazo antes {Antes:O}, prazo depois {Depois:O}.",
             usuario.Login, maquina.MaquinaId, atual?.ValidaAte, validaAte);
@@ -117,9 +118,10 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 
 /// <summary>
 /// A compra individual pelo gateway (US #425, fase 5). O aviso chega JÁ verificado pela API; aqui ficam a idempotência
-/// (o id do evento, gravado na MESMA transação do efeito) e o efeito: o pagamento cria a empresa de um assento e o
-/// usuário; o cancelamento marca a empresa — a renovação para. O checkout e o webhook do Asaas (pagamento-asaas) moram em
-/// <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a mesma aprovação.
+/// (o id do evento, gravado na MESMA transação do efeito) e o efeito: o pagamento ativa o plano comprado — na conta que já
+/// existe ou numa nova, com a empresa de um assento — e grava até quando ele vale; o cancelamento marca a empresa — a renovação
+/// para. O checkout e o webhook do Asaas (pagamento-asaas) moram em <c>PagamentosDoAsaas.cs</c>, e usam a mesma idempotência e a
+/// mesma aprovação.
 /// </summary>
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
@@ -143,11 +145,11 @@ public sealed partial class Pagamentos(
 
     /// <summary>
     /// A idempotência dos avisos dos gateways: o id do evento é gravado na MESMA transação do <paramref name="efeito"/> (o índice
-    /// único decide a corrida de dois reenvios). O e-mail do usuário criado é REGISTRADO na mesma transação — o gateway não repete
+    /// único decide a corrida de dois reenvios). O e-mail da compra aprovada é REGISTRADO na mesma transação — o gateway não repete
     /// o evento já gravado, então a API que cair depois do commit ainda tem o que enviar — e sai só depois dela. Falso quando o
     /// evento já tinha sido processado.
     /// </summary>
-    private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<Usuario?>> efeito, CancellationToken ct)
+    private async Task<bool> RegistrarEventoAsync(string id, string tipo, Func<DateTime, Task<CompraAprovada?>> efeito, CancellationToken ct)
     {
         var eventoId = id.Trim();
         if (await db.EventosDePagamento.AnyAsync(e => e.EventoId == eventoId, ct))
@@ -156,8 +158,8 @@ public sealed partial class Pagamentos(
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(tipo, 50), RecebidoEmUtc = agora });
-        var novo = await efeito(agora);
-        var envio = novo is null ? null : envios.Registrar(novo, TiposDeEmailV1.Compra);
+        var aprovada = await efeito(agora);
+        var envio = aprovada is null ? null : envios.Registrar(aprovada.Comprador, aprovada.Ativada ? TiposDeEmailV1.Compra : TiposDeEmailV1.CompraSemAtivacao);
 
         try
         {
@@ -209,11 +211,16 @@ public sealed partial class Pagamentos(
             Simulado: false, plano, periodicidade, preco.Valor));
     }
 
+    /// <summary>O comprador de um pagamento aprovado, e se o acesso dele foi ativado (senão, o suporte trata).</summary>
+    private sealed record CompraAprovada(Usuario Comprador, bool Ativada);
+
     /// <summary>
-    /// O pagamento aprovado: a empresa INDIVIDUAL (um assento) e o dev dela. O comprador que já tem conta numa empresa
-    /// individual só a reativa; o e-mail de uma empresa do plano empresarial não ganha outra (registrado no log).
+    /// O pagamento aprovado: o plano comprado e o fim do período (<see cref="RegrasDoPeriodoPago.Aplicar"/>) na conta do e-mail. O
+    /// comprador novo ganha a conta e a empresa INDIVIDUAL (um assento); a conta de teste ganha a empresa; a individual é
+    /// reativada. A conta de uma empresa do plano empresarial, ou de administração, não muda. A bloqueada e a revogada guardam o
+    /// período pago, mas só o admin devolve o acesso. Nulo sem um e-mail válido.
     /// </summary>
-    private async Task<Usuario?> AprovarAsync(DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct)
+    private async Task<CompraAprovada?> AprovarAsync(DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct)
     {
         var email = RegrasDaConta.Email(dados?.Email);
         if (!ValidadorDeDemonstracao.EmailValido(email))
@@ -222,37 +229,62 @@ public sealed partial class Pagamentos(
             return null;
         }
 
-        var existente = await db.Usuarios.Include(u => u.Empresa).FirstOrDefaultAsync(u => u.Email == email || u.Login == email, ct);
-        if (existente is not null)
+        var (plano, periodicidade) = RegrasDosPlanos.DaCompra(dados?.Plano, dados?.Periodicidade);
+        var id = await db.Usuarios.Where(u => u.Email == email || u.Login == email).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
+        if (id is null)
         {
-            if (existente.Empresa is { Individual: true } propria)
+            var nome = (dados?.Nome ?? string.Empty).Trim();
+            var novo = new Usuario
             {
-                propria.AssinaturaCanceladaEmUtc = null;
-                propria.AssinaturaExterna = Cortar(dados?.Assinatura, 100);
-                // A recompra só SOBE o plano, e só quando o aviso o nomeia (basico, pro): o valor antigo individual-* e o aviso sem
-                // plano não mexem no atual, e o pagamento nunca rebaixa quem o admin passou ao Pro (rebaixar é do admin).
-                if (RegrasDosPlanos.DaRecompra(dados?.Plano, existente.Plano) is { } comprado && existente.Plano != comprado)
-                {
-                    existente.Plano = comprado;
-                    existente.PlanoAlteradoEmUtc = agora;
-                    existente.PlanoAlteradoPor = AutorDaCompra;
-                }
-            }
-            else
-            {
-                log.LogWarning("Pagamento de um e-mail que já é de uma empresa do plano empresarial: nenhuma conta nova.");
-            }
-
-            return null;
+                Login = email, Email = email, Nome = Cortar(nome, ValidadorDeUsuario.TamanhoMaximoDoNome), Papel = Papeis.Dev, CriadoEmUtc = agora,
+            };
+            // Uma senha que ninguém conhece: a conta abre pelo link do e-mail.
+            novo.SenhaHash = hasher.HashPassword(novo, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
+            RegrasDoPeriodoPago.Aplicar(novo, null, plano, periodicidade, agora, []);
+            novo.Empresa = await EmpresaIndividualAsync(nome.Length > 0 ? nome : email, dados, agora, ct);
+            db.Usuarios.Add(novo);
+            return new CompraAprovada(novo, Ativada: true);
         }
 
+        // Tranca a linha ANTES de ler: dois pagamentos do mesmo comprador ao mesmo tempo somam os dois períodos.
+        await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.PagoAteUtc, u => u.PagoAteUtc), ct);
+        var existente = await db.Usuarios.Include(u => u.Empresa).SingleAsync(u => u.Id == id, ct);
+        if (existente.EhAdmin || existente.Papel == Papeis.Admin || existente.Empresa is { Individual: false })
+        {
+            log.LogWarning("Pagamento de uma conta de empresa ou de administração ({Usuario}): nada foi ativado, o suporte trata.", existente.Id);
+            return new CompraAprovada(existente, Ativada: false);
+        }
+
+        // Só quem comprou antes de o período ser gravado precisa das compras dele: o que resta delas é somado.
+        IReadOnlyList<CompraDePagamento> anteriores = existente.PagoAteUtc is not null ? []
+            : await db.ComprasDePagamento.AsNoTracking()
+                .Where(c => c.Email == email && c.Situacao == SituacoesDaCompraV1.Paga && c.PagaEmUtc != null && c.Ativacao == string.Empty).ToListAsync(ct);
+        RegrasDoPeriodoPago.Aplicar(existente, existente.Empresa, plano, periodicidade, agora, anteriores);
+        if (existente.Empresa is { } propria)
+        {
+            propria.AssinaturaCanceladaEmUtc = null;
+            propria.AssinaturaExterna = Cortar(dados?.Assinatura, 100);
+        }
+        else
+        {
+            existente.Empresa = await EmpresaIndividualAsync(existente.Nome.Length > 0 ? existente.Nome : email, dados, agora, ct);
+        }
+
+        var comAcesso = !existente.BloqueadoPeloAdmin && existente.LicencaRevogadaEmUtc is null;
+        if (!comAcesso)
+            log.LogWarning("Pagamento da conta {Usuario}, bloqueada ou com a licença revogada: o período foi gravado, e o acesso depende do admin.", existente.Id);
+        return new CompraAprovada(existente, comAcesso);
+    }
+
+    /// <summary>A empresa de um assento de quem compra para si, acrescentada ao contexto.</summary>
+    private async Task<Empresa> EmpresaIndividualAsync(string nome, DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct)
+    {
         var codigo = CodigoDeAdesao.Gerar();
         while (await db.Empresas.AnyAsync(e => e.CodigoDeAdesao == codigo, ct))
             codigo = CodigoDeAdesao.Gerar();
-        var nome = (dados?.Nome ?? string.Empty).Trim();
         var empresa = new Empresa
         {
-            Nome = Cortar(nome.Length > 0 ? nome : email, ValidadorDeEmpresa.TamanhoMaximoDoNome),
+            Nome = Cortar(nome, ValidadorDeEmpresa.TamanhoMaximoDoNome),
             Plano = Cortar(string.IsNullOrWhiteSpace(dados?.Plano) ? "Individual" : dados.Plano, ValidadorDeEmpresa.TamanhoMaximoDoPlano),
             Assentos = 1,
             CodigoDeAdesao = codigo,
@@ -260,17 +292,8 @@ public sealed partial class Pagamentos(
             Individual = true,
             AssinaturaExterna = Cortar(dados?.Assinatura, 100),
         };
-        var usuario = new Usuario
-        {
-            Login = email, Email = email, Nome = Cortar(nome, ValidadorDeUsuario.TamanhoMaximoDoNome), Papel = Papeis.Dev, Empresa = empresa, CriadoEmUtc = agora,
-            // O plano comprado (projeto sync): o do aviso quando é um conhecido (basico, pro); senão, o Básico, o padrão.
-            Plano = RegrasDosPlanos.DaCompra(dados?.Plano),
-        };
-        // Uma senha que ninguém conhece: a conta abre pelo link do e-mail.
-        usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
         db.Empresas.Add(empresa);
-        db.Usuarios.Add(usuario);
-        return usuario;
+        return empresa;
     }
 
     private async Task CancelarAsync(DadosDoAvisoV1? dados, DateTime agora, CancellationToken ct)
@@ -281,9 +304,6 @@ public sealed partial class Pagamentos(
         foreach (var empresa in await db.Empresas.Where(e => e.AssinaturaExterna == assinatura).ToListAsync(ct))
             empresa.AssinaturaCanceladaEmUtc ??= agora;
     }
-
-    /// <summary>O autor da troca de plano feita pelo aviso de pagamento (a auditoria do <c>PlanoAlteradoPor</c>).</summary>
-    public const string AutorDaCompra = "pagamento";
 
     private static string Cortar(string? texto, int tamanho)
     {

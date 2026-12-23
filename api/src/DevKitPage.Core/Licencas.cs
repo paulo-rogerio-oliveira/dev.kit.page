@@ -150,15 +150,16 @@ public static partial class RegrasDeLicenca
     /// </para>
     /// </summary>
     public static RecusaDaRenovacao Avaliar(
-        Usuario usuario, Empresa? empresa, ConteudoDaLicenca? atual, DateTimeOffset agora, int aPartirDoDia, int diasDoTeste = DiasDoTeste)
+        Usuario usuario, Empresa? empresa, ConteudoDaLicenca? atual, DateTimeOffset agora, int aPartirDoDia, int diasDoTeste = DiasDoTeste,
+        int diasDeTolerancia = RegrasDoPeriodoPago.DiasDeTolerancia)
     {
         if (usuario.BloqueadoPeloAdmin)
             return RecusaDaRenovacao.UsuarioBloqueado;
-        var licenca = Licenca(usuario, empresa, diasDoTeste);
+        var licenca = Licenca(usuario, empresa, diasDoTeste, diasDeTolerancia);
         if (licenca.Revogada)
             return RecusaDaRenovacao.LicencaRevogada;
         if (licenca.ValidaAte is { } fim && fim <= agora)
-            return empresa is null && !licenca.DefinidaPeloAdmin ? RecusaDaRenovacao.TesteEncerrado : RecusaDaRenovacao.LicencaVencida;
+            return empresa is null && !licenca.DefinidaPeloAdmin && usuario.PagoAteUtc is null ? RecusaDaRenovacao.TesteEncerrado : RecusaDaRenovacao.LicencaVencida;
         if (empresa?.AssinaturaCanceladaEmUtc is not null)
             return RecusaDaRenovacao.AssinaturaCancelada;
         if (atual is { Tipo: TiposDeLicenca.Assinatura } && !NaJanela(atual.EmitidaEm, atual.ValidaAte, agora, aPartirDoDia)
@@ -180,11 +181,12 @@ public static partial class RegrasDeLicenca
 
     /// <summary>
     /// A licença do usuário: a conta de administração não tem prazo; a revogação e a validade do admin valem antes do
-    /// contrato da empresa; sem nada definido, a renovação segue como antes (sem data-limite, a situação automática) — menos
+    /// contrato da empresa, e os dois antes do período pago (que vale com a tolerância do atraso, e só fora do plano
+    /// empresarial, onde quem paga é a empresa); sem nada definido, a renovação segue como antes (sem data-limite, a situação automática) — menos
     /// para o usuário sem empresa, que é o do TESTE: a validade dele é o fim do teste, <paramref name="diasDoTeste"/> dias
     /// depois do cadastro (o "começo da licença" do histórico).
     /// </summary>
-    public static LicencaDoUsuario Licenca(Usuario usuario, Empresa? empresa, int diasDoTeste = DiasDoTeste)
+    public static LicencaDoUsuario Licenca(Usuario usuario, Empresa? empresa, int diasDoTeste = DiasDoTeste, int diasDeTolerancia = RegrasDoPeriodoPago.DiasDeTolerancia)
     {
         if (usuario.EhAdmin || usuario.Papel == Papeis.Admin)
             return new LicencaDoUsuario(TiposDaLicencaDoUsuario.Admin, null, SemPrazo: true, Revogada: false, DefinidaPeloAdmin: false);
@@ -200,6 +202,8 @@ public static partial class RegrasDeLicenca
             return new LicencaDoUsuario(tipo, Utc(doAdmin), false, false, DefinidaPeloAdmin: true);
         if (empresa?.ContratoAteUtc is { } contrato)
             return new LicencaDoUsuario(tipo, Utc(contrato), false, false, DefinidaPeloAdmin: false);
+        if (usuario.PagoAteUtc is { } pago && empresa is null or { Individual: true })
+            return new LicencaDoUsuario(tipo, Utc(RegrasDoPeriodoPago.ComTolerancia(pago, diasDeTolerancia)), false, false, false);
         if (empresa is null)
             return new LicencaDoUsuario(tipo, FimDoTeste(usuario.CriadoEmUtc, diasDoTeste), false, false, false);
         return new LicencaDoUsuario(tipo, null, false, false, false);
@@ -285,7 +289,7 @@ public static partial class RegrasDeLicenca
     public static string Descrever(DateTimeOffset? validaAte, bool semPrazo, string tipo)
         => semPrazo ? $"sem prazo · {tipo}" : $"validade até {validaAte!.Value.UtcDateTime:dd/MM/yyyy} · {tipo}";
 
-    /// <summary>O admin mudou a licença do usuário (ou o contrato da empresa) DEPOIS da emissão da licença apresentada.</summary>
+    /// <summary>O admin ou um pagamento mudou a licença do usuário (ou o contrato da empresa) DEPOIS da emissão da licença apresentada.</summary>
     private static bool AlteradaDepois(Usuario usuario, Empresa? empresa, DateTimeOffset emitidaEm)
         => (usuario.LicencaAlteradaEmUtc is { } doUsuario && Utc(doUsuario) > emitidaEm)
            || (empresa?.AlteradaEmUtc is { } daEmpresa && Utc(daEmpresa) > emitidaEm);
@@ -311,6 +315,12 @@ public static class RegrasDaConta
 {
     /// <summary>O e-mail como se compara e se guarda: sem espaços e em minúsculas.</summary>
     public static string Email(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// A pessoa já tem uma senha que conhece: ela a definiu, já entrou, ou recebeu uma temporária do admin. A conta criada pela
+    /// adesão, pelo cadastro ou pela compra nasce com uma que ninguém sabe.
+    /// </summary>
+    public static bool TemSenha(Usuario usuario) => usuario.SenhaDefinidaEmUtc is not null || usuario.UltimoLoginEmUtc is not null || usuario.DeveTrocarSenha;
 
     /// <summary>Os erros por campo da adesão; vazio quando ela pode seguir.</summary>
     public static Dictionary<string, string[]> Validar(AdesaoV1? adesao)

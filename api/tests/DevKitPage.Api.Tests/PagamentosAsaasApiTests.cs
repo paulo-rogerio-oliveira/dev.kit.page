@@ -17,7 +17,7 @@ namespace DevKitPage.Api.Tests;
 /// webhook (token, idempotência, ativação da conta e as outras situações), o admin (ambiente sem a chave, chaves Pix e a
 /// simulação no sandbox), a recusa sem o papel admin, o modo simulado preservado e nenhuma chave no repositório.
 /// </summary>
-public sealed class PagamentosAsaasApiTests : IDisposable
+public sealed partial class PagamentosAsaasApiTests : IDisposable
 {
     private const string Chave = "$aact_hmlg_chave-de-teste-que-nao-pode-vazar";
     private const string TokenDoWebhook = "token-do-webhook-de-teste-com-mais-de-32-caracteres";
@@ -30,7 +30,8 @@ public sealed class PagamentosAsaasApiTests : IDisposable
 
     public void Dispose() => _apis.ForEach(a => a.Dispose());
 
-    private (ApiDeTeste Api, AsaasDeMentira Asaas) Nova(bool comChave = true, string baseUrl = Sandbox, string? formas = null, bool comToken = true)
+    private (ApiDeTeste Api, AsaasDeMentira Asaas) Nova(bool comChave = true, string baseUrl = Sandbox, string? formas = null, bool comToken = true,
+        TimeProvider? relogio = null, Dictionary<string, string?>? extra = null)
     {
         var asaas = new AsaasDeMentira();
         var configuracao = new Dictionary<string, string?>
@@ -41,8 +42,15 @@ public sealed class PagamentosAsaasApiTests : IDisposable
         };
         if (formas is not null)
             configuracao["Pagamentos:Asaas:Formas"] = formas;
+        foreach (var (chave, valor) in extra ?? [])
+            configuracao[chave] = valor;
         var api = new ApiDeTeste(configuracao: configuracao,
-            configurarServicos: s => s.AddHttpClient(ClienteDoAsaas.NomeDoCliente).ConfigurePrimaryHttpMessageHandler(() => asaas));
+            configurarServicos: s =>
+            {
+                s.AddHttpClient(ClienteDoAsaas.NomeDoCliente).ConfigurePrimaryHttpMessageHandler(() => asaas);
+                if (relogio is not null)
+                    s.AddSingleton(relogio);
+            });
         _apis.Add(api);
         return (api, asaas);
     }
@@ -514,7 +522,7 @@ public sealed class PagamentosAsaasApiTests : IDisposable
         foreach (var (metodo, rota) in new[]
                  {
                      ("GET", "/api/admin/pagamentos"), ("GET", "/api/admin/pagamentos/chaves-pix"), ("POST", "/api/admin/pagamentos/chaves-pix"),
-                     ("GET", "/api/admin/pagamentos/compras"), ("POST", $"/api/admin/pagamentos/compras/{criado.Compra}/simular"),
+                     ("GET", "/api/admin/pagamentos/compras"), ("GET", "/api/planos/sem-periodo"), ("POST", $"/api/admin/pagamentos/compras/{criado.Compra}/simular"),
                  })
         {
             Assert.Equal((rota, HttpStatusCode.Forbidden), (rota, (await dev.SendAsync(new HttpRequestMessage(new HttpMethod(metodo), rota))).StatusCode));

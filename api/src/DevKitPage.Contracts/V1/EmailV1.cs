@@ -12,8 +12,11 @@ public static class TiposDeEmailV1
     /// <summary><c>POST /api/conta/link</c>: o link novo de definir a senha.</summary>
     public const string Link = "link";
 
-    /// <summary>O pagamento aprovado que criou a conta.</summary>
+    /// <summary>O pagamento aprovado: o plano e a validade, com o link da senha só para quem ainda não tem uma.</summary>
     public const string Compra = "compra";
+
+    /// <summary>O pagamento aprovado que não ativou a conta (a de uma empresa, por exemplo): o suporte vai tratar. Sem link.</summary>
+    public const string CompraSemAtivacao = "compra-suporte";
 
     /// <summary>O teste do admin: não leva link e não é reenviado.</summary>
     public const string Teste = "teste";

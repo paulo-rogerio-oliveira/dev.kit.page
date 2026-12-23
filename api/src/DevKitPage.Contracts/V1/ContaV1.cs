@@ -44,9 +44,12 @@ public sealed record DefinirSenhaV1(string Token, string NovaSenha);
 /// <param name="LoginObrigatorio">A política de login que vale para esta conta (a da empresa, ou a global).</param>
 /// <param name="Plano">(campo novo, projeto sync) O plano do usuário (<see cref="PlanosV1.Todos"/>): o cartão Plano da Minha conta.</param>
 /// <param name="Recursos">(campo novo, projeto sync) O que o plano libera (<see cref="PlanosV1.Recursos"/>); o admin tem todos.</param>
+/// <param name="PagoAte">(campo novo, assinaturas-e-leads) O fim do período pago, sem a tolerância do atraso; nulo sem compra.</param>
+/// <param name="ProPagoAte">(campo novo, assinaturas-e-leads) O fim do Pro comprado; nulo no Pro dado pelo admin e no Básico.</param>
 public sealed record ContaV1(
     string Login, string Nome, string Email, string Papel, string? Empresa, bool Individual, bool AssinaturaAtiva,
-    string? UrlGerenciarAssinatura, bool LoginObrigatorio, string Plano = PlanosV1.Basico, IReadOnlyList<string>? Recursos = null);
+    string? UrlGerenciarAssinatura, bool LoginObrigatorio, string Plano = PlanosV1.Basico, IReadOnlyList<string>? Recursos = null,
+    DateTimeOffset? PagoAte = null, DateTimeOffset? ProPagoAte = null);
 
 /// <summary>A empresa vista pelo gestor (<c>/api/empresa</c>): os assentos por usuário e a política de login dela.</summary>
 /// <param name="LoginObrigatorio">O que o gestor escolheu; nulo segue o padrão global.</param>
@@ -93,7 +96,8 @@ public static class TiposDeAviso
 public sealed record AvisoDoGatewayV1(string Id, string Tipo, DadosDoAvisoV1? Dados);
 
 /// <summary>Os dados do aviso: o comprador e a assinatura no gateway.</summary>
-public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinatura, string? Plano);
+/// <param name="Periodicidade">(campo novo, assinaturas-e-leads) Uma de <see cref="PlanosV1.Periodicidades"/>; ausente, a mensal.</param>
+public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinatura, string? Plano, string? Periodicidade = null);
 
 /// <summary>
 /// O pedido de checkout da página <c>/comprar</c>. Não há campo de preço: o valor é sempre o gravado pelo admin

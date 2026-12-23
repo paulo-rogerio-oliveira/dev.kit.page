@@ -241,6 +241,37 @@ public sealed class LicencasApiTests : IDisposable
         Assert.False((await rui.GetFromJsonAsync<ContaV1>("/api/conta"))!.AssinaturaAtiva);
     }
 
+    /// <summary>
+    /// (assinaturas-e-leads, item 2) A conta de teste que paga vira assinante na hora: o plano comprado, a licença além do fim do
+    /// teste e a confirmação por e-mail, sem outro link de senha (ela já tem a dela). O aviso repetido não soma período nem escreve.
+    /// </summary>
+    [Fact]
+    public async Task Conta_de_teste_que_paga_recebe_o_plano_e_a_licenca_do_periodo_uma_vez()
+    {
+        const string email = "teste@solo.com";
+        (await _api.CreateClient().PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Teste", email, true))).EnsureSuccessStatusCode();
+        (await _api.CreateClient().PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(_api.Emails.TokenPara(email), ApiDeTeste.NovaSenha))).EnsureSuccessStatusCode();
+        var teste = _api.CreateClient();
+        var login = (await (await teste.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, ApiDeTeste.NovaSenha))).Content.ReadFromJsonAsync<LoginResponse>())!;
+        teste.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        await _api.MaquinaAsync("maquina-do-teste");
+        teste.DefaultRequestHeaders.Add(ContratoV1.CabecalhoDaChave, _api.Chaves["maquina-do-teste"]);
+        var doTeste = Ler(await (await teste.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).Content.ReadFromJsonAsync<LicencaV1>())!;
+        var aviso = new AvisoDoGatewayV1("evt_pago", TiposDeAviso.PagamentoAprovado, new DadosDoAvisoV1(email, "Teste", "sub_9", PlanosV1.Pro, PlanosV1.Mensal));
+
+        Assert.Contains("true", await (await AvisarAsync(aviso)).Content.ReadAsStringAsync());
+        Assert.Contains("false", await (await AvisarAsync(aviso)).Content.ReadAsStringAsync());
+
+        var conta = (await teste.GetFromJsonAsync<ContaV1>("/api/conta"))!;
+        Assert.Equal((true, true, PlanosV1.Pro), (conta.Individual, conta.AssinaturaAtiva, conta.Plano));
+        Assert.Equal([PlanosV1.RecursoControleRemoto, PlanosV1.RecursoProjetos, PlanosV1.RecursoDesign], conta.Recursos!);
+        Assert.Contains(conta.PagoAte!.Value.UtcDateTime.Date, new[] { DateTime.UtcNow.Date.AddMonths(1), DateTime.UtcNow.AddMinutes(-5).Date.AddMonths(1) });
+        var paga = Ler(await (await teste.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).Content.ReadFromJsonAsync<LicencaV1>())!;
+        Assert.True(paga.ValidaAte > doTeste.ValidaAte);
+        Assert.Equal(2, _api.Emails.Mensagens.Count); // o link do cadastro e a confirmação da compra
+        Assert.DoesNotContain("token=", _api.Emails.Mensagens[^1].Texto);
+    }
+
     [Fact]
     public async Task Individual_publica_assina_e_sincroniza_no_proprio_catalogo_e_nao_ve_o_de_outros()
     {

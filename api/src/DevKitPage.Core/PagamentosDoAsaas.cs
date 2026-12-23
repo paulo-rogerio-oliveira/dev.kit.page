@@ -56,6 +56,12 @@ public sealed class CompraDePagamento
     public DateTime CriadaEmUtc { get; set; }
     public DateTime AtualizadaEmUtc { get; set; }
     public DateTime? PagaEmUtc { get; set; }
+
+    /// <summary>
+    /// O que a compra paga fez na conta: uma de <see cref="AtivacoesDaCompraV1"/>. Vazia na não paga e na paga antes desta coluna
+    /// (assinaturas-e-leads, item 2).
+    /// </summary>
+    public string Ativacao { get; set; } = string.Empty;
 }
 
 /// <summary>Os eventos de cobrança do webhook do Asaas que a API trata (o resto é registrado e ignorado).</summary>

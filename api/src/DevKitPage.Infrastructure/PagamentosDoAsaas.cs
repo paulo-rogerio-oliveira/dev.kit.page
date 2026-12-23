@@ -56,6 +56,9 @@ public sealed partial class Pagamentos
                 return null;
             }
 
+            // Tranca a compra e a relê: o CONFIRMED e o RECEIVED ao mesmo tempo são eventos diferentes da MESMA compra, e só um a paga.
+            await db.ComprasDePagamento.Where(c => c.Id == compra.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Situacao, c => c.Situacao), ct);
+            await db.Entry(compra).ReloadAsync(ct);
             if (RegrasDosPagamentos.SituacaoDepoisDe(evento.Event ?? string.Empty, compra.Situacao) is not { } nova)
                 return null;
             log.LogInformation("Compra {Compra}: {Antes} → {Depois} pelo {Evento}.", compra.Codigo, compra.Situacao, nova, evento.Event);
@@ -65,8 +68,10 @@ public sealed partial class Pagamentos
                 return null;
 
             compra.PagaEmUtc = agora;
-            // O caminho de sempre: a empresa individual e o usuário (ou a reativação dele), o plano comprado e o link da senha.
-            return await AprovarAsync(new DadosDoAvisoV1(compra.Email, compra.Nome, compra.ClienteExterno, compra.Plano), agora, ct);
+            // O caminho de sempre: a conta (nova, de teste ou individual) no plano comprado até o fim do período, e o e-mail.
+            var aprovada = await AprovarAsync(new DadosDoAvisoV1(compra.Email, compra.Nome, compra.ClienteExterno, compra.Plano, compra.Periodicidade), agora, ct);
+            compra.Ativacao = aprovada?.Ativada == true ? AtivacoesDaCompraV1.Ativada : AtivacoesDaCompraV1.SemAtivacao;
+            return aprovada;
         }, ct);
 
     /// <summary>O CPF/CNPJ (exigido com o Asaas, conferido se vier) e o telefone opcional; nula quando estão em ordem.</summary>
@@ -108,7 +113,7 @@ public sealed partial class Pagamentos
             compra.ClienteExterno = cliente.Id;
             cobranca = await asaas.CriarCobrancaAsync(new NovaCobrancaNoAsaas(
                 cliente.Id, RegrasDosPagamentos.TipoDeCobranca(forma), valor, RegrasDosPagamentos.Vencimento(agora, cfg.DiasDeVencimento),
-                $"dev.kit — plano {Titulo(plano)} ({periodicidade})", compra.Codigo), ct);
+                $"dev.kit — plano {RegrasDosPlanos.Titulo(plano)} ({periodicidade})", compra.Codigo), ct);
         }
         catch (ErroDoAsaas ex)
         {
@@ -175,8 +180,6 @@ public sealed partial class Pagamentos
         var id = (cobranca.Id ?? string.Empty).Trim();
         return id.Length == 0 ? null : await db.ComprasDePagamento.FirstOrDefaultAsync(c => c.CobrancaExterna == id, ct);
     }
-
-    private static string Titulo(string plano) => plano == PlanosV1.Pro ? "Pro" : "Básico";
 
     private static string? Vazio(string texto) => string.IsNullOrEmpty(texto) ? null : texto;
 }
@@ -376,10 +379,11 @@ public sealed class GestaoDoAsaas(DevKitPageDb db, IGatewayAsaas asaas, IOptions
         });
 
     public async Task<IReadOnlyList<CompraDoAdminV1>> ComprasAsync(CancellationToken ct)
-        => (await db.ComprasDePagamento.AsNoTracking().OrderByDescending(c => c.Id).Take(100).ToListAsync(ct))
-            .Select(c => new CompraDoAdminV1(c.Codigo, c.Email, c.Nome, c.Plano, c.Periodicidade, c.Valor, c.Forma, c.Situacao, c.CobrancaExterna,
-                DevKitPageDb.Utc(c.CriadaEmUtc), c.PagaEmUtc is { } paga ? DevKitPageDb.Utc(paga) : null))
-            .ToArray();
+        => (await db.ComprasDePagamento.AsNoTracking().OrderByDescending(c => c.Id).Take(100).ToListAsync(ct)).Select(Resumo).ToArray();
+
+    internal static CompraDoAdminV1 Resumo(CompraDePagamento c)
+        => new(c.Codigo, c.Email, c.Nome, c.Plano, c.Periodicidade, c.Valor, c.Forma, c.Situacao, c.CobrancaExterna,
+            DevKitPageDb.Utc(c.CriadaEmUtc), c.PagaEmUtc is { } paga ? DevKitPageDb.Utc(paga) : null, c.Ativacao.Length > 0 ? c.Ativacao : null);
 
     public async Task<ResultadoDoGateway<SimulacaoDePagamentoV1>> SimularPagamentoAsync(string codigo, CancellationToken ct)
     {

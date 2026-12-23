@@ -470,6 +470,8 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(c => c.PixCopiaECola).HasMaxLength(1000);
             e.Property(c => c.LinhaDigitavel).HasMaxLength(100);
             e.Property(c => c.UrlDoBoleto).HasMaxLength(500);
+            // Vem depois, de api/scripts/sqlserver/PeriodoPago.sql, com as colunas do período pago em Usuarios.
+            e.Property(c => c.Ativacao).HasMaxLength(20);
             // O código é o que a tela consulta e o externalReference do webhook; a cobrança é o recurso do webhook sem ele.
             e.HasIndex(c => c.Codigo).IsUnique();
             e.HasIndex(c => c.CobrancaExterna);
