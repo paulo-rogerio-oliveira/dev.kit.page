@@ -34,6 +34,8 @@ builder.Services.AddCors(opcoes => opcoes.AddDefaultPolicy(politica =>
 
 var app = builder.Build();
 
+// O modo demonstração (projeto previa-completa, item 1): em Production ou fora do SQLite a API não sobe, e o motivo fica no log.
+ModoDeDemonstracao.Validar(app.Services, app.Environment, app.Logger);
 Seguranca.ValidarSegredo(app.Services, app.Environment);
 // A fila do controle remoto: a simulada não sobe em Production (o site fingiria que entregou).
 FilaDeComandos.Validar(app.Services.GetRequiredService<IOptions<OpcoesDoRemoto>>().Value, app.Environment);
@@ -69,6 +71,7 @@ app.MapearUsuarios();
 app.MapearPlanos();
 app.MapearVersoes();
 app.MapearDemonstracoes();
+app.MapearPrevia();
 app.MapearCatalogoBase();
 app.MapearCatalogoDaEmpresa();
 app.MapearCatalogos();

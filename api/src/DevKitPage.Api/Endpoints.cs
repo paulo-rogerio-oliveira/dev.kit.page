@@ -475,6 +475,18 @@ public static class Endpoints
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDoFormulario).WithTags("Demonstrações");
     }
 
+    /// <summary>
+    /// O estado da prévia (projeto previa-completa, item 1): com o modo demonstração, <c>demonstracao: true</c> e as contas
+    /// da semente — o login as mostra; sem ele, <c>false</c> e nenhuma conta. Anônima: é lida antes do login.
+    /// </summary>
+    public static void MapearPrevia(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/previa", (IOptions<OpcoesDoModoDeDemonstracao> demo) => demo.Value.Ativo
+                ? new PreviaV1(true, RegrasDoModoDeDemonstracao.Contas)
+                : new PreviaV1(false, []))
+            .AllowAnonymous().WithTags("Prévia");
+    }
+
     private static DateOnly Hoje(TimeProvider relogio) => DateOnly.FromDateTime(relogio.GetUtcNow().UtcDateTime);
 
     /// <summary>O JSON dos arquivos exportados: o mesmo camelCase da API, indentado para quem abre o arquivo.</summary>

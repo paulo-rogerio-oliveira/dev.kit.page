@@ -58,6 +58,22 @@ export interface UsuarioDoPlano {
   alteradoPor: string | null;
 }
 
+/** Uma conta da semente de demonstração (PreviaV1, projeto previa-completa): a senha é fixa e documentada, não é segredo. */
+export interface ContaDeDemonstracao {
+  login: string;
+  senha: string;
+  perfil: string;
+  papel: Papel;
+  rotaInicial: string;
+  descricao: string;
+}
+
+/** O estado da prévia (GET /api/previa): com o modo demonstração da API, as contas que o login oferece. */
+export interface Previa {
+  demonstracao: boolean;
+  contas: ContaDeDemonstracao[];
+}
+
 export interface MaquinaResumo {
   id: number;
   maquinaId: string;

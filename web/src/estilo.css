@@ -1101,6 +1101,18 @@ label.opcao-da-retirada { flex-direction: row; align-items: flex-start; gap: 8px
 .divisor::before, .divisor::after { content: ''; flex: 1; height: 1px; background: var(--borda); }
 .centralizada { text-align: center; }
 .tela-de-acesso .topo + .acesso { padding-top: 24px; }
+/* A prévia de demonstração (projeto previa-completa): só com a API no modo demonstração, abaixo do formulário de login. */
+.acesso-formulario:has(.aviso-de-previa) { flex-direction: column; align-items: center; gap: 20px; }
+.aviso-de-previa {
+  width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 12px; padding: 24px 28px;
+  border: 1px dashed var(--marca); border-radius: 20px; background: var(--superficie);
+}
+.aviso-de-previa h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 800; }
+.contas-de-previa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.contas-de-previa li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.contas-de-previa li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conta-de-previa-credencial { font-size: 0.85rem; color: var(--texto-2); overflow-wrap: anywhere; }
+.conta-de-previa-descricao { font-size: 0.8rem; color: var(--texto-mudo); }
 @media (max-width: 959px) {
   .acesso-itens, .acesso-rodape { display: none; }
   .acesso-texto { font-size: 1rem; }

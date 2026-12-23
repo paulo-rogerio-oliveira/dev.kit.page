@@ -54,6 +54,9 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly string _planoDosUsuarios;
     private readonly IReadOnlyDictionary<string, string?>? _configuracao;
 
+    /// <summary>A base SQLite desta API (temporária, apagada no fim).</summary>
+    public string ArquivoDoBanco => _arquivo;
+
     /// <summary>A pasta das imagens do design (US #669) desta API: temporária, apagada no fim.</summary>
     public string PastaDoDesign { get; } = Path.Combine(Path.GetTempPath(), $"devkitpage-design-{Guid.NewGuid():N}");
 
@@ -164,6 +167,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         // o teste (Pagamentos__Asaas__ApiKey/TokenDoWebhook) não liga o gateway; os testes do gateway os passam em _configuracao.
         builder.UseSetting("Pagamentos:Asaas:ApiKey", string.Empty);
         builder.UseSetting("Pagamentos:Asaas:TokenDoWebhook", string.Empty);
+        // A configuração extra do teste (o modo demonstração, o provider do banco, o gateway), por cima da padrão acima.
         foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string?>())
             builder.UseSetting(chave, valor);
     }
