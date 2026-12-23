@@ -192,17 +192,17 @@ async function entrar(page: Page, login: string) {
 // a aba Planos é só do admin. Fora do início, o usuário vai a Projetos (o cartão do Pro, no Básico); os outros, à Minha conta.
 const PERFIS = [
   { chave: 'usuario', papel: 'Usuário', inicio: '/conta', nomeDoInicio: 'Minha conta', marca: 'início do usuário',
-    grupos: [['Trabalho', ['Projetos', 'Design', 'Remote control']], ['Conta', ['Minha conta']]],
+    grupos: [['Trabalho', ['Projetos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]],
     negados: ['Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
       'Catálogo', 'Repositórios e convenções', 'Board'],
     proibidas: ['/usuarios', '/planos', '/pagamentos', '/catalogo', '/empresa/conhecimento'], fora: { link: /^Projetos/, caminho: '/projetos', titulo: 'Projetos' } },
   { chave: 'gestor', papel: 'Gestor', inicio: '/dashboard', nomeDoInicio: 'Uso da empresa', marca: 'início do gestor',
     grupos: [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
-      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
+      ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]],
     negados: ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Board'], proibidas: ['/empresas', '/planos'],
     fora: { link: 'Minha conta', caminho: '/conta', titulo: 'Sua conta' } },
   { chave: 'admin', papel: 'Admin', inicio: '/dashboard', nomeDoInicio: 'Uso do dev.kit', marca: 'início do admin',
-    grupos: [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Relatos']], ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo']], ['Conta', ['Minha conta']]],
+    grupos: [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Relatos']], ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]],
     negados: ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Board'], proibidas: ['/empresa/conhecimento'],
     fora: { link: 'Minha conta', caminho: '/conta', titulo: 'Sua conta' } },
 ] as const;

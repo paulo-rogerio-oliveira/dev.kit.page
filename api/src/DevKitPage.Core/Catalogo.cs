@@ -191,7 +191,17 @@ public static partial class RegrasDoCatalogoDaEmpresa
         var dependencias = publicacao.Dependencias ?? [];
         if (dependencias.Count > DependenciasMaximas || dependencias.Any(d => Dependencia(d) is null))
             return $"Dependências inválidas: até {DependenciasMaximas}, cada uma como tipo:nome.";
+        // (new-direction · item 9) A Rule publicada pelo dev.kit passa pela MESMA lista branca do produto que o editor de
+        // catálogos (RegrasDosCatalogos.ProdutoValido). O conteúdo que não abre como Rule segue a regra de sempre desta rota.
+        if (publicacao.Tipo == TiposDeItem.Plan && ProdutoDaRule(conteudo) is { } produto && !RegrasDosCatalogos.ProdutoValido(produto))
+            return RegrasDosCatalogos.ProdutoInvalido;
         return string.Empty;
+    }
+
+    private static string? ProdutoDaRule(string conteudo)
+    {
+        try { return FormatosDoCatalogo.LerPlan(conteudo).Produto; }
+        catch (FormatException) { return null; }
     }
 
     /// <summary>O nome do item: minúsculas, números e hífen (o nome da pasta da skill no dev.kit).</summary>

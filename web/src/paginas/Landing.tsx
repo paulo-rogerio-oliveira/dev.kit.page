@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BaixarDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BaixarDevKit, useDownloadDoDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
 import { Cta } from '../componentes/Cta';
 import { FormularioDeDemonstracao } from '../componentes/FormularioDeDemonstracao';
 import { Secao } from '../componentes/Secao';
@@ -78,6 +78,10 @@ export function Landing() {
   const [menuAberto, setMenuAberto] = useState(false);
   // A última versão, lida uma vez: o teste grátis do topo, do hero, dos planos e da chamada final é o mesmo download.
   const versao = useUltimaVersao();
+  // O download exige o login (new-direction, item 8): logado baixa direto; sem login abre o cadastro curto. O link do
+  // e-mail do cadastro (/?baixar=1) abre o diálogo no Entrar.
+  const [parametros] = useSearchParams();
+  const download = useDownloadDoDevKit({ abrirAoCarregar: parametros.get('baixar') === '1' });
   return (
     <div className="pagina landing">
       {/* A âncora do conteúdo é a do site inteiro (o FocoDaRota do App dá esse id a todo <main>, e o Topo pula para ele). */}
@@ -90,7 +94,7 @@ export function Landing() {
           </ul>
           <div className="nav-acoes">
             <Link className="link-entrar" to="/login">Entrar</Link>
-            <BaixarDevKit estado={versao} texto={CHAMADAS.topo} variante="chamada" />
+            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.topo} variante="chamada" />
             <button type="button" className="botao-do-menu" aria-controls="menu-da-landing" aria-expanded={menuAberto}
               aria-label={menuAberto ? 'Fechar o menu' : 'Abrir o menu'} onClick={() => setMenuAberto((aberto) => !aberto)}>
               <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
@@ -116,7 +120,7 @@ export function Landing() {
           </div>
           <div className="hero-acoes">
             <div className="ctas">
-              <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" seta />
+              <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} variante="chamada" seta />
               <Cta para={CHAMADAS.porQue.destino} variante="secundario">{CHAMADAS.porQue.rotulo}</Cta>
             </div>
             <p className="hero-nota">{HERO.nota}</p>
@@ -379,7 +383,7 @@ export function Landing() {
                 <p>{plano.resumo}</p>
                 <ul>{plano.itens.map((item) => <li key={item}>{item}</li>)}</ul>
                 {plano.id === 'individual' && <PrecosDosPlanos />}
-                {plano.id === 'teste' && <BaixarDevKit estado={versao} texto={CHAMADAS.testar} />}
+                {plano.id === 'teste' && <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} />}
                 {plano.id === 'individual' && <Cta para="/comprar">Assinar o individual</Cta>}
                 {plano.id === 'empresas' && <Cta para={CHAMADAS.faleConosco.destino} variante="secundario">{CHAMADAS.faleConosco.rotulo}</Cta>}
               </li>
@@ -405,7 +409,7 @@ export function Landing() {
         <section id="comecar" className="secao cta-final" aria-labelledby="titulo-comecar">
           <h2 id="titulo-comecar"><ComDestaque texto={CABECALHOS.ctaFinal.titulo} destaque={CABECALHOS.ctaFinal.destaque} /></h2>
           <div className="ctas">
-            <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" />
+            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} variante="chamada" />
             <Cta para={CHAMADAS.planos.destino} variante="secundario">{CHAMADAS.planos.rotulo}</Cta>
           </div>
         </section>
@@ -420,6 +424,7 @@ export function Landing() {
           </ul>
         </nav>
       </footer>
+      {download.dialogo}
     </div>
   );
 }

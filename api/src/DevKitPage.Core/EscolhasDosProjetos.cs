@@ -31,8 +31,27 @@ public static class EscolhasDosProjetos
         NivelNoBoard = envio.NivelNoBoard ?? anterior?.NivelNoBoard,
         EstadosNoBoard = envio.EstadosNoBoard ?? anterior?.EstadosNoBoard,
         DisparadoEm = envio.DisparadoEm ?? anterior?.DisparadoEm,
+        Produtos = envio.Produtos ?? anterior?.Produtos,
         Itens = envio.Itens.Select(i => Preservar(i, anterior?.Itens.FirstOrDefault(a => a.Numero == i.Numero))).ToArray(),
     };
+
+    /// <summary>
+    /// (new-direction, item 10) Os PRODUTOS do projeto, pela lista branca do Produto da Rule (Rule 27): até
+    /// <see cref="ProjetosV1.MaximoDeProdutos"/>, cada um não vazio e em <see cref="RegrasDosCatalogos.ProdutoValido"/>. Nulo é o
+    /// cliente antigo (preserva o gravado) e a lista vazia remove — os dois valem.
+    /// </summary>
+    public static string ValidarProdutos(IReadOnlyList<string>? produtos, int maximo = ProjetosV1.MaximoDeProdutos)
+    {
+        if (produtos is null) return string.Empty;
+        if (produtos.Count > maximo)
+            return $"O projeto leva até {maximo} produtos.";
+        foreach (var (p, i) in produtos.Select((p, i) => (p, i)))
+        {
+            if (string.IsNullOrWhiteSpace(p) || !RegrasDosCatalogos.ProdutoValido(p))
+                return $"produtos[{i}]: {RegrasDosCatalogos.ProdutoInvalido}";
+        }
+        return string.Empty;
+    }
 
     public static string ValidarPolitica(EnvioDeProjetoV1 envio)
     {

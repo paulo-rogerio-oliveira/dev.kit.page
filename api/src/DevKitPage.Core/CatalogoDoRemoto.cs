@@ -63,7 +63,7 @@ public static class RegrasDoCatalogo
             ("workItems", catalogo.WorkItems?.Count ?? 0), ("repositorios", catalogo.Repositorios?.Count ?? 0),
             ("fluxos", catalogo.Fluxos?.Count ?? 0), ("projetos", catalogo.Projetos?.Count ?? 0), ("designs", catalogo.Designs?.Count ?? 0),
             ("agentes", catalogo.Agentes?.Count ?? 0), ("membros", catalogo.Membros?.Count ?? 0),
-            ("modelos", catalogo.Modelos?.Count ?? 0),
+            ("modelos", catalogo.Modelos?.Count ?? 0), ("produtos", catalogo.Produtos?.Count ?? 0),
         };
         if (listas.FirstOrDefault(l => l.Quantos > RemotoV1.MaximoNoCatalogo) is { Nome: not null } cheia)
             return $"{cheia.Nome}: até {RemotoV1.MaximoNoCatalogo} entradas.";
@@ -117,6 +117,14 @@ public static class RegrasDoCatalogo
                 return $"designs[{i}]: informe o nome e o repositório (até {RemotoV1.TamanhoMaximoDoNome} caracteres) e as telas, não negativas.";
             if (d.Miniatura is not null && !RegrasDaConversa.LinkDeDesignValido(d.Miniatura))
                 return $"designs[{i}].miniatura: o link da API de design (/api/design/...).";
+        }
+        // (new-direction, item 10) O produto passa pela lista branca do Produto da Rule (Rule 27).
+        foreach (var (p, i) in (catalogo.Produtos ?? []).Select((p, i) => (p, i)))
+        {
+            if (p is null || string.IsNullOrWhiteSpace(p.Nome) || !RegrasDosCatalogos.ProdutoValido(p.Nome))
+                return $"produtos[{i}]: {RegrasDosCatalogos.ProdutoInvalido}";
+            if (p.Rules < 0)
+                return $"produtos[{i}]: a quantidade de Rules não é negativa.";
         }
         return string.Empty;
     }
@@ -174,6 +182,8 @@ public static class RegrasDoCatalogo
             yield return ($"designs[{i}].nome", d.Nome);
             yield return ($"designs[{i}].repositorio", d.Repositorio);
         }
+        foreach (var (p, i) in (c.Produtos ?? []).Select((p, i) => (p, i)))
+            yield return ($"produtos[{i}].nome", p.Nome);
     }
 
     private static bool Invalido(string? texto) => string.IsNullOrWhiteSpace(texto) || texto.Length > RemotoV1.TamanhoMaximoDoNome;

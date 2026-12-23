@@ -56,7 +56,8 @@ public static class RegrasDaCriacaoRemota
         var nivel = RegrasDoRemoto.Normalizar(projeto.Nivel);
         if (nivel.Length > 0 && !CriacaoRemotaV1.Niveis.Contains(nivel))
             return $"O nível é um de: {string.Join(", ", CriacaoRemotaV1.Niveis)}.";
-        return string.Empty;
+        // (new-direction, item 10) Os produtos passam pela lista branca do Produto da Rule (Rule 27).
+        return EscolhasDosProjetos.ValidarProdutos(projeto.Produtos, CriacaoRemotaV1.MaximoDeProdutos);
     }
 
     /// <summary>O problema do novo projeto de design, ou vazio quando ele vale.</summary>
