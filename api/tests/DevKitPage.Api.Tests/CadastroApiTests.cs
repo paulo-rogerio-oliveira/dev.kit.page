@@ -141,13 +141,15 @@ public sealed class CadastroApiTests : IDisposable
 
     /// <summary>
     /// O MODO DEMONSTRAÇÃO (sem SMTP, <c>Email:Host</c> vazio): o envio de verdade (<see cref="EnvioDeEmail"/>) grava o e-mail do
-    /// cadastro no log, com o link de definir a senha e o de baixar — é assim que o ambiente local vê o link.
+    /// cadastro no log, com o link de definir a senha e o de baixar — é assim que o ambiente local vê o link. Só em Development:
+    /// fora dele o log não leva o link (<see cref="EmailApiTests"/>).
     /// </summary>
     [Fact]
     public async Task Cadastro_sem_smtp_grava_o_email_no_log()
     {
         var logs = new LogsGuardados();
         using var demonstracao = new ApiDeTeste(
+            ambiente: "Development",
             configurarServicos: s =>
             {
                 s.AddSingleton<IEnvioDeEmail, EnvioDeEmail>();

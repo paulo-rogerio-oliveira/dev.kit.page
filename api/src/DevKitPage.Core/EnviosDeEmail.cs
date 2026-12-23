@@ -1,0 +1,192 @@
+using System.Net.Mail;
+using DevKitPage.Contracts.V1;
+
+namespace DevKitPage.Core;
+
+/// <summary>
+/// Um e-mail que a API tem de entregar (projeto assinaturas-e-leads, item 1), gravado na MESMA transação da operação que o
+/// pediu. Não guarda o corpo nem o token do link: a nova tentativa monta a mensagem pelo <see cref="Tipo"/>, com um link novo.
+/// </summary>
+public sealed class RegistroDeEmail
+{
+    public long Id { get; set; }
+    public int UsuarioId { get; set; }
+    public Usuario? Usuario { get; set; }
+    public string Destinatario { get; set; } = string.Empty;
+
+    /// <summary>Um de <see cref="TiposDeEmailV1"/>.</summary>
+    public string Tipo { get; set; } = string.Empty;
+
+    /// <summary>Uma de <see cref="SituacoesDoEmailV1"/>.</summary>
+    public string Situacao { get; set; } = SituacoesDoEmailV1.Pendente;
+
+    public int Tentativas { get; set; }
+
+    /// <summary>O motivo da última falha, sem valor de configuração nem link.</summary>
+    public string UltimoErro { get; set; } = string.Empty;
+
+    /// <summary>De quem é a tentativa em andamento: só quem trocou este valor envia e grava o resultado.</summary>
+    public string Reserva { get; set; } = string.Empty;
+
+    public DateTime CriadoEmUtc { get; set; }
+    public DateTime? UltimaTentativaEmUtc { get; set; }
+
+    /// <summary>
+    /// Quando o worker pode pegar o envio; nula quando não há mais o que tentar. Durante uma tentativa é o fim da reserva: a
+    /// API que caiu no meio não perde o envio.
+    /// </summary>
+    public DateTime? ProximaTentativaEmUtc { get; set; }
+
+    public DateTime? EnviadoEmUtc { get; set; }
+}
+
+/// <summary>
+/// O resultado de uma entrega ao servidor SMTP. O <paramref name="Erro"/> é uma frase nossa: nunca traz a resposta crua do
+/// servidor, um valor da configuração ou o link.
+/// </summary>
+/// <param name="Definitiva">Tentar de novo não resolve (o destinatário não existe).</param>
+public sealed record ResultadoDoEnvioDeEmail(bool Enviado, string Erro = "", bool Definitiva = false)
+{
+    public static readonly ResultadoDoEnvioDeEmail Ok = new(true);
+
+    public static ResultadoDoEnvioDeEmail Falhou(string erro, bool definitiva = false) => new(false, erro, definitiva);
+}
+
+/// <summary>
+/// Os e-mails da API: o registro, a entrega na hora, o reenvio das falhas e a administração. Quem precisa mandar um e-mail
+/// chama <see cref="Registrar"/>, salva junto com a sua operação e, depois do commit, <see cref="EntregarAsync"/>.
+/// </summary>
+public interface IEnviosDeEmail
+{
+    /// <summary>Acrescenta o envio ao contexto SEM salvar: ele é gravado com a operação de quem chamou, ou não é.</summary>
+    RegistroDeEmail Registrar(Usuario usuario, string tipo);
+
+    /// <summary>
+    /// A primeira tentativa, depois de salvo. Nunca lança: a falha fica no registro e o reenvio é do worker, para a operação
+    /// que pediu o e-mail concluir. Não recebe o cancelamento do pedido — cancelar no meio deixaria sem saber se saiu.
+    /// </summary>
+    Task EntregarAsync(RegistroDeEmail registro);
+
+    /// <summary>Uma volta do worker: encerra o que venceu e tenta de novo o que está na hora. Devolve quantos saíram.</summary>
+    Task<int> ReenviarPendentesAsync(CancellationToken ct);
+
+    /// <summary>O estado para o admin, com os envios mais novos primeiro (de uma situação, quando informada).</summary>
+    Task<EstadoDoEmailV1> EstadoAsync(string? situacao, int pagina, int tamanho, CancellationToken ct);
+
+    /// <summary>Manda o e-mail de teste ao próprio admin e devolve o resultado (o envio com a situação e o motivo).</summary>
+    Task<ResultadoDaGestao<EnvioDeEmailV1>> TestarAsync(int usuarioId, string? para, CancellationToken ct);
+
+    /// <summary>O admin tenta agora um envio que falhou; o que já saiu, ou tem um pedido mais novo, é conflito.</summary>
+    Task<ResultadoDaGestao<EnvioDeEmailV1>> ReenviarAsync(long id, CancellationToken ct);
+}
+
+/// <summary>O expurgo dos envios de e-mail além da retenção (LGPD: o destinatário não fica guardado para sempre).</summary>
+public interface IExpurgoDeEmails
+{
+    /// <summary>Apaga os envios anteriores ao corte e devolve quantos.</summary>
+    Task<int> ExpurgarAsync(CancellationToken ct);
+}
+
+/// <summary>As regras do envio: a configuração que falta, a espera entre as tentativas e o texto de cada tipo.</summary>
+public static class RegrasDoEmail
+{
+    public const int TamanhoMaximoDoErro = 300;
+
+    /// <summary>A espera depois de cada falha temporária: cresce, e o fim da lista é o teto (7 tentativas, ~17 h).</summary>
+    private static readonly TimeSpan[] Esperas =
+    [
+        TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromHours(1), TimeSpan.FromHours(4), TimeSpan.FromHours(12),
+    ];
+
+    public static int MaximoDeTentativas => Esperas.Length + 1;
+
+    /// <summary>
+    /// Até quando a API tenta sozinha, contado do pedido: configurar o SMTP semanas depois não dispara e-mails velhos (o admin
+    /// ainda reenvia um a um).
+    /// </summary>
+    public static readonly TimeSpan PrazoDoReenvio = TimeSpan.FromHours(72);
+
+    /// <summary>Por quanto tempo uma tentativa é só de quem a reservou — folgado sobre o tempo limite do SMTP.</summary>
+    public static readonly TimeSpan DuracaoDaReserva = TimeSpan.FromMinutes(5);
+
+    /// <summary>O tempo limite do SMTP, sempre menor que a reserva.</summary>
+    public static TimeSpan TempoLimite(OpcoesDeEmail opcoes) => TimeSpan.FromSeconds(Math.Clamp(opcoes.TempoLimiteSegundos, 1, 60));
+
+    /// <summary>Quando tentar de novo depois de <paramref name="tentativas"/> feitas; nulo no teto.</summary>
+    public static DateTime? ProximaTentativa(int tentativas, DateTime agora)
+        => tentativas >= 1 && tentativas <= Esperas.Length ? agora + Esperas[tentativas - 1] : null;
+
+    /// <summary>O site é uma URL absoluta http(s)? Sem isto o link do e-mail sai relativo e não abre.</summary>
+    public static bool SiteValido(string? urlDoSite)
+        => Uri.TryCreate((urlDoSite ?? string.Empty).Trim(), UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp);
+
+    /// <summary>O que está configurado e o que falta, sem nenhum valor.</summary>
+    public static ConfiguracaoDoEmailV1 Configuracao(OpcoesDeEmail email, OpcoesDaConta conta)
+    {
+        var servidor = !string.IsNullOrWhiteSpace(email.Host);
+        var remetente = MailAddress.TryCreate(email.Remetente, out _);
+        var site = SiteValido(conta.UrlDoSite);
+        var faltas = new List<string>();
+        if (!servidor)
+            faltas.Add("Email:Host não configurado (a app setting Email__Host): nenhum e-mail sai.");
+        if (!remetente)
+            faltas.Add("Email:Remetente não é um endereço válido (a app setting Email__Remetente).");
+        if (!site)
+            faltas.Add("Conta:UrlDoSite ausente ou não é uma URL http(s) (a app setting Conta__UrlDoSite): o link do e-mail não abriria.");
+        return new ConfiguracaoDoEmailV1(faltas.Count == 0, servidor, email.Usuario.Length > 0 && email.Senha.Length > 0, remetente, site, faltas);
+    }
+
+    /// <summary>O e-mail do usuário: o cadastrado ou, sem ele, o login (o dev que aderiu entra com o e-mail).</summary>
+    public static string Destinatario(Usuario usuario) => usuario.Email.Length > 0 ? usuario.Email : usuario.Login;
+
+    /// <summary>A mensagem de teste do admin: sem link.</summary>
+    public static MensagemDeEmail Teste(string para)
+        => new(para, "E-mail de teste do dev.kit", """
+            Olá!
+
+            Este é o e-mail de teste do dev.kit, pedido na administração do site. Se ele chegou, o envio está funcionando.
+            """);
+
+    /// <summary>A mensagem que leva o link de definir a senha; a do cadastro leva também o de baixar.</summary>
+    public static MensagemDeEmail ComLink(string tipo, Usuario usuario, OpcoesDaConta conta, string token)
+    {
+        var link = RegrasDaConta.Link(conta.UrlDoSite, token);
+        var saudacao = $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
+        // O download exige o login: por isso o link de baixar vem DEPOIS do de definir a senha.
+        var texto = tipo == TiposDeEmailV1.Cadastro
+            ? $"""
+            {saudacao}
+
+            O app de teste do dev.kit é protegido por login. Abra este e-mail no computador em que vai usar o dev.kit.
+
+            1. Defina a sua senha (o link vale {conta.HorasDoLink} horas e pode ser usado uma vez só; se você já tem senha, pode ignorá-lo):
+
+            {link}
+
+            2. Baixe o dev.kit, entrando com o login {usuario.Login} e a sua senha:
+
+            {RegrasDaConta.LinkDoDownload(conta.UrlDoSite)}
+
+            São 14 dias grátis, no Windows. Se você não pediu isto, ignore este e-mail.
+            """
+            : $"""
+            {saudacao}
+
+            Para definir a sua senha do dev.kit, abra o link abaixo. Ele vale {conta.HorasDoLink} horas e pode ser usado uma vez só:
+
+            {link}
+
+            Depois, entre no dev.kit com o login {usuario.Login}. Se você não pediu isto, ignore este e-mail.
+            """;
+        return new MensagemDeEmail(Destinatario(usuario), Assunto(tipo), texto);
+    }
+
+    private static string Assunto(string tipo) => tipo switch
+    {
+        TiposDeEmailV1.Adesao => "Defina a sua senha do dev.kit",
+        TiposDeEmailV1.Cadastro => "Seu acesso ao teste do dev.kit",
+        TiposDeEmailV1.Link => "Link para definir a sua senha do dev.kit",
+        TiposDeEmailV1.Compra => "Bem-vindo ao dev.kit: defina a sua senha",
+        _ => throw new ArgumentOutOfRangeException(nameof(tipo), tipo, "Tipo de e-mail sem mensagem."),
+    };
+}

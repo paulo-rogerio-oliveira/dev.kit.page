@@ -184,6 +184,8 @@ public static class Composicao
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         // O teste troca o envio por um falso que guarda as mensagens (o TryAdd deixa o dele valer).
         servicos.TryAddSingleton<IEnvioDeEmail, EnvioDeEmail>();
+        servicos.AddScoped<IEnviosDeEmail, EnviosDeEmail>();
+        servicos.AddScoped<IExpurgoDeEmails, ExpurgoDeEmails>();
         servicos.AddScoped<InicializadorDaBase>();
         servicos.AddSingleton<EsquemaDoBanco>();
         return servicos;

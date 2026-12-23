@@ -20,11 +20,11 @@ public sealed partial class EmailsDeTeste : IEnvioDeEmail
         }
     }
 
-    public Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
+    public Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
         lock (_mensagens)
             _mensagens.Add(mensagem);
-        return Task.CompletedTask;
+        return Task.FromResult(ResultadoDoEnvioDeEmail.Ok);
     }
 
     /// <summary>O token do ÚLTIMO link mandado ao e-mail.</summary>

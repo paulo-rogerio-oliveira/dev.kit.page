@@ -12,10 +12,19 @@ public sealed class EmailsGuardados : IEnvioDeEmail
 {
     public List<MensagemDeEmail> Mensagens { get; } = [];
 
-    public Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
+    /// <summary>O que o "servidor" responde a cada mensagem; sem ele, tudo sai. Só o que saiu entra em <see cref="Mensagens"/>.</summary>
+    public Func<MensagemDeEmail, ResultadoDoEnvioDeEmail>? Responder { get; set; }
+
+    public Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
-        Mensagens.Add(mensagem);
-        return Task.CompletedTask;
+        var resultado = Responder?.Invoke(mensagem) ?? ResultadoDoEnvioDeEmail.Ok;
+        if (resultado.Enviado)
+        {
+            lock (Mensagens)
+                Mensagens.Add(mensagem);
+        }
+
+        return Task.FromResult(resultado);
     }
 
     /// <summary>O token do último link de definir a senha mandado ao e-mail.</summary>
@@ -56,6 +65,8 @@ public sealed class BaseDeTeste : IAsyncDisposable
             ["ConnectionStrings:DevKitPage"] = $"Data Source={_arquivo}",
             ["Seed:AdminPassword"] = "senhaInicial2026",
             ["Telemetria:RetencaoDias"] = "30",
+            // Sem a URL do site o e-mail com link não sai (assinaturas-e-leads, item 1).
+            ["Conta:UrlDoSite"] = "https://site.test",
         };
         foreach (var (chave, valor) in configuracao ?? new())
             valores[chave] = valor;

@@ -26,6 +26,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<VersaoDeItem> VersoesDeItem => Set<VersaoDeItem>();
     public DbSet<AssinaturaDeCatalogo> AssinaturasDeCatalogo => Set<AssinaturaDeCatalogo>();
     public DbSet<LinkDeSenha> LinksDeSenha => Set<LinkDeSenha>();
+    public DbSet<RegistroDeEmail> EnviosDeEmail => Set<RegistroDeEmail>();
     public DbSet<TrialDeMaquina> TrialsDeMaquina => Set<TrialDeMaquina>();
     public DbSet<LicencaEmitida> LicencasEmitidas => Set<LicencaEmitida>();
     public DbSet<EventoDePagamento> EventosDePagamento => Set<EventoDePagamento>();
@@ -407,6 +408,21 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(l => l.TokenHash).HasMaxLength(64);
             e.HasIndex(l => l.TokenHash).IsUnique();
             e.HasOne(l => l.Usuario).WithMany().HasForeignKey(l => l.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Os envios de e-mail (assinaturas-e-leads, item 1). No Azure SQL vêm de api/scripts/sqlserver/EnviosDeEmail.sql.
+        modelBuilder.Entity<RegistroDeEmail>(e =>
+        {
+            e.ToTable("EnviosDeEmail");
+            e.Property(r => r.Destinatario).HasMaxLength(ValidadorDeDemonstracao.TamanhoMaximoDoEmail);
+            e.Property(r => r.Tipo).HasMaxLength(20);
+            e.Property(r => r.Situacao).HasMaxLength(20);
+            e.Property(r => r.UltimoErro).HasMaxLength(RegrasDoEmail.TamanhoMaximoDoErro);
+            e.Property(r => r.Reserva).HasMaxLength(32);
+            e.HasIndex(r => r.ProximaTentativaEmUtc);
+            e.HasIndex(r => r.CriadoEmUtc);
+            e.HasIndex(r => new { r.UsuarioId, r.Tipo });
+            e.HasOne(r => r.Usuario).WithMany().HasForeignKey(r => r.UsuarioId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TrialDeMaquina>(e =>
