@@ -31,6 +31,8 @@ public enum ModoDoSmtp
 public sealed record CartaRecebida(string De, string Para, string Assunto, string Texto)
 {
     public string Token => Uri.UnescapeDataString(Regex.Match(Texto, @"/definir-senha\?token=(\S+)").Groups[1].Value);
+
+    public string TokenDoDownload => Uri.UnescapeDataString(Regex.Match(Texto, @"/baixar\?token=(\S+)").Groups[1].Value);
 }
 
 /// <summary>

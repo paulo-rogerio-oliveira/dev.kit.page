@@ -28,10 +28,15 @@ public sealed class EmailsGuardados : IEnvioDeEmail
     }
 
     /// <summary>O token do último link de definir a senha mandado ao e-mail.</summary>
-    public string TokenPara(string email)
+    public string TokenPara(string email) => Token(email, "/definir-senha?token=");
+
+    /// <summary>O token do último link de baixar o teste mandado ao e-mail.</summary>
+    public string TokenDoDownloadPara(string email) => Token(email, "/baixar?token=");
+
+    private string Token(string email, string marca)
     {
         var texto = Mensagens.Last(m => m.Para == email).Texto;
-        var inicio = texto.IndexOf("token=", StringComparison.Ordinal) + "token=".Length;
+        var inicio = texto.IndexOf(marca, StringComparison.Ordinal) + marca.Length;
         var fim = texto.IndexOfAny([' ', '\n', '\r'], inicio);
         return Uri.UnescapeDataString(texto[inicio..(fim < 0 ? texto.Length : fim)]);
     }

@@ -26,6 +26,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<VersaoDeItem> VersoesDeItem => Set<VersaoDeItem>();
     public DbSet<AssinaturaDeCatalogo> AssinaturasDeCatalogo => Set<AssinaturaDeCatalogo>();
     public DbSet<LinkDeSenha> LinksDeSenha => Set<LinkDeSenha>();
+    public DbSet<LinkDeDownload> LinksDeDownload => Set<LinkDeDownload>();
     public DbSet<RegistroDeEmail> EnviosDeEmail => Set<RegistroDeEmail>();
     public DbSet<TrialDeMaquina> TrialsDeMaquina => Set<TrialDeMaquina>();
     public DbSet<LicencaEmitida> LicencasEmitidas => Set<LicencaEmitida>();
@@ -405,6 +406,15 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
         modelBuilder.Entity<LinkDeSenha>(e =>
         {
             e.ToTable("LinksDeSenha");
+            e.Property(l => l.TokenHash).HasMaxLength(64);
+            e.HasIndex(l => l.TokenHash).IsUnique();
+            e.HasOne(l => l.Usuario).WithMany().HasForeignKey(l => l.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // O link de baixar o teste (assinaturas-e-leads, item 4). No Azure SQL vem de api/scripts/sqlserver/LinksDeDownload.sql.
+        modelBuilder.Entity<LinkDeDownload>(e =>
+        {
+            e.ToTable("LinksDeDownload");
             e.Property(l => l.TokenHash).HasMaxLength(64);
             e.HasIndex(l => l.TokenHash).IsUnique();
             e.HasOne(l => l.Usuario).WithMany().HasForeignKey(l => l.UsuarioId).OnDelete(DeleteBehavior.Cascade);

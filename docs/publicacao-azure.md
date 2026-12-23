@@ -498,7 +498,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica quinze scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica dezoito scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -546,7 +546,11 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     tipo, a situação, as tentativas, o último erro e as datas; nunca o corpo nem o token do link). Aplique **antes** da API
     que registra os envios: sem a tabela, a adesão, o cadastro, o link de senha e a compra respondem 500. É aditivo e
     idempotente, e a API anterior convive com ele. Vai no job `sql` dos **dois** workflows (`main` e `develop`).
-17. `PeriodoPago.sql` — o período pago (assinaturas-e-leads, item 2): as colunas `Usuarios.PagoAteUtc`,
+17. `LinksDeDownload.sql` — o link de baixar o teste (assinaturas-e-leads, item 4): a tabela `LinksDeDownload` (a conta, o hash
+    do token, a validade, os downloads gastos e as datas do envio, da abertura e do download; nunca o token). Aplique **antes**
+    da API que baixa pelo link: sem a tabela, o e-mail do cadastro não sai (fica na fila do reenvio) e as rotas
+    `/api/versoes/link` respondem 500. É aditivo e idempotente, e a API anterior convive com ele. Vai nos **dois** workflows.
+18. `PeriodoPago.sql` — o período pago (assinaturas-e-leads, item 2): as colunas `Usuarios.PagoAteUtc`,
     `Usuarios.ProPagoAteUtc`, `Usuarios.SenhaDefinidaEmUtc` e `ComprasDePagamento.Ativacao`. Rode-o depois dos passos 14 e 15
     e **antes** da API que grava o período: sem as colunas, o login responde 500. É aditivo e idempotente, a API anterior
     convive com ele, e vai no job `sql` dos **dois** workflows (o do `develop` ganhou também os passos 14 e 15, de que ele
@@ -571,7 +575,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail PeriodoPago; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```

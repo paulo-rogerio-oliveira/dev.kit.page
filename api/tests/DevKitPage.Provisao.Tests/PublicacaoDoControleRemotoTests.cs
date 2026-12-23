@@ -276,7 +276,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         secao = secao[..secao.IndexOf("\n### ", 5, StringComparison.Ordinal)];
         var noDoc = Regex.Matches(secao, @"^\d+\. `(\S+\.sql)`", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
 
-        Assert.Equal(["Remoto.sql", "Provisao.sql", "Conversa.sql", "Decisoes.sql", "Push.sql", "CatalogoRemoto.sql", "ClienteDaMaquina.sql", "BoardRemoto.sql", "ArtefatosDosProjetos.sql", "ConversaDaTask.sql", "Matrix.sql", "CatalogoGit.sql", "DisparoDoProjeto.sql", "PlanosDoUsuario.sql", "ComprasDePagamento.sql", "EnviosDeEmail.sql", "PeriodoPago.sql"], noWorkflow);
+        Assert.Equal(["Remoto.sql", "Provisao.sql", "Conversa.sql", "Decisoes.sql", "Push.sql", "CatalogoRemoto.sql", "ClienteDaMaquina.sql", "BoardRemoto.sql", "ArtefatosDosProjetos.sql", "ConversaDaTask.sql", "Matrix.sql", "CatalogoGit.sql", "DisparoDoProjeto.sql", "PlanosDoUsuario.sql", "ComprasDePagamento.sql", "EnviosDeEmail.sql", "LinksDeDownload.sql", "PeriodoPago.sql"], noWorkflow);
         Assert.Equal(noWorkflow, noDoc);
         Assert.All(noWorkflow, nome => ScriptsDoRepositorio.Arquivo($"api/scripts/sqlserver/{nome}"));
         // O disparo manual diz quais scripts roda: todos, pelo nome.
@@ -363,7 +363,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         Assert.Matches(@"aplicar_sql:[\s\S]*?type: boolean\s+default: false", entrada);
         var sql = Job(workflow, "sql");
         Assert.Contains("github.event_name == 'workflow_dispatch' && inputs.aplicar_sql", sql);
-        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^7..^5]);
+        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^8..^6]);
         Assert.Contains("needs.sql.result != 'failure'", Job(workflow, "deploy"));
         Assert.DoesNotContain("continue-on-error", sql);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/Matrix.sql"));
@@ -380,7 +380,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     public async Task Disparo_do_projeto_vai_no_sql_optativo_e_so_acrescenta_a_coluna_nula()
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
-        Assert.Equal("DisparoDoProjeto.sql", ScriptsDoJobSql(workflow)[^5]);
+        Assert.Equal("DisparoDoProjeto.sql", ScriptsDoJobSql(workflow)[^6]);
         Assert.DoesNotContain("continue-on-error", Job(workflow, "sql"));
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/DisparoDoProjeto.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
@@ -399,7 +399,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     public async Task Planos_do_usuario_vao_no_sql_optativo_e_os_existentes_ficam_no_basico()
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
-        Assert.Equal("PlanosDoUsuario.sql", ScriptsDoJobSql(workflow)[^4]);
+        Assert.Equal("PlanosDoUsuario.sql", ScriptsDoJobSql(workflow)[^5]);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/PlanosDoUsuario.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b", comandos);
@@ -416,7 +416,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     public async Task Compras_do_asaas_vao_no_sql_optativo_e_so_acrescentam()
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo(".github/workflows/main_devkit.yml"));
-        Assert.Equal("ComprasDePagamento.sql", ScriptsDoJobSql(workflow)[^3]);
+        Assert.Equal("ComprasDePagamento.sql", ScriptsDoJobSql(workflow)[^4]);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/ComprasDePagamento.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|ALTER)\b", comandos);
@@ -424,21 +424,23 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     }
 
     /// <summary>
-    /// Os envios de e-mail (assinaturas-e-leads, item 1) vão no job sql optativo dos DOIS workflows — a API nova, em
-    /// qualquer um dos deploys, registra cada envio na tabela —, e o script só a acrescenta.
+    /// Os envios de e-mail (assinaturas-e-leads, item 1) e, em seguida, o link de baixar o teste (item 4) vão no job sql optativo dos
+    /// DOIS workflows — a API nova, em qualquer um dos deploys, usa as duas tabelas no cadastro —, e cada script só acrescenta a dele.
     /// </summary>
     [Theory]
-    [InlineData("main_devkit.yml")]
-    [InlineData("develop_devkit.yml")]
-    public async Task Envios_de_email_vao_no_sql_optativo_dos_dois_workflows_e_so_acrescentam(string arquivo)
+    [InlineData("main_devkit.yml", "EnviosDeEmail", 3)]
+    [InlineData("develop_devkit.yml", "EnviosDeEmail", 3)]
+    [InlineData("main_devkit.yml", "LinksDeDownload", 2)]
+    [InlineData("develop_devkit.yml", "LinksDeDownload", 2)]
+    public async Task Envios_de_email_e_links_de_download_vao_no_sql_optativo_dos_dois_workflows_e_so_acrescentam(string arquivo, string tabela, int doFim)
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo($".github/workflows/{arquivo}"));
-        Assert.Equal("EnviosDeEmail.sql", ScriptsDoJobSql(workflow)[^2]);
+        Assert.Equal($"{tabela}.sql", ScriptsDoJobSql(workflow)[^doFim]);
         Assert.Contains("inputs.aplicar_sql", Job(workflow, "sql"), StringComparison.Ordinal);
-        var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/EnviosDeEmail.sql"));
+        var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo($"api/scripts/sqlserver/{tabela}.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|UPDATE|INSERT|ALTER)\b|(?<!ON )\bDELETE\b", comandos);
-        Assert.Contains("IF OBJECT_ID(N'[dbo].[EnviosDeEmail]', N'U') IS NULL", comandos, StringComparison.Ordinal);
+        Assert.Contains($"IF OBJECT_ID(N'[dbo].[{tabela}]', N'U') IS NULL", comandos, StringComparison.Ordinal);
     }
 
     /// <summary>

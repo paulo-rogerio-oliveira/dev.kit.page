@@ -411,11 +411,17 @@ public sealed class OpcoesDaConta
     /// </summary>
     public string UrlDoSite { get; set; } = string.Empty;
 
-    /// <summary>Por quantas horas o link de definir a senha vale (uso único).</summary>
+    /// <summary>Por quantas horas os links do e-mail valem: o de definir a senha (uso único) e o de baixar o teste.</summary>
     public int ValidadeDoLinkHoras { get; set; } = 24;
 
     /// <summary>A validade que vale: a configurada, nunca menos de uma hora.</summary>
     public int HorasDoLink => Math.Max(1, ValidadeDoLinkHoras);
+
+    /// <summary>Quantos downloads um link do teste começa dentro da validade: a sobra é para o interrompido recomeçar.</summary>
+    public int DownloadsPorLink { get; set; } = 5;
+
+    /// <summary>O teto que vale: o configurado, nunca menos de um.</summary>
+    public int DownloadsDoLink => Math.Max(1, DownloadsPorLink);
 
     /// <summary>Quantos pedidos anônimos da conta (adesão, link, senha, checkout) um mesmo IP faz por minuto; acima, 429.</summary>
     public int LimitePorMinuto { get; set; } = 10;

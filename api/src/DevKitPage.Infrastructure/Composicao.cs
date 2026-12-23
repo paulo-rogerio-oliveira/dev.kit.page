@@ -159,6 +159,7 @@ public static class Composicao
         servicos.AddScoped<IProvisao, Provisao>();
         servicos.AddScoped<IMotorDeProvisao, MotorDeProvisao>();
         servicos.AddScoped<IContas, Contas>();
+        servicos.AddScoped<IDownloadsDoTeste, DownloadsDoTeste>();
         servicos.AddScoped<IGestaoDaEmpresa, GestaoDaEmpresa>();
         servicos.AddScoped<ILicencas, Licencas>();
         // A licença por usuário na gestão do admin (US #687): o que a renovação acima respeita.
