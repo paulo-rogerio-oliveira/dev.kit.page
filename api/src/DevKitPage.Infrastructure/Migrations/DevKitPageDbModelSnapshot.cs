@@ -55,6 +55,24 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("EnviosDeEmail", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.LinkDeDownload", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime?>("AbertoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("BaixadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<int>("Downloads").HasColumnType("INTEGER");
+                    b.Property<DateTime?>("EnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("SubstituidoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("TokenHash").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("TokenHash").IsUnique();
+                    b.HasIndex("UsuarioId");
+                    b.ToTable("LinksDeDownload", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.RevisaoMatrixNoBanco", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
@@ -2841,6 +2859,17 @@ namespace DevKitPage.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("DevKitPage.Core.RegistroDeEmail", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LinkDeDownload", b =>
                 {
                     b.HasOne("DevKitPage.Core.Usuario", "Usuario")
                         .WithMany()

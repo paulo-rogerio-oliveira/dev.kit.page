@@ -341,8 +341,9 @@ cliente:
   troca de senha pendente; o anônimo recebe 401 sem a API pedir o asset). Quem não tem conta se cadastra pelo
   `POST /api/conta/cadastro` (nome, e-mail e o aceite; anônimo, `PoliticaDaConta` por IP, 202 com a MESMA resposta
   exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnviosDeEmail`, abaixo) leva o
-  link de definir a senha e o de baixar (`/?baixar=1`). O app baixa com o token da sessão (`PacoteDaVersao`); a
-  landing baixa pelo `fetch` com o Bearer. Continua limitado por IP pela
+  link de definir a senha e o de baixar (abaixo). O app baixa com o token da sessão (`PacoteDaVersao`), **também na conta de
+  teste**: é assim que o dev.kit instalado se atualiza, e a senha dela só existe porque um link do e-mail já foi usado.
+  Continua limitado por IP pela
   `PoliticaDoDownload` (`Atualizacao:DownloadsPorHora`, padrão 20, 429 acima). Segue um **proxy em streaming**: o `ReleasesDoDevKit` pede
   `releases/assets/{id}` com `Accept: application/octet-stream` e `HttpCompletionOption.ResponseHeadersRead`,
   e a rota copia o stream para a resposta — o zip nunca é bufferizado. O HttpClient nasce **sem
@@ -352,7 +353,25 @@ cliente:
 - `GET /api/versoes/ultima/download` (US #467) é o **alias permanente** da última estável: o mesmo handler,
   o mesmo streaming, o mesmo login e a mesma cota por IP (503 sem versão estável). É o que o "Baixar o dev.kit"
   da landing pede com o token da sessão — continua valendo na próxima versão, o que o `/{versao}/download`
-  não faz.
+  não faz. A **conta de teste** (`RegrasDoDownload.ContaDeTeste`: a licença dos 14 dias, sem empresa e sem o Pro) recebe 403
+  com o `codigo` `teste-pelo-email`; assinante, usuário de empresa e admin baixam logados. Quem tem empresa
+  (inclusive a da compra individual) nunca é teste, mesmo com o tipo `trial` gravado pelo admin. A regra é lida do banco a
+  cada pedido: a mudança na conta vale na hora.
+- **O teste pelo link do e-mail** (`IDownloadsDoTeste`, `/api/versoes/link`; assinaturas-e-leads, item 4). O e-mail do
+  cadastro leva `/baixar?token=…`, com token próprio (na tabela `LinksDeDownload`, só o hash) e a validade do link da
+  senha. O link abre uma página do site, e só o botão dela baixa. O token vai no **corpo** de um POST: o leitor de e-mail
+  que segue o link não baixa, e o log não leva o token.
+  - `POST /link/abrir` (anônima): confere, registra a primeira abertura e devolve até quando vale e quantos downloads
+    restam. Não consome.
+  - `POST /link/download` (anônima, `PoliticaDoDownload`): transmite a última estável e gasta um dos
+    `Conta:DownloadsPorLink` (5), só depois de o pacote abrir. O interrompido gasta um e recomeça; `BaixadoEmUtc` só é
+    gravada quando o pacote chega ao fim.
+  - `POST /link/reenviar` (anônima): manda outro ao dono do token, mesmo vencido; a resposta é igual para qualquer token.
+  - `POST /link` (com login): manda ao e-mail da própria conta e diz se ele saiu (`enviado`).
+  - As recusas levam o `codigo`: `link-invalido` (404: adulterado, de outro tipo ou de conta bloqueada, sem dizer qual),
+    `link-vencido` (410: passou da validade, ou um mais novo saiu) e `link-esgotado` (410).
+  - O link novo invalida os anteriores quando o e-mail SAI, como o da senha. As datas `EnviadoEmUtc`, `AbertoEmUtc` e
+    `BaixadoEmUtc` são a fonte do acompanhamento dos leads.
 - **A regra de versão é pura, no Core** (`RegrasDeVersao`): a tag `vNNN` é o número; a legada `vX.Y.Z`
   vale X; prerelease, rascunho e tag ilegível ficam de fora; a ordem é numérica (v136 antes de v99), e duas
   tags da mesma versão ficam uma só (a publicada por último).

@@ -83,6 +83,27 @@ public sealed class VersoesApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await falso.GetAsync("/api/versoes/ultima/download")).StatusCode);
     }
 
+    /// <summary>
+    /// O CONTRATO do dev.kit instalado (assinaturas-e-leads, item 4): o <c>PacoteDaVersao</c> do git.kit lê o número em
+    /// <c>GET /api/versoes/ultima</c>, pede <c>api/versoes/{n}/download</c> com o Bearer do login e grava o corpo do 200. A conta de
+    /// TESTE atualiza por ele, embora o site a mande baixar pelo link do e-mail.
+    /// </summary>
+    [Fact]
+    public async Task A_atualizacao_do_devkit_instalado_por_uma_conta_de_teste_continua_baixando_por_numero()
+    {
+        var teste = await _api.ContaDeTesteAsync("ana@teste.com");
+        var versao = (await _api.CreateClient().GetFromJsonAsync<VersaoV1>("/api/versoes/ultima"))!;
+        Assert.Equal($"/api/versoes/{versao.Versao}/download", versao.UrlDownload);
+
+        var pacote = await teste.GetAsync($"api/versoes/{versao.Versao}/download", HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(HttpStatusCode.OK, pacote.StatusCode);
+        Assert.Equal(_api.GitHub.Zip.Length, pacote.Content.Headers.ContentLength); // o progresso da tela sai daqui
+        Assert.Equal(_api.GitHub.Zip, await pacote.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await teste.GetAsync("api/versoes/999/download")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teste.GetAsync("/api/versoes/ultima/download")).StatusCode);
+    }
+
     [Fact]
     public async Task Download_logado_recebe_200_com_o_zip()
     {

@@ -147,27 +147,27 @@ public static class RegrasDoEmail
             Este é o e-mail de teste do dev.kit, pedido na administração do site. Se ele chegou, o envio está funcionando.
             """);
 
-    /// <summary>A mensagem que leva o link de definir a senha; a do cadastro leva também o de baixar.</summary>
-    public static MensagemDeEmail ComLink(string tipo, Usuario usuario, OpcoesDaConta conta, string token)
+    /// <summary>A mensagem que leva o link de definir a senha; a do cadastro leva também o de baixar, com o token dele.</summary>
+    public static MensagemDeEmail ComLink(string tipo, Usuario usuario, OpcoesDaConta conta, string token, string tokenDoDownload = "")
     {
         var link = RegrasDaConta.Link(conta.UrlDoSite, token);
         var saudacao = $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
-        // O download exige o login: por isso o link de baixar vem DEPOIS do de definir a senha.
         var texto = tipo == TiposDeEmailV1.Cadastro
             ? $"""
             {saudacao}
 
-            O app de teste do dev.kit é protegido por login. Abra este e-mail no computador em que vai usar o dev.kit.
+            Abra este e-mail no computador em que vai usar o dev.kit.
 
             1. Defina a sua senha (o link vale {conta.HorasDoLink} horas e pode ser usado uma vez só; se você já tem senha, pode ignorá-lo):
 
             {link}
 
-            2. Baixe o dev.kit, entrando com o login {usuario.Login} e a sua senha:
+            2. Baixe o dev.kit pelo botão da página que este link abre (ele vale {conta.HorasDoLink} horas, só para você):
 
-            {RegrasDaConta.LinkDoDownload(conta.UrlDoSite)}
+            {RegrasDaConta.LinkDoDownload(conta.UrlDoSite, tokenDoDownload)}
 
-            São 14 dias grátis, no Windows. Se você não pediu isto, ignore este e-mail.
+            Depois de instalar, entre no dev.kit com o login {usuario.Login} e a sua senha. São 14 dias grátis, no Windows.
+            Se você não pediu isto, ignore este e-mail.
             """
             : $"""
             {saudacao}

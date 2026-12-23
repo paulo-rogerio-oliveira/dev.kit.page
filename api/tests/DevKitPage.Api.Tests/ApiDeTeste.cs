@@ -277,6 +277,24 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         return (cliente, resposta);
     }
 
+    /// <summary>A conta de TESTE (assinaturas-e-leads, item 4): o cadastro avulso, a senha pelo link do e-mail e o login, no plano do cadastro.</summary>
+    public async Task<HttpClient> ContaDeTesteAsync(string email)
+    {
+        (await CreateClient().PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Teste", email, true))).EnsureSuccessStatusCode();
+        return await EntrarAsync(email, Emails.TokenPara(email));
+    }
+
+    /// <summary>Define a senha com o token do e-mail e entra.</summary>
+    public async Task<HttpClient> EntrarAsync(string email, string tokenDaSenha)
+    {
+        var cliente = CreateClient();
+        (await cliente.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(tokenDaSenha, NovaSenha))).EnsureSuccessStatusCode();
+        var login = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, NovaSenha));
+        login.EnsureSuccessStatusCode();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<LoginResponse>())!.Token);
+        return cliente;
+    }
+
     /// <summary>
     /// Deixa o usuário (pelo login) no plano pedido direto no banco — a preparação das suítes que testam o recurso do Pro; a troca
     /// pelo admin, com a auditoria, é testada pela rota <c>PUT /api/usuarios/{id}/plano</c>.

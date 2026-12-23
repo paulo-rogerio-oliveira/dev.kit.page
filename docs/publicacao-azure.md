@@ -546,6 +546,10 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     tipo, a situação, as tentativas, o último erro e as datas; nunca o corpo nem o token do link). Aplique **antes** da API
     que registra os envios: sem a tabela, a adesão, o cadastro, o link de senha e a compra respondem 500. É aditivo e
     idempotente, e a API anterior convive com ele. Vai no job `sql` dos **dois** workflows (`main` e `develop`).
+17. `LinksDeDownload.sql` — o link de baixar o teste (assinaturas-e-leads, item 4): a tabela `LinksDeDownload` (a conta, o hash
+    do token, a validade, os downloads gastos e as datas do envio, da abertura e do download; nunca o token). Aplique **antes**
+    da API que baixa pelo link: sem a tabela, o e-mail do cadastro não sai (fica na fila do reenvio) e as rotas
+    `/api/versoes/link` respondem 500. É aditivo e idempotente, e a API anterior convive com ele. Vai nos **dois** workflows.
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -565,7 +569,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```
