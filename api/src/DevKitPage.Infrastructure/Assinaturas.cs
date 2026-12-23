@@ -440,7 +440,7 @@ public sealed class Assinaturas(
                 if (cobranca is not null)
                     await asaas.RemoverCobrancaAsync(cobranca, ct);
             }
-            catch (ErroDoAsaas ex) when (ex.Status is not (400 or 403))
+            catch (ErroDoAsaas ex) when (!ex.Definitivo)
             {
                 log.LogWarning("A cobrança {Cobranca} ainda não foi removida no Asaas ({Status}): {Mensagem}", compra.CobrancaExterna, ex.Status, ex.Message);
                 continue;

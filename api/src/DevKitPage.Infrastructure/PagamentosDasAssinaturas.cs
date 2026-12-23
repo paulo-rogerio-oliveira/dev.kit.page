@@ -30,13 +30,14 @@ public sealed partial class Pagamentos
 
     /// <summary>
     /// O evento de uma assinatura que ainda não se sabe de qual compra é: pergunta ao Asaas o <c>externalReference</c> e a sessão do
-    /// checkout dela. O Asaas fora do ar sobe como erro — ele reenvia o evento que não teve 2xx, e a compra paga não se perde.
+    /// checkout dela. O Asaas fora do ar, ou recusando a chave, sobe como erro — ele reenvia o evento que não teve 2xx, e a compra
+    /// paga não se perde. Vale para toda cobrança, até a só criada: sem a consulta, ela seria ligada pelo cliente e pelo valor.
     /// </summary>
     private async Task<EventoDoAsaas> CompletarAsync(EventoDoAsaas evento, CancellationToken ct)
     {
         var id = Limpo(evento.Payment?.Subscription ?? evento.Subscription?.Id);
-        var tratado = EventosDoAsaas.Paga(evento.Event) || EventosDoAsaas.NaoPassou(evento.Event)
-            || evento.Event is EventosDoAsaas.PagamentoEstornado or EventosDoAsaas.AssinaturaCriada or EventosDoAsaas.AssinaturaRemovida or EventosDoAsaas.AssinaturaInativada;
+        var tratado = evento.Payment is not null
+            || evento.Event is EventosDoAsaas.AssinaturaCriada or EventosDoAsaas.AssinaturaRemovida or EventosDoAsaas.AssinaturaInativada;
         if (id.Length == 0 || !tratado || !opcoesDoAsaas.Value.Configurado)
             return evento;
         var referencia = evento.Payment?.ExternalReference ?? evento.Subscription?.ExternalReference;
@@ -49,7 +50,7 @@ public sealed partial class Pagamentos
         {
             lida = await asaas.AssinaturaAsync(id, ct);
         }
-        catch (ErroDoAsaas ex) when (ex.Status is >= 400 and < 500 and not 429)
+        catch (ErroDoAsaas ex) when (ex.Definitivo)
         {
             log.LogWarning("A assinatura {Assinatura} do evento {Evento} não pôde ser consultada no Asaas ({Status}).", id, evento.Event, ex.Status);
             return evento;
@@ -208,8 +209,9 @@ public sealed partial class Pagamentos
     }
 
     /// <summary>
-    /// O estorno feito no painel do Asaas encerra o acesso daquela compra na hora e, se ela era de uma assinatura, cancela a
-    /// assinatura: a rotina remove a do cartão no Asaas. O de uma compra cujo período já passou não muda nada.
+    /// O estorno feito no painel do Asaas encerra o acesso daquela compra na hora e, se ela é da forma que renova hoje, cancela a
+    /// assinatura: a rotina remove a do cartão no Asaas. O da compra que outra já substituiu só tira o período dela, e a assinatura
+    /// segue. O de uma compra cujo período já passou não muda nada.
     /// </summary>
     private async Task EstornarAsync(CompraDePagamento compra, DateTime agora, CancellationToken ct)
     {
@@ -232,12 +234,15 @@ public sealed partial class Pagamentos
         {
             if (assinatura.PeriodoAteUtc is not null)
                 assinatura.PeriodoAteUtc = RegrasDaAssinatura.FimDoPeriodo(usuario, assinatura.Plano);
-            if (compra.Recorrente && assinatura.Situacao != SituacoesDaAssinaturaV1.Cancelada)
+            // A cobrança em aberto é do período que acabou de mudar: a renovação gera outra, e as duas não podem ficar a pagar.
+            await DadosDaAssinatura.EncerrarCobrancasAsync(db, assinatura.Id, compra.Id, agora, ct);
+            var contrato = assinatura.FormaAtiva?.Compra;
+            var contratada = await db.ComprasDePagamento.Where(c => c.Codigo == contrato).Select(c => c.PagaEmUtc).FirstOrDefaultAsync(ct);
+            if (assinatura.Situacao != SituacoesDaAssinaturaV1.Cancelada && RegrasDaAssinatura.DaFormaAtiva(assinatura, compra, contratada))
             {
                 RegrasDaAssinatura.Cancelar(assinatura, usuario, usuario.Empresa, agora, RegrasDaAssinatura.CanceladaPeloEstorno, string.Empty);
                 if (assinatura.FormaAtiva is { AssinaturaExterna.Length: > 0 } cartao)
                     cartao.RemocaoPedidaEmUtc = agora;
-                await DadosDaAssinatura.EncerrarCobrancasAsync(db, assinatura.Id, compra.Id, agora, ct);
                 await DadosDaAssinatura.RevogarLinksAsync(db, assinatura.Id, agora, ct);
             }
         }

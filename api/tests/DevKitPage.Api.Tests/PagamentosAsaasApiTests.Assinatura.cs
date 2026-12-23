@@ -206,15 +206,19 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.Equal(1, NoBanco(api, db => db.ComprasDePagamento.Count()));
     }
 
-    /// <summary>O Asaas fora do ar na consulta não pode perder o pagamento: o evento volta com erro, e o reenvio o processa.</summary>
-    [Fact]
-    public async Task Cartao_com_a_consulta_do_asaas_fora_do_ar_nao_perde_o_pagamento()
+    /// <summary>O Asaas fora do ar, ou recusando a chave, não pode perder o pagamento: o evento volta com erro, e o reenvio o processa.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    public async Task Cartao_com_a_consulta_do_asaas_falhando_nao_perde_o_pagamento(HttpStatusCode falha)
     {
         var (api, _, _) = await LojaAsync();
         var compra = (await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao, periodicidade: PlanosV1.Mensal))).Compra!;
         _asaas.Contratar("sub_1", "cus_da_pagina", 100m, compra);
         var paga = DoCartao("evt_p", EventosDoAsaas.PagamentoConfirmado, "pay_1", "sub_1", cliente: "cus_da_pagina");
-        _asaas.FalhaEm = p => p.Rota.StartsWith("subscriptions/", StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : null;
+        _asaas.FalhaEm = p => p.Rota.StartsWith("subscriptions/", StringComparison.Ordinal) ? falha : null;
 
         try
         {
@@ -229,6 +233,24 @@ public sealed partial class PagamentosAsaasApiTests
         _asaas.FalhaEm = null;
         await AvisarAsync(api, paga);
         Assert.Equal(SituacoesDaCompraV1.Paga, (await CompraAsync(api, compra)).Situacao);
+    }
+
+    /// <summary>
+    /// Duas páginas do cartão abertas, do mesmo valor: a cobrança só criada, sem elo no evento, é ligada pelo que o Asaas responde, e
+    /// não à compra mais nova do cliente.
+    /// </summary>
+    [Fact]
+    public async Task Cartao_com_duas_paginas_abertas_paga_a_compra_certa()
+    {
+        var (api, _, _) = await LojaAsync();
+        var paga = (await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao, periodicidade: PlanosV1.Mensal))).Compra!;
+        var outra = (await CheckoutAsync(api, Pedido(FormasDePagamentoV1.Cartao, periodicidade: PlanosV1.Mensal))).Compra!;
+        _asaas.Contratar("sub_1", "cus_000001", 100m, paga);
+
+        await AvisarAsync(api, DoCartao("evt_c", "PAYMENT_CREATED", "pay_1", "sub_1"));
+        await AvisarAsync(api, DoCartao("evt_p", EventosDoAsaas.PagamentoConfirmado, "pay_1", "sub_1"));
+
+        Assert.Equal((SituacoesDaCompraV1.Paga, SituacoesDaCompraV1.Pendente), ((await CompraAsync(api, paga)).Situacao, (await CompraAsync(api, outra)).Situacao));
     }
 
     [Fact]
@@ -570,6 +592,62 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.Equal((SituacoesDaAssinaturaV1.Cancelada, RegrasDaAssinatura.CanceladaPeloEstorno), ((await AssinaturaDaContaAsync(rui))!.Situacao, NoBanco(api, db => db.Assinaturas.Single().CanceladaPor)));
         await RotinaAsync(api);
         Assert.Empty(_asaas.Assinaturas); // senão o Asaas cobraria o próximo mês
+    }
+
+    /// <summary>
+    /// Quem assinou de novo e pede a devolução da primeira compra perde só o período dela: a assinatura nova segue, no Asaas e nos
+    /// avisos. O estorno da compra vigente continua cancelando.
+    /// </summary>
+    [Theory]
+    [InlineData(FormasDePagamentoV1.Pix)]
+    [InlineData(FormasDePagamentoV1.Cartao)]
+    public async Task Estorno_da_compra_substituida_so_ajusta_o_periodo_e_o_da_vigente_cancela(string nova)
+    {
+        var (api, admin, _) = await LojaAsync();
+        await AssinarNoCartaoAsync(api);
+        var rui = await EntrarPeloLinkAsync(api);
+        var umMes = Fim(api);
+        var pix = nova == FormasDePagamentoV1.Pix;
+        var compra = pix ? await ComprarAsync(api, PlanosV1.Pro) : await AssinarNoCartaoAsync(api, "sub_2");
+        Assert.True(Fim(api) > umMes);
+        if (pix)
+            (await rui.PostAsync("/api/conta/assinatura/renovar", null)).EnsureSuccessStatusCode(); // a cobrança do período que o estorno encurta
+
+        await AvisarAsync(api, DoCartao("evt_est", EventosDoAsaas.PagamentoEstornado, "pay_sub_1_1", "sub_1"));
+        await RotinaAsync(api);
+
+        var assinatura = (await AssinaturaDaContaAsync(rui))!;
+        Assert.Equal((SituacoesDaAssinaturaV1.Ativa, nova, umMes), (assinatura.Situacao, assinatura.Forma, Fim(api)));
+        Assert.Equal(umMes, NoBanco(api, db => db.Assinaturas.Single().PeriodoAteUtc));
+        Assert.False(NoBancoRui(api).RenovacaoEncerrada);
+        Assert.Equal(pix ? [] : ["sub_2"], _asaas.Assinaturas.Keys); // a antiga já saiu pela troca; a nova continua cobrando
+        Assert.Equal(0, NoBanco(api, db => db.ComprasDePagamento.Count(c => c.AssinaturaId != null && c.Situacao == SituacoesDaCompraV1.Pendente)));
+        await ValeAsync(rui, admin, api, PlanosV1.Pro);
+
+        await AvisarAsync(api, pix ? Evento("evt_est2", EventosDoAsaas.PagamentoEstornado, "pay_?", compra) : DoCartao("evt_est2", EventosDoAsaas.PagamentoEstornado, "pay_sub_2_1", "sub_2"));
+        await RotinaAsync(api);
+
+        Assert.Equal((SituacoesDaAssinaturaV1.Cancelada, RegrasDaAssinatura.CanceladaPeloEstorno), ((await AssinaturaDaContaAsync(rui))!.Situacao, NoBanco(api, db => db.Assinaturas.Single().CanceladaPor)));
+        Assert.Empty(_asaas.Assinaturas);
+        await ValeAsync(rui, admin, api, PlanosV1.Basico);
+    }
+
+    /// <summary>A chave recusada na hora de remover a cobrança não a deixa aberta para sempre: a rotina tenta de novo.</summary>
+    [Fact]
+    public async Task Cobranca_do_pix_cancelado_sai_do_asaas_mesmo_depois_de_a_chave_ser_recusada()
+    {
+        var (api, _, _, rui, _, token) = await ComAvisoAsync();
+        await AbertaAsync(api, token);
+        _asaas.FalhaEm = p => p.Metodo == "DELETE" ? HttpStatusCode.Forbidden : null;
+        (await CancelarAsync(rui)).EnsureSuccessStatusCode();
+        await RotinaAsync(api);
+        var cobranca = NoBanco(api, db => db.ComprasDePagamento.Single(c => c.AssinaturaId != null).CobrancaExterna);
+        Assert.Contains(cobranca, _asaas.Cobrancas.Keys);
+
+        _asaas.FalhaEm = null;
+        await RotinaAsync(api);
+
+        Assert.DoesNotContain(cobranca, _asaas.Cobrancas.Keys);
     }
 
     /// <summary>Quem assina no cartão e depois no Pix não pode ser cobrado nos dois: a do cartão sai do Asaas, e a rotina insiste.</summary>

@@ -231,6 +231,23 @@ public static class RegrasDaAssinatura
         }
     }
 
+    /// <summary>
+    /// A compra é da forma que renova a assinatura hoje: a que a contratou ou uma renovação dela. Falso para a que outra compra já
+    /// substituiu — estorná-la devolve o período dela, e não cancela a assinatura que a pessoa escolheu depois.
+    /// </summary>
+    /// <param name="contratadaEmUtc">Quando a compra que contratou a forma ativa foi paga.</param>
+    public static bool DaFormaAtiva(Assinatura assinatura, CompraDePagamento compra, DateTime? contratadaEmUtc)
+    {
+        if (assinatura.FormaAtiva is not { } forma || forma.Forma != compra.Forma)
+            return false;
+        if (forma.Compra == compra.Codigo)
+            return true;
+        // No cartão, toda cobrança traz a assinatura do Asaas. O Pix não tem uma: vale a renovação paga depois do contrato.
+        return forma.AssinaturaExterna.Length > 0
+            ? forma.AssinaturaExterna == compra.AssinaturaExterna
+            : forma.Forma == FormasDePagamentoV1.Pix && compra.AssinaturaId == assinatura.Id && compra.PagaEmUtc >= contratadaEmUtc;
+    }
+
     /// <summary>O código e a mensagem de cada recusa do link de renovação.</summary>
     public static (string Codigo, string Mensagem) Descrever(RecusaDaRenovacaoDoPlano recusa) => recusa switch
     {

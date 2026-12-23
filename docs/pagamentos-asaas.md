@@ -108,7 +108,9 @@ sem `id` e `event`, recebe **400**.
      fim do período (a seção seguinte). O cartão manda `CONFIRMED` e depois `RECEIVED`, e só o primeiro ativa, mesmo que os
      dois cheguem ao mesmo tempo.
    - `PAYMENT_OVERDUE` leva a compra a `vencida`, `PAYMENT_REFUNDED` a `estornada` e `PAYMENT_DELETED` a `cancelada`.
-     Nenhum dos três cria conta. O estorno, feito no painel do Asaas, encerra o acesso daquela compra e cancela a assinatura.
+     Nenhum dos três cria conta. O estorno, feito no painel do Asaas, tira o período daquela compra. Se ela é da forma que renova
+     hoje (a que a contratou ou uma renovação dela), também cancela a assinatura. A compra que outra já substituiu pode ser
+     estornada: a assinatura nova segue ativa.
 4. **Admin** (somente o papel admin):
    - ver o ambiente: o modo, a URL e se a chave e o token estão configurados, sem os valores;
    - listar as chaves Pix da conta (`GET /v3/pix/addressKeys`) e criar a aleatória (`POST /v3/pix/addressKeys` com
@@ -158,6 +160,9 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 - a ligação entre a assinatura do Asaas e a compra é feita, nesta ordem, pelo id já gravado, pelo `externalReference` e pela sessão do
   checkout (`checkoutSession`), do evento ou de `GET /v3/subscriptions/{id}`. Se nada disso vier, vale o cliente com uma compra no
   cartão do mesmo valor ainda sem assinatura, com um aviso no log;
+- a consulta que falha por credencial (401, 403), limite, demora ou queda responde **erro** ao webhook, e o Asaas reenvia o evento: a
+  compra paga não se perde. Só o 400 e o 404 são definitivos. Com a chave errada, os eventos esperam na fila do Asaas até ela ser
+  corrigida;
 - cada renovação vira uma compra própria, e é ela que só é paga uma vez: o `CONFIRMED` e o `RECEIVED` somam **um** período;
 - a cobrança que não passa (`PAYMENT_OVERDUE` ou as recusas do cartão) manda **um** e-mail por período, com a fatura para pagar e a conta
   para trocar a forma. Ninguém conta com uma nova tentativa automática do Asaas.

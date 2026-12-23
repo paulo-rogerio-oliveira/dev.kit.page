@@ -67,6 +67,43 @@ public sealed class RegrasDaAssinaturaTests
         Assert.Equal((false, (DateTime?)null), (dev.RenovacaoEncerrada, empresa.AssinaturaCanceladaEmUtc));
     }
 
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(404, true)]
+    [InlineData(401, false)]
+    [InlineData(403, false)]
+    [InlineData(408, false)]
+    [InlineData(429, false)]
+    [InlineData(500, false)]
+    [InlineData(null, false)]
+    public void So_a_recusa_que_nao_muda_ao_repetir_e_definitiva(int? status, bool definitivo) => Assert.Equal(definitivo, new ErroDoAsaas(status, "x").Definitivo);
+
+    [Fact]
+    public void So_a_compra_da_forma_ativa_cancela_no_estorno()
+    {
+        var contrato = new DateTime(2027, 1, 10, 12, 0, 0, DateTimeKind.Utc);
+        Assinatura Com(string forma, string externa) => new() { Id = 7, Formas =
+        [
+            new FormaDaAssinatura { Forma = FormasDePagamentoV1.Cartao, AssinaturaExterna = "sub_antiga", Compra = "antiga", FimEmUtc = contrato },
+            new FormaDaAssinatura { Forma = forma, AssinaturaExterna = externa, Compra = "atual", InicioEmUtc = contrato },
+        ] };
+        CompraDePagamento Compra(string codigo, string forma, string externa = "", long? assinatura = null, int dias = 0)
+            => new() { Codigo = codigo, Forma = forma, AssinaturaExterna = externa, AssinaturaId = assinatura, PagaEmUtc = contrato.AddDays(dias) };
+        var cartao = Com(FormasDePagamentoV1.Cartao, "sub_nova");
+        var pix = Com(FormasDePagamentoV1.Pix, string.Empty);
+
+        Assert.True(RegrasDaAssinatura.DaFormaAtiva(cartao, Compra("atual", FormasDePagamentoV1.Cartao, "sub_nova"), contrato));
+        Assert.True(RegrasDaAssinatura.DaFormaAtiva(cartao, Compra("renovacao", FormasDePagamentoV1.Cartao, "sub_nova", 7, 30), contrato));
+        Assert.False(RegrasDaAssinatura.DaFormaAtiva(cartao, Compra("antiga", FormasDePagamentoV1.Cartao, "sub_antiga"), contrato));
+        Assert.False(RegrasDaAssinatura.DaFormaAtiva(cartao, Compra("renovacao-da-antiga", FormasDePagamentoV1.Cartao, "sub_antiga", 7, 1), contrato));
+
+        Assert.True(RegrasDaAssinatura.DaFormaAtiva(pix, Compra("atual", FormasDePagamentoV1.Pix), contrato));
+        Assert.True(RegrasDaAssinatura.DaFormaAtiva(pix, Compra("renovacao", FormasDePagamentoV1.Pix, assinatura: 7, dias: 30), contrato));
+        Assert.False(RegrasDaAssinatura.DaFormaAtiva(pix, Compra("outra", FormasDePagamentoV1.Pix, dias: -1), contrato));
+        Assert.False(RegrasDaAssinatura.DaFormaAtiva(pix, Compra("renovacao-de-antes", FormasDePagamentoV1.Pix, assinatura: 7, dias: -1), contrato));
+        Assert.False(RegrasDaAssinatura.DaFormaAtiva(pix, Compra("antiga", FormasDePagamentoV1.Cartao, "sub_antiga"), contrato));
+    }
+
     [Fact]
     public void Estorno_tira_so_o_que_a_compra_deu()
     {

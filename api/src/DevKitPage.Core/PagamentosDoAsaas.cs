@@ -341,6 +341,12 @@ public sealed record ResultadoDoGateway<T>(T? Valor, FalhaNoGateway Falha = Falh
 public sealed class ErroDoAsaas(int? status, string mensagem) : Exception(mensagem)
 {
     public int? Status { get; } = status;
+
+    /// <summary>
+    /// O Asaas entendeu o pedido e a resposta não muda ao repetir (400 e 404). A credencial recusada (401, 403), o limite, a demora e
+    /// a queda passam: quem desistisse nelas perderia um pagamento ou deixaria uma cobrança aberta.
+    /// </summary>
+    public bool Definitivo => Status is 400 or 404;
 }
 
 /// <summary>Um cliente no Asaas.</summary>
