@@ -354,8 +354,9 @@ cliente:
   o mesmo streaming, o mesmo login e a mesma cota por IP (503 sem versão estável). É o que o "Baixar o dev.kit"
   da landing pede com o token da sessão — continua valendo na próxima versão, o que o `/{versao}/download`
   não faz. A **conta de teste** (`RegrasDoDownload.ContaDeTeste`: a licença dos 14 dias, sem empresa e sem o Pro) recebe 403
-  com o `codigo` `teste-pelo-email`; assinante, usuário de empresa e admin baixam logados. A regra é lida do banco a cada
-  pedido: a compra vale na hora.
+  com o `codigo` `teste-pelo-email`; assinante, usuário de empresa e admin baixam logados. Quem tem empresa
+  (inclusive a da compra individual) nunca é teste, mesmo com o tipo `trial` gravado pelo admin. A regra é lida do banco a
+  cada pedido: a mudança na conta vale na hora.
 - **O teste pelo link do e-mail** (`IDownloadsDoTeste`, `/api/versoes/link`; assinaturas-e-leads, item 4). O e-mail do
   cadastro leva `/baixar?token=…`, com token próprio (na tabela `LinksDeDownload`, só o hash) e a validade do link da
   senha. O link abre uma página do site, e só o botão dela baixa. O token vai no **corpo** de um POST: o leitor de e-mail

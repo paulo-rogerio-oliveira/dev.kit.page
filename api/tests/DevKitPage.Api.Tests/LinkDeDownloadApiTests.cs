@@ -286,19 +286,51 @@ public sealed class LinkDeDownloadApiTests : IDisposable
         var empresa = await ApiDeTeste.EmpresaAsync(admin, "Empresa A");
         var (dev, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "dev@a.com");
         var gestor = await _api.GestorAsync(admin, empresa.Id, "gestor.a");
-        var corpo = JsonSerializer.Serialize(new AvisoDoGatewayV1("evt_1", TiposDeAviso.PagamentoAprovado, new DadosDoAvisoV1("rui@solo.com", "Rui", "sub_1", PlanosV1.Basico)),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        using (var aviso = new HttpRequestMessage(HttpMethod.Post, "/api/pagamentos/webhook") { Content = new StringContent(corpo, Encoding.UTF8, "application/json") })
-        {
-            aviso.Headers.Add(RegrasDoGateway.Cabecalho, RegrasDoGateway.Assinar(ApiDeTeste.SegredoDoWebhook, corpo, DateTimeOffset.UtcNow));
-            (await _api.CreateClient().SendAsync(aviso)).EnsureSuccessStatusCode();
-        }
-
+        await ComprarAsync("rui@solo.com");
         var assinante = await _api.EntrarAsync("rui@solo.com", _api.Emails.TokenPara("rui@solo.com"));
         var pro = await _api.ContaDeTesteAsync("pro@solo.com");
         await _api.DefinirPlanoAsync("pro@solo.com", PlanosV1.Pro); // a troca do plano vale na hora, com o mesmo token do login
 
-        foreach (var (quem, cliente) in new[] { ("dev", dev), ("gestor", gestor), ("assinante", assinante), ("pro", pro), ("admin", admin) })
+        await BaixamLogadosAsync(("dev", dev), ("gestor", gestor), ("assinante", assinante), ("pro", pro), ("admin", admin));
+    }
+
+    /// <summary>
+    /// O admin que define a validade grava o tipo da licença, e o "trial" fica na conta: ele não tira o download logado do usuário de
+    /// empresa nem do assinante. Quem só teve o teste prorrogado continua baixando pelo link.
+    /// </summary>
+    [Fact]
+    public async Task O_tipo_trial_gravado_pelo_admin_nao_tira_o_download_do_usuario_de_empresa_nem_do_assinante()
+    {
+        var admin = await _api.AdminAsync();
+        var empresa = await ApiDeTeste.EmpresaAsync(admin, "Empresa A");
+        var (dev, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "dev@a.com");
+        await ComprarAsync("rui@solo.com");
+        var assinante = await _api.EntrarAsync("rui@solo.com", _api.Emails.TokenPara("rui@solo.com"));
+        var teste = await _api.ContaDeTesteAsync(Ana);
+        foreach (var email in new[] { "dev@a.com", "rui@solo.com", Ana })
+        {
+            var id = await ComBancoAsync(_api, db => db.Usuarios.Where(u => u.Email == email).Select(u => u.Id).SingleAsync());
+            (await admin.PutAsJsonAsync($"/api/usuarios/{id}/licenca",
+                new DefinicaoDeLicencaV1(ModosDaValidade.Somar, Dias: 10, Tipo: TiposDaLicencaDoUsuario.Trial, Motivo: "prorrogação"))).EnsureSuccessStatusCode();
+        }
+
+        await BaixamLogadosAsync(("dev", dev), ("assinante", assinante));
+        Assert.Equal((HttpStatusCode.Forbidden, CodigosDoDownloadV1.TestePeloEmail), await RecusaAsync(await teste.GetAsync("/api/versoes/ultima/download")));
+    }
+
+    /// <summary>O aviso do gateway: a compra individual aprovada.</summary>
+    private async Task ComprarAsync(string email)
+    {
+        var corpo = JsonSerializer.Serialize(new AvisoDoGatewayV1("evt_1", TiposDeAviso.PagamentoAprovado, new DadosDoAvisoV1(email, "Rui", "sub_1", PlanosV1.Basico)),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var aviso = new HttpRequestMessage(HttpMethod.Post, "/api/pagamentos/webhook") { Content = new StringContent(corpo, Encoding.UTF8, "application/json") };
+        aviso.Headers.Add(RegrasDoGateway.Cabecalho, RegrasDoGateway.Assinar(ApiDeTeste.SegredoDoWebhook, corpo, DateTimeOffset.UtcNow));
+        (await _api.CreateClient().SendAsync(aviso)).EnsureSuccessStatusCode();
+    }
+
+    private async Task BaixamLogadosAsync(params (string Quem, HttpClient Cliente)[] contas)
+    {
+        foreach (var (quem, cliente) in contas)
         {
             var zip = await cliente.GetAsync("/api/versoes/ultima/download");
             Assert.True(zip.StatusCode == HttpStatusCode.OK, $"{quem}: {zip.StatusCode}");

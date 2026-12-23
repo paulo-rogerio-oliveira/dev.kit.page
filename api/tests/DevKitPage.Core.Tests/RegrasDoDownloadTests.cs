@@ -29,6 +29,10 @@ public sealed class RegrasDoDownloadTests
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(), new Empresa { Individual = true }));
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(), new Empresa()));
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.Papel = Papeis.Gestor), new Empresa()));
+        // O tipo "trial" gravado pelo admin não vale mais que a empresa: nem na da pessoa jurídica, nem na da compra individual.
+        Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.LicencaTipo = TiposDaLicencaDoUsuario.Trial), new Empresa()));
+        Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.LicencaTipo = TiposDaLicencaDoUsuario.Trial), new Empresa { Individual = true }));
+        Assert.True(RegrasDoDownload.ContaDeTeste(Dev(u => u.LicencaTipo = TiposDaLicencaDoUsuario.Trial), null));
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.Plano = PlanosV1.Pro), null));
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.LicencaTipo = TiposDaLicencaDoUsuario.Individual), null));
         Assert.False(RegrasDoDownload.ContaDeTeste(Dev(u => u.LicencaSemPrazo = true), null));

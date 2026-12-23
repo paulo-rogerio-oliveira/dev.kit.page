@@ -48,7 +48,7 @@ public enum RecusaDoLink
 /// </summary>
 public interface IDownloadsDoTeste
 {
-    /// <summary>Esta conta só baixa pelo link do e-mail? Lido do banco a cada pedido: a compra vale na hora.</summary>
+    /// <summary>Esta conta só baixa pelo link do e-mail? Lido do banco a cada pedido: a mudança na conta vale na hora.</summary>
     Task<bool> SoPeloLinkAsync(int usuarioId, CancellationToken ct);
 
     /// <summary>Confere o token sem mudar nada; o link só vem quando pode baixar.</summary>
@@ -74,11 +74,13 @@ public interface IDownloadsDoTeste
 public static class RegrasDoDownload
 {
     /// <summary>
-    /// A conta do teste: a licença dela é a dos 14 dias (<see cref="RegrasDeLicenca.Licenca"/>: sem empresa, sem outro tipo e sem
-    /// "sem prazo" dados pelo admin) e o plano não é o Pro. Assinante, usuário de empresa e admin ficam fora.
+    /// A conta do teste: sem empresa, com a licença dos 14 dias (<see cref="RegrasDeLicenca.Licenca"/>: sem outro tipo e sem "sem
+    /// prazo" dados pelo admin) e fora do Pro. Assinante, usuário de empresa e admin não são teste. A empresa é conferida aqui, e
+    /// não só pelo tipo: o admin pode gravar "trial" também no usuário de empresa e no assinante.
     /// </summary>
     public static bool ContaDeTeste(Usuario usuario, Empresa? empresa)
-        => usuario.Plano != PlanosV1.Pro
+        => empresa is null
+           && usuario.Plano != PlanosV1.Pro
            && RegrasDeLicenca.Licenca(usuario, empresa) is { Tipo: TiposDaLicencaDoUsuario.Trial, SemPrazo: false };
 
     /// <summary>O link (com a conta dele carregada) ainda baixa?</summary>
