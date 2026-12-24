@@ -36,6 +36,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<FormaDaAssinatura> FormasDaAssinatura => Set<FormaDaAssinatura>();
     public DbSet<AvisoDaAssinatura> AvisosDaAssinatura => Set<AvisoDaAssinatura>();
     public DbSet<LinkDeRenovacao> LinksDeRenovacao => Set<LinkDeRenovacao>();
+    public DbSet<TrocaDeForma> TrocasDeForma => Set<TrocaDeForma>();
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<LeadExcluido> LeadsExcluidos => Set<LeadExcluido>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
@@ -523,6 +524,8 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.HasIndex(c => c.CobrancaExterna);
             e.HasIndex(c => c.AssinaturaExterna);
             e.HasIndex(c => c.AssinaturaId);
+            // A TrocaId vem depois, de api/scripts/sqlserver/TrocasDeForma.sql.
+            e.HasIndex(c => c.TrocaId);
         });
 
         // A assinatura e a renovação (assinaturas-e-leads, item 3). No Azure SQL vêm de api/scripts/sqlserver/Assinaturas.sql.
@@ -548,6 +551,11 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(f => f.AssinaturaExterna).HasMaxLength(100);
             e.Property(f => f.FinalDoCartao).HasMaxLength(4);
             e.Property(f => f.Compra).HasMaxLength(32);
+            // A bandeira, o erro da remoção e o que os acompanha vêm depois, de api/scripts/sqlserver/TrocasDeForma.sql. Os padrões são
+            // da API anterior, que grava a forma sem eles.
+            e.Property(f => f.BandeiraDoCartao).HasMaxLength(20).HasDefaultValue(string.Empty);
+            e.Property(f => f.TentativasDeRemocao).HasDefaultValue(0);
+            e.Property(f => f.ErroDaRemocao).HasMaxLength(300).HasDefaultValue(string.Empty);
             // Uma forma ativa por assinatura; as encerradas são o histórico.
             e.HasIndex(f => f.AssinaturaId).IsUnique().HasFilter("[FimEmUtc] IS NULL");
             e.HasIndex(f => f.AssinaturaExterna);
@@ -568,6 +576,20 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.HasIndex(l => l.TokenHash).IsUnique();
             e.HasIndex(l => l.AssinaturaId);
             e.HasOne(l => l.Assinatura).WithMany().HasForeignKey(l => l.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // A troca da forma de pagamento (assinaturas-e-leads, item 11). No Azure SQL vem de api/scripts/sqlserver/TrocasDeForma.sql.
+        modelBuilder.Entity<TrocaDeForma>(e =>
+        {
+            e.ToTable("TrocasDeForma");
+            e.Property(t => t.De).HasMaxLength(20);
+            e.Property(t => t.Para).HasMaxLength(20);
+            e.Property(t => t.Situacao).HasMaxLength(20);
+            e.Property(t => t.PedidaPor).HasMaxLength(100);
+            e.Property(t => t.Compra).HasMaxLength(32);
+            // Uma troca aberta por assinatura; as encerradas são o histórico.
+            e.HasIndex(t => t.AssinaturaId).IsUnique().HasFilter("[EncerradaEmUtc] IS NULL");
+            e.HasOne(t => t.Assinatura).WithMany().HasForeignKey(t => t.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Os planos do usuário e os preços (projeto sync). No Azure SQL vêm de api/scripts/sqlserver/PlanosDoUsuario.sql.

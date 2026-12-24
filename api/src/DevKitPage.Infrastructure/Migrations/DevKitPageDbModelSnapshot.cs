@@ -79,18 +79,42 @@ namespace DevKitPage.Infrastructure.Migrations
             modelBuilder.Entity("DevKitPage.Core.FormaDaAssinatura", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime?>("AjustePedidoEmUtc").HasColumnType("TEXT");
                     b.Property<string>("AssinaturaExterna").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
                     b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<string>("BandeiraDoCartao").IsRequired().ValueGeneratedOnAdd().HasMaxLength(20).HasColumnType("TEXT").HasDefaultValue("");
                     b.Property<string>("Compra").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("ErroDaRemocao").IsRequired().ValueGeneratedOnAdd().HasMaxLength(300).HasColumnType("TEXT").HasDefaultValue("");
                     b.Property<DateTime?>("FimEmUtc").HasColumnType("TEXT");
                     b.Property<string>("FinalDoCartao").IsRequired().HasMaxLength(4).HasColumnType("TEXT");
                     b.Property<string>("Forma").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
                     b.Property<DateTime>("InicioEmUtc").HasColumnType("TEXT");
                     b.Property<DateTime?>("RemocaoPedidaEmUtc").HasColumnType("TEXT");
+                    b.Property<int>("TentativasDeRemocao").ValueGeneratedOnAdd().HasColumnType("INTEGER").HasDefaultValue(0);
                     b.HasKey("Id");
                     b.HasIndex("AssinaturaExterna");
                     b.HasIndex("AssinaturaId").IsUnique().HasFilter("[FimEmUtc] IS NULL");
                     b.ToTable("FormasDaAssinatura", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.TrocaDeForma", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<string>("Compra").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<long>("DaFormaId").HasColumnType("INTEGER");
+                    b.Property<string>("De").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("EncerradaEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("IniciadaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Para").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<long?>("ParaFormaId").HasColumnType("INTEGER");
+                    b.Property<string>("PedidaPor").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("PeriodoAteUtc").HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("AssinaturaId").IsUnique().HasFilter("[EncerradaEmUtc] IS NULL");
+                    b.ToTable("TrocasDeForma", (string)null);
                 });
 
             modelBuilder.Entity("DevKitPage.Core.AvisoDaAssinatura", b =>
@@ -514,6 +538,9 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.Property<DateTime?>("RenovaDeUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("TrocaId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Ativacao")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -625,6 +652,8 @@ namespace DevKitPage.Infrastructure.Migrations
 
                     b.HasIndex("Codigo")
                         .IsUnique();
+
+                    b.HasIndex("TrocaId");
 
                     b.ToTable("ComprasDePagamento", (string)null);
                 });
@@ -3028,6 +3057,13 @@ namespace DevKitPage.Infrastructure.Migrations
             modelBuilder.Entity("DevKitPage.Core.FormaDaAssinatura", b =>
                 {
                     b.HasOne("DevKitPage.Core.Assinatura", "Assinatura").WithMany("Formas").HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+
+                    b.Navigation("Assinatura");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.TrocaDeForma", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Assinatura", "Assinatura").WithMany().HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
 
                     b.Navigation("Assinatura");
                 });

@@ -448,7 +448,8 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
   webhook assinado (`X-Gateway-Assinatura: t=..,v1=hmac`, `RegrasDoGateway`), que cria a empresa individual
   ou marca a assinatura cancelada. Com o Asaas, a compra é uma assinatura (`IAssinaturas`, `/api/conta/assinatura`;
   assinaturas-e-leads, item 3): o cartão é cobrado pelo Asaas, e o Pix, renovado por e-mail pelo `WorkerDeAssinaturas`. Quem
-  escreve na assinatura tranca antes a linha do usuário. Ver [pagamentos-asaas.md](pagamentos-asaas.md).
+  escreve na assinatura tranca antes a linha do usuário. A troca da forma de pagamento (`/api/conta/assinatura/troca`, item 11) não
+  cobra na hora e mantém uma forma só: o que falta encerrar no Asaas fica no banco, e a rotina repete. Ver [pagamentos-asaas.md](pagamentos-asaas.md).
 
 Tabelas novas: migration `Us425CatalogoContaELicenca` e `api/scripts/sqlserver/Us425.sql`.
 

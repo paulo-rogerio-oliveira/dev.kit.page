@@ -126,7 +126,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
     ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLicenca> licencas,
-    IFilasDoPro filas, IRegistroDeLeads leads)
+    IFilasDoPro filas, IRegistroDeLeads leads, IAssinaturas assinaturas)
     : IPagamentos
 {
     public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -165,6 +165,8 @@ public sealed partial class Pagamentos(
         RegistroDeEmail? envio;
         _aprovadaNoEvento = null;
         _etapasDoEvento.Clear();
+        _outrosEnvios.Clear();
+        _assinaturaAAcompanhar = null;
 
         try
         {
@@ -189,10 +191,15 @@ public sealed partial class Pagamentos(
         // O e-mail sai DEPOIS do commit: um aviso que falhou não manda link para uma conta que não existe.
         if (envio is not null)
             await envios.EntregarAsync(envio);
-        // A fila do controle remoto também, e por último: ela não segura o e-mail, e a falha dela não desfaz a compra. Sem o
+        foreach (var outro in _outrosEnvios)
+            await envios.EntregarAsync(outro);
+        // A fila do controle remoto também, e depois dele: ela não segura o e-mail, e a falha dela não desfaz a compra. Sem o
         // cancelamento do pedido: o gateway que desistiu de esperar não reenvia o evento já gravado.
         if (_aprovadaNoEvento is { Ativada: true, Plano: PlanosV1.Pro } doPro)
             await filas.PedirAsync(doPro.Comprador.Id, CancellationToken.None);
+        // O cartão antigo sai do Asaas agora, sem esperar a rotina: até lá, ele pode cobrar. O que falhar fica para ela.
+        if (_assinaturaAAcompanhar is { } daTroca)
+            await assinaturas.AcompanharAsync(daTroca);
         return true;
     }
 
