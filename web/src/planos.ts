@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api/cliente';
-import type { LoginResponse, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, RecursoDoPlano } from './api/tipos';
+import type { LoginResponse, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano } from './api/tipos';
 // O ciclo com navegacao.ts é só de funções chamadas depois do carregamento (nenhuma no topo do módulo).
 import { papelDaNavegacao } from './navegacao';
 
@@ -75,3 +75,10 @@ export function usePrecosDosPlanos(token?: string): PrecoDoPlano[] | null {
   }, [token]);
   return precos;
 }
+
+/**
+ * O Pro comprado antes de o fim do período ser gravado (assinaturas-e-leads, item 8): vale até o admin confirmar o Pro ou mudar o
+ * plano. O autor `pagamento` é o da compra; depois da decisão, o autor é o admin.
+ */
+export const proEsperaDecisao = (u: UsuarioDoPlano) =>
+  u.papel !== 'admin' && u.plano === 'pro' && !u.proPagoAte && (u.alteradoPor === null || u.alteradoPor === 'pagamento');

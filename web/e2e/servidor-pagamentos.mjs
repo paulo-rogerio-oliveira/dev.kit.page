@@ -116,7 +116,7 @@ const daTela = (c) => ({
 });
 const doAdmin = (c) => ({
   codigo: c.codigo, email: c.email, nome: c.nome, plano: c.plano, periodicidade: c.periodicidade, valor: c.valor, forma: c.forma,
-  situacao: c.situacao, cobranca: c.cobranca, criadaEm: c.criadaEm, pagaEm: c.pagaEm,
+  situacao: c.situacao, cobranca: c.cobranca, criadaEm: c.criadaEm, pagaEm: c.pagaEm, ativacao: c.situacao === 'paga' ? 'ativada' : null,
 });
 const pagar = (c) => {
   const fim = new Date();
@@ -180,6 +180,7 @@ async function api(req, res, url, origem) {
     const compra = compras.find((c) => c.codigo === daCompra[1]) ?? AMOSTRAS[daCompra[1]];
     return compra ? json(res, 200, daTela(compra)) : problema(res, 404, 'Compra não encontrada.');
   }
+  if (req.method === 'GET' && caminho === '/api/planos/sem-periodo') return json(res, 200, []);
   if (caminho.startsWith('/api/admin/pagamentos')) {
     if (!admin(req)) return problema(res, 401, 'Sem sessão de admin.');
     if (req.method === 'GET' && caminho === '/api/admin/pagamentos') return json(res, 200, ambiente());
@@ -194,6 +195,7 @@ async function api(req, res, url, origem) {
       }
     }
     if (req.method === 'GET' && caminho === '/api/admin/pagamentos/compras') return json(res, 200, compras.map(doAdmin));
+    if (req.method === 'GET' && caminho === '/api/admin/pagamentos/assinaturas') return json(res, 200, []);
     const simular = /^\/api\/admin\/pagamentos\/compras\/([0-9a-f]{32})\/simular$/.exec(caminho);
     if (req.method === 'POST' && simular) {
       escritas.push({ caminho, corpo: null });

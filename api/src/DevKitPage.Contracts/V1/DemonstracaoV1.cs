@@ -16,5 +16,6 @@ public sealed record PedidoDeDemonstracaoV1(string? Nome, string? Email, string?
 public sealed record PedidoDeDemonstracaoCriadoV1(long Id, DateTimeOffset RecebidoEm);
 
 /// <summary>Um pedido de demonstração na lista do dashboard (rota autenticada).</summary>
+/// <param name="LeadId">(campo novo, assinaturas-e-leads) O lead da mesma pessoa, pelo e-mail; nulo quando ele foi excluído ou não foi registrado.</param>
 public sealed record DemonstracaoResumo(
-    long Id, string Nome, string Email, string Empresa, string Mensagem, DateTimeOffset RecebidoEm, DateTimeOffset ConsentimentoEm);
+    long Id, string Nome, string Email, string Empresa, string Mensagem, DateTimeOffset RecebidoEm, DateTimeOffset ConsentimentoEm, long? LeadId = null);

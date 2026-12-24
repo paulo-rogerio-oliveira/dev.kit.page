@@ -75,6 +75,22 @@ public sealed class DemonstracoesApiTests : IDisposable
         Assert.Equal(0, (await admin.GetFromJsonAsync<Pagina<DemonstracaoResumo>>("/api/dashboard/demonstracoes"))!.Total);
     }
 
+    /// <summary>(assinaturas-e-leads, item 8) A lista leva ao lead da pessoa; sem o lead, o pedido continua nela.</summary>
+    [Fact]
+    public async Task Pedido_leva_ao_lead_da_mesma_pessoa_e_continua_na_lista_quando_o_lead_e_excluido()
+    {
+        (await _api.CreateClient().PostAsJsonAsync("/api/demonstracoes", Pedido())).EnsureSuccessStatusCode();
+        var admin = await _api.AdminAsync();
+        var lead = Assert.Single((await admin.GetFromJsonAsync<Pagina<LeadResumoV1>>("/api/admin/leads"))!.Itens);
+        Assert.Equal(lead.Id, Assert.Single(await ListaAsync()).LeadId);
+
+        (await admin.DeleteAsync($"/api/admin/leads/{lead.Id}")).EnsureSuccessStatusCode();
+        Assert.Null(Assert.Single(await ListaAsync()).LeadId);
+
+        async Task<IReadOnlyList<DemonstracaoResumo>> ListaAsync()
+            => (await admin.GetFromJsonAsync<Pagina<DemonstracaoResumo>>("/api/dashboard/demonstracoes"))!.Itens;
+    }
+
     [Fact]
     public async Task Acima_do_limite_por_minuto_e_429_com_retry_after()
     {

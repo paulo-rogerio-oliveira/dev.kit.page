@@ -100,6 +100,26 @@ describe('Aba Planos do admin (projeto sync, item 2; proposta admin-planos v003)
       expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/usuarios/3/plano', corpo: { plano: 'basico' } }]);
     });
 
+    it('o Pro comprado antes de o fim ser gravado (item 8) é mantido com confirmação; cancelar não envia', async () => {
+      const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      servidor.use(http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos()
+        .map((u) => (u.login === 'gestor.a' ? { ...u, alteradoPor: 'pagamento', proPagoAte: null } : u)))));
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Pro'));
+      expect(confirmar).toHaveBeenCalledExactlyOnceWith('Manter o Pro de gestor.a sem prazo? O fim do período pago não foi gravado, e o Pro só termina quando você mudar o plano.');
+      expect(escritas).toEqual([]);
+
+      confirmar.mockReturnValue(true);
+      await userEvent.click(await doGestor('Pro'));
+      expect(await screen.findByRole('status')).toHaveTextContent('O Pro de gestor.a foi mantido, sem prazo.');
+      expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/usuarios/3/plano', corpo: { plano: 'pro' } }]);
+
+      // Decidido: o mesmo clique não pergunta de novo.
+      await userEvent.click(await doGestor('Pro'));
+      expect(confirmar).toHaveBeenCalledTimes(2);
+    });
+
     it('NEGATIVO: sem Pro comprado, clicar no plano que já vale não pergunta nem envia', async () => {
       const confirmar = vi.spyOn(window, 'confirm');
       renderizar('/planos', tokenValido());

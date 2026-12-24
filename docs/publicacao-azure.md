@@ -573,7 +573,7 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     aceites e a anotação do admin; nunca CPF, CNPJ, token nem senha) e `LeadsExcluidos` (só o hash do e-mail), e a **carga** do que já
     existe: os cadastros de teste, os pedidos de demonstração e os checkouts. Rode-o depois dos passos 15, 16, 17 e 19 (e do `Us425.sql`,
     já aplicado) e **antes** da API que registra os leads: sem ele, o cadastro, o download e a compra seguem funcionando, mas nenhuma
-    etapa é registrada e `/api/admin/leads` responde 500. É idempotente, e a API anterior convive com ele; vai nos **dois** workflows.
+    etapa é registrada, e `/api/admin/leads` e a lista de pedidos de demonstração do Dashboard respondem 500. É idempotente, e a API anterior convive com ele; vai nos **dois** workflows.
     Rodar de novo acrescenta só o e-mail que ainda não é um lead: não duplica, não muda a situação nem a anotação e não traz de volta o
     excluído. Quem pediu algo entre o script e a publicação da API entra na execução seguinte.
 21. `TrocasDeForma.sql` — a troca da forma de pagamento (assinaturas-e-leads, item 11): a tabela `TrocasDeForma` (quem trocou, de qual

@@ -56,6 +56,8 @@ export interface UsuarioDoPlano {
   /** A última troca; nula em quem nunca trocou (o Básico do cadastro ou da migração). */
   alteradoEm: string | null;
   alteradoPor: string | null;
+  /** O fim do período pago; nulo (ou ausente) sem compra ou com a compra de antes de ele ser gravado. */
+  pagoAte?: string | null;
   /** O fim do Pro comprado; nulo (ou ausente) no Pro dado pelo admin, que não vence, e em quem não comprou o Pro. */
   proPagoAte?: string | null;
 }
@@ -427,6 +429,8 @@ export interface DemonstracaoResumo {
   mensagem: string;
   recebidoEm: string;
   consentimentoEm: string;
+  /** O lead da mesma pessoa (assinaturas-e-leads, item 8); nulo sem lead, ausente numa API anterior. */
+  leadId?: number | null;
 }
 
 /** Os estados de um grupo de exceção (US #381); "Regrediu" só o servidor põe. */
@@ -880,6 +884,109 @@ export interface CompraDoAdmin {
   cobranca: string;
   criadaEm: string;
   pagaEm: string | null;
+  /** O que o pagamento fez na conta: nulo na não paga e na paga antes da versão que grava isto; ausente numa API anterior. */
+  ativacao?: 'ativada' | 'sem-ativacao' | null;
+}
+
+/** GET /api/admin/pagamentos/assinaturas: a em atraso ou cancelada. A `ativa` desta lista já venceu e está na tolerância. */
+export interface AssinaturaDoAdmin {
+  usuarioId: number;
+  email: string;
+  nome: string;
+  situacao: 'ativa' | 'vencida' | 'cancelada';
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  forma: FormaDePagamento | null;
+  acessoAte: string | null;
+  canceladaEm: string | null;
+  canceladaPor: string | null;
+}
+
+/** GET /api/planos/sem-periodo: quem pagou antes de o fim do período ser gravado; a validade espera a decisão do admin. */
+export interface CompradorSemPeriodo {
+  usuario: UsuarioDoPlano;
+  /** As compras pagas, da mais nova; vazia quando o pagamento não veio pelo Asaas. */
+  compras: CompraDoAdmin[];
+  /** Até quando iria o período somado dessas compras. */
+  periodoEstimadoAte: string | null;
+}
+
+// ----- assinaturas-e-leads, item 8: os leads e o envio de e-mail, só do admin -----
+
+export type EtapaDoLead =
+  | 'pediu-demonstracao' | 'pediu-teste' | 'email-falhou' | 'email-enviado' | 'abriu-link' | 'baixou' | 'entrou'
+  | 'iniciou-compra' | 'comprou' | 'cancelou';
+
+/** A situação do contato, que só o admin muda. */
+export type SituacaoDoLead = 'novo' | 'em-contato' | 'ganho' | 'perdido';
+
+/** Um lead na lista (GET /api/admin/leads): `etapa` é a mais avançada, que aconteceu em `etapaEm`. */
+export interface LeadResumo {
+  id: number;
+  nome: string;
+  email: string;
+  empresa: string | null;
+  etapa: EtapaDoLead;
+  etapaTitulo: string;
+  etapaEm: string;
+  /** O utm_source, o site que trouxe a visita ou `direto`; nula quando não foi registrada. */
+  origem: string | null;
+  campanha: string | null;
+  situacao: SituacaoDoLead;
+  primeiroContatoEm: string;
+}
+
+/** O lead inteiro (GET /api/admin/leads/{id}); a etapa que não aconteceu vem com a data nula. */
+export interface Lead extends LeadResumo {
+  midia: string | null;
+  site: string | null;
+  anotacao: string;
+  etapas: { etapa: EtapaDoLead; titulo: string; em: string | null }[];
+  aceites: { tipo: 'teste' | 'demonstracao'; cobre: string; em: string }[];
+  autorizaMarketing: boolean;
+  ultimaAtividadeEm: string;
+}
+
+/** Quantos leads chegaram a cada etapa e as origens que existem no recorte (GET /api/admin/leads/totais). */
+export interface TotaisDosLeads {
+  total: number;
+  etapas: { etapa: EtapaDoLead; titulo: string; total: number }[];
+  origens: string[];
+}
+
+/** Os filtros dos leads: vazio não filtra; o período é em dias UTC (yyyy-MM-dd). */
+export interface FiltroDeLeads {
+  etapa: EtapaDoLead | '';
+  situacao: SituacaoDoLead | '';
+  origem: string;
+  de: string;
+  ate: string;
+}
+
+export type SituacaoDoEnvio = 'pendente' | 'enviado' | 'falhou';
+
+/** Um envio de e-mail registrado: o corpo e o link não são guardados. */
+export interface EnvioDeEmail {
+  id: number;
+  para: string;
+  tipo: string;
+  situacao: SituacaoDoEnvio;
+  tentativas: number;
+  erro: string | null;
+  criadoEm: string;
+  ultimaTentativaEm: string | null;
+  /** Quando a API tenta de novo sozinha; nula quando não tenta mais. */
+  proximaTentativaEm: string | null;
+  enviadoEm: string | null;
+}
+
+/** GET /api/admin/email: o que está configurado (NUNCA os valores), o último teste, as falhas e os envios. */
+export interface EstadoDoEmail {
+  configuracao: { pronta: boolean; servidor: boolean; credenciais: boolean; remetente: boolean; site: boolean; faltas: string[] };
+  ultimoTeste: EnvioDeEmail | null;
+  falhasSemNovaTentativa: number;
+  envios: Pagina<EnvioDeEmail>;
 }
 
 /** A simulação do pagamento no sandbox: o efeito na conta chega pelo webhook, como num pagamento real. */

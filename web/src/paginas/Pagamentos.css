@@ -105,6 +105,14 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .tabela-das-compras .nome-e-login small { overflow-wrap: break-word; }
 .situacao-e-acao { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 
+/* (assinaturas-e-leads, item 8) O que precisa do admin: a compra paga sem ativação, a assinatura parada e a compra sem validade. */
+.pagamentos-alerta { margin: 0; padding: 12px 22px; border-bottom: 1px solid var(--borda); background: var(--marca-tinta); font-size: 0.875rem; line-height: 1.55; }
+.cartao p.pagamentos-alerta { color: var(--texto); }
+.tabela-do-cartao tr.compra-sem-ativacao td:first-child { box-shadow: inset 3px 0 0 var(--marca); }
+.pagamentos-detalhe { color: var(--texto-2); font-size: 0.78rem; overflow-wrap: anywhere; }
+.falta-decidir { margin-top: 2px; font-size: 0.82rem; font-weight: 600; }
+.acoes-da-decisao { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; white-space: nowrap; }
+
 @media (max-width: 900px) {
   .pagamentos-cartoes { grid-template-columns: minmax(0, 1fr); }
 }

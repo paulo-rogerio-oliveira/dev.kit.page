@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/cliente';
 import type { DemonstracaoResumo, Pagina } from '../api/tipos';
 import { formatar } from '../formatar';
+import { comRetorno } from '../navegacao';
 
 /** Quantos pedidos por página. */
 export const TAMANHO_DA_PAGINA = 10;
@@ -9,7 +11,8 @@ export const TAMANHO_DA_PAGINA = 10;
 /**
  * Os pedidos de demonstração no dashboard: a lista paginada (do mais novo para o mais antigo) e a
  * exclusão — o atendimento ao pedido de eliminação do titular (LGPD). Um erro da API vai para quem
- * compõe (o dashboard trata o 401 voltando ao login).
+ * compõe (o dashboard trata o 401 voltando ao login). O nome leva ao lead da pessoa (assinaturas-e-leads, item 8); o pedido sem
+ * lead (excluído ou vencido) continua na lista, sem o link.
  */
 export function PedidosDeDemonstracao({ token, aoFalhar }: { token: string; aoFalhar: (falha: unknown) => void }) {
   const [pagina, setPagina] = useState(1);
@@ -53,7 +56,7 @@ export function PedidosDeDemonstracao({ token, aoFalhar }: { token: string; aoFa
               {dados.itens.map((p) => (
                 <tr key={p.id}>
                   <td>{formatar.dataHora(p.recebidoEm)}</td>
-                  <td>{p.nome}</td>
+                  <td>{p.leadId ? <Link to={comRetorno(`/leads?lead=${p.leadId}`, '/dashboard')} aria-label={`Ver o lead de ${p.nome}`}>{p.nome}</Link> : p.nome}</td>
                   <td><a href={`mailto:${p.email}`}>{p.email}</a></td>
                   <td>{p.empresa || '—'}</td>
                   <td>{p.mensagem || '—'}</td>

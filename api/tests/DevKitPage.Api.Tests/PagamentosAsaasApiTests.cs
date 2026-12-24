@@ -577,7 +577,7 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         foreach (var (metodo, rota) in new[]
                  {
                      ("GET", "/api/admin/pagamentos"), ("GET", "/api/admin/pagamentos/chaves-pix"), ("POST", "/api/admin/pagamentos/chaves-pix"),
-                     ("GET", "/api/admin/pagamentos/compras"), ("GET", "/api/planos/sem-periodo"), ("POST", $"/api/admin/pagamentos/compras/{criado.Compra}/simular"),
+                     ("GET", "/api/admin/pagamentos/compras"), ("GET", "/api/admin/pagamentos/assinaturas"), ("GET", "/api/planos/sem-periodo"), ("POST", $"/api/admin/pagamentos/compras/{criado.Compra}/simular"),
                  })
         {
             Assert.Equal((rota, HttpStatusCode.Forbidden), (rota, (await dev.SendAsync(new HttpRequestMessage(new HttpMethod(metodo), rota))).StatusCode));

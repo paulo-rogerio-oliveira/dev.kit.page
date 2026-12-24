@@ -149,9 +149,10 @@ sem `id` e `event`, recebe **400**.
 - **O e-mail** sai em toda compra aprovada, com o plano e a validade: quem ainda não tem senha recebe o link para defini-la;
   quem já tem recebe a confirmação, sem link.
 - **Quem comprou antes desta versão** não tem o fim do período gravado e continua com o acesso que tinha. O admin vê a lista em
-  `GET /api/planos/sem-periodo` — inclusive quem pagou com uma conta de teste e nunca foi ativado —, com as compras pagas e até
+  **Pagamentos** (`GET /api/planos/sem-periodo`) — inclusive quem pagou com uma conta de teste e nunca foi ativado —, com as compras pagas e até
   quando iria o período delas, e decide pela licença (`PUT /api/usuarios/{id}/licenca`) e pelo plano
-  (`PUT /api/usuarios/{id}/plano`). Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
+  (`PUT /api/usuarios/{id}/plano`): no Básico basta a validade da licença; no Pro são **as duas decisões**, e o Pro mantido pelo admin fica
+  sem prazo no site até ele mudar o plano. Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
 
 ### A assinatura (assinaturas-e-leads, item 3)
 
@@ -463,6 +464,7 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 | `GET /api/admin/pagamentos/chaves-pix` | `{ chaves: [{ id, chave, tipo, situacao, criadaEm }] }`, com `situacao` igual ao status do Asaas: `ACTIVE`, `AWAITING_ACTIVATION`... |
 | `POST /api/admin/pagamentos/chaves-pix` | A chave EVP criada (`ChavePixV1`) |
 | `GET /api/admin/pagamentos/compras` | As últimas 100 compras (`CompraDoAdminV1`: código, e-mail, nome, plano, periodicidade, valor, forma, situação, cobrança, datas e `ativacao`: `ativada`, `sem-ativacao` ou nula na não paga e na anterior ao campo) |
+| `GET /api/admin/pagamentos/assinaturas` | As assinaturas em atraso ou canceladas, até 100, com as em atraso antes (`AssinaturaDoAdminV1`: usuário, e-mail, nome, situação, plano, periodicidade, valor, forma, `acessoAte`, `canceladaEm` e `canceladaPor`). A `ativa` desta lista já venceu e está na tolerância; a que está em dia não aparece |
 | `GET /api/admin/pagamentos/trocas` | `{ pendencias: [{ tipo, usuario, externo, desde, tentativas, erro }], trocas: [{ id, usuario, pedidaPor, de, para, situacao, iniciadaEm, encerradaEm }] }`: o que falta fazer no Asaas (`encerrar-cartao`, `acertar-data`, `remover-pix`, `fechar-pagina`), do mais antigo, e as últimas 100 trocas |
 | `POST /api/admin/pagamentos/compras/{codigo}/simular` | `{ compra, cobranca, situacaoNoGateway }`. Só no sandbox; em produção, **409** `apenas-sandbox` |
 
@@ -500,7 +502,10 @@ item 7.
 - **Admin > Pagamentos** (`/pagamentos`, só o admin; no menu Administração): o modo (Simulado, Sandbox ou Produção), a URL em
   uso, se a chave e o token estão configurados (nunca os valores), a rota do webhook, as formas e o vencimento; as chaves Pix
   (listar e **Criar chave aleatória**, EVP; no simulado, nem consulta); as cobranças recentes e, **só no sandbox**, o
-  **Simular pagamento** da compra pendente — o efeito chega pelo webhook, e o **Atualizar** o traz.
+  **Simular pagamento** da compra pendente — o efeito chega pelo webhook, e o **Atualizar** o traz. A compra paga **sem ativação** fica
+  destacada; as **assinaturas em atraso ou canceladas** e as **compras anteriores, sem validade definida** têm cada uma a sua tabela, e a
+  última diz o que falta em cada linha (a validade, o plano ou os dois) e leva à licença do usuário e aos planos, onde o admin decide. Em
+  **Planos**, clicar no **Pro** de quem comprou antes do período gravado confirma que ele fica sem prazo (assinaturas-e-leads, item 8).
 - Testes: `npx vitest run src/pagamentos.test.ts src/paginas/Comprar.test.tsx src/paginas/PagamentosAdmin.test.tsx` e o e2e
   contra a API falsa (`web/e2e/servidor-pagamentos.mjs`, sem chamar o Asaas): `npx playwright test -c playwright.pagamentos.config.ts`,
   que grava as capturas em `web/test-results/pagamentos-asaas/`.

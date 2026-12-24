@@ -1,0 +1,62 @@
+/* (assinaturas-e-leads, item 8) Os leads do admin: propostas admin-leads v2 (1440 px) e admin-leads-mobile v3 (390 px). */
+.aviso.sucesso.aviso-dos-leads { margin: 0; }
+
+.kpis.totais-dos-leads { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 0 0 18px; }
+.totais-dos-leads .kpi { min-width: 0; padding: 16px; gap: 4px; }
+.totais-dos-leads .kpi-valor { font-size: 1.55rem; line-height: 1.2; }
+.totais-dos-leads .kpi-nota { margin: 0; }
+
+.leads-com-detalhe { gap: 18px; }
+@media (min-width: 1000px) { .com-lateral.leads-com-detalhe { grid-template-columns: minmax(0, 1fr) 330px; } }
+/* A largura é a da opção escolhida: sem isto, a origem mais comprida da lista alargaria o filtro mesmo com "Todas as origens". */
+.filtros-dos-leads select { flex: 0 1 auto; min-width: 0; max-width: 100%; field-sizing: content; }
+
+.tabela.tabela-dos-leads th, .tabela.tabela-dos-leads td { padding: 12px 14px; }
+.tabela-dos-leads tbody tr { cursor: pointer; }
+.nome-do-lead {
+  padding: 0; border: 0; background: transparent; color: var(--texto); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.nome-do-lead:hover { color: var(--primaria); }
+.nome-do-lead:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; border-radius: 4px; }
+.celula-do-lead small, .origem-na-lista { overflow-wrap: anywhere; }
+.etapa-na-lista small { display: block; margin-top: 2px; color: var(--texto-2); font-size: 0.78rem; }
+.nome-e-login .resumo-no-celular { display: none; }
+
+/* ----- O detalhe ----- */
+.painel-do-lead { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.painel .painel-do-lead h2 { margin: 0; padding-right: 32px; font-size: 1.1rem; overflow-wrap: anywhere; }
+.painel-do-lead h2:focus { outline: none; }
+.painel-do-lead header p { margin-top: 4px; font-size: 0.85rem; overflow-wrap: anywhere; }
+.painel-do-lead header a { color: inherit; text-decoration: none; }
+.painel-do-lead header a:hover { text-decoration: underline; }
+.etapas-do-lead { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.85rem; }
+.etapas-do-lead li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+.etapas-do-lead time, .etapa-sem-data, .etapa-pendente { color: var(--texto-2); }
+.etapa-ponto { width: 10px; height: 10px; border: 1px solid var(--base); border-radius: 50%; background: var(--superficie); }
+.etapa-feita .etapa-ponto { border-color: var(--sucesso); background: var(--sucesso); }
+.etapa-email-falhou .etapa-ponto, .etapa-cancelou .etapa-ponto { border-color: var(--erro); background: var(--erro); }
+.painel-do-lead .formulario-lateral textarea { min-height: 86px; font-size: 0.85rem; }
+.painel-do-lead .formulario-lateral select { font-size: 0.875rem; }
+.aceites-do-lead p { font-size: 0.85rem; }
+.acoes-do-lead { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 1099px) {
+  .kpis.totais-dos-leads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* No celular cada lead é um bloco: o nome com a etapa à direita, o e-mail e uma linha com a origem, o contato e a data. */
+@media (max-width: 700px) {
+  .kpis.totais-dos-leads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros-dos-leads select { width: 100%; }
+  .tabela-dos-leads, .tabela-dos-leads tbody { display: block; }
+  .tabela-dos-leads thead, .tabela.tabela-dos-leads tbody td:nth-child(n + 3), .etapa-na-lista small { display: none; }
+  .tabela-dos-leads tr { position: relative; display: block; border-bottom: 1px solid var(--grade); }
+  .tabela-dos-leads tbody tr:last-child { border-bottom: 0; }
+  .tabela.tabela-dos-leads td { display: block; border: 0; padding: 14px 18px; }
+  .tabela.tabela-dos-leads td.etapa-na-lista { position: absolute; top: 0; right: 0; }
+  .tabela-do-cartao.tabela-dos-leads tbody tr:hover td.etapa-na-lista, .tabela-do-cartao.tabela-dos-leads tr.linha-selecionada td.etapa-na-lista { background: transparent; }
+  .celula-do-lead .nome-e-login { display: flex; gap: 6px; }
+  .nome-do-lead { max-width: calc(100% - 150px); font-size: 1rem; line-height: 1.6; }
+  .celula-do-lead .nome-e-login small { font-size: 0.83rem; line-height: 1.55; }
+  .nome-e-login .resumo-no-celular { display: block; }
+}
