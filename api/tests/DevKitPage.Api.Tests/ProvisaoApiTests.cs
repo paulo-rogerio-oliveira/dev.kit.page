@@ -15,7 +15,7 @@ namespace DevKitPage.Api.Tests;
 /// repetível (o segundo devolve a mesma fila, 200); a região fora da lista é 400; o recurso de outro usuário é 404; e o dev
 /// não libera para si mesmo.
 /// </summary>
-public sealed class ProvisaoApiTests : IDisposable
+public sealed partial class ProvisaoApiTests : IDisposable
 {
     private readonly ApiDeTeste _api = new();
 

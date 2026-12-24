@@ -104,6 +104,45 @@ public sealed class PeriodoPagoTests
         Assert.Equal((PlanosV1.Basico, (DateTime?)null), (rebaixado.Plano, rebaixado.ProPagoAteUtc));
     }
 
+    /// <summary>O Pro que dá a fila do controle remoto (item 10): o comprado, e só enquanto vale.</summary>
+    [Fact]
+    public void O_pro_comprado_em_vigor_exclui_o_do_admin_o_vencido_e_a_conta_sem_acesso()
+    {
+        var (fim, empresarial) = (Fim(2027, 1, 23), new Empresa { Id = 2, Assentos = 10 });
+        CompraDePagamento Paga(string plano) => new() { Plano = plano, Periodicidade = PlanosV1.Mensal, PagaEmUtc = Agora };
+        bool EmVigor(Usuario usuario, Empresa? empresa, DateTime em, params CompraDePagamento[] compras)
+            => RegrasDoPeriodoPago.ProCompradoEmVigor(usuario, empresa, compras, Em(em), 3);
+
+        Assert.True(EmVigor(Comprador(PlanosV1.Pro, fim, fim), Individual, Agora));
+        Assert.True(EmVigor(Comprador(PlanosV1.Pro, fim, fim), Individual, fim.AddDays(2))); // na tolerância, como as rotas do Pro
+        Assert.False(EmVigor(Comprador(PlanosV1.Pro, fim, fim), Individual, fim.AddDays(4)));
+        Assert.False(EmVigor(Comprador(PlanosV1.Basico, null, fim), Individual, Agora));
+        Assert.True(EmVigor(Comprador(PlanosV1.Pro), Individual, Agora)); // comprado antes de o período ser gravado
+
+        // O Pro do admin: sem compra, não; com o Pro comprado por cima, enquanto a compra vale.
+        foreach (var (doAdmin, empresa) in new (Usuario, Empresa?)[] { (Comprador(PlanosV1.Pro, por: "admin"), Individual), (Comprador(PlanosV1.Pro), null) })
+        {
+            Assert.False(EmVigor(doAdmin, empresa, Agora));
+            Assert.False(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Basico)));
+            Assert.True(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Pro)));
+            Assert.False(EmVigor(doAdmin, empresa, fim.AddDays(4), Paga(PlanosV1.Pro)));
+
+            // Na tolerância só quem ainda vai renovar: a assinatura cancelada (item 3) para no fim do período pago.
+            Assert.True(EmVigor(doAdmin, empresa, fim.AddDays(2), Paga(PlanosV1.Pro)));
+            doAdmin.RenovacaoEncerrada = true;
+            Assert.True(EmVigor(doAdmin, empresa, Agora, Paga(PlanosV1.Pro)));
+            Assert.False(EmVigor(doAdmin, empresa, fim.AddDays(2), Paga(PlanosV1.Pro)));
+        }
+        Assert.False(EmVigor(Comprador(PlanosV1.Pro, por: "admin"), empresarial, Agora, Paga(PlanosV1.Pro)));
+
+        foreach (var mudar in new Action<Usuario>[] { u => u.EhAdmin = true, u => u.BloqueadoPeloAdmin = true, u => u.LicencaRevogadaEmUtc = Agora })
+        {
+            var semAcesso = Comprador(PlanosV1.Pro, fim, fim);
+            mudar(semAcesso);
+            Assert.False(EmVigor(semAcesso, Individual, Agora));
+        }
+    }
+
     [Fact]
     public void A_licenca_respeita_o_periodo_pago_com_a_tolerancia_e_a_validade_do_admin_vem_antes()
     {

@@ -24,6 +24,7 @@ builder.Services.AddHealthChecks().AddDbContextCheck<DevKitPageDb>("banco").AddC
 builder.Services.AddHostedService<ExpurgoDiario>();
 builder.Services.AddHostedService<WorkerDePush>();
 builder.Services.AddHostedService<WorkerDeEmail>();
+builder.Services.AddHostedService<ConferenciaDasFilasDoPro>();
 builder.Services.AddHostedService<WorkerDeAssinaturas>();
 
 // CORS por configuração: em Development, o Vite; no Azure, a origem do Static Web App.

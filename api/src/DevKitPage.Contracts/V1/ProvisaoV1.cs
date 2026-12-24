@@ -11,7 +11,8 @@ namespace DevKitPage.Contracts.V1;
 /// <param name="MaximoDeFilas">A cota de filas ativas do usuário.</param>
 /// <param name="Aplicativos">
 /// Os sites e APIs que o usuário pode pedir (<see cref="ProvisaoV1.TipoAppService"/> e <see cref="ProvisaoV1.TipoStaticWebApp"/>):
-/// a cota, as regiões e os planos de cada tipo. Vazio numa API anterior a eles (item 12).
+/// a cota, as regiões e os planos de cada tipo. Vazio numa API anterior a eles (item 12) e em quem só tem a fila, pela compra do
+/// Pro: os aplicativos dependem da liberação do admin.
 /// </param>
 /// <param name="LimiteDeCusto">O teto do custo estimado do mês dos aplicativos, em reais.</param>
 /// <param name="AlertaDeCustoPercentual">A partir de quantos por cento do teto o site avisa (e a auditoria registra).</param>
@@ -145,7 +146,10 @@ public static class ProvisaoV1
     /// <summary>A liberação explícita do admin.</summary>
     public const string OrigemPermissao = "permissao";
 
-    /// <summary>A liberação pelo plano da assinatura (o tier, quando existir: <c>Provisao:PlanosQueLiberam</c>).</summary>
+    /// <summary>
+    /// A liberação pelo plano: o Pro comprado em vigor, que dá só a fila (<see cref="PermissaoDeProvisaoV1.Aplicativos"/> vazio), ou
+    /// o plano configurado da empresa (<c>Provisao:PlanosQueLiberam</c>), que dá tudo.
+    /// </summary>
     public const string OrigemPlano = "plano";
 
     public const string OrigemNenhuma = "nenhuma";

@@ -157,6 +157,7 @@ public static class Composicao
         // A provisão no Azure: a API grava o pedido (IProvisao) e o worker o executa (IMotorDeProvisao), na mesma base.
         servicos.Configure<OpcoesDaProvisao>(configuracao.GetSection(OpcoesDaProvisao.Secao));
         servicos.AddScoped<IProvisao, Provisao>();
+        servicos.AddScoped<IFilasDoPro, FilasDoPro>();
         servicos.AddScoped<IMotorDeProvisao, MotorDeProvisao>();
         servicos.AddScoped<IContas, Contas>();
         servicos.AddScoped<IDownloadsDoTeste, DownloadsDoTeste>();

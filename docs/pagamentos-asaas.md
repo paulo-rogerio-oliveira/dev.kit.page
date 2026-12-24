@@ -197,6 +197,19 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 - se o `notificationDisabled` cala todos os e-mails do Asaas, inclusive os da assinatura no cartão;
 - qual evento chega quando o cartão é recusado na renovação. O `PAYMENT_OVERDUE` é o documentado.
 
+### A fila do controle remoto do Pro comprado (assinaturas-e-leads, item 10)
+
+- **A compra do Pro pede a fila sozinha**, sem a liberação do admin: depois do commit do pagamento e do e-mail, pelo mesmo pedido
+  da provisão, na região padrão e com `pagamento` como autor da auditoria. O Básico não pede nada. O evento repetido, a
+  renovação e quem já tem fila ficam na mesma.
+- **A falha do pedido não desfaz a compra.** A conferência periódica (`ConferenciaDasFilasDoPro`, 1 minuto depois da subida e a
+  cada 5) pede a fila de todo Pro comprado em vigor sem fila ativa, inclusive o comprado antes desta versão. A fila que falhou de
+  vez no worker não é pedida de novo: aparece para o admin e para o usuário, com o Repetir.
+- **Só a fila.** Os aplicativos pagos, criar e remover recursos continuam com a liberação do admin
+  ([arquitetura.md](arquitetura.md), "Fila pela compra do Pro").
+- **O fim do Pro não apaga a fila**: o controle remoto recusa pelo plano, o admin a vê em `/usuarios` e a remove quando quiser, e um
+  novo pagamento volta a usá-la.
+
 ### Endpoints do Asaas usados (documentação oficial)
 
 | Uso | Endpoint | Referência |

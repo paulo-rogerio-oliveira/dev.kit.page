@@ -427,7 +427,7 @@ fica como o próximo passo se a política de segurança pedir.
 |---|---|
 | `Provisao__Regioes__0`, `__1`… · `Provisao__RegiaoPadrao` | As regiões aceitas (padrão `brazilsouth` e `eastus2`) e a sugerida. |
 | `Provisao__MaximoDeFilasPorUsuario` | A cota de filas ativas por usuário (1). |
-| `Provisao__PlanosQueLiberam__0`… | Os planos da empresa que liberam a provisão sem a permissão do admin — o tier de assinatura; vazio hoje. |
+| `Provisao__PlanosQueLiberam__0`… | Os planos da empresa que liberam a provisão INTEIRA, com os aplicativos, sem a permissão do admin; vazio hoje. Não vale para a empresa individual de quem compra pelo site. |
 | `Provisao__PedidosPorHora` | Pedidos (criar, repetir, remover) por usuário por hora (20); acima, 429. |
 | `Provisao__MaximoDeAppServicesPorUsuario` · `Provisao__MaximoDeStaticWebAppsPorUsuario` | A cota de App Services (2) e de Static Web Apps (3) ativos por usuário (item 12). |
 | `Provisao__LimiteDeCustoMensal` · `Provisao__AlertaDeCustoPercentual` | O teto do custo estimado do mês dos aplicativos, em reais (150; 0 desliga), e o alerta (80%). |
@@ -436,6 +436,10 @@ fica como o próximo passo se a política de segurança pedir.
 **App Service e Static Web App (item 12).** Rode de novo o `Provisao.sql` (as colunas novas e o índice da vaga) antes de
 publicar a API desta versão. A identidade do worker passa a precisar também de `Microsoft.Web/serverfarms/read`, `/write` e
 `/delete`, `Microsoft.Web/sites/read`, `/write` e `/delete` e `Microsoft.Web/staticSites/read`, `/write` e `/delete`.
+
+**Quem compra o Pro** recebe a fila sozinho (assinaturas-e-leads, item 10), sem configuração nem script novos. Na primeira subida
+desta versão, a API pede em cerca de 1 minuto a fila de quem já tinha comprado o Pro e está com ele em vigor: confira antes que o
+worker está no ar e que `Provisao__Grupo` está na API.
 
 **Liberar a um usuário**: `/usuarios` → a licença do usuário → **Recursos liberados** → Liberar. Retirar não apaga o que ele
 criou (só impede pedidos novos). **Custo e dono**: tudo no grupo da provisão, com as tags `devkit=provisao`, `devkit-usuario` e

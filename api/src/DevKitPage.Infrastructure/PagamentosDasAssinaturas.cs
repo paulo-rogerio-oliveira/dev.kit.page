@@ -130,7 +130,7 @@ public sealed partial class Pagamentos
             await EstenderAsync(renovada, compra, aprovada, cobranca, agora, ct);
         else if (compra.Recorrente)
             await AssinarAsync(compra, aprovada, cobranca, agora, ct);
-        return RegistrarEmail(aprovada);
+        return RegistrarAprovacao(aprovada);
     }
 
     /// <summary>
