@@ -76,6 +76,15 @@ internal static class DadosDaTroca
         {
             Forma = troca.Para, AssinaturaExterna = pagina?.AssinaturaExterna ?? string.Empty, Compra = pagina?.Codigo ?? antiga.Compra, InicioEmUtc = agora,
         };
+        if (pagina is not null)
+        {
+            nova.BandeiraDoCartao = troca.BandeiraDoCartao;
+            nova.FinalDoCartao = troca.FinalDoCartao;
+            // O período foi pago depois de a página abrir: a primeira cobrança dela cairia num período já pago.
+            if (assinatura.PeriodoAteUtc > pagina.RenovaDeUtc)
+                nova.AjustePedidoEmUtc = agora;
+        }
+
         assinatura.Formas.Add(nova);
         if (pagina is { ClienteExterno.Length: > 0 })
             assinatura.ClienteExterno = pagina.ClienteExterno;
@@ -112,7 +121,7 @@ internal static class DadosDaTroca
         var pagina = await PaginaAsync(db, troca, ct);
         var situacao = RegrasDaTroca.SituacaoAgora(troca, pagina, agora);
         // Concluída a página, o endereço dela não serve mais: falta só o resultado da cobrança.
-        var url = situacao == SituacoesDaTrocaV1.Aberta && pagina is { AssinaturaExterna.Length: 0, CheckoutExterno.Length: > 0 } ? pagina.UrlDaFatura : null;
+        var url = situacao == SituacoesDaTrocaV1.Aberta && pagina is { CheckoutExterno.Length: > 0 } && !RegrasDaTroca.Informado(troca, pagina) ? pagina.UrlDaFatura : null;
         return new TrocaDaFormaV1(
             situacao, troca.De, troca.Para, valor, DevKitPageDb.Utc(troca.IniciadaEmUtc), pagina?.Vencimento is { } dia ? DateOnly.FromDateTime(dia) : null, url,
             url is not null && troca.ExpiraEmUtc is { } expira ? DevKitPageDb.Utc(expira) : null,
@@ -319,7 +328,7 @@ public sealed partial class Assinaturas
         return db.ComprasDePagamento.Where(c => ids.Contains(c.CobrancaExterna) && c.PagaEmUtc != null).Select(c => c.CobrancaExterna).ToListAsync(ct);
     }
 
-    /// <summary>A troca aberta que já não dá para largar: o cartão novo está sendo cobrado, ou a ida para o Pix espera o Asaas.</summary>
+    /// <summary>A troca aberta que já não dá para largar: o cartão novo foi digitado e falta o resultado, ou a ida para o Pix espera o Asaas.</summary>
     private async Task<ResultadoDoGateway<AssinaturaDaContaV1>?> TrocaSemResultadoAsync(long assinaturaId, CancellationToken ct)
     {
         if (await db.TrocasDeForma.AsNoTracking().FirstOrDefaultAsync(t => t.AssinaturaId == assinaturaId && t.EncerradaEmUtc == null, ct) is not { } aberta)
@@ -327,7 +336,7 @@ public sealed partial class Assinaturas
         if (aberta.Para == FormasDePagamentoV1.Pix)
             return Falha<AssinaturaDaContaV1>(FalhaNoGateway.Conflito, "A troca para o Pix está sendo confirmada. Atualize a página em alguns minutos.",
                 CodigosDaAssinaturaV1.EmConfirmacao);
-        return await db.ComprasDePagamento.AnyAsync(c => c.Codigo == aberta.Compra && c.AssinaturaExterna != string.Empty, ct) ? EmProcessamento() : null;
+        return await DadosDaTroca.PaginaAsync(db, aberta, ct) is { } pagina && RegrasDaTroca.Informado(aberta, pagina) ? EmProcessamento() : null;
     }
 
     private static ResultadoDoGateway<AssinaturaDaContaV1> EmProcessamento()
@@ -349,6 +358,8 @@ public sealed partial class Assinaturas
         troca.Compra = pagina.Codigo;
         troca.PeriodoAteUtc = assinatura.PeriodoAteUtc.Value;
         troca.ExpiraEmUtc = null;
+        troca.CartaoInformadoEmUtc = null;
+        troca.BandeiraDoCartao = troca.FinalDoCartao = string.Empty;
         return pagina;
     }
 
@@ -365,29 +376,34 @@ public sealed partial class Assinaturas
             return ex;
         }
 
-        await ConcluirNoPixAsync(troca.Id);
+        await ConcluirAsync(troca.Id);
         return null;
     }
 
-    /// <summary>O cartão já saiu do Asaas: grava o Pix. O aviso da remoção pode ter chegado antes e concluído a troca.</summary>
-    private async Task ConcluirNoPixAsync(long trocaId)
+    /// <summary>
+    /// A troca que se conclui sem um evento do Asaas: o Pix, com o cartão já fora de lá, ou o cartão novo que passou do prazo sem recusa.
+    /// O aviso pode ter chegado antes e decidido.
+    /// </summary>
+    private async Task ConcluirAsync(long trocaId)
     {
         var ct = CancellationToken.None;
         RegistroDeEmail envio;
         await using (var transacao = await db.Database.BeginTransactionAsync(ct))
         {
+            // A página antes da conta, na ordem do webhook.
+            await db.ComprasDePagamento.Where(c => c.TrocaId == trocaId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Situacao, c => c.Situacao), ct);
             var dono = await db.TrocasDeForma.Where(t => t.Id == trocaId).Select(t => t.Assinatura!.UsuarioId).SingleAsync(ct);
             await DadosDaAssinatura.TrancarContaAsync(db, dono, ct);
             db.ChangeTracker.Clear();
             var troca = await db.TrocasDeForma.Include(t => t.Assinatura!.Formas).Include(t => t.Assinatura!.Usuario).SingleAsync(t => t.Id == trocaId, ct);
             if (troca.EncerradaEmUtc is not null || troca.Assinatura!.FormaAtiva?.Id != troca.DaFormaId)
                 return;
-            envio = await DadosDaTroca.ConcluirAsync(db, envios, troca, troca.Assinatura, null, Agora, ct);
+            envio = await DadosDaTroca.ConcluirAsync(db, envios, troca, troca.Assinatura, await DadosDaTroca.PaginaAsync(db, troca, ct), Agora, ct);
             await db.SaveChangesAsync(ct);
             await transacao.CommitAsync(ct);
         }
 
-        log.LogInformation("Troca {Troca} concluída: a assinatura renova pelo Pix.", trocaId);
+        log.LogInformation("Troca {Troca} concluída pela API: a forma nova passou a valer.", trocaId);
         await envios.EntregarAsync(envio);
     }
 
@@ -471,10 +487,15 @@ public sealed partial class Assinaturas
                 continue;
             }
 
-            // Concluída a página, falta o resultado da cobrança: quem decide é o webhook.
+            // Com o cartão contratado, quem decide é o webhook; sem recusa no prazo, o que só cobra no futuro vale.
             if (pagina.AssinaturaExterna.Length > 0)
+            {
+                if (RegrasDaTroca.PassouSemRecusa(troca, pagina, agora))
+                    await ConcluirAsync(troca.Id);
                 continue;
-            if (troca.PeriodoAteUtc != troca.Assinatura!.PeriodoAteUtc)
+            }
+
+            if (troca.CartaoInformadoEmUtc is null && troca.PeriodoAteUtc != troca.Assinatura!.PeriodoAteUtc)
                 await RefazerPaginaAsync(troca, ct);
             else if (pagina.CheckoutExterno.Length > 0 ? troca.ExpiraEmUtc + RegrasDaTroca.FolgaDaPagina <= agora : troca.IniciadaEmUtc <= agora - RegrasDaTroca.PrazoDaResposta)
                 await EncerrarSozinhaAsync(troca.Id, SituacoesDaTrocaV1.Expirada);
@@ -490,7 +511,7 @@ public sealed partial class Assinaturas
         {
             var cartao = await db.FormasDaAssinatura.Where(f => f.Id == troca.DaFormaId).Select(f => f.AssinaturaExterna).FirstOrDefaultAsync(ct) ?? string.Empty;
             if (cartao.Length > 0 && await asaas.AssinaturaAsync(cartao, ct) is null or { Removida: true })
-                await ConcluirNoPixAsync(troca.Id);
+                await ConcluirAsync(troca.Id);
             // A forma já é outra, ou o cartão continua no Asaas: a que ainda estiver aberta não aconteceu.
             await EncerrarSozinhaAsync(troca.Id, SituacoesDaTrocaV1.Falhou);
         }
@@ -510,7 +531,7 @@ public sealed partial class Assinaturas
             await DadosDaAssinatura.TrancarContaAsync(db, lida.Assinatura!.UsuarioId, ct);
             db.ChangeTracker.Clear();
             var troca = await db.TrocasDeForma.Include(t => t.Assinatura!.Formas).Include(t => t.Assinatura!.Usuario).SingleAsync(t => t.Id == lida.Id, ct);
-            if (troca.EncerradaEmUtc is not null || troca.Compra != lida.Compra || troca.Assinatura!.PeriodoAteUtc == troca.PeriodoAteUtc
+            if (troca.EncerradaEmUtc is not null || troca.CartaoInformadoEmUtc is not null || troca.Compra != lida.Compra || troca.Assinatura!.PeriodoAteUtc == troca.PeriodoAteUtc
                 || await db.ComprasDePagamento.AnyAsync(c => c.Codigo == troca.Compra && c.AssinaturaExterna != string.Empty, ct))
                 return;
             if (NaoTroca(troca.Assinatura, troca.Para) is not null)
@@ -533,7 +554,7 @@ public sealed partial class Assinaturas
 
     /// <summary>
     /// O cartão ativo cuja próxima cobrança não está no fim do período pago (outra forma o pagou, ou o cartão novo pagou o atraso): a
-    /// cobrança já gerada fora do dia é removida, e a próxima vai para o fim. Tenta até conseguir.
+    /// cobrança já gerada fora do dia, a vencer ou vencida, é removida, e a próxima vai para o fim. Tenta até conseguir.
     /// </summary>
     private async Task AcertarDatasAsync(long? assinaturaId, CancellationToken ct)
     {
@@ -547,7 +568,8 @@ public sealed partial class Assinaturas
                 if (forma is { FimEmUtc: null, Assinatura: { Situacao: not SituacoesDaAssinaturaV1.Cancelada, PeriodoAteUtc: { } ate } } && DateOnly.FromDateTime(ate) is var fim && fim > hoje
                     && await asaas.AssinaturaAsync(forma.AssinaturaExterna, ct) is { Removida: false } noAsaas)
                 {
-                    var pendentes = (await asaas.CobrancasDaAssinaturaAsync(forma.AssinaturaExterna, ct)).Where(c => c.Status == SituacoesNoAsaas.Pendente).ToArray();
+                    var pendentes = (await asaas.CobrancasDaAssinaturaAsync(forma.AssinaturaExterna, ct))
+                        .Where(c => c.Status is SituacoesNoAsaas.Pendente or SituacoesNoAsaas.Vencida).ToArray();
                     // A que o webhook já disse paga não é removida, mesmo que a lista do Asaas ainda a mostre pendente.
                     var pagas = await PagasAsync(pendentes, ct);
                     pendentes = [.. pendentes.Where(c => !pagas.Contains(c.Id))];

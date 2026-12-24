@@ -40,6 +40,16 @@ public sealed class TrocaDeForma
     /// <summary>Até quando a página do cartão vale; nula na ida para o Pix e enquanto a página não abre.</summary>
     public DateTime? ExpiraEmUtc { get; set; }
 
+    /// <summary>
+    /// Quando o Asaas disse que o cartão novo foi digitado na página de agora: daí em diante ela não se larga nem se refaz. Nula até lá.
+    /// </summary>
+    public DateTime? CartaoInformadoEmUtc { get; set; }
+
+    /// <summary>A bandeira e o final do cartão novo, à espera de ele valer; vazios quando o Asaas não os disse.</summary>
+    public string BandeiraDoCartao { get; set; } = string.Empty;
+
+    public string FinalDoCartao { get; set; } = string.Empty;
+
     /// <summary>Quando terminou, de qualquer jeito; nula só na aberta.</summary>
     public DateTime? EncerradaEmUtc { get; set; }
 }
@@ -47,7 +57,10 @@ public sealed class TrocaDeForma
 /// <summary>O que um evento do Asaas diz do cartão novo.</summary>
 public enum SinalDoCartaoNovo
 {
-    /// <summary>A página foi concluída, ou a assinatura existe no Asaas.</summary>
+    /// <summary>A assinatura ou a cobrança dele existe no Asaas: ainda pode ser recusado.</summary>
+    Criado,
+
+    /// <summary>A página foi concluída: o Asaas aceitou o cartão.</summary>
     Contratado,
 
     /// <summary>Uma cobrança dele foi paga.</summary>
@@ -63,7 +76,7 @@ public enum PassoDaTroca
     /// <summary>A forma nova passa a valer.</summary>
     Concluir,
 
-    /// <summary>O cartão cobra o período em aberto agora: a troca espera o resultado.</summary>
+    /// <summary>Falta saber se o cartão passou, ou o resultado da cobrança do período em aberto: a forma antiga continua até lá.</summary>
     Esperar,
 
     /// <summary>O cartão novo não passou: a antiga continua, e a assinatura nova sai do Asaas.</summary>
@@ -89,6 +102,12 @@ public static class RegrasDaTroca
     public static readonly TimeSpan FolgaDaPagina = TimeSpan.FromHours(1);
 
     /// <summary>
+    /// Por quanto tempo o cartão novo que só se sabe criado espera a página concluída ou a recusa. Passado o prazo sem recusa, ele vale: a
+    /// documentação não garante o aviso da página quando a primeira cobrança é no futuro.
+    /// </summary>
+    public static readonly TimeSpan PrazoDaRecusa = TimeSpan.FromMinutes(10);
+
+    /// <summary>
     /// O dia da primeira cobrança no cartão novo: o fim do período já pago. Com a assinatura em atraso é hoje, e a forma nova paga o
     /// período em aberto.
     /// </summary>
@@ -105,9 +124,16 @@ public static class RegrasDaTroca
     /// cobrança, continua aberta.
     /// </summary>
     public static string SituacaoAgora(TrocaDeForma troca, CompraDePagamento? pagina, DateTime agora)
-        => troca.Situacao == SituacoesDaTrocaV1.Aberta && troca.ExpiraEmUtc <= agora && pagina is { AssinaturaExterna.Length: 0 }
+        => troca.Situacao == SituacoesDaTrocaV1.Aberta && troca.ExpiraEmUtc <= agora && pagina is not null && !Informado(troca, pagina)
             ? SituacoesDaTrocaV1.Expirada
             : troca.Situacao;
+
+    /// <summary>O cartão novo já foi digitado na página: pelo que a página avisou, ou pela assinatura que ela criou.</summary>
+    public static bool Informado(TrocaDeForma troca, CompraDePagamento pagina) => troca.CartaoInformadoEmUtc is not null || pagina.AssinaturaExterna.Length > 0;
+
+    /// <summary>O cartão novo foi criado há mais que o prazo, sem recusa, e não cobra agora: ele vale. O que cobra agora espera o resultado.</summary>
+    public static bool PassouSemRecusa(TrocaDeForma troca, CompraDePagamento pagina, DateTime agora)
+        => pagina.AssinaturaExterna.Length > 0 && !CobraNaHora(pagina) && (troca.CartaoInformadoEmUtc ?? troca.IniciadaEmUtc) <= agora - PrazoDaRecusa;
 
     /// <summary>
     /// A cobrança do cartão ainda não tem resultado: em análise; com o vencimento de hoje e nenhuma recusa; ou paga no Asaas sem que o
@@ -124,8 +150,9 @@ public static class RegrasDaTroca
     };
 
     /// <summary>
-    /// O que o evento do cartão novo decide. A página que expirou aqui ainda vale se foi concluída antes e o aviso demorou; a que o
-    /// usuário largou, ou trocou por outra, não.
+    /// O que o evento do cartão novo decide. O recusado nunca encerra a forma antiga, qualquer que seja o dia da primeira cobrança: por
+    /// isso o evento que só diz que ele foi criado espera, em vez de concluir. A página que expirou aqui ainda vale se foi concluída antes
+    /// e o aviso demorou; a que o usuário largou, ou trocou por outra, não.
     /// </summary>
     /// <param name="ultima">Nenhuma troca foi pedida depois desta.</param>
     public static PassoDaTroca Decidir(TrocaDeForma troca, Assinatura assinatura, bool ultima, bool cobraNaHora, SinalDoCartaoNovo sinal)
@@ -134,10 +161,11 @@ public static class RegrasDaTroca
             && (troca.Situacao == SituacoesDaTrocaV1.Aberta || (troca.Situacao == SituacoesDaTrocaV1.Expirada && ultima));
         if (!vale)
             return PassoDaTroca.Descartar;
-        return !cobraNaHora ? PassoDaTroca.Concluir : sinal switch
+        return sinal switch
         {
             SinalDoCartaoNovo.Pago => PassoDaTroca.Concluir,
             SinalDoCartaoNovo.Recusado => PassoDaTroca.Recusar,
+            SinalDoCartaoNovo.Contratado when !cobraNaHora => PassoDaTroca.Concluir,
             _ => PassoDaTroca.Esperar,
         };
     }

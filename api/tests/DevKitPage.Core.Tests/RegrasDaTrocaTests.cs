@@ -47,10 +47,15 @@ public sealed class RegrasDaTrocaTests
 
     [Theory]
     [InlineData(SituacoesDaTrocaV1.Aberta, true, false, SinalDoCartaoNovo.Contratado, PassoDaTroca.Concluir)]
+    [InlineData(SituacoesDaTrocaV1.Aberta, true, false, SinalDoCartaoNovo.Criado, PassoDaTroca.Esperar)] // ainda pode ser recusado
+    [InlineData(SituacoesDaTrocaV1.Aberta, true, false, SinalDoCartaoNovo.Pago, PassoDaTroca.Concluir)]
+    [InlineData(SituacoesDaTrocaV1.Aberta, true, false, SinalDoCartaoNovo.Recusado, PassoDaTroca.Recusar)]
+    [InlineData(SituacoesDaTrocaV1.Aberta, true, true, SinalDoCartaoNovo.Criado, PassoDaTroca.Esperar)]
     [InlineData(SituacoesDaTrocaV1.Aberta, true, true, SinalDoCartaoNovo.Contratado, PassoDaTroca.Esperar)]
     [InlineData(SituacoesDaTrocaV1.Aberta, true, true, SinalDoCartaoNovo.Pago, PassoDaTroca.Concluir)]
     [InlineData(SituacoesDaTrocaV1.Aberta, true, true, SinalDoCartaoNovo.Recusado, PassoDaTroca.Recusar)]
     [InlineData(SituacoesDaTrocaV1.Expirada, true, false, SinalDoCartaoNovo.Contratado, PassoDaTroca.Concluir)] // concluída antes, avisada depois
+    [InlineData(SituacoesDaTrocaV1.Expirada, true, false, SinalDoCartaoNovo.Recusado, PassoDaTroca.Recusar)]
     [InlineData(SituacoesDaTrocaV1.Expirada, false, false, SinalDoCartaoNovo.Contratado, PassoDaTroca.Descartar)]
     [InlineData(SituacoesDaTrocaV1.Desistida, true, false, SinalDoCartaoNovo.Contratado, PassoDaTroca.Descartar)]
     [InlineData(SituacoesDaTrocaV1.Substituida, false, false, SinalDoCartaoNovo.Pago, PassoDaTroca.Descartar)]
@@ -81,6 +86,22 @@ public sealed class RegrasDaTrocaTests
         Assert.Equal(SituacoesDaTrocaV1.Expirada, RegrasDaTroca.SituacaoAgora(troca, new CompraDePagamento(), Agora.UtcDateTime));
         Assert.Equal(SituacoesDaTrocaV1.Aberta, RegrasDaTroca.SituacaoAgora(troca, new CompraDePagamento(), Agora.UtcDateTime.AddSeconds(-1)));
         Assert.Equal(SituacoesDaTrocaV1.Aberta, RegrasDaTroca.SituacaoAgora(troca, new CompraDePagamento { AssinaturaExterna = "sub_2" }, Agora.UtcDateTime));
+        troca.CartaoInformadoEmUtc = Agora.UtcDateTime; // a página avisou, e o id da assinatura ainda não veio
+        Assert.Equal(SituacoesDaTrocaV1.Aberta, RegrasDaTroca.SituacaoAgora(troca, new CompraDePagamento(), Agora.UtcDateTime));
+    }
+
+    [Theory]
+    [InlineData(10, 30, "sub_2", true)]
+    [InlineData(9, 30, "sub_2", false)] // a recusa ainda pode chegar
+    [InlineData(60, 0, "sub_2", false)] // cobra agora: espera o resultado
+    [InlineData(60, 30, "", false)] // ninguém contratou
+    public void Cartao_criado_vale_depois_do_prazo_sem_recusa(int minutos, int dias, string assinatura, bool esperado)
+    {
+        var (_, troca) = Cenario();
+        troca.IniciadaEmUtc = Agora.UtcDateTime.AddDays(-1);
+        troca.CartaoInformadoEmUtc = Agora.UtcDateTime.AddMinutes(-minutos);
+        var pagina = new CompraDePagamento { CriadaEmUtc = Agora.UtcDateTime.AddHours(-1), Vencimento = Hoje.AddDays(dias).ToDateTime(TimeOnly.MinValue), AssinaturaExterna = assinatura };
+        Assert.Equal(esperado, RegrasDaTroca.PassouSemRecusa(troca, pagina, Agora.UtcDateTime));
     }
 
     /// <summary>Pix, cartão e Pix de novo: o contrato é o da primeira. A forma que saiu por outra COMPRA não é do mesmo contrato.</summary>

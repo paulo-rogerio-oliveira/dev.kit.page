@@ -101,11 +101,14 @@ namespace DevKitPage.Infrastructure.Migrations
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
                     b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<string>("BandeiraDoCartao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("CartaoInformadoEmUtc").HasColumnType("TEXT");
                     b.Property<string>("Compra").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
                     b.Property<long>("DaFormaId").HasColumnType("INTEGER");
                     b.Property<string>("De").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
                     b.Property<DateTime?>("EncerradaEmUtc").HasColumnType("TEXT");
                     b.Property<DateTime?>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("FinalDoCartao").IsRequired().HasMaxLength(4).HasColumnType("TEXT");
                     b.Property<DateTime>("IniciadaEmUtc").HasColumnType("TEXT");
                     b.Property<string>("Para").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
                     b.Property<long?>("ParaFormaId").HasColumnType("INTEGER");

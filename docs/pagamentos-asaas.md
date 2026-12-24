@@ -217,8 +217,13 @@ usado**: ele exigiria os dados do cartão, ou um token dele, na nossa API.
 **Para o cartão**, uma página nova do Asaas Checkout, com o valor contratado e o `nextDueDate` no fim do período pago. A forma antiga vale
 até o webhook confirmar o cartão novo:
 
-- qualquer evento que prove o cartão contratado conclui (`SUBSCRIPTION_CREATED`, `CHECKOUT_PAID` ou uma cobrança dele), em qualquer ordem;
-  os outros só completam o que falta, e os repetidos não mudam nada;
+- a página concluída (`CHECKOUT_PAID`) ou uma cobrança paga do cartão novo conclui. O que só diz que ele foi criado
+  (`SUBSCRIPTION_CREATED`, `PAYMENT_CREATED`) espera um desses, porque o cartão ainda pode ser recusado. Se nenhum vier em 10 minutos, e
+  sem recusa, a rotina conclui: a documentação não garante o `CHECKOUT_PAID` com a data futura. Os eventos seguintes só completam o que
+  falta, e os repetidos não mudam nada;
+- **recusado antes de valer, o cartão novo não muda nada**: a troca termina como `recusada`, e a assinatura nova sai do Asaas, em qualquer
+  ordem dos eventos. A recusa que chegar depois de ele valer é a de uma renovação: o e-mail do cartão recusado sai, e dá para trocar de novo;
+- com o cartão já informado (qualquer um dos eventos acima), desistir ou pedir outra troca responde 409 até a decisão;
 - concluída, a cobrança Pix em aberto é removida e os avisos param, ou o cartão antigo sai do Asaas. **Se a remoção falhar**, a rotina
   repete a cada volta, e a pendência aparece em `GET /api/admin/pagamentos/trocas`, com as tentativas e o último erro;
 - a página expirada, cancelada ou largada não muda nada. Um cartão contratado numa página que já não vale é removido do Asaas;
@@ -226,8 +231,8 @@ até o webhook confirmar o cartão novo:
   forma antiga continua (`recusada`);
 - **o período pago com a página aberta** (o Pix que estava em aberto, por exemplo) soma, e a página é refeita com a data nova, na mesma
   troca. Se o pagamento chega depois de o cartão novo valer, a próxima cobrança dele vai para o fim novo: a cobrança já gerada fora do dia
-  é removida (`DELETE /v3/payments/{id}`) e o `nextDueDate`, alterado (`PUT /v3/subscriptions/{id}`, só com ele). Também é repetido até
-  conseguir.
+  — a vencer ou vencida — é removida (`DELETE /v3/payments/{id}`) e o `nextDueDate`, alterado (`PUT /v3/subscriptions/{id}`, só com ele).
+  Também é repetido até conseguir.
 
 **O que é recusado**: a assinatura cancelada, a compra avulsa e a conta de teste (é preciso assinar de novo) e a cobrança do cartão em
 processamento, conferida em `GET /v3/payments?subscription=` — em análise de risco, com o vencimento de hoje e sem recusa, ou paga no Asaas
@@ -240,7 +245,7 @@ cartão ficam só a bandeira e o final, quando o webhook os traz.
 
 - se a página com o `nextDueDate` no futuro cobra algo na hora. A referência diz que é a data da primeira cobrança. Se cobrar, o valor
   soma um período, e a próxima cobrança é acertada para o fim dele;
-- qual evento chega nesse caso, e em que ordem: por isso qualquer um deles conclui;
+- qual evento chega nesse caso, e em que ordem: por isso o prazo de 10 minutos para o cartão que só se sabe criado;
 - se `POST /v3/checkouts/{id}/cancel` recusa a página já paga. A recusa definitiva não é repetida;
 - se o `PUT /v3/subscriptions/{id}` aceita antecipar o `nextDueDate`, que só acontece quando o cartão novo paga o atraso.
 

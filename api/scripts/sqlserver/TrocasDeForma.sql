@@ -1,6 +1,6 @@
 -- A troca da forma de pagamento da assinatura (projeto assinaturas-e-leads, item 11) no Azure SQL:
 --   * TrocasDeForma guarda cada troca: quem pediu, de qual para qual, quando e como terminou. O índice único deixa uma aberta por
---     assinatura. Nenhum dado do cartão: ele é digitado na página do Asaas;
+--     assinatura. Do cartão, só a bandeira e o final: ele é digitado na página do Asaas;
 --   * FormasDaAssinatura ganha a bandeira do cartão, as tentativas e o erro da remoção no Asaas (a pendência que o admin vê) e o
 --     pedido de acertar a data da próxima cobrança;
 --   * ComprasDePagamento ganha a TrocaId: a troca que abriu a página do cartão.
@@ -30,6 +30,9 @@ BEGIN
         [PeriodoAteUtc] datetime2 NOT NULL,
         [IniciadaEmUtc] datetime2 NOT NULL,
         [ExpiraEmUtc] datetime2 NULL,
+        [CartaoInformadoEmUtc] datetime2 NULL,
+        [BandeiraDoCartao] nvarchar(20) NOT NULL,
+        [FinalDoCartao] nvarchar(4) NOT NULL,
         [EncerradaEmUtc] datetime2 NULL,
         CONSTRAINT [PK_TrocasDeForma] PRIMARY KEY ([Id]),
         CONSTRAINT [FK_TrocasDeForma_Assinaturas_AssinaturaId] FOREIGN KEY ([AssinaturaId]) REFERENCES [dbo].[Assinaturas] ([Id]) ON DELETE CASCADE

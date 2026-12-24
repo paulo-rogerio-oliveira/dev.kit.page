@@ -60,6 +60,13 @@ public sealed partial class PagamentosAsaasApiTests
     private Task CriadaAsync(ApiDeTeste api, CompraDePagamento pagina, string assinatura = "sub_2")
         => AvisarAsync(api, DaAssinatura($"evt_{++_eventos}", EventosDoAsaas.AssinaturaCriada, assinatura, pagina.Codigo));
 
+    /// <summary>O cartão novo aceito: a assinatura criada e a página concluída.</summary>
+    private async Task ContratadaAsync(ApiDeTeste api, CompraDePagamento pagina, string assinatura = "sub_2")
+    {
+        await CriadaAsync(api, pagina, assinatura);
+        await AvisarAsync(api, DoCheckout($"evt_{++_eventos}", EventosDoAsaas.CheckoutPago, pagina.CheckoutExterno));
+    }
+
     private Task CobradaAsync(ApiDeTeste api, string tipo, string cobranca, string assinatura) => AvisarAsync(api, DoCartao($"evt_{++_eventos}", tipo, cobranca, assinatura));
 
     private async Task<(ApiDeTeste Api, HttpClient Admin, RelogioDaCompra Relogio, HttpClient Rui, DateTime Fim)> AssinanteAsync(string forma, Dictionary<string, string?>? extra = null)
@@ -269,7 +276,8 @@ public sealed partial class PagamentosAsaasApiTests
             _ => DoCartao("evt_cobranca", "PAYMENT_CREATED", "pay_sub_2_1", "sub_2", pagina.Codigo),
         }).ToArray();
         await AvisarAsync(api, eventos[0]);
-        Assert.Equal(Cartao, Ativa(api).Forma); // o primeiro já conclui
+        // A página concluída basta; a assinatura ou a cobrança só criada ainda pode ser recusada, e a antiga continua até lá.
+        Assert.Equal(ordem.StartsWith("checkout", StringComparison.Ordinal) ? (Cartao, string.Empty) : antiga, Ativa(api));
         foreach (var evento in eventos.Concat(eventos))
             await AvisarAsync(api, evento);
 
@@ -290,22 +298,115 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.Equal(fim.AddMonths(1).Date, Fim(api).Date);
     }
 
-    /// <summary>A documentação não garante que a data futura não cobre na hora: se cobrar, soma um período só, e a próxima vai para o fim.</summary>
-    [Fact]
-    public async Task Troca_para_o_cartao_que_cobrou_na_hora_soma_o_periodo_e_acerta_a_proxima_cobranca()
+    /// <summary>
+    /// A documentação não garante que a data futura não cobre na hora: se cobrar, soma um período só, e a próxima vai para o fim novo —
+    /// chegue antes o aviso da cobrança paga, o da futura, o da assinatura ou o da página.
+    /// </summary>
+    [Theory]
+    [InlineData("paga,futura,criada,checkout")]
+    [InlineData("futura,paga,criada,checkout")]
+    [InlineData("criada,futura,paga,checkout")]
+    [InlineData("checkout,futura,paga,criada")]
+    public async Task Troca_para_o_cartao_que_cobrou_na_hora_soma_o_periodo_e_acerta_a_proxima_cobranca(string ordem)
     {
-        var (api, _, _, rui, fim) = await AssinanteAsync(Pix);
+        var (api, admin, _, rui, fim) = await AssinanteAsync(Pix);
         await TrocarAsync(rui, Cartao);
         var pagina = Pagina(api);
         DigitarCartao(pagina); // com a do fim do período já gerada
 
-        await AvisarAsync(api, DoCartao("evt_paga", EventosDoAsaas.PagamentoConfirmado, "pay_na_hora", "sub_2", pagina.Codigo));
+        foreach (var evento in ordem.Split(','))
+            await AvisarAsync(api, evento switch
+            {
+                "paga" => DoCartao("evt_paga", EventosDoAsaas.PagamentoConfirmado, "pay_na_hora", "sub_2", pagina.Codigo),
+                "futura" => DoCartao("evt_futura", "PAYMENT_CREATED", "pay_sub_2_1", "sub_2", pagina.Codigo),
+                "criada" => DaAssinatura("evt_criada", EventosDoAsaas.AssinaturaCriada, "sub_2", pagina.Codigo),
+                _ => DoCheckout("evt_checkout", EventosDoAsaas.CheckoutPago, pagina.CheckoutExterno),
+            });
+        await CobradaAsync(api, EventosDoAsaas.PagamentoRecebido, "pay_na_hora", "sub_2");
+        await RotinaAsync(api);
 
         var novo = Fim(api);
         Assert.Equal(fim.AddMonths(1).Date, novo.Date);
-        Assert.Equal((Cartao, "sub_2"), Ativa(api));
+        Assert.Equal(((Cartao, "sub_2"), SituacoesDaTrocaV1.Concluida), (Ativa(api), (await TrocaAsync(rui)).Situacao));
         Assert.DoesNotContain("pay_sub_2_1", _asaas.Cobrancas.Keys); // cobraria um período já pago
         Assert.Equal(novo.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), _asaas.Assinaturas["sub_2"]["nextDueDate"]!.GetValue<string>());
+        Assert.Empty((await TrocasAsync(admin)).Pendencias);
+    }
+
+    /// <summary>
+    /// O cartão novo recusado não encerra a forma antiga, também com a primeira cobrança no futuro, venha a recusa antes ou depois dos
+    /// avisos de que ele foi criado: a antiga continua, e a assinatura nova sai do Asaas.
+    /// </summary>
+    [Theory]
+    [InlineData(Pix, "recusa,criada,cobranca")]
+    [InlineData(Pix, "criada,cobranca,recusa")]
+    [InlineData(Cartao, "recusa,criada,cobranca")]
+    [InlineData(Cartao, "criada,recusa,cobranca")]
+    [InlineData(Cartao, "cobranca,criada,recusa")]
+    public async Task Cartao_novo_recusado_mantem_a_forma_antiga_em_qualquer_ordem(string de, string ordem)
+    {
+        var (api, admin, relogio, rui, fim) = await AssinanteAsync(de);
+        var antiga = Ativa(api);
+        await TrocarAsync(rui, Cartao);
+        var pagina = Pagina(api);
+        DigitarCartao(pagina);
+        var cartas = api.Emails.Mensagens.Count;
+
+        foreach (var evento in ordem.Split(','))
+            await AvisarAsync(api, evento switch
+            {
+                "recusa" => DoCartao("evt_recusa", EventosDoAsaas.CartaoRecusado, "pay_sub_2_1", "sub_2", pagina.Codigo),
+                "criada" => DaAssinatura("evt_criada", EventosDoAsaas.AssinaturaCriada, "sub_2", pagina.Codigo),
+                _ => DoCartao("evt_cobranca", "PAYMENT_CREATED", "pay_sub_2_1", "sub_2", pagina.Codigo),
+            });
+        relogio.Adiantado = TimeSpan.FromHours(3);
+        await RotinaAsync(api);
+
+        Assert.Equal((antiga, SituacoesDaTrocaV1.Recusada), (Ativa(api), (await TrocaAsync(rui)).Situacao));
+        await ContinuaIgualAsync(api, rui, de, fim);
+        Assert.Equal(de == Cartao ? ["sub_1"] : [], _asaas.Assinaturas.Keys);
+        Assert.DoesNotContain("pay_sub_2_1", _asaas.Cobrancas.Keys);
+        Assert.Empty((await TrocasAsync(admin)).Pendencias);
+        Assert.Equal(cartas, api.Emails.Mensagens.Count); // ninguém ouve que trocou
+        Assert.NotNull((await TrocarAsync(rui, Cartao)).Troca); // e pode tentar outro cartão
+    }
+
+    /// <summary>
+    /// Se o Asaas só avisa que o cartão foi criado (a documentação não garante o aviso da página com a data futura), ele vale depois do
+    /// prazo sem recusa. Até lá a forma antiga continua, e a troca não se larga.
+    /// </summary>
+    [Theory]
+    [InlineData(Pix)]
+    [InlineData(Cartao)]
+    public async Task Cartao_novo_so_criado_vale_depois_do_prazo_sem_recusa(string de)
+    {
+        var (api, _, relogio, rui, fim) = await AssinanteAsync(de);
+        var antiga = Ativa(api);
+        await TrocarAsync(rui, Cartao);
+        var pagina = Pagina(api);
+        DigitarCartao(pagina);
+        await AvisarAsync(api, DoCartao("evt_cobranca", "PAYMENT_CREATED", "pay_sub_2_1", "sub_2", pagina.Codigo));
+
+        relogio.Adiantado = RegrasDaTroca.PrazoDaRecusa / 2;
+        await RotinaAsync(api);
+        Assert.Equal(antiga, Ativa(api));
+        var esperando = (await AssinaturaDaContaAsync(rui))!.Troca!;
+        Assert.Equal((SituacoesDaTrocaV1.Aberta, (string?)null), (esperando.Situacao, esperando.Url));
+        await RecusadaAsync(await rui.PostAsync("/api/conta/assinatura/troca/desistir", null), HttpStatusCode.Conflict, CodigosDaAssinaturaV1.CobrancaEmProcessamento);
+
+        var cartas = api.Emails.Mensagens.Count;
+        relogio.Adiantado = RegrasDaTroca.PrazoDaRecusa + TimeSpan.FromMinutes(1);
+        await RotinaAsync(api);
+        Assert.Equal(((Cartao, "sub_2"), SituacoesDaTrocaV1.Concluida), (Ativa(api), (await TrocaAsync(rui)).Situacao));
+        await ContinuaIgualAsync(api, rui, Cartao, fim);
+        Assert.Equal(["sub_2"], _asaas.Assinaturas.Keys);
+        Assert.Equal(("VISA", "2220"), ((await AssinaturaDaContaAsync(rui))!.BandeiraDoCartao, (await AssinaturaDaContaAsync(rui))!.FinalDoCartao));
+        Assert.Contains("renova por cartão", Assert.Single(api.Emails.Mensagens.Skip(cartas)).Texto);
+
+        // O aviso que chega depois não muda nada.
+        await ContratadaAsync(api, pagina);
+        Assert.Equal((Cartao, "sub_2"), Ativa(api));
+        Assert.Equal(cartas + 1, api.Emails.Mensagens.Count);
     }
 
     // ---- A página largada (critério 2) ----
@@ -377,6 +478,8 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.Equal(SituacoesDaTrocaV1.Expirada, (await TrocaAsync(rui)).Situacao);
 
         await CriadaAsync(api, pagina);
+        Assert.Equal((Pix, SituacoesDaTrocaV1.Aberta), (Ativa(api).Forma, (await TrocaAsync(rui)).Situacao)); // volta a esperar o cartão
+        await ContratadaAsync(api, pagina);
 
         Assert.Equal((Cartao, "sub_2"), Ativa(api));
         Assert.Equal((SituacoesDaTrocaV1.Concluida, fim), ((await TrocaAsync(rui)).Situacao, Fim(api)));
@@ -444,7 +547,7 @@ public sealed partial class PagamentosAsaasApiTests
         // A página velha, cancelada por nós, não derruba a troca; a nova a conclui.
         await AvisarAsync(api, DoCheckout("evt_velha", EventosDoAsaas.CheckoutCancelado, velha.CheckoutExterno));
         DigitarCartao(nova);
-        await CriadaAsync(api, nova);
+        await ContratadaAsync(api, nova);
         Assert.Equal((Cartao, "sub_2"), Ativa(api));
         Assert.Equal(novo, Fim(api));
     }
@@ -458,7 +561,7 @@ public sealed partial class PagamentosAsaasApiTests
         await TrocarAsync(rui, Cartao);
         var pagina = Pagina(api);
         DigitarCartao(pagina);
-        await CriadaAsync(api, pagina);
+        await ContratadaAsync(api, pagina);
         _asaas.FalhaEm = p => p.Metodo == "PUT" ? HttpStatusCode.BadGateway : null;
 
         await PagarAsync(api, pix, "evt_pix");
@@ -529,6 +632,66 @@ public sealed partial class PagamentosAsaasApiTests
         }
     }
 
+    /// <summary>
+    /// Em atraso, a página concluída já segura a troca, mesmo sem o id da assinatura: largar ou trocar de novo ali pagaria o período
+    /// pelas duas formas.
+    /// </summary>
+    [Theory]
+    [InlineData(Cartao)]
+    [InlineData(Pix)]
+    public async Task Troca_em_atraso_nao_se_larga_depois_da_pagina_concluida(string de)
+    {
+        var (api, _, relogio, rui, fim) = await AssinanteAsync(de);
+        IrPara(relogio, fim.Date.AddDays(1).AddHours(15));
+        if (de == Cartao)
+        {
+            _asaas.Gerar("pay_velha", "sub_1", DateOnly.FromDateTime(fim), "OVERDUE");
+            await CobradaAsync(api, EventosDoAsaas.PagamentoVencido, "pay_velha", "sub_1");
+        }
+
+        await TrocarAsync(rui, Cartao);
+        var pagina = Pagina(api);
+        DigitarCartao(pagina);
+        await AvisarAsync(api, DoCheckout("evt_pagina", EventosDoAsaas.CheckoutPago, pagina.CheckoutExterno));
+
+        await RecusadaAsync(await rui.PostAsync("/api/conta/assinatura/troca/desistir", null), HttpStatusCode.Conflict, CodigosDaAssinaturaV1.CobrancaEmProcessamento);
+        await RecusadaAsync(await PedirTrocaAsync(rui, Cartao), HttpStatusCode.Conflict, CodigosDaAssinaturaV1.CobrancaEmProcessamento);
+        Assert.Null((await AssinaturaDaContaAsync(rui))!.Troca!.Url);
+
+        _asaas.Cobrancas["pay_sub_2_1"]["status"] = "CONFIRMED";
+        await AvisarAsync(api, DoCartao("evt_paga", EventosDoAsaas.PagamentoConfirmado, "pay_sub_2_1", "sub_2", pagina.Codigo));
+        Assert.Equal(((Cartao, "sub_2"), fim.AddMonths(1).Date), (Ativa(api), Fim(api).Date));
+        Assert.Equal(["sub_2"], _asaas.Assinaturas.Keys);
+        Assert.DoesNotContain("pay_velha", _asaas.Cobrancas.Keys);
+    }
+
+    /// <summary>
+    /// O cartão digitado no instante em que a pessoa desistiu, sem nenhum aviso ainda, pagou o período em atraso: ele soma, o cartão largado
+    /// sai do Asaas, e a cobrança vencida do que continua valendo também — ela pagaria o mesmo período.
+    /// </summary>
+    [Fact]
+    public async Task Atraso_pago_pelo_cartao_largado_remove_a_cobranca_vencida_do_que_continua()
+    {
+        var (api, admin, relogio, rui, fim) = await AssinanteAsync(Cartao);
+        IrPara(relogio, fim.Date.AddDays(1).AddHours(15));
+        _asaas.Gerar("pay_velha", "sub_1", DateOnly.FromDateTime(fim), "OVERDUE");
+        await CobradaAsync(api, EventosDoAsaas.PagamentoVencido, "pay_velha", "sub_1");
+        await TrocarAsync(rui, Cartao);
+        var pagina = Pagina(api);
+        (await rui.PostAsync("/api/conta/assinatura/troca/desistir", null)).EnsureSuccessStatusCode();
+        DigitarCartao(pagina);
+        _asaas.Cobrancas["pay_sub_2_1"]["status"] = "CONFIRMED";
+
+        await AvisarAsync(api, DoCartao("evt_paga", EventosDoAsaas.PagamentoConfirmado, "pay_sub_2_1", "sub_2", pagina.Codigo));
+
+        var novo = Fim(api);
+        Assert.Equal(((Cartao, "sub_1"), fim.AddMonths(1).Date), (Ativa(api), novo.Date));
+        Assert.Equal(["sub_1"], _asaas.Assinaturas.Keys);
+        Assert.DoesNotContain("pay_velha", _asaas.Cobrancas.Keys);
+        Assert.Equal(novo.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), _asaas.Assinaturas["sub_1"]["nextDueDate"]!.GetValue<string>());
+        Assert.Empty((await TrocasAsync(admin)).Pendencias);
+    }
+
     [Theory]
     [InlineData("PENDING", true)]
     [InlineData("AWAITING_RISK_ANALYSIS", true)]
@@ -572,7 +735,7 @@ public sealed partial class PagamentosAsaasApiTests
         DigitarCartao(pagina);
         _asaas.FalhaEm = p => p.Metodo == "DELETE" ? HttpStatusCode.ServiceUnavailable : null;
 
-        await CriadaAsync(api, pagina);
+        await ContratadaAsync(api, pagina);
 
         Assert.Equal((Cartao, "sub_2"), Ativa(api)); // a nova vale
         var pendencia = Assert.Single((await TrocasAsync(admin)).Pendencias);
@@ -658,7 +821,7 @@ public sealed partial class PagamentosAsaasApiTests
         await TrocarAsync(rui, Cartao);
         var pagina = Pagina(api);
         DigitarCartao(pagina);
-        await CriadaAsync(api, pagina);
+        await ContratadaAsync(api, pagina);
 
         await PagarAsync(api, contratou, "evt_estorno", EventosDoAsaas.PagamentoEstornado);
 
@@ -695,8 +858,9 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.True(resposta.IsSuccessStatusCode, await resposta.Content.ReadAsStringAsync());
         var pagina = Pagina(api);
         DigitarCartao(pagina);
-        await CriadaAsync(api, pagina);
+        // O evento que espera guarda na troca só o final, mesmo que traga o número inteiro; o seguinte conclui.
         await AvisarAsync(api, DoCartao("evt_cobranca", "PAYMENT_CREATED", "pay_sub_2_1", "sub_2", pagina.Codigo).Replace("\"2220\"", $"\"{Numero}\"", StringComparison.Ordinal));
+        await ContratadaAsync(api, pagina);
 
         Assert.Equal("2220", (await AssinaturaDaContaAsync(rui))!.FinalDoCartao);
         Assert.NotEmpty(logs.Linhas);

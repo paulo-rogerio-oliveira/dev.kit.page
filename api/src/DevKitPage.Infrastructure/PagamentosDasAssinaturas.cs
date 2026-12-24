@@ -83,9 +83,10 @@ public sealed partial class Pagamentos
                 compra.ClienteExterno = Cortar(cliente, 100);
             if (Uri.TryCreate(cobranca.InvoiceUrl, UriKind.Absolute, out var fatura) && fatura.Scheme == Uri.UriSchemeHttps && cobranca.InvoiceUrl!.Length <= 500)
                 compra.UrlDaFatura = cobranca.InvoiceUrl;
-            // O cartão novo passa a valer antes de o pagamento estender o período: a renovação já é dele.
-            if (compra.TrocaId is not null && Sinal(tipo) is { } sinal)
-                await ConfirmarTrocaAsync(compra, sinal, cobranca.CreditCard, agora, ct);
+            // O cartão novo passa a valer antes de o pagamento estender o período: a renovação já é dele. Qualquer cobrança da assinatura
+            // dele decide: a que cobrou na hora pode não ser a primeira que o Asaas avisou.
+            if (Sinal(tipo) is { } sinal && await PaginaDaTrocaAsync(compra, ct) is { } pagina)
+                await ConfirmarTrocaAsync(pagina, sinal, cobranca.CreditCard, agora, ct);
         }
 
         var antes = compra.Situacao;
@@ -162,7 +163,7 @@ public sealed partial class Pagamentos
                 GravarCartao(cartao, cobranca.CreditCard);
             // O período foi pago por outra forma, ou pela primeira cobrança do cartão novo, que pode ter vindo em outro dia: a próxima
             // vai para o fim novo.
-            if (assinatura.Situacao == SituacoesDaAssinaturaV1.Ativa && (outraForma || compra.TrocaId is not null))
+            if (assinatura.Situacao == SituacoesDaAssinaturaV1.Ativa && (outraForma || await PrimeiraPagaDaTrocaAsync(compra, ct)))
             {
                 cartao.AjustePedidoEmUtc = agora;
                 _assinaturaAAcompanhar = assinatura.Id;
@@ -174,6 +175,14 @@ public sealed partial class Pagamentos
         if (await db.TrocasDeForma.AnyAsync(t => t.AssinaturaId == assinatura.Id && t.EncerradaEmUtc == null, ct))
             _assinaturaAAcompanhar = assinatura.Id;
     }
+
+    /// <summary>
+    /// A primeira cobrança paga do cartão que uma troca contratou, seja a da página ou outra: a ordem em que o Asaas avisa as cobranças
+    /// não diz qual delas ele cobrou primeiro.
+    /// </summary>
+    private async Task<bool> PrimeiraPagaDaTrocaAsync(CompraDePagamento compra, CancellationToken ct)
+        => await PaginaDaTrocaAsync(compra, ct) is not null
+           && !await db.ComprasDePagamento.AnyAsync(c => c.AssinaturaExterna == compra.AssinaturaExterna && c.Codigo != compra.Codigo && c.PagaEmUtc != null, ct);
 
     /// <summary>
     /// A compra que contrata a assinatura, nova ou de volta: o plano, o valor e a forma passam a ser os dela. A forma anterior vai
@@ -329,7 +338,7 @@ public sealed partial class Pagamentos
             if (await LigarAFormaAsync(id, evento, agora, ct) is not { } contratou)
                 log.LogInformation("Webhook do Asaas {Evento} da assinatura {Assinatura} sem compra correspondente: ignorado.", tipo, id);
             else
-                await ConfirmarTrocaAsync(contratou, SinalDoCartaoNovo.Contratado, null, agora, ct);
+                await ConfirmarTrocaAsync(contratou, SinalDoCartaoNovo.Criado, null, agora, ct);
             return null;
         }
 
@@ -445,7 +454,9 @@ public sealed partial class Pagamentos
             Codigo = RegrasDosPagamentos.NovoCodigo(), Gateway = origem.Gateway, Email = origem.Email, Nome = origem.Nome, Documento = origem.Documento,
             Telefone = origem.Telefone, Plano = origem.Plano, Periodicidade = origem.Periodicidade, Valor = cobranca.Value ?? origem.Valor, Forma = FormasDePagamentoV1.Cartao,
             ClienteExterno = origem.ClienteExterno, CobrancaExterna = Cortar(id, 100), AssinaturaExterna = assinatura, Recorrente = origem.Recorrente,
-            AssinaturaId = contrato?.AssinaturaId, RenovaDeUtc = contrato?.PeriodoAteUtc, CriadaEmUtc = agora, AtualizadaEmUtc = agora,
+            // Sem a forma ainda, é a página de uma troca que espera: a cobrança é da assinatura que ela troca.
+            AssinaturaId = contrato?.AssinaturaId ?? origem.AssinaturaId, RenovaDeUtc = contrato?.PeriodoAteUtc ?? origem.RenovaDeUtc,
+            CriadaEmUtc = agora, AtualizadaEmUtc = agora,
         };
         db.ComprasDePagamento.Add(renovacao);
         return renovacao;

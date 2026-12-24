@@ -62,7 +62,7 @@ public static class SituacoesDaTrocaV1
     /// <summary>A página do cartão venceu sem ser concluída.</summary>
     public const string Expirada = "expirada";
 
-    /// <summary>O cartão novo não passou na cobrança do período em aberto: a forma antiga continua.</summary>
+    /// <summary>O cartão novo não passou: a forma antiga continua.</summary>
     public const string Recusada = "recusada";
 
     /// <summary>Outra troca, uma compra nova ou o fim da assinatura a encerrou.</summary>

@@ -27,6 +27,9 @@ public sealed class TrocasDeFormaMigration : Migration
             PeriodoAteUtc = t.Column<DateTime>(type: "TEXT", nullable: false),
             IniciadaEmUtc = t.Column<DateTime>(type: "TEXT", nullable: false),
             ExpiraEmUtc = t.Column<DateTime>(type: "TEXT", nullable: true),
+            CartaoInformadoEmUtc = t.Column<DateTime>(type: "TEXT", nullable: true),
+            BandeiraDoCartao = t.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
+            FinalDoCartao = t.Column<string>(type: "TEXT", maxLength: 4, nullable: false),
             EncerradaEmUtc = t.Column<DateTime>(type: "TEXT", nullable: true),
         }, constraints: t =>
         {

@@ -393,6 +393,7 @@ public sealed record CobrancaNoAsaas(string Id, string Status, string? UrlDaFatu
 public static class SituacoesNoAsaas
 {
     public const string Pendente = "PENDING";
+    public const string Vencida = "OVERDUE";
     public const string EmAnalise = "AWAITING_RISK_ANALYSIS";
     public const string Confirmada = "CONFIRMED";
     public const string Recebida = "RECEIVED";

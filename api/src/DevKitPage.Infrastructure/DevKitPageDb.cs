@@ -587,6 +587,8 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(t => t.Situacao).HasMaxLength(20);
             e.Property(t => t.PedidaPor).HasMaxLength(100);
             e.Property(t => t.Compra).HasMaxLength(32);
+            e.Property(t => t.BandeiraDoCartao).HasMaxLength(20);
+            e.Property(t => t.FinalDoCartao).HasMaxLength(4);
             // Uma troca aberta por assinatura; as encerradas são o histórico.
             e.HasIndex(t => t.AssinaturaId).IsUnique().HasFilter("[EncerradaEmUtc] IS NULL");
             e.HasOne(t => t.Assinatura).WithMany().HasForeignKey(t => t.AssinaturaId).OnDelete(DeleteBehavior.Cascade);
