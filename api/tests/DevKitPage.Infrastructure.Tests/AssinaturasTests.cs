@@ -185,7 +185,9 @@ public sealed class AssinaturasTests
         {
             var bloco = script[script.IndexOf($"CREATE TABLE [dbo].[{tabela}]", StringComparison.Ordinal)..];
             bloco = bloco[..bloco.IndexOf(");", StringComparison.Ordinal)];
-            Assert.Equal(BaseDeTeste.ColunasNoSqlServer(tabela), bloco.Split('\n').Select(l => l.Trim().TrimEnd(',')).Where(l => l.StartsWith('[')));
+            // Vêm depois, do TrocasDeForma.sql (item 11).
+            string[] daTroca = ["[BandeiraDoCartao]", "[TentativasDeRemocao]", "[ErroDaRemocao]", "[AjustePedidoEmUtc]"];
+            Assert.Equal(BaseDeTeste.ColunasNoSqlServer(tabela).Where(c => !daTroca.Any(d => c.StartsWith(d, StringComparison.Ordinal))), bloco.Split('\n').Select(l => l.Trim().TrimEnd(',')).Where(l => l.StartsWith('[')));
             Assert.Equal(["Assinaturas.sql"], EsquemaDoBanco.ScriptsQueTrazem(tabela, null)); // o que o /health indica
         }
 

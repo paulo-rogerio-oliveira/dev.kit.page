@@ -24,6 +24,7 @@ const NOME_DO_TIPO: Record<string, string> = {
   'renovacao-fim': 'Renovação, último dia',
   'cartao-recusado': 'Cartão recusado',
   cancelamento: 'Cancelamento',
+  'forma-trocada': 'Forma de pagamento trocada',
   teste: 'Teste de envio',
 };
 const nomeDoTipo = (tipo: string) => NOME_DO_TIPO[tipo] ?? tipo;

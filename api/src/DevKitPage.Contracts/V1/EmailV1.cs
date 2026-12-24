@@ -36,6 +36,9 @@ public static class TiposDeEmailV1
     /// <summary>A assinatura cancelada: até quando vai o acesso. Sem link.</summary>
     public const string Cancelamento = "cancelamento";
 
+    /// <summary>A forma de pagamento trocada (assinaturas-e-leads, item 11): a nova forma, o valor e a próxima cobrança. Sem link de pagamento.</summary>
+    public const string FormaTrocada = "forma-trocada";
+
     /// <summary>Os três avisos da renovação do Pix, na ordem.</summary>
     public static readonly IReadOnlyList<string> Renovacoes = [RenovacaoAntes, RenovacaoNoVencimento, RenovacaoNoFim];
 

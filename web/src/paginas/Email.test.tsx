@@ -110,6 +110,20 @@ describe('Admin > E-mail (assinaturas-e-leads, item 8)', { timeout: 30_000 }, ()
     expect(escritas).toHaveLength(2);
   });
 
+  it('todo tipo de envio do contrato aparece pelo nome, nunca pelo código', async () => {
+    // TiposDeEmailV1 (api/src/DevKitPage.Contracts/V1/EmailV1.cs).
+    const tipos = ['adesao', 'cadastro', 'link', 'compra', 'compra-suporte', 'renovacao-antes', 'renovacao-vencimento', 'renovacao-fim',
+      'cartao-recusado', 'cancelamento', 'forma-trocada', 'teste'];
+    responder(estadoDoEmail({
+      envios: { itens: tipos.map((tipo, i) => envioDeEmail({ id: i + 1, tipo })), total: tipos.length, numeroDaPagina: 1, tamanho: 20 },
+    }));
+    renderizar('/email', tokenValido());
+    const envios = cartao('Últimos envios');
+    expect(await envios.findByText('Forma de pagamento trocada')).toBeInTheDocument();
+    for (const tipo of tipos)
+      expect(envios.queryByText(tipo)).not.toBeInTheDocument();
+  });
+
   it('filtra por situação e pagina quando há muitos envios', async () => {
     const pedidas: Record<string, string>[] = [];
     servidor.use(http.get(`${API}/api/admin/email`, ({ request }) => {

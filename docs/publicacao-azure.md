@@ -576,6 +576,11 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     etapa é registrada, e `/api/admin/leads` e a lista de pedidos de demonstração do Dashboard respondem 500. É idempotente, e a API anterior convive com ele; vai nos **dois** workflows.
     Rodar de novo acrescenta só o e-mail que ainda não é um lead: não duplica, não muda a situação nem a anotação e não traz de volta o
     excluído. Quem pediu algo entre o script e a publicação da API entra na execução seguinte.
+21. `TrocasDeForma.sql` — a troca da forma de pagamento (assinaturas-e-leads, item 11): a tabela `TrocasDeForma` (quem trocou, de qual
+    para qual, quando e como terminou; uma aberta por assinatura), as colunas `BandeiraDoCartao`, `TentativasDeRemocao`, `ErroDaRemocao` e
+    `AjustePedidoEmUtc` de `FormasDaAssinatura` e a `ComprasDePagamento.TrocaId`. Nenhum dado do cartão além da bandeira e do final. Rode-o
+    depois do passo 19 e **antes** da API que troca a forma: sem ele, a conta, a compra e o webhook respondem 500. É aditivo e
+    idempotente, a API anterior convive com ele, e vai nos **dois** workflows.
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -595,7 +600,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```

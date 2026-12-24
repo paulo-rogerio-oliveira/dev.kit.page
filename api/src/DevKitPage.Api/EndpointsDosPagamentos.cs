@@ -68,6 +68,9 @@ public static class EndpointsDosPagamentos
 
         admin.MapGet("/assinaturas", async (IGestaoDoGateway gestao, CancellationToken ct) => Results.Ok(await gestao.AssinaturasComPendenciaAsync(ct)));
 
+        // As trocas da forma de pagamento e o que falta encerrar no Asaas (assinaturas-e-leads, item 11).
+        admin.MapGet("/trocas", async (IAssinaturas assinaturas, CancellationToken ct) => Results.Ok(await assinaturas.TrocasAsync(ct)));
+
         admin.MapPost("/compras/{codigo}/simular", async (string codigo, IGestaoDoGateway gestao, CancellationToken ct)
             => Resultado(await gestao.SimularPagamentoAsync(codigo, ct)));
     }

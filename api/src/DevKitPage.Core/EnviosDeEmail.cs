@@ -237,6 +237,31 @@ public static class RegrasDoEmail
             """);
     }
 
+    /// <summary>A forma de pagamento trocada (assinaturas-e-leads, item 11): o que passa a valer, e que o plano e o valor não mudaram.</summary>
+    public static MensagemDeEmail FormaTrocada(Usuario usuario, Assinatura assinatura, OpcoesDaConta conta, DateTime agora)
+    {
+        var plano = RegrasDosPlanos.Titulo(assinatura.Plano);
+        var forma = assinatura.FormaAtiva!;
+        var pix = forma.Forma == FormasDePagamentoV1.Pix;
+        var cartao = string.Join(' ', new[] { "cartão", forma.BandeiraDoCartao, forma.FinalDoCartao.Length > 0 ? $"final {forma.FinalDoCartao}" : string.Empty }.Where(p => p.Length > 0));
+        var proxima = assinatura.PeriodoAteUtc switch
+        {
+            { } fim when fim > agora && pix => $"O período pago vai até {RegrasDaAssinatura.Dia(fim)}. Antes disso, mandamos por e-mail o link para renovar com Pix. Nada foi cobrado na troca.",
+            { } fim when fim > agora => $"A próxima cobrança é em {RegrasDaAssinatura.Dia(fim)}, no cartão novo.",
+            { } fim when pix => $"O período pago terminou em {RegrasDaAssinatura.Dia(fim)}. Para renovar com Pix, entre na sua conta e use Renovar agora: {Pagina(conta, "conta")}",
+            _ => "O período em aberto é cobrado no cartão novo.",
+        };
+        return new MensagemDeEmail(Destinatario(usuario), "A forma de pagamento da sua assinatura do dev.kit foi trocada", $"""
+            {Saudacao(usuario)}
+
+            A assinatura do plano {plano} do dev.kit agora renova por {(pix ? "Pix" : cartao)}. O plano e o valor, de {RegrasDaAssinatura.Reais(assinatura.Valor)} {RegrasDaAssinatura.PorPeriodo(assinatura.Periodicidade)}, são os mesmos.
+
+            {proxima}
+
+            Se não foi você quem trocou, troque a senha da sua conta e fale com o suporte do dev.kit.
+            """);
+    }
+
     private static string Pagina(OpcoesDaConta conta, string rota) => $"{(conta.UrlDoSite ?? string.Empty).TrimEnd('/')}/{rota}";
 
     private static string Saudacao(Usuario usuario) => $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
