@@ -341,6 +341,108 @@ public sealed partial class PagamentosAsaasApiTests
         async Task<UsuarioDoPlanoV1> PlanoDaLiaAsync() => (await admin.GetFromJsonAsync<UsuarioDoPlanoV1[]>("/api/planos"))!.Single(u => u.Login == "lia@solo.com");
     }
 
+    private static async Task<UsuarioDoPlanoV1> DarPlanoAsync(HttpClient admin, int usuario, string plano)
+    {
+        var resposta = await admin.PutAsJsonAsync($"/api/usuarios/{usuario}/plano", new AlteracaoDePlanoV1(plano));
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        return (await resposta.Content.ReadFromJsonAsync<UsuarioDoPlanoV1>())!;
+    }
+
+    /// <summary>
+    /// O admin dá o Pro a quem tem um Pro comprado que ainda vale (item 12), no prazo ou na tolerância: ele deixa de vencer, o que foi
+    /// pago fica como está, e as compras seguintes não o rebaixam nem lhe põem prazo.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pro_dado_pelo_admin_sobre_o_pro_comprado_nao_vence_nem_ganha_prazo_na_compra_seguinte(bool naTolerancia)
+    {
+        var (api, admin, relogio) = await LojaAsync();
+        await ComprarAsync(api, PlanosV1.Pro);
+        var rui = await EntrarPeloLinkAsync(api);
+        var (id, fim, pagamentos) = (NoBancoRui(api).Id, Fim(api), Pagamentos());
+        if (naTolerancia)
+            IrPara(relogio, fim.AddDays(1));
+        var antes = relogio.GetUtcNow();
+
+        var dado = await DarPlanoAsync(admin, id, PlanosV1.Pro);
+
+        Assert.Equal((PlanosV1.Pro, "admin", (DateTimeOffset?)null, fim), (dado.Plano, dado.AlteradoPor, dado.ProPagoAte, dado.PagoAte!.Value.UtcDateTime));
+        Assert.InRange(dado.AlteradoEm!.Value, antes, relogio.GetUtcNow());
+        Assert.Equal(pagamentos, Pagamentos());
+
+        IrPara(relogio, fim.AddDays(4)); // depois da tolerância, quando o Pro comprado já teria parado
+        await ValeAsync(rui, admin, api, PlanosV1.Pro);
+
+        foreach (var plano in PlanosV1.Todos)
+        {
+            await ComprarAsync(api, plano);
+            var depois = NoBancoRui(api);
+            Assert.Equal((PlanosV1.Pro, (DateTime?)null, "admin"), (depois.Plano, depois.ProPagoAteUtc, depois.PlanoAlteradoPor));
+        }
+        IrPara(relogio, Fim(api).AddDays(40));
+        await ValeAsync(rui, admin, api, PlanosV1.Pro);
+
+        string Pagamentos() => NoBanco(api, db => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Compras = db.ComprasDePagamento.AsNoTracking().ToList(),
+            Assinaturas = db.Assinaturas.AsNoTracking().ToList(),
+        }));
+    }
+
+    /// <summary>Dar o Pro não mexe na assinatura do cartão: ela segue ativa no Asaas, e nem a renovação nem o cancelamento dela tiram o Pro.</summary>
+    [Fact]
+    public async Task Pro_dado_pelo_admin_nao_cancela_a_assinatura_em_curso_e_ela_nao_lhe_poe_prazo()
+    {
+        var (api, admin, relogio) = await LojaAsync();
+        await AssinarNoCartaoAsync(api);
+        var rui = await EntrarPeloLinkAsync(api);
+        var fim = Fim(api);
+
+        await DarPlanoAsync(admin, NoBancoRui(api).Id, PlanosV1.Pro);
+
+        Assert.Equal(0, Pedidos("DELETE", "subscriptions"));
+        Assert.Equal(SituacoesDaAssinaturaV1.Ativa, (await AssinaturaDaContaAsync(rui))!.Situacao);
+
+        IrPara(relogio, fim.Date.AddHours(12));
+        await AvisarAsync(api, DoCartao("evt_p2", EventosDoAsaas.PagamentoConfirmado, "pay_2", "sub_1"));
+        Assert.True(Fim(api) > fim); // a renovação foi cobrada e somada ao que está pago
+        Assert.Equal((PlanosV1.Pro, (DateTime?)null, "admin"), (NoBancoRui(api).Plano, NoBancoRui(api).ProPagoAteUtc, NoBancoRui(api).PlanoAlteradoPor));
+
+        (await CancelarAsync(rui)).EnsureSuccessStatusCode();
+        IrPara(relogio, Fim(api).AddDays(4));
+        await ValeAsync(rui, admin, api, PlanosV1.Pro);
+    }
+
+    [Fact]
+    public async Task Repetir_o_pro_do_admin_nao_reescreve_a_auditoria_e_as_outras_trocas_seguem_como_antes()
+    {
+        var (api, admin, relogio) = await LojaAsync();
+        await ComprarAsync(api, PlanosV1.Pro);
+        var rui = await EntrarPeloLinkAsync(api);
+        var id = NoBancoRui(api).Id;
+        var (chefe, _) = await api.UsuarioAsync(admin, "chefe@devkit.test", Papeis.Admin);
+
+        // NEGATIVO: quem comprou não tira o prazo do próprio Pro.
+        Assert.Equal(HttpStatusCode.Forbidden, (await rui.PutAsJsonAsync($"/api/usuarios/{id}/plano", new AlteracaoDePlanoV1(PlanosV1.Pro))).StatusCode);
+        Assert.NotNull(NoBancoRui(api).ProPagoAteUtc);
+
+        var dado = await DarPlanoAsync(admin, id, PlanosV1.Pro);
+        relogio.Adiantado = TimeSpan.FromDays(1);
+        var repetido = await DarPlanoAsync(chefe, id, PlanosV1.Pro);
+        Assert.Equal((dado.AlteradoEm, "admin", (DateTimeOffset?)null), (repetido.AlteradoEm, repetido.AlteradoPor, repetido.ProPagoAte));
+
+        var ultima = repetido.AlteradoEm;
+        foreach (var plano in new[] { PlanosV1.Basico, PlanosV1.Pro })
+        {
+            var trocado = await DarPlanoAsync(chefe, id, plano);
+            Assert.Equal((plano, "chefe@devkit.test", (DateTimeOffset?)null, dado.PagoAte), (trocado.Plano, trocado.AlteradoPor, trocado.ProPagoAte, trocado.PagoAte));
+            Assert.True(trocado.AlteradoEm > ultima);
+            ultima = trocado.AlteradoEm;
+            await ValeAsync(rui, admin, api, plano);
+        }
+    }
+
     [Fact]
     public async Task Validade_definida_pelo_admin_continua_valendo_antes_do_periodo_pago()
     {

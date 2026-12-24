@@ -56,6 +56,8 @@ export interface UsuarioDoPlano {
   /** A última troca; nula em quem nunca trocou (o Básico do cadastro ou da migração). */
   alteradoEm: string | null;
   alteradoPor: string | null;
+  /** O fim do Pro comprado; nulo (ou ausente) no Pro dado pelo admin, que não vence, e em quem não comprou o Pro. */
+  proPagoAte?: string | null;
 }
 
 export interface MaquinaResumo {

@@ -32,7 +32,8 @@ public interface IPlanos
     Task<IReadOnlyList<CompradorSemPeriodoV1>> SemPeriodoAsync(CancellationToken ct);
 
     /// <summary>
-    /// Troca o plano de um usuário, com a auditoria (quando e quem); o admin não troca o próprio. O Pro dado aqui não vence.
+    /// Troca o plano de um usuário, com a auditoria (quando e quem); o admin não troca o próprio. O Pro dado aqui não vence, nem
+    /// para quem tem um Pro comprado no prazo: ele passa a ser o do admin, e o período pago e as compras ficam como estão.
     /// </summary>
     Task<ResultadoDaGestao<UsuarioDoPlanoV1>> AlterarAsync(int usuarioId, string? plano, int quem, string autor, CancellationToken ct);
 

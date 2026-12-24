@@ -53,9 +53,9 @@ public sealed class Planos(DevKitPageDb db, TimeProvider relogio, IOptions<Opcoe
         if (usuarioId == quem)
             return ResultadoDaGestao<UsuarioDoPlanoV1>.Falhou(FalhaNaGestao.Recusada, "Você não pode mudar o seu próprio plano.");
 
-        // Conta o plano que VALE: dar o Pro a quem o comprou e deixou vencer é uma troca. O Pro sem fim conhecido, comprado antes
-        // de o período ser gravado, vira o do admin quando ele o confirma.
-        if (Vigente(usuario).Plano != novo || (novo == PlanosV1.Pro && RegrasDoPeriodoPago.ProSemFim(usuario, usuario.Empresa)))
+        // Conta o plano que VALE: dar o Pro a quem o comprou e deixou vencer é uma troca. O Pro comprado que ainda vale, no prazo ou
+        // sem fim conhecido, também vira o do admin; só o que já é dele fica como está, sem reescrever a auditoria.
+        if (Vigente(usuario).Plano != novo || (novo == PlanosV1.Pro && !RegrasDoPeriodoPago.ProDoAdmin(usuario, usuario.Empresa)))
         {
             usuario.Plano = novo;
             usuario.ProPagoAteUtc = null; // o Pro do admin não vence, e o Básico não tem Pro pago; o fim do período pago fica
