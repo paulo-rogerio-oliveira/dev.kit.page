@@ -58,7 +58,7 @@ test('público: tema claro, texto AA e foco com preferência clara ou escura', a
   for (const width of [1440, 390]) for (const colorScheme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.emulateMedia({ colorScheme });
-    for (const url of ['/', '/login', '/catalogo', '/aderir', '/definir-senha', '/comprar']) {
+    for (const url of ['/', '/login', '/catalogo', '/aderir', '/definir-senha', '/comprar', '/baixar', '/renovar', '/compra-concluida']) {
       await page.goto(url);
       await expect(page.locator('h1').first()).toBeVisible();
       await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');

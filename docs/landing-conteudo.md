@@ -42,10 +42,15 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
 - *Testar grátis = download com login (new-direction, item 8):* o topo, o hero, os planos e a chamada final são o MESMO
   botão (`useDownloadDoDevKit`). Logado, baixa direto o alias `/api/versoes/ultima/download` com o token da sessão; sem
   login, abre o "Baixar o dev.kit" — Criar cadastro (nome, e-mail e o aceite LGPD; `POST /api/conta/cadastro`, o link vai
-  por e-mail) ou Já tenho conta · Entrar — e, depois do cadastro, a confirmação "Enviamos o link" (propostas
-  nd-baixar-cadastro v2 e nd-baixar-confirmacao v2). O link do e-mail é `/baixar?token=…` (assinaturas-e-leads, item 4; a página que o abre é o
-  item 6), e a conta de teste logada recebe 403 `teste-pelo-email` no alias: só assinante, usuário de empresa e admin
-  baixam logados. O `/?baixar=1` dos e-mails antigos continua abrindo o diálogo no Entrar. A página
+  por e-mail) ou Já tenho conta · Entrar — e, depois do cadastro, a confirmação "Confira o seu e-mail" (propostas
+  nd-baixar-cadastro v2 e nd-baixar-confirmacao v2): a resposta da API é a mesma quando o envio falha, e a página não
+  afirma que ele saiu.
+- *A conta de teste só baixa pelo e-mail (assinaturas-e-leads, itens 4 e 6):* logada, o botão vira **Enviar o link para o meu
+  e-mail**, e a confirmação diz se ele saiu. O link abre `/baixar?token=…`, com a versão, o botão que baixa e, no link
+  vencido, usado até o limite ou inválido, como pedir outro. Só assinante, usuário de empresa e admin baixam logados; se o
+  site e a API divergirem, vale o 403 `teste-pelo-email` do alias. O `/?baixar=1` dos e-mails antigos abre o diálogo no
+  Entrar, e o `/?baixar=cadastro`, no cadastro.
+- *A versão:* a página
   lê `/api/versoes/ultima` (anônima) UMA vez (`useUltimaVersao`) e reparte a resposta. Sem versão (503), todos viram
   botões desabilitados e a nota do hero diz *Download indisponível no momento.*; a versão, a data e o tamanho ficam no
   cartão do teste grátis, em Planos — sem o endereço para copiar, que sem o token daria 401.

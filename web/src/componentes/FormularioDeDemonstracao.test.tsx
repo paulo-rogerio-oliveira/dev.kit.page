@@ -44,7 +44,7 @@ describe('FormularioDeDemonstracao', () => {
     await enviar();
 
     expect(await screen.findByRole('heading', { name: 'Pedido recebido!' })).toBeInTheDocument();
-    expect(pedidosRecebidos).toEqual([{ nome: 'Ana Souza', email: 'ana@empresa.com.br', empresa: 'Empresa X', mensagem: '', consentimento: true }]);
+    expect(pedidosRecebidos).toEqual([{ nome: 'Ana Souza', email: 'ana@empresa.com.br', empresa: 'Empresa X', mensagem: '', consentimento: true, origem: {} }]);
   });
 
   it('o 429 do limite por IP vira uma mensagem para tentar depois', async () => {

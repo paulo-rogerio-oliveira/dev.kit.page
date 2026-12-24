@@ -130,6 +130,12 @@ public static class RegrasDosPagamentos
     /// <summary>A rota do webhook do Asaas nesta API (a URL cadastrada no painel do Asaas).</summary>
     public const string RotaDoWebhook = "/api/pagamentos/asaas/webhook";
 
+    /// <summary>A espera entre dois envios do e-mail da mesma compra pedidos por quem tem o código dela.</summary>
+    public static readonly TimeSpan EsperaDoReenvioDoEmail = TimeSpan.FromMinutes(1);
+
+    /// <summary>Quantos e-mails a mais uma compra manda a pedido: ninguém enche a caixa do comprador. O admin reenvia além disso.</summary>
+    public const int MaximoDeReenviosDoEmail = 5;
+
     /// <summary>O fuso das datas de vencimento: o horário de Brasília (sem horário de verão desde 2019).</summary>
     private static readonly TimeSpan Brasilia = TimeSpan.FromHours(-3);
 

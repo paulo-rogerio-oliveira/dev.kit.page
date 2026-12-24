@@ -78,10 +78,11 @@ export function Landing() {
   const [menuAberto, setMenuAberto] = useState(false);
   // A última versão, lida uma vez: o teste grátis do topo, do hero, dos planos e da chamada final é o mesmo download.
   const versao = useUltimaVersao();
-  // O download exige o login (new-direction, item 8): logado baixa direto; sem login abre o cadastro curto. O link do
-  // e-mail do cadastro (/?baixar=1) abre o diálogo no Entrar.
+  // O download exige o login (new-direction, item 8): logado baixa direto (a conta de teste recebe o link no e-mail); sem login
+  // abre o cadastro curto. Os e-mails antigos (/?baixar=1) abrem o diálogo no Entrar; o link inválido (/?baixar=cadastro), no cadastro.
   const [parametros] = useSearchParams();
-  const download = useDownloadDoDevKit({ abrirAoCarregar: parametros.get('baixar') === '1' });
+  const baixar = parametros.get('baixar');
+  const download = useDownloadDoDevKit({ abrirAoCarregar: baixar === '1' ? 'entrar' : baixar === 'cadastro' ? 'cadastro' : null });
   return (
     <div className="pagina landing">
       {/* A âncora do conteúdo é a do site inteiro (o FocoDaRota do App dá esse id a todo <main>, e o Topo pula para ele). */}
@@ -94,7 +95,7 @@ export function Landing() {
           </ul>
           <div className="nav-acoes">
             <Link className="link-entrar" to="/login">Entrar</Link>
-            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.topo} variante="chamada" />
+            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.topo} textoPeloEmail="Enviar o link" variante="chamada" />
             <button type="button" className="botao-do-menu" aria-controls="menu-da-landing" aria-expanded={menuAberto}
               aria-label={menuAberto ? 'Fechar o menu' : 'Abrir o menu'} onClick={() => setMenuAberto((aberto) => !aberto)}>
               <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />

@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
- * (pagamento-asaas, item 2) O checkout com Pix, boleto e cartão e o admin Pagamentos no navegador, contra a API FALSA do
- * servidor de testes (e2e/servidor-pagamentos.mjs, o contrato de docs/pagamentos-asaas.md): o QR e o copia-e-cola, a linha
- * digitável e o PDF, a página hospedada do cartão numa aba nova, o polling até a compra concluída, a cobrança vencida gerada de
+ * (pagamento-asaas, item 2; assinaturas-e-leads, item 6) O checkout com Pix e cartão, as páginas dos links dos e-mails e o admin Pagamentos no navegador, contra a API FALSA do
+ * servidor de testes (e2e/servidor-pagamentos.mjs, o contrato de docs/pagamentos-asaas.md): o QR e o copia-e-cola,
+ * a página hospedada do cartão numa aba nova, o polling até a compra concluída, a cobrança vencida gerada de
  * novo, o "Simular pagamento" do admin no sandbox e o checkout simulado de antes. As capturas (1440 e 390 px, preferência
  * clara e escura — o site tem um tema só, o claro) vão para test-results/pagamentos-asaas/.
  */
@@ -43,12 +43,12 @@ async function administrador(browser: Browser, largura = 1440, esquema: 'light' 
   return { contexto, page: await contexto.newPage() };
 }
 
-async function preencher(page: Page, forma: 'Pix' | 'Boleto' | 'Cartão de crédito', email = 'rui@solo.com') {
+async function preencher(page: Page, forma: 'Pix' | 'Cartão de crédito', email = 'rui@solo.com') {
   await page.goto('/comprar?plano=pro-anual');
   await expect(page.getByRole('option', { name: 'Pro anual · R$ 790,00/ano' })).toBeAttached();
   await expect(page.getByLabel('CPF ou CNPJ', { exact: true })).toBeVisible();
   await page.getByLabel('Nome').fill('Rui Solo');
-  await page.getByLabel('E-mail').fill(email);
+  await page.getByRole('textbox', { name: 'E-mail' }).fill(email);
   await page.getByLabel('CPF ou CNPJ', { exact: true }).pressSequentially('52998224725');
   await expect(page.getByLabel('CPF ou CNPJ', { exact: true })).toHaveValue('529.982.247-25');
   await page.getByLabel('Telefone (opcional)').pressSequentially('11987654321');
@@ -79,7 +79,7 @@ test('Pix: QR e copia-e-cola; o admin simula o pagamento no sandbox e o polling 
   // O corpo do checkout: os dados de cobrança e a forma; nunca o preço.
   const { compras, escritas } = await estado(page);
   expect(escritas[0].corpo).toEqual({
-    email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', documento: '529.982.247-25', telefone: '(11) 98765-4321', forma: 'pix',
+    email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', documento: '529.982.247-25', telefone: '(11) 98765-4321', forma: 'pix', origem: {},
   });
 
   // O admin, no sandbox: a compra pendente com o "Simular pagamento".
@@ -101,34 +101,27 @@ test('Pix: QR e copia-e-cola; o admin simula o pagamento no sandbox e o polling 
   await capturar(adm.page, '11-admin-pagamentos-simulado-o-pagamento-1440-claro', true);
 
   // O comprador: o polling vê a compra paga e leva à compra concluída.
-  await expect(page.getByRole('heading', { name: 'Compra concluída' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('status')).toHaveText('Pagamento confirmado: a sua conta está ativa.');
-  expect(page.url()).toContain('/compra-concluida?pago=1&plano=pro&periodicidade=anual');
+  await expect(page.getByRole('heading', { name: 'O seu Pro está ativo' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('status')).toHaveText('Pagamento confirmado.');
+  expect(page.url()).toContain(`/compra-concluida?compra=${compras[0].codigo}`);
   await capturar(page, '03-compra-concluida-paga-1440-claro');
   expect((await estado(page)).compras.find((c) => c.codigo === compras[0].codigo)?.situacao).toBe('paga');
   await adm.contexto.close();
   await contexto.close();
 });
 
-test('boleto: a linha digitável e o PDF; vencida, a mensagem e a cobrança nova', async ({ browser }) => {
+test('vencida: a mensagem e a cobrança nova com os mesmos dados', async ({ browser }) => {
   const { contexto, page } = await comprador(browser);
-  await preencher(page, 'Boleto');
+  await preencher(page, 'Pix');
   await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Pague o boleto' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copiar a linha digitável' })).toBeVisible();
-  await expect(page.getByText(/Vence em \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-  const pdf = page.getByRole('link', { name: 'Abrir o boleto (PDF)' });
-  await expect(pdf).toHaveAttribute('href', /\/__asaas\/boleto\/[0-9a-f]{32}\.pdf$/);
-  await expect(pdf).toHaveAttribute('target', '_blank');
-  await capturar(page, '04-comprar-boleto-1440-claro');
+  await expect(page.getByRole('button', { name: 'Copiar o código Pix' })).toBeVisible();
 
   const [primeira] = (await estado(page)).compras;
   await controle(page, '/__asaas/situacao', { codigo: primeira.codigo, situacao: 'vencida' });
   await expect(page.getByRole('alert')).toContainText('A cobrança venceu sem pagamento.', { timeout: 15_000 });
-  await capturar(page, '05-comprar-boleto-vencido-1440-claro');
+  await capturar(page, '05-comprar-pix-vencido-1440-claro');
   await page.getByRole('button', { name: 'Gerar nova cobrança' }).click();
-  await expect(page.getByRole('button', { name: 'Copiar a linha digitável' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copiar o código Pix' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Aguardando o pagamento');
   const depois = await estado(page);
   expect(depois.compras).toHaveLength(2);
@@ -153,10 +146,10 @@ test('cartão: a página hospedada (falsa) do Asaas numa aba nova; paga lá, est
   await aba.getByRole('button', { name: 'Pagar com cartão' }).click();
   await expect(aba.getByRole('heading', { name: 'Pagamento aprovado' })).toBeVisible();
 
-  await expect(page.getByRole('heading', { name: 'Compra concluída' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'O seu Pro está ativo' })).toBeVisible({ timeout: 20_000 });
   const { escritas } = await estado(page);
   // NEGATIVO: nenhum dado de cartão foi à API do dev.kit.
-  expect(Object.keys(escritas[0].corpo ?? {}).sort()).toEqual(['documento', 'email', 'forma', 'nome', 'periodicidade', 'plano', 'telefone']);
+  expect(Object.keys(escritas[0].corpo ?? {}).sort()).toEqual(['documento', 'email', 'forma', 'nome', 'origem', 'periodicidade', 'plano', 'telefone']);
   await contexto.close();
 });
 
@@ -165,7 +158,7 @@ test('NEGATIVO: CPF com dígito errado não chega à API; sem gateway, o checkou
   await page.goto('/comprar');
   await expect(page.getByLabel('CPF ou CNPJ', { exact: true })).toBeVisible();
   await page.getByLabel('Nome').fill('Rui Solo');
-  await page.getByLabel('E-mail').fill('rui@solo.com');
+  await page.getByRole('textbox', { name: 'E-mail' }).fill('rui@solo.com');
   await page.getByLabel('CPF ou CNPJ', { exact: true }).pressSequentially('52998224724');
   await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
   await expect(page.getByRole('alert')).toHaveText('O CPF ou o CNPJ não confere: revise os dígitos.');
@@ -176,13 +169,13 @@ test('NEGATIVO: CPF com dígito errado não chega à API; sem gateway, o checkou
   await page.goto('/comprar');
   await expect(page.getByText('Ambiente de demonstração: o pagamento é simulado e nada é cobrado.')).toBeVisible();
   await expect(page.getByLabel('CPF ou CNPJ (opcional)')).toBeVisible();
-  await page.getByLabel('E-mail').fill('rui@solo.com');
+  await page.getByRole('textbox', { name: 'E-mail' }).fill('rui@solo.com');
   await capturar(page, '08-comprar-simulado-1440-claro');
   await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
   await expect(page.getByRole('heading', { name: 'Compra concluída' })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Checkout simulado: nenhum pagamento foi cobrado.');
   const { escritas } = await estado(page);
-  expect(escritas[0].corpo).toEqual({ email: 'rui@solo.com', nome: '', plano: 'basico', periodicidade: 'mensal' });
+  expect(escritas[0].corpo).toEqual({ email: 'rui@solo.com', nome: '', plano: 'basico', periodicidade: 'mensal', origem: {} });
 
   // O admin no simulado: o ambiente sem a chave, as chaves Pix sem consulta e nenhuma simulação.
   const adm = await administrador(browser);
@@ -271,14 +264,6 @@ test('390 px e preferência escura: o checkout e o admin cabem na largura, no te
     await capturar(page, `21-comprar-pix-390-${sufixo}`, true);
     await contexto.close();
 
-    const boleto = await comprador(browser, 390, esquema);
-    await preencher(boleto.page, 'Boleto');
-    await boleto.page.getByRole('button', { name: 'Ir para o pagamento' }).click();
-    await expect(boleto.page.getByRole('button', { name: 'Copiar a linha digitável' })).toBeVisible();
-    expect(await boleto.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await capturar(boleto.page, `22-comprar-boleto-390-${sufixo}`, true);
-    await boleto.contexto.close();
-
     const adm = await administrador(browser, 390, esquema);
     await adm.page.goto('/pagamentos');
     await expect(adm.page.getByRole('row', { name: /rui@solo\.com/ }).first()).toBeVisible();
@@ -288,11 +273,8 @@ test('390 px e preferência escura: o checkout e o admin cabem na largura, no te
 
     if (esquema === 'light') {
       const largo = await comprador(browser, 1440, 'dark');
-      await preencher(largo.page, 'Boleto');
+      await preencher(largo.page, 'Cartão de crédito');
       await capturar(largo.page, '09-comprar-formulario-1440-escuro');
-      await largo.page.getByRole('button', { name: 'Ir para o pagamento' }).click();
-      await expect(largo.page.getByRole('heading', { name: 'Pague o boleto' })).toBeVisible();
-      await capturar(largo.page, '09b-comprar-boleto-1440-escuro');
       await largo.contexto.close();
       const admEscuro = await administrador(browser, 1440, 'dark');
       await admEscuro.page.goto('/pagamentos');
@@ -302,3 +284,127 @@ test('390 px e preferência escura: o checkout e o admin cabem na largura, no te
     }
   }
 });
+
+/** A conta de teste logada: sem empresa e fora do Pro. */
+const SESSAO_DE_TESTE = { ...SESSAO_DO_ADMIN, token: 'token-teste-e2e', login: 'bia@example.com', ehAdmin: false, papel: 'dev', plano: 'basico', recursos: [] };
+
+const LARGURAS = [1440, 390] as const;
+
+/** Uma tela dos links e da compra no tamanho dado: abre, espera o título, confere que cabe na largura e captura. */
+async function tela(browser: Browser, largura: number, rota: string, titulo: string, nome: string) {
+  const { contexto, page } = await comprador(browser, largura);
+  await page.goto(rota);
+  await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+  await capturar(page, `${nome}-${largura}-claro`, true);
+  return { contexto, page };
+}
+
+for (const largura of LARGURAS) {
+  test(`(assinaturas-e-leads, item 6) ${largura} px: o resumo da compra muda com a forma, sem boleto`, async ({ browser }) => {
+    const { contexto, page } = await comprador(browser, largura);
+    await page.goto('/comprar?plano=pro-mensal&utm_source=linkedin&utm_campaign=lancamento');
+    await expect(page.getByRole('option', { name: 'Pro mensal · R$ 79,00/mês' })).toBeAttached();
+    await expect(page.getByLabel('CPF ou CNPJ', { exact: true })).toBeVisible();
+    await page.getByLabel('Nome').fill('Ana Souza');
+    await page.getByRole('textbox', { name: 'E-mail' }).fill('ana.souza@example.com');
+    const resumo = page.locator('#resumo-da-compra');
+    await expect(resumo).toHaveText(/^R\$ 79,00 hoje, com acesso até \d{2}\/\d{2}\/\d{4}\. Cinco dias antes, enviamos o Pix do próximo mês por e-mail\. Nada é debitado sozinho\.$/);
+    await expect(page.locator('body')).not.toContainText(/boleto/i);
+    await capturar(page, `30-comprar-pix-${largura}-claro`, true);
+    await page.getByRole('radio', { name: /^Cartão de crédito/ }).check();
+    await expect(resumo).toContainText('a renovação é cobrada sozinha no cartão');
+    await capturar(page, `31-comprar-cartao-${largura}-claro`, true);
+    await page.getByLabel('CPF ou CNPJ', { exact: true }).fill('52998224725');
+    await page.getByRole('radio', { name: /^Pix/ }).check();
+    await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
+    await expect(page.getByRole('img', { name: 'QR Code do Pix' })).toBeVisible();
+    expect((await estado(page)).escritas[0].corpo).toMatchObject({ origem: { utmSource: 'linkedin', utmCampaign: 'lancamento' } });
+    await contexto.close();
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: o link do download em cada estado`, async ({ browser }) => {
+    const { contexto, page } = await tela(browser, largura, '/baixar?token=baixar', 'O seu download está pronto', '40-baixar-pronto');
+    expect((await estado(page)).escritas.map((e) => e.caminho)).toEqual(['/api/versoes/link/abrir']);
+    const arquivo = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Baixar o dev.kit' }).click();
+    expect((await arquivo).suggestedFilename()).toBe('devkit-5.zip');
+    await expect(page.getByRole('status')).toHaveText('Download concluído: devkit-5.zip.');
+    await contexto.close();
+
+    for (const [token, titulo] of [['vencido', 'Este link venceu'], ['esgotado', 'Este link já foi usado'], ['xyz', 'Este link não é válido']] as const) {
+      const recusado = await tela(browser, largura, `/baixar?token=${token}`, titulo, `41-baixar-${token === 'xyz' ? 'invalido' : token}`);
+      if (token === 'vencido') {
+        await recusado.page.getByRole('button', { name: 'Enviar outro link' }).click();
+        await expect(recusado.page.getByRole('status')).toContainText('outro chega em instantes ao mesmo e-mail');
+        await capturar(recusado.page, `42-baixar-outro-link-pedido-${largura}-claro`, true);
+      }
+      await recusado.contexto.close();
+    }
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: a conta de teste logada só recebe o link por e-mail`, async ({ browser }) => {
+    for (const saiu of [true, false]) {
+      const { contexto, page } = await comprador(browser, largura);
+      await contexto.addInitScript((sessao) => sessionStorage.setItem('devkitpage.sessao', JSON.stringify(sessao)), SESSAO_DE_TESTE);
+      await controle(page, '/__asaas/email', { saiu });
+      await page.goto('/');
+      const botao = page.locator('#inicio').getByRole('button', { name: /^Enviar o link para o meu e-mail/ });
+      await expect(botao).toBeEnabled();
+      await expect(page.getByRole('button', { name: /^Testar grátis/ })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+      if (saiu) await capturar(page, `50-conta-de-teste-landing-${largura}-claro`);
+      await botao.click();
+      const dialogo = page.getByRole('dialog', { name: saiu ? 'Enviamos o link' : 'O e-mail ainda não saiu' });
+      await expect(dialogo.getByRole('button', { name: /^Reenviar em/ })).toBeDisabled();
+      await capturar(page, `51-conta-de-teste-${saiu ? 'enviado' : 'nao-saiu'}-${largura}-claro`);
+      // O teclado no navegador de verdade: o foco não sai do diálogo, e o Esc o devolve ao botão.
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('Tab');
+        expect(await dialogo.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(botao).toBeFocused();
+      await contexto.close();
+    }
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: a renovação pelo Pix em cada estado`, async ({ browser }) => {
+    const { contexto, page } = await tela(browser, largura, '/renovar?token=renovar', 'Renove o seu Pro com Pix', '60-renovar-aguardando');
+    await expect(page.getByText('Pro mensal · R$ 79,00. O acesso passa de 23/01/2027 para 23/02/2027.')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/@|Ana/);
+    const [primeira] = (await estado(page)).compras;
+    await controle(page, '/__asaas/situacao', { codigo: primeira.codigo, situacao: 'vencida' });
+    await expect(page.getByRole('alert')).toContainText('Esta cobrança não vale mais.', { timeout: 15_000 });
+    await capturar(page, `61-renovar-vencida-${largura}-claro`, true);
+    await page.getByRole('button', { name: 'Gerar outra cobrança' }).click();
+    await expect(page.getByRole('img', { name: 'QR Code do Pix' })).toBeVisible();
+    const [segunda] = (await estado(page)).compras;
+    expect(segunda.codigo).not.toBe(primeira.codigo);
+    await controle(page, '/__asaas/situacao', { codigo: segunda.codigo, situacao: 'paga' });
+    await expect(page.getByRole('heading', { level: 1, name: 'O seu Pro está renovado' })).toBeVisible({ timeout: 15_000 });
+    await capturar(page, `62-renovar-paga-${largura}-claro`, true);
+    await contexto.close();
+
+    for (const [token, titulo] of [['xyz', 'Este link não é válido'], ['vencido', 'Este link venceu'], ['cancelado', 'Este link não vale mais']] as const)
+      await (await tela(browser, largura, `/renovar?token=${token}`, titulo, `63-renovar-link-${token === 'xyz' ? 'invalido' : token}`)).contexto.close();
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: a compra concluída em cada situação`, async ({ browser }) => {
+    const { contexto, page } = await tela(browser, largura, `/compra-concluida?compra=${'a'.repeat(32)}`, 'O seu Pro está ativo', '70-compra-ativa-email-tentando');
+    await expect(page.getByText('Pro mensal, com acesso até 23/01/2027. Cinco dias antes, enviamos o Pix da renovação por e-mail.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'O e-mail ainda não saiu' })).toBeVisible();
+    await page.getByRole('button', { name: 'Reenviar o e-mail' }).click();
+    await expect(page.getByText(/^Pedido recebido\./)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Reenviar em/ })).toBeDisabled();
+    await expect(page.locator('main')).not.toContainText('@');
+    await capturar(page, `71-compra-reenvio-${largura}-claro`, true);
+    await contexto.close();
+
+    for (const [letra, titulo, nome] of [['b', 'Estamos conferindo o pagamento', '72-compra-aguardando'], ['c', 'A compra não foi paga', '73-compra-vencida'],
+      ['d', 'O seu Pro está ativo', '74-compra-ativa-cartao-email-enviado'],
+      ['e', 'O seu Pro está ativo', '76-compra-ativa-email-falhou'], ['0', 'Recebemos o seu pagamento', '77-compra-sem-ativacao'], ['f', 'Não encontramos esta compra', '75-compra-desconhecida']] as const)
+      await (await tela(browser, largura, `/compra-concluida?compra=${letra.repeat(32)}`, titulo, nome)).contexto.close();
+  });
+}

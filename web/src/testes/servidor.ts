@@ -5,7 +5,7 @@ import type { ReferenciaDeProposta } from '../api/projetos';
 import type {
   CatalogoNomeado, ColaboradorResumo, Conta, ConvencaoDaEmpresa, DemonstracaoResumo, EmpresaDoGestor, EmpresaResumo, GrupoDeErroDetalhe, GrupoDeErroResumo,
   ItemDaEmpresa, ItemEditavel, LoginResponse, MaquinaResumo, Pagina, EventoDoLog, PedidoDeDemonstracao, QualidadeResposta, QuantidadeResposta,
-  EstadoDoRelato, RelatoDetalhe, RelatoResumo, RelatorioDePublicacao, ReleaseDoCatalogo, RepositorioDaEmpresa, RoiResposta, UsuarioDaEmpresa, UsuarioEditado, UsuarioNovo, UsuarioResumo, VersaoDoDevKit,
+  EstadoDoRelato, RelatoDetalhe, RelatoResumo, RenovacaoDoPlano, RelatorioDePublicacao, ReleaseDoCatalogo, RepositorioDaEmpresa, RoiResposta, UsuarioDaEmpresa, UsuarioEditado, UsuarioNovo, UsuarioResumo, VersaoDoDevKit,
   AcessosDoDesign, PapelDeAcessoAoDesign, ProjetoDeDesign, UsoDoDesign, VersaoDeDesign, Vitrine,
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
@@ -569,12 +569,15 @@ export function checkoutDoAsaas(forma: FormaDePagamento, codigo = 'c0ffee00c0ffe
   };
 }
 
+export const REENVIO_DA_COMPRA = 'Pedido recebido. O e-mail da compra sai de novo para o endereço informado nela, com um minuto de espera entre um envio e outro. Se ele não chegar, fale com o suporte.';
+
 /** A compra como o polling a vê (GET /api/pagamentos/compras/{codigo}). */
 export function compraNoAsaas(codigo: string, forma: FormaDePagamento, situacao: SituacaoDaCompra): Compra {
   return {
     codigo, situacao, forma, plano: 'pro', periodicidade: 'anual', valor: 790, criadaEm: '2026-12-18T12:00:00Z',
     pagaEm: situacao === 'paga' ? '2026-12-18T12:05:00Z' : null, vencimento: '2026-12-21', urlDaFatura: `https://sandbox.asaas.com/i/pay_${forma}`,
     pixCopiaECola: forma === 'pix' ? PIX_COPIA_E_COLA : null, boleto: null,
+    ...(situacao === 'paga' ? { acessoAte: '2027-12-18', ativacao: 'ativada', email: 'enviado' } as const : {}),
   };
 }
 
@@ -589,6 +592,15 @@ export const comprasDoAdminNoAsaas = (): CompraDoAdmin[] => [
     situacao: 'paga', cobranca: 'pay_boleto_2', criadaEm: '2026-12-17T12:00:00Z', pagaEm: '2026-12-17T15:00:00Z' },
 ];
 
+/** A recusa da API com o `codigo`, como o ProblemDetails dela. */
+export const recusa = (status: number, codigo: string, detail: string) => HttpResponse.json({ detail, codigo }, { status });
+
+/** A renovação pelo Pix como o link do e-mail a abre (POST /api/pagamentos/renovacao/abrir). */
+export const renovacaoAberta = (mudancas: Partial<RenovacaoDoPlano> = {}): RenovacaoDoPlano => ({
+  situacao: 'aberta', plano: 'pro', periodicidade: 'mensal', valor: 79, acessoAte: '2027-01-23', novoAcessoAte: '2027-02-23',
+  compra: 'd'.repeat(32), vencimento: '2027-01-23', pix: { qrCodeBase64: CAPTURA_PNG, copiaECola: PIX_COPIA_E_COLA, expiraEm: null }, ...mudancas,
+});
+
 export const handlersPadrao = [
   http.post(`${API}/api/auth/login`, async ({ request }) => {
     const { login, senha } = (await request.json()) as { login: string; senha: string };
@@ -596,6 +608,7 @@ export const handlersPadrao = [
     if (login === 'admin' && senha === 'inicial') return HttpResponse.json(tokenValido(true));
     if (login === 'gestor.a' && senha === 'certa') return HttpResponse.json(tokenDoGestor());
     if (login === 'ana.dev' && senha === 'certa') return HttpResponse.json(tokenDoDev());
+    if (login === 'bia.demo' && senha === 'certa') return HttpResponse.json(tokenDoDevBasico());
     return HttpResponse.json({ detail: 'Login ou senha inválidos.' }, { status: 401 });
   }),
   http.post(`${API}/api/auth/trocar-senha`, () => HttpResponse.json(tokenValido())),
@@ -721,6 +734,23 @@ export const handlersPadrao = [
   http.get(`${API}/api/versoes/:versao/download`, ({ request }) => {
     downloads.push(request.headers.get('Authorization'));
     if (!request.headers.get('Authorization')) return new HttpResponse(null, { status: 401 });
+    return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
+      headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-136.zip' },
+    });
+  }),
+  // assinaturas-e-leads: o link de download do e-mail. O token diz o caso; o padrão é o link que ainda vale.
+  http.post(`${API}/api/versoes/link`, ({ request }) => {
+    escritas.push({ metodo: 'POST', caminho: '/api/versoes/link', corpo: request.headers.get('Authorization') });
+    return HttpResponse.json({ mensagem: 'Enviamos o link de download para bia@demo.com. Ele vale 24 horas.', enviado: true }, { status: 202 });
+  }),
+  http.post(`${API}/api/versoes/link/:acao`, async ({ request, params }) => {
+    const corpo = (await request.json()) as { token: string };
+    escritas.push({ metodo: 'POST', caminho: `/api/versoes/link/${params.acao}`, corpo });
+    if (params.acao === 'reenviar') return HttpResponse.json({ mensagem: 'Se o link for do dev.kit, outro chega em instantes ao mesmo e-mail.' }, { status: 202 });
+    if (corpo.token === 'vencido') return recusa(410, 'link-vencido', 'Este link venceu.');
+    if (corpo.token === 'esgotado') return recusa(410, 'link-esgotado', 'O limite de downloads deste link acabou.');
+    if (corpo.token !== 'bom') return recusa(404, 'link-invalido', 'Este link não é válido.');
+    if (params.acao === 'abrir') return HttpResponse.json({ valeAte: '2026-12-24T03:36:00Z', downloadsRestantes: 5 });
     return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
       headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-136.zip' },
     });
@@ -907,8 +937,12 @@ export const handlersPadrao = [
   }),
   // (pagamento-asaas) Por padrão o gateway NÃO está configurado: o checkout é o simulado de antes. Os testes do Asaas trocam
   // estes handlers (servidor.use) pelos de handlersDoAsaas.
-  http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas: ['pix', 'boleto', 'cartao'], exigeDocumento: false })),
+  http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas: ['pix', 'cartao'], exigeDocumento: false })),
   http.get(`${API}/api/pagamentos/compras/:codigo`, () => HttpResponse.json({ detail: 'Compra não encontrada.' }, { status: 404 })),
+  http.post(`${API}/api/pagamentos/compras/:codigo/reenviar-email`, ({ request }) => {
+    escritas.push({ metodo: 'POST', caminho: new URL(request.url).pathname, corpo: null });
+    return HttpResponse.json({ mensagem: REENVIO_DA_COMPRA }, { status: 202 });
+  }),
   http.get(`${API}/api/admin/pagamentos`, () => HttpResponse.json(ambienteSimulado)),
   http.get(`${API}/api/admin/pagamentos/compras`, () => HttpResponse.json([])),
   http.get(`${API}/api/admin/pagamentos/chaves-pix`, () =>
