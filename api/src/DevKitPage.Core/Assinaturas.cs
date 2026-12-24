@@ -61,7 +61,10 @@ public sealed class FormaDaAssinatura
     /// <summary>Só os quatro últimos dígitos, quando o webhook os traz.</summary>
     public string FinalDoCartao { get; set; } = string.Empty;
 
-    /// <summary>O código da compra que contratou esta forma.</summary>
+    /// <summary>A bandeira do cartão, quando o webhook a traz (item 11).</summary>
+    public string BandeiraDoCartao { get; set; } = string.Empty;
+
+    /// <summary>O código da compra que contratou esta forma; no Pix que veio de uma troca, o da forma anterior.</summary>
     public string Compra { get; set; } = string.Empty;
 
     public DateTime InicioEmUtc { get; set; }
@@ -72,6 +75,16 @@ public sealed class FormaDaAssinatura
     /// ninguém ser cobrado em dobro. Nula quando não há nada a remover.
     /// </summary>
     public DateTime? RemocaoPedidaEmUtc { get; set; }
+
+    /// <summary>Quantas vezes a remoção já falhou, e a última recusa do Asaas: o que o admin vê da pendência.</summary>
+    public int TentativasDeRemocao { get; set; }
+
+    public string ErroDaRemocao { get; set; } = string.Empty;
+
+    /// <summary>
+    /// O período foi pago por outra forma, e a próxima cobrança deste cartão precisa ir para o fim novo: a rotina tenta até conseguir.
+    /// </summary>
+    public DateTime? AjustePedidoEmUtc { get; set; }
 }
 
 /// <summary>
@@ -235,17 +248,27 @@ public static class RegrasDaAssinatura
     /// A compra é da forma que renova a assinatura hoje: a que a contratou ou uma renovação dela. Falso para a que outra compra já
     /// substituiu — estorná-la devolve o período dela, e não cancela a assinatura que a pessoa escolheu depois.
     /// </summary>
-    /// <param name="contratadaEmUtc">Quando a compra que contratou a forma ativa foi paga.</param>
-    public static bool DaFormaAtiva(Assinatura assinatura, CompraDePagamento compra, DateTime? contratadaEmUtc)
+    /// <param name="contratadaEmUtc">Quando a compra que contratou a assinatura foi paga.</param>
+    /// <param name="trocadas">
+    /// As formas anteriores do mesmo contrato (<see cref="RegrasDaTroca.FormasTrocadas"/>): trocar a forma não é comprar de novo. A
+    /// cobrança que a antiga fez DEPOIS da troca é indevida, e estorná-la não cancela a assinatura.
+    /// </param>
+    public static bool DaFormaAtiva(
+        Assinatura assinatura, CompraDePagamento compra, DateTime? contratadaEmUtc, IReadOnlyCollection<FormaDaAssinatura>? trocadas = null)
     {
-        if (assinatura.FormaAtiva is not { } forma || forma.Forma != compra.Forma)
-            return false;
-        if (forma.Compra == compra.Codigo)
-            return true;
-        // No cartão, toda cobrança traz a assinatura do Asaas. O Pix não tem uma: vale a renovação paga depois do contrato.
-        return forma.AssinaturaExterna.Length > 0
-            ? forma.AssinaturaExterna == compra.AssinaturaExterna
-            : forma.Forma == FormasDePagamentoV1.Pix && compra.AssinaturaId == assinatura.Id && compra.PagaEmUtc >= contratadaEmUtc;
+        return assinatura.FormaAtiva is { } ativa && (Da(ativa) || trocadas?.Any(f => compra.PagaEmUtc <= f.FimEmUtc && Da(f)) == true);
+
+        bool Da(FormaDaAssinatura forma)
+        {
+            if (forma.Forma != compra.Forma)
+                return false;
+            if (forma.Compra == compra.Codigo)
+                return true;
+            // No cartão, toda cobrança traz a assinatura do Asaas. O Pix não tem uma: vale a renovação paga depois do contrato.
+            return forma.AssinaturaExterna.Length > 0
+                ? forma.AssinaturaExterna == compra.AssinaturaExterna
+                : forma.Forma == FormasDePagamentoV1.Pix && compra.AssinaturaId == assinatura.Id && compra.PagaEmUtc >= contratadaEmUtc;
+        }
     }
 
     /// <summary>O código e a mensagem de cada recusa do link de renovação.</summary>
@@ -265,8 +288,8 @@ public static class RegrasDaAssinatura
 }
 
 /// <summary>
-/// A assinatura pelo lado de quem assina (assinaturas-e-leads, item 3): cancelar e renovar a PRÓPRIA, abrir o link do e-mail, e a
-/// rotina que avisa, vence e limpa o que ficou no Asaas. O webhook, que cria e estende a assinatura, está em <see cref="IPagamentos"/>.
+/// A assinatura pelo lado de quem assina (assinaturas-e-leads, item 3): cancelar, renovar e trocar a forma (item 11) da PRÓPRIA, abrir
+/// o link do e-mail, e a rotina que avisa, vence e limpa o que ficou no Asaas. O webhook, que cria e estende a assinatura, está em <see cref="IPagamentos"/>.
 /// </summary>
 public interface IAssinaturas
 {
@@ -282,6 +305,31 @@ public interface IAssinaturas
     /// <summary>A mesma cobrança, pelo token do e-mail e sem login.</summary>
     Task<(ResultadoDoGateway<RenovacaoDoPlanoV1>? Resultado, RecusaDaRenovacaoDoPlano Recusa)> AbrirAsync(string? token, CancellationToken ct);
 
-    /// <summary>Uma volta da rotina: os avisos do Pix, as assinaturas que venceram e as remoções pendentes no Asaas. Devolve quantos avisos pediu.</summary>
+    /// <summary>
+    /// Troca a forma de pagamento sem cobrar na hora. Para o Pix, encerra antes a assinatura do cartão no Asaas: se ele falhar, o
+    /// cartão continua. Para o cartão, abre a página do Asaas, e a forma antiga vale até o webhook confirmar o cartão novo. Pedir
+    /// outra troca encerra a anterior.
+    /// </summary>
+    Task<ResultadoDoGateway<AssinaturaDaContaV1>> TrocarAsync(int usuarioId, string? forma, CancellationToken ct);
+
+    /// <summary>A última troca do usuário, em qualquer situação: é o que o site consulta na volta da página do cartão.</summary>
+    Task<ResultadoDoGateway<TrocaDaFormaV1>> TrocaAsync(int usuarioId, CancellationToken ct);
+
+    /// <summary>Desiste da troca aberta, e a forma atual continua. Sem troca aberta, não faz nada.</summary>
+    Task<ResultadoDoGateway<AssinaturaDaContaV1>> DesistirDaTrocaAsync(int usuarioId, CancellationToken ct);
+
+    /// <summary>
+    /// O que uma assinatura tem a fazer no Asaas depois de um evento ou de uma troca, sem esperar a rotina. Nunca lança: o que falhar
+    /// fica para ela.
+    /// </summary>
+    Task AcompanharAsync(long assinaturaId);
+
+    /// <summary>As pendências no Asaas e as últimas trocas, para o admin.</summary>
+    Task<TrocasDoAdminV1> TrocasAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Uma volta da rotina: os avisos do Pix, as assinaturas que venceram, as trocas em andamento e as pendências no Asaas. Devolve
+    /// quantos avisos pediu.
+    /// </summary>
     Task<int> ProcessarAsync(CancellationToken ct);
 }

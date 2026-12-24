@@ -191,7 +191,8 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 - o acesso vai até o fim do período pago, **sem a tolerância** (não há atraso a esperar). Depois, a renovação da licença responde 402;
 - ficam gravados quando, por quem e o motivo opcional, e sai um e-mail com a data final;
 - a assinatura removida no painel do Asaas (`SUBSCRIPTION_DELETED` ou `SUBSCRIPTION_INACTIVATED`) marca o mesmo cancelamento aqui;
-- quem assina de novo e troca de forma tem a assinatura anterior do cartão removida no Asaas pela rotina, que tenta até conseguir.
+- quem assina de novo e troca de forma tem a assinatura anterior do cartão removida no Asaas pela rotina, que tenta até conseguir;
+- a troca da forma em andamento (seção seguinte) é encerrada, e a página do cartão dela, fechada.
 
 **A confirmar no sandbox** (a documentação não diz, ou se contradiz; nada disto foi testado contra o Asaas real no item 3):
 
@@ -200,6 +201,53 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 - se o `customer` é aceito no checkout (está no guia, e não no schema da referência) e se o item pode ir sem `imageBase64`;
 - se o `notificationDisabled` cala todos os e-mails do Asaas, inclusive os da assinatura no cartão;
 - qual evento chega quando o cartão é recusado na renovação. O `PAYMENT_OVERDUE` é o documentado.
+
+### A troca da forma de pagamento (assinaturas-e-leads, item 11)
+
+O assinante troca o cartão pelo Pix, o Pix pelo cartão ou um cartão por outro. **Nada é cobrado na troca**, e o plano, o valor contratado,
+a periodicidade e o fim do período pago não mudam. Há sempre uma forma só valendo. O `PUT /v3/subscriptions/{id}/creditCard` **não é
+usado**: ele exigiria os dados do cartão, ou um token dele, na nossa API.
+
+**Para o Pix**, primeiro `DELETE /v3/subscriptions/{id}`, que leva junto as cobranças pendentes e vencidas. Só depois o Pix é gravado:
+
+- se o Asaas falhar, o cartão continua e a resposta é 502 com o motivo. Se ele removeu e a resposta se perdeu, o `SUBSCRIPTION_DELETED`
+  que chegar em até um dia **conclui a troca**, em vez de cancelar a assinatura;
+- a renovação segue pelos avisos por e-mail. Faltando menos de 5 dias, ou em atraso, o aviso que cabe sai na hora.
+
+**Para o cartão**, uma página nova do Asaas Checkout, com o valor contratado e o `nextDueDate` no fim do período pago. A forma antiga vale
+até o webhook confirmar o cartão novo:
+
+- a página concluída (`CHECKOUT_PAID`) ou uma cobrança paga do cartão novo conclui. O que só diz que ele foi criado
+  (`SUBSCRIPTION_CREATED`, `PAYMENT_CREATED`) espera um desses, porque o cartão ainda pode ser recusado. Se nenhum vier em 10 minutos, e
+  sem recusa, a rotina conclui: a documentação não garante o `CHECKOUT_PAID` com a data futura. Os eventos seguintes só completam o que
+  falta, e os repetidos não mudam nada;
+- **recusado antes de valer, o cartão novo não muda nada**: a troca termina como `recusada`, e a assinatura nova sai do Asaas, em qualquer
+  ordem dos eventos. A recusa que chegar depois de ele valer é a de uma renovação: o e-mail do cartão recusado sai, e dá para trocar de novo;
+- com o cartão já informado (qualquer um dos eventos acima), desistir ou pedir outra troca responde 409 até a decisão;
+- concluída, a cobrança Pix em aberto é removida e os avisos param, ou o cartão antigo sai do Asaas. **Se a remoção falhar**, a rotina
+  repete a cada volta, e a pendência aparece em `GET /api/admin/pagamentos/trocas`, com as tentativas e o último erro;
+- a página expirada, cancelada ou largada não muda nada. Um cartão contratado numa página que já não vale é removido do Asaas;
+- **em atraso**, a primeira cobrança é hoje: o cartão novo paga o período em aberto, e a troca só se conclui com o pagamento. Recusado, a
+  forma antiga continua (`recusada`);
+- **o período pago com a página aberta** (o Pix que estava em aberto, por exemplo) soma, e a página é refeita com a data nova, na mesma
+  troca. Se o pagamento chega depois de o cartão novo valer, a próxima cobrança dele vai para o fim novo: a cobrança já gerada fora do dia
+  — a vencer ou vencida — é removida (`DELETE /v3/payments/{id}`) e o `nextDueDate`, alterado (`PUT /v3/subscriptions/{id}`, só com ele).
+  Também é repetido até conseguir.
+
+**O que é recusado**: a assinatura cancelada, a compra avulsa e a conta de teste (é preciso assinar de novo) e a cobrança do cartão em
+processamento, conferida em `GET /v3/payments?subscription=` — em análise de risco, com o vencimento de hoje e sem recusa, ou paga no Asaas
+sem que o aviso tenha chegado. Uma troca por vez: pedir outra encerra a anterior.
+
+**O registro**: `TrocasDeForma` guarda quem pediu, de qual para qual, quando e como terminou, e sai um e-mail quando a troca se conclui. Do
+cartão ficam só a bandeira e o final, quando o webhook os traz.
+
+**A confirmar no sandbox** (não havia chave do sandbox no item 11, e a documentação não diz; nada disto foi testado contra o Asaas real):
+
+- se a página com o `nextDueDate` no futuro cobra algo na hora. A referência diz que é a data da primeira cobrança. Se cobrar, o valor
+  soma um período, e a próxima cobrança é acertada para o fim dele;
+- qual evento chega nesse caso, e em que ordem: por isso o prazo de 10 minutos para o cartão que só se sabe criado;
+- se `POST /v3/checkouts/{id}/cancel` recusa a página já paga. A recusa definitiva não é repetida;
+- se o `PUT /v3/subscriptions/{id}` aceita antecipar o `nextDueDate`, que só acontece quando o cartão novo paga o atraso.
 
 ### A fila do controle remoto do Pro comprado (assinaturas-e-leads, item 10)
 
@@ -232,6 +280,9 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 | Cliente no checkout | `customer` | https://docs.asaas.com/docs/how-to-provide-customer-data |
 | Consultar a assinatura | `GET /v3/subscriptions/{id}` | https://docs.asaas.com/reference/retrieve-a-single-subscription |
 | Cancelar a assinatura | `DELETE /v3/subscriptions/{id}` | https://docs.asaas.com/reference/remove-subscription |
+| Mudar o dia da próxima cobrança | `PUT /v3/subscriptions/{id}` (`nextDueDate`) | https://docs.asaas.com/reference/update-existing-subscription |
+| Cobranças de uma assinatura | `GET /v3/payments?subscription=` | https://docs.asaas.com/reference/list-payments |
+| Fechar a página do cartão | `POST /v3/checkouts/{id}/cancel` | https://docs.asaas.com/reference/cancel-a-checkout |
 | Webhook das cobranças (`subscription`, recusas do cartão) | `PAYMENT_*` | https://docs.asaas.com/docs/payment-events |
 | Webhook das assinaturas | `SUBSCRIPTION_*` | https://docs.asaas.com/docs/subscription-events |
 | Webhook do checkout | `CHECKOUT_*` | https://docs.asaas.com/docs/checkout-events |
@@ -311,11 +362,43 @@ Recusas:
 
 ```json
 { "situacao": "ativa", "plano": "pro", "periodicidade": "mensal", "valor": 49.90, "forma": "pix", "acessoAte": "2027-01-23T23:59:59Z",
-  "proximaCobranca": "2027-01-23", "finalDoCartao": null, "canceladaEm": null, "cobrancaEnviadaEm": "...", "proximoAvisoEm": "2027-01-23" }
+  "proximaCobranca": "2027-01-23", "finalDoCartao": null, "canceladaEm": null, "cobrancaEnviadaEm": "...", "proximoAvisoEm": "2027-01-23",
+  "bandeiraDoCartao": null, "troca": null }
 ```
 
 Nulo em quem não tem assinatura. `situacao` é `ativa`, `vencida` ou `cancelada`, e `acessoAte` é o fim do período pago, sem a tolerância.
-`proximaCobranca` é nula na cancelada e na vencida. `finalDoCartao` só vem quando o Asaas o informa.
+`proximaCobranca` é nula na cancelada e na vencida. `finalDoCartao` e `bandeiraDoCartao` só vêm quando o Asaas os informa. `troca` é a
+troca da forma **em andamento** (o formato da seção seguinte), e nula quando não há; enquanto ela durar, `forma` é a antiga.
+
+### `POST /api/conta/assinatura/troca`, `GET` da mesma rota e `POST /api/conta/assinatura/troca/desistir` (com login)
+
+O pedido é `{ "forma": "pix" | "cartao" }`. Responde **200** com a assinatura (o formato de `GET /api/conta`): para o Pix, já com a `forma`
+nova; para o cartão, com a `troca` aberta e a página do Asaas em `troca.url`:
+
+```json
+{ "situacao": "aberta", "de": "pix", "para": "cartao", "valor": 49.90, "iniciadaEm": "...", "primeiraCobranca": "2027-01-23",
+  "url": "https://sandbox.asaas.com/checkoutSession/show?id=...", "expiraEm": "...", "encerradaEm": null }
+```
+
+- O `GET` devolve a **última** troca, neste formato e em qualquer situação: `aberta`, `concluida`, `desistida`, `expirada`, `recusada`,
+  `substituida` ou `falhou`. É o que a tela consulta na volta da página.
+- O Asaas devolve o assinante a `/conta?troca=confirmando`, `cancelada` ou `expirada`. `confirmando` não quer dizer concluída: quem conclui é o webhook.
+- `url` é nula depois que o cartão foi digitado (falta o resultado da cobrança) e enquanto a página é refeita.
+- Desistir responde **200** com a assinatura, e sem troca aberta não faz nada.
+- As rotas não recebem número de assinatura nem dado de cartão: a assinatura é sempre a de quem está logado.
+
+| Status | Código | Quando |
+|---|---|---|
+| 400 | `forma-desabilitada` | Forma ausente, desconhecida ou desabilitada; o `boleto`, sempre |
+| 404 | `sem-assinatura` | Conta de teste ou compra avulsa: é preciso assinar |
+| 404 | `sem-troca` | Só no `GET`: nunca houve uma troca |
+| 409 | `mesma-forma` | Já renova pelo Pix (de um cartão para outro, pode) |
+| 409 | `assinatura-cancelada` | É preciso assinar de novo |
+| 409 | `cobranca-em-processamento` | Há uma cobrança no cartão sem resultado. Vale também para desistir |
+| 409 | `assinatura-em-confirmacao` | O Asaas ainda não informou a assinatura do cartão, ou a troca para o Pix está sendo confirmada |
+| 409 | — | O acesso está suspenso pelo admin, ou a assinatura mudou durante o pedido |
+| 502 | `gateway-indisponivel` | O Asaas não confirmou: **a forma não foi trocada**, e a mensagem diz o motivo |
+| 503 | `gateway-nao-configurado` | Sem a chave do Asaas, ou o cartão sem o `Conta:UrlDoSite` |
 
 ### `POST /api/conta/assinatura/cancelar` (com login)
 
@@ -361,6 +444,7 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 | `GET /api/admin/pagamentos/chaves-pix` | `{ chaves: [{ id, chave, tipo, situacao, criadaEm }] }`, com `situacao` igual ao status do Asaas: `ACTIVE`, `AWAITING_ACTIVATION`... |
 | `POST /api/admin/pagamentos/chaves-pix` | A chave EVP criada (`ChavePixV1`) |
 | `GET /api/admin/pagamentos/compras` | As últimas 100 compras (`CompraDoAdminV1`: código, e-mail, nome, plano, periodicidade, valor, forma, situação, cobrança, datas e `ativacao`: `ativada`, `sem-ativacao` ou nula na não paga e na anterior ao campo) |
+| `GET /api/admin/pagamentos/trocas` | `{ pendencias: [{ tipo, usuario, externo, desde, tentativas, erro }], trocas: [{ id, usuario, pedidaPor, de, para, situacao, iniciadaEm, encerradaEm }] }`: o que falta fazer no Asaas (`encerrar-cartao`, `acertar-data`, `remover-pix`, `fechar-pagina`), do mais antigo, e as últimas 100 trocas |
 | `POST /api/admin/pagamentos/compras/{codigo}/simular` | `{ compra, cobranca, situacaoNoGateway }`. Só no sandbox; em produção, **409** `apenas-sandbox` |
 
 Sem a chave configurada, as chaves Pix e a simulação respondem **503** `gateway-nao-configurado`. Quando o Asaas recusa

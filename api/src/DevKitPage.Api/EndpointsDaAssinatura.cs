@@ -27,6 +27,24 @@ public static class EndpointsDaAssinatura
                 ? EndpointsDosPagamentos.Resultado(await assinaturas.RenovarAsync(id, ct))
                 : Results.Unauthorized()).RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
+        // A troca da forma de pagamento (item 11): para o cartão, a resposta traz a página do Asaas; para o Pix, já volta trocada.
+        grupo.MapPost("/troca", async (PedidoDeTrocaV1? pedido, ClaimsPrincipal quem, IAssinaturas assinaturas, CancellationToken ct)
+            => Seguranca.UsuarioId(quem) is { } id
+                ? EndpointsDosPagamentos.Resultado(await assinaturas.TrocarAsync(id, pedido?.Forma, ct))
+                : Results.Unauthorized()).RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
+
+        // Sem a política da conta: a volta da página do cartão consulta até o Asaas confirmar.
+        grupo.MapGet("/troca", async (ClaimsPrincipal quem, IAssinaturas assinaturas, CancellationToken ct)
+            => Seguranca.UsuarioId(quem) is { } id
+                ? EndpointsDosPagamentos.Resultado(await assinaturas.TrocaAsync(id, ct))
+                : Results.Unauthorized());
+
+        // Repetir, ou desistir sem troca aberta, é inofensivo.
+        grupo.MapPost("/troca/desistir", async (ClaimsPrincipal quem, IAssinaturas assinaturas, CancellationToken ct)
+            => Seguranca.UsuarioId(quem) is { } id
+                ? EndpointsDosPagamentos.Resultado(await assinaturas.DesistirDaTrocaAsync(id, ct))
+                : Results.Unauthorized()).RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
+
         // Sem login: o token do e-mail vai no CORPO de um POST. O leitor de e-mail que segue o link não gera cobrança, e o endereço
         // que chega ao log não leva o token.
         app.MapPost("/api/pagamentos/renovacao/abrir", async (TokenDaRenovacaoV1? pedido, IAssinaturas assinaturas, CancellationToken ct) =>

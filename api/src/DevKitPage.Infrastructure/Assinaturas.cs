@@ -57,7 +57,9 @@ internal static class DadosDaAssinatura
             situacao == SituacoesDaAssinaturaV1.Ativa && assinatura.PeriodoAteUtc is { } vence ? DateOnly.FromDateTime(vence) : null,
             forma.FinalDoCartao.Length > 0 ? forma.FinalDoCartao : null,
             assinatura.CanceladaEmUtc is { } cancelada ? DevKitPageDb.Utc(cancelada) : null,
-            enviada is { } em ? DevKitPageDb.Utc(em) : null, proximo);
+            enviada is { } em ? DevKitPageDb.Utc(em) : null, proximo,
+            forma.BandeiraDoCartao.Length > 0 ? forma.BandeiraDoCartao : null,
+            assinatura.Situacao == SituacoesDaAssinaturaV1.Cancelada ? null : await DadosDaTroca.AbertaAsync(db, assinatura, agora.UtcDateTime, ct));
     }
 }
 
@@ -100,11 +102,12 @@ internal static class CobrancaPix
 
 /// <summary>
 /// A assinatura pelo lado de quem assina e a rotina da renovação (assinaturas-e-leads, item 3 — docs/pagamentos-asaas.md). O estado
-/// fica todo no banco: a API que cai no meio retoma na volta seguinte, e o que falta remover no Asaas é tentado até sair.
+/// fica todo no banco: a API que cai no meio retoma na volta seguinte, e o que falta remover no Asaas é tentado até sair. A troca da
+/// forma de pagamento está em <c>TrocasDaForma.cs</c>.
 /// </summary>
-public sealed class Assinaturas(
+public sealed partial class Assinaturas(
     DevKitPageDb db, IGatewayAsaas asaas, IEnviosDeEmail envios, TimeProvider relogio, IOptions<OpcoesDaRenovacao> renovacao, IOptions<OpcoesDeLicenca> licencas,
-    IOptions<OpcoesDoAsaas> opcoesDoAsaas, ILogger<Assinaturas> log, IRegistroDeLeads leads) : IAssinaturas
+    IOptions<OpcoesDoAsaas> opcoesDoAsaas, IOptions<OpcoesDaConta> conta, ILogger<Assinaturas> log, IRegistroDeLeads leads) : IAssinaturas
 {
     /// <summary>Quantas remoções no Asaas uma volta da rotina tenta: o resto fica para a próxima.</summary>
     private const int Lote = 50;
@@ -148,11 +151,14 @@ public sealed class Assinaturas(
             var agora = Agora;
             // As compras antes da conta, na ordem do webhook: a ordem trocada dos dois travaria um no outro.
             await DadosDaAssinatura.EncerrarCobrancasAsync(db, lida.Id, 0, agora, ct);
+            await DadosDaTroca.FecharPaginasAsync(db, lida.Id, agora, ct);
             await DadosDaAssinatura.RevogarLinksAsync(db, lida.Id, agora, ct);
             await DadosDaAssinatura.TrancarContaAsync(db, usuarioId, ct);
             var assinatura = await db.Assinaturas.Include(a => a.Formas).Include(a => a.Usuario!.Empresa).SingleAsync(a => a.Id == lida.Id, ct);
             var usuario = assinatura.Usuario!;
-            if (assinatura.FormaAtiva?.Id != forma.Id)
+            // O aviso do Asaas sobre a remoção acima pode ter concluído uma troca para o Pix: quem pediu o cancelamento continua querendo-o.
+            var ativa = assinatura.FormaAtiva?.Id;
+            if (ativa != forma.Id && !await db.TrocasDeForma.AnyAsync(t => t.DaFormaId == forma.Id && t.ParaFormaId == ativa && t.Para == FormasDePagamentoV1.Pix, ct))
                 return Falha<AssinaturaDaContaV1>(FalhaNoGateway.Conflito, "A sua assinatura acabou de mudar. Atualize a página e confira antes de cancelar.");
 
             // O aviso do Asaas sobre a remoção acima pode ter chegado primeiro: ele já mandou o e-mail, e falta dizer quem cancelou.
@@ -164,6 +170,7 @@ public sealed class Assinaturas(
                     envio = envios.Registrar(usuario, TiposDeEmailV1.Cancelamento);
             }
 
+            await DadosDaTroca.EncerrarAsync(db, lida.Id, SituacoesDaTrocaV1.Substituida, agora, ct);
             await db.SaveChangesAsync(ct);
             await transacao.CommitAsync(ct);
         }
@@ -174,6 +181,7 @@ public sealed class Assinaturas(
             await envios.EntregarAsync(envio);
         // A cobrança Pix em aberto sai agora; se o Asaas falhar, a rotina tenta de novo — o cancelamento não depende dela.
         await RemoverCobrancasAsync(lida.Id, ct);
+        await RemoverAssinaturasAsync(lida.Id, ct);
         return await ResumoAsync(usuarioId, ct);
     }
 
@@ -331,7 +339,7 @@ public sealed class Assinaturas(
 
     public async Task<int> ProcessarAsync(CancellationToken ct)
     {
-        var avisos = await AvisarAsync(ct);
+        var avisos = await AvisarAsync(null, ct);
 
         var corte = Agora.AddDays(-Math.Max(0, Tolerancia));
         var vencidas = await db.Assinaturas.Where(a => a.Situacao == SituacoesDaAssinaturaV1.Ativa && a.PeriodoAteUtc != null && a.PeriodoAteUtc <= corte)
@@ -339,12 +347,7 @@ public sealed class Assinaturas(
         if (vencidas > 0)
             log.LogInformation("{Quantas} assinatura(s) venceram sem pagamento.", vencidas);
 
-        if (opcoesDoAsaas.Value.Configurado)
-        {
-            await RemoverAssinaturasAsync(ct);
-            await RemoverCobrancasAsync(null, ct);
-        }
-
+        await LimparNoAsaasAsync(null, ct);
         return avisos;
     }
 
@@ -352,13 +355,13 @@ public sealed class Assinaturas(
     /// Os avisos do Pix que cabem agora. O aviso é gravado com o pedido do e-mail, na mesma transação e com um índice único por
     /// período: reiniciar a API não repete, e cair depois de gravar não perde — o reenvio dos e-mails o entrega.
     /// </summary>
-    private async Task<int> AvisarAsync(CancellationToken ct)
+    private async Task<int> AvisarAsync(long? assinaturaId, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow();
         var dias = Math.Max(0, renovacao.Value.DiasDoAviso);
         var limite = agora.UtcDateTime.AddDays(dias + 1);
         var perto = await db.Assinaturas.AsNoTracking()
-            .Where(a => a.Situacao == SituacoesDaAssinaturaV1.Ativa && a.PeriodoAteUtc != null && a.PeriodoAteUtc <= limite
+            .Where(a => (assinaturaId == null || a.Id == assinaturaId) && a.Situacao == SituacoesDaAssinaturaV1.Ativa && a.PeriodoAteUtc != null && a.PeriodoAteUtc <= limite
                 && a.Formas.Any(f => f.FimEmUtc == null && f.Forma == FormasDePagamentoV1.Pix)
                 && !a.Usuario!.BloqueadoPeloAdmin && a.Usuario.LicencaRevogadaEmUtc == null)
             .OrderBy(a => a.PeriodoAteUtc).Select(a => new { a.Id, a.UsuarioId, Fim = a.PeriodoAteUtc!.Value }).ToListAsync(ct);
@@ -408,27 +411,36 @@ public sealed class Assinaturas(
         return true;
     }
 
-    /// <summary>As assinaturas do cartão que foram trocadas ou estornadas: enquanto existirem no Asaas, ele cobra. Tenta até conseguir.</summary>
-    private async Task RemoverAssinaturasAsync(CancellationToken ct)
+    /// <summary>
+    /// As assinaturas do cartão que foram trocadas ou estornadas: enquanto existirem no Asaas, ele cobra. Tenta até conseguir, e as que
+    /// mais falharam ficam por último, para não segurar as outras.
+    /// </summary>
+    private async Task RemoverAssinaturasAsync(long? assinaturaId, CancellationToken ct)
     {
-        foreach (var forma in await db.FormasDaAssinatura.AsNoTracking().Where(f => f.RemocaoPedidaEmUtc != null && f.AssinaturaExterna != string.Empty)
-            .OrderBy(f => f.RemocaoPedidaEmUtc).Take(Lote).ToListAsync(ct))
+        foreach (var forma in await db.FormasDaAssinatura.AsNoTracking()
+            .Where(f => f.RemocaoPedidaEmUtc != null && f.AssinaturaExterna != string.Empty && (assinaturaId == null || f.AssinaturaId == assinaturaId))
+            .OrderBy(f => f.TentativasDeRemocao).ThenBy(f => f.RemocaoPedidaEmUtc).Take(Lote).ToListAsync(ct))
         {
             try
             {
                 await asaas.RemoverAssinaturaAsync(forma.AssinaturaExterna, ct);
-                await db.FormasDaAssinatura.Where(f => f.Id == forma.Id).ExecuteUpdateAsync(s => s.SetProperty(f => f.RemocaoPedidaEmUtc, (DateTime?)null), ct);
+                await db.FormasDaAssinatura.Where(f => f.Id == forma.Id).ExecuteUpdateAsync(
+                    s => s.SetProperty(f => f.RemocaoPedidaEmUtc, (DateTime?)null).SetProperty(f => f.TentativasDeRemocao, 0).SetProperty(f => f.ErroDaRemocao, string.Empty), ct);
                 log.LogInformation("Assinatura {Externa} removida no Asaas.", forma.AssinaturaExterna);
             }
             catch (ErroDoAsaas ex)
             {
+                await GuardarErroAsync(forma.Id, ex, ct);
                 log.LogError("A assinatura {Externa} ainda não foi removida no Asaas ({Status}): {Mensagem} Ela pode cobrar em dobro; nova tentativa na próxima volta.",
                     forma.AssinaturaExterna, ex.Status, ex.Message);
             }
         }
     }
 
-    /// <summary>As cobranças Pix de renovação que não valem mais (de uma assinatura, ou todas): saem do Asaas, e a compra fica cancelada.</summary>
+    /// <summary>
+    /// As cobranças Pix de renovação e as páginas do cartão que não valem mais (de uma assinatura, ou todas): saem do Asaas, e a compra
+    /// fica cancelada.
+    /// </summary>
     private async Task RemoverCobrancasAsync(long? assinaturaId, CancellationToken ct)
     {
         foreach (var compra in await db.ComprasDePagamento.AsNoTracking()
@@ -436,6 +448,14 @@ public sealed class Assinaturas(
         {
             try
             {
+                if (compra is { TrocaId: not null, CobrancaExterna.Length: 0 })
+                {
+                    if (compra.CheckoutExterno.Length > 0)
+                        await asaas.CancelarCheckoutAsync(compra.CheckoutExterno, ct);
+                    await CancelarCompraAsync(compra.Id, ct);
+                    continue;
+                }
+
                 // Sem o id, a API pode ter caído entre criar a cobrança e gravá-la: o código da compra a encontra.
                 var cobranca = compra.CobrancaExterna.Length > 0 ? compra.CobrancaExterna : (await asaas.CobrancaPorReferenciaAsync(compra.Codigo, ct))?.Id;
                 if (cobranca is not null)
@@ -454,10 +474,15 @@ public sealed class Assinaturas(
                 continue;
             }
 
-            await db.ComprasDePagamento.Where(c => c.Id == compra.Id && (c.Situacao == SituacoesDaCompraV1.Pendente || c.Situacao == SituacoesDaCompraV1.Vencida))
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Situacao, SituacoesDaCompraV1.Cancelada).SetProperty(c => c.AtualizadaEmUtc, Agora), ct);
-            await db.ComprasDePagamento.Where(c => c.Id == compra.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.RemocaoPedidaEmUtc, (DateTime?)null), ct);
+            await CancelarCompraAsync(compra.Id, ct);
         }
+    }
+
+    private async Task CancelarCompraAsync(long compraId, CancellationToken ct)
+    {
+        await db.ComprasDePagamento.Where(c => c.Id == compraId && (c.Situacao == SituacoesDaCompraV1.Pendente || c.Situacao == SituacoesDaCompraV1.Vencida))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Situacao, SituacoesDaCompraV1.Cancelada).SetProperty(c => c.AtualizadaEmUtc, Agora), ct);
+        await db.ComprasDePagamento.Where(c => c.Id == compraId).ExecuteUpdateAsync(s => s.SetProperty(c => c.RemocaoPedidaEmUtc, (DateTime?)null), ct);
     }
 
     private async Task<ResultadoDoGateway<AssinaturaDaContaV1>> ResumoAsync(int usuarioId, CancellationToken ct)
