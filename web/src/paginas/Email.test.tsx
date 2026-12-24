@@ -126,16 +126,21 @@ describe('Admin > E-mail (assinaturas-e-leads, item 8)', { timeout: 30_000 }, ()
     await waitFor(() => expect(pedidas.at(-1)).toEqual({ situacao: 'falhou', pagina: '1', tamanho: '20' }));
   });
 
-  it('carregando e erro, com o tentar de novo', async () => {
+  it('carregando e erro, com o tentar de novo, sem dizer que não há falhas antes de ler os envios', async () => {
     let falhar = true;
     servidor.use(http.get(`${API}/api/admin/email`, () => (falhar ? HttpResponse.json({ detail: 'O banco não respondeu.' }, { status: 500 }) : HttpResponse.json(estadoDoEmail()))));
     renderizar('/email', tokenValido());
     expect(cartao('Últimos envios').getByRole('status')).toHaveTextContent('Carregando os envios…');
+    expect(cartao('Últimos envios').queryByText(/de atenção/)).not.toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('O banco não respondeu.');
+    expect(cartao('Últimos envios').queryByText(/de atenção/)).not.toBeInTheDocument();
+    expect(cartao('Configuração').getByText('Não foi possível ler a configuração.')).toBeInTheDocument();
+    expect(cartao('Últimos envios').getByText('Não foi possível ler os envios.')).toBeInTheDocument();
     expect(cartao('Teste de envio').getByRole('button', { name: 'Enviar e-mail de teste' })).toBeDisabled();
     falhar = false;
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await cartao('Últimos envios').findByText('diego@example.com')).toBeInTheDocument();
+    expect(cartao('Últimos envios').getByText(/^1 falha precisa de atenção/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -56,7 +56,7 @@
   .tabela.tabela-dos-leads td.etapa-na-lista { position: absolute; top: 0; right: 0; }
   .tabela-do-cartao.tabela-dos-leads tbody tr:hover td.etapa-na-lista, .tabela-do-cartao.tabela-dos-leads tr.linha-selecionada td.etapa-na-lista { background: transparent; }
   .celula-do-lead .nome-e-login { display: flex; gap: 6px; }
-  .nome-do-lead { max-width: calc(100% - 150px); font-size: 0.95rem; }
-  .celula-do-lead .nome-e-login small { font-size: 0.8rem; }
+  .nome-do-lead { max-width: calc(100% - 150px); font-size: 1rem; line-height: 1.6; }
+  .celula-do-lead .nome-e-login small { font-size: 0.83rem; line-height: 1.55; }
   .nome-e-login .resumo-no-celular { display: block; }
 }

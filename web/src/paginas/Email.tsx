@@ -130,7 +130,8 @@ export function Email() {
 
   const configuracao = estado?.configuracao;
   const envios = estado?.envios;
-  const falhas = estado?.falhasSemNovaTentativa ?? 0;
+  // Sem a leitura (carregando ou com erro) não se sabe quantas são: a frase das falhas só aparece com ela.
+  const falhas = estado?.falhasSemNovaTentativa;
   const totalDePaginas = envios ? Math.max(1, Math.ceil(envios.total / envios.tamanho)) : 1;
   // Sem usuário e senha o envio ainda pode estar pronto (o servidor sem autenticação): aí a falta não é um alerta.
   const parte = (rotulo: string, pronta: boolean, plural = false) => (
@@ -157,7 +158,9 @@ export function Email() {
               <h2 id="titulo-configuracao">Configuração</h2>
               {configuracao && <Selo variante={configuracao.pronta ? 'sucesso' : 'marca'} ponto>{configuracao.pronta ? 'Pronta para enviar' : 'Não envia'}</Selo>}
             </header>
-            {!configuracao ? (!erro && <p className="carregando" role="status">Carregando…</p>) : (
+            {!configuracao ? (
+              erro ? <p className="pagamentos-nota">Não foi possível ler a configuração.</p> : <p className="carregando" role="status">Carregando…</p>
+            ) : (
               <>
                 <dl className="dados-do-ambiente dados-do-email">
                   {parte('Servidor SMTP', configuracao.servidor)}
@@ -201,9 +204,11 @@ export function Email() {
           <header className="pagamentos-tabela-topo">
             <div>
               <h2 id="titulo-envios">Últimos envios</h2>
-              <p className="pagamentos-nota">
-                {falhas === 0 ? 'Nenhuma falha precisa de atenção.' : `${falhas} ${falhas === 1 ? 'falha precisa' : 'falhas precisam'} de atenção. Reenviar gera um link novo.`}
-              </p>
+              {falhas !== undefined && (
+                <p className="pagamentos-nota">
+                  {falhas === 0 ? 'Nenhuma falha precisa de atenção.' : `${falhas} ${falhas === 1 ? 'falha precisa' : 'falhas precisam'} de atenção. Reenviar gera um link novo.`}
+                </p>
+              )}
             </div>
             <select aria-label="Filtrar por situação" value={situacao} onChange={(e) => { setPagina(1); setSituacao(e.target.value as SituacaoDoEnvio | ''); }}>
               <option value="">Todas as situações</option>
@@ -215,7 +220,7 @@ export function Email() {
           {aviso && <p className="aviso sucesso aviso-do-email" role="status">{aviso}</p>}
           {erroDoReenvio && <p className="erro aviso-do-email" role="alert">{erroDoReenvio}</p>}
           {!envios ? (
-            !erro && <p className="carregando" role="status">Carregando os envios…</p>
+            erro ? <p className="vazio">Não foi possível ler os envios.</p> : <p className="carregando" role="status">Carregando os envios…</p>
           ) : envios.total === 0 ? (
             <p className="vazio">{situacao ? 'Nenhum envio nesta situação.' : 'Nenhum e-mail enviado ainda.'}</p>
           ) : (
