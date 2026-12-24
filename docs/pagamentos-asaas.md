@@ -133,6 +133,10 @@ sem `id` e `event`, recebe **400**.
   `Usuarios.ProPagoAteUtc`, o fim do Pro comprado.
 - **Básico comprado com o Pro**: com o Pro comprado no prazo, ele vale até o fim e o Básico pago começa depois; com o Pro
   vencido, o Básico vale na hora. O Pro **dado pelo admin** não vence nem é rebaixado por compra.
+- **Pro dado pelo admin sobre um Pro comprado** (`PUT /api/usuarios/{id}/plano`, ou o clique no Pro na aba Planos, com confirmação):
+  o Pro deixa de ter prazo (`proPagoAte` nulo) e nenhuma compra posterior lhe põe outro. `PagoAteUtc`, as compras e a assinatura não
+  mudam: **a cobrança no Asaas continua** até alguém cancelar a assinatura, e a licença do dev.kit segue o período pago ou a validade
+  que o admin definir. Voltar ao período pago não é automático.
 - **Pro comprado com Básico no prazo**: o Pro vale na hora, e os dias de Básico que restavam vêm depois dele.
 - **O fim do período**: a licença renova e o Pro abre por mais `Licencas:ToleranciaDoPagamentoDias` dias (3; app setting
   opcional `Licencas__ToleranciaDoPagamentoDias`). Depois, a renovação responde a recusa `LicencaVencida` (403) e as rotas do

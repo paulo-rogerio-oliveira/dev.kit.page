@@ -75,6 +75,11 @@ public sealed class PeriodoPagoTests
             var doAdmin = Comprador(PlanosV1.Pro, por: "admin");
             RegrasDoPeriodoPago.Aplicar(doAdmin, Individual, plano, PlanosV1.Mensal, Agora, []);
             Assert.Equal((PlanosV1.Pro, (DateTime?)null, (DateTime?)Fim(2027, 1, 23), "admin"), (doAdmin.Plano, doAdmin.ProPagoAteUtc, doAdmin.PagoAteUtc, doAdmin.PlanoAlteradoPor));
+
+            // O Pro comprado até 10/01 que o admin deixou sem prazo (item 12): continua sem prazo, e o que já estava pago soma.
+            var convertido = Comprador(PlanosV1.Pro, pago: Fim(2027, 1, 10), por: "admin");
+            RegrasDoPeriodoPago.Aplicar(convertido, Individual, plano, PlanosV1.Mensal, Agora, []);
+            Assert.Equal((PlanosV1.Pro, (DateTime?)null, (DateTime?)Fim(2027, 2, 10), "admin"), (convertido.Plano, convertido.ProPagoAteUtc, convertido.PagoAteUtc, convertido.PlanoAlteradoPor));
         }
     }
 

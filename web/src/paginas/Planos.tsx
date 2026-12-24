@@ -58,6 +58,7 @@ function alterado(u: UsuarioDoPlano) {
  * (projeto sync, item 2) A aba Planos do admin (/planos, proposta admin-planos v003): os cartões Básico, Pro e Admin com a
  * contagem e os preços mensal e anual editáveis (Gravar por plano, valor positivo), a tabela dos usuários com o seletor
  * Básico | Pro e quem alterou e quando, e o aviso depois de gravar. A linha do admin fica fixa: o admin acessa tudo.
+ * (assinaturas-e-leads, item 12) Clicar no Pro de quem o comprou pede confirmação e o deixa sem prazo.
  */
 export function Planos() {
   const { sessao, sair } = useSessao();
@@ -114,13 +115,19 @@ export function Planos() {
   }
 
   async function trocarPlano(usuario: UsuarioDoPlano, plano: PlanoDoUsuario) {
-    if (usuario.plano === plano) return;
+    // O Pro que vale agora e foi comprado tem prazo: clicar nele o torna o Pro do admin, que não vence. Nos outros, nada a trocar.
+    const proComprado = usuario.plano === 'pro' && plano === 'pro' && Boolean(usuario.proPagoAte);
+    if (usuario.plano === plano && !proComprado) return;
+    if (proComprado && !window.confirm(`Dar o Pro sem prazo a ${usuario.login}? O Pro pago vale até ${formatar.data(usuario.proPagoAte)} e passa a não vencer. `
+      + 'Voltar ao período pago não é automático. Se houver assinatura, ela continua, e a cobrança também.')) return;
     setErro('');
     setGravando(`usuario-${usuario.id}`);
     try {
       const novo = await api.alterarPlano(token, usuario.id, plano);
       setUsuarios((atuais) => atuais?.map((u) => (u.id === novo.id ? novo : u)) ?? null);
-      avisar(`Plano de ${usuario.login} alterado para ${NOME_DO_PLANO[plano]}.`);
+      avisar(proComprado
+        ? `O Pro de ${usuario.login} ficou sem prazo. A assinatura, se houver, continua sendo cobrada.`
+        : `Plano de ${usuario.login} alterado para ${NOME_DO_PLANO[plano]}.`);
     } catch (falha) {
       tratar(falha);
     } finally {

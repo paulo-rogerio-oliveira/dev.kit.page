@@ -615,7 +615,7 @@ export const handlersPadrao = [
     const corpo = (await request.json()) as { plano: 'basico' | 'pro' };
     escritas.push({ metodo: 'PUT', caminho: `/api/usuarios/${params.id}/plano`, corpo });
     const usuario = usuariosDosPlanos().find((u) => u.id === Number(params.id))!;
-    return HttpResponse.json({ ...usuario, plano: corpo.plano, recursos: corpo.plano === 'pro' ? RECURSOS_DO_PRO : [], alteradoEm: '2026-12-17T10:30:00Z', alteradoPor: 'admin' });
+    return HttpResponse.json({ ...usuario, plano: corpo.plano, recursos: corpo.plano === 'pro' ? RECURSOS_DO_PRO : [], alteradoEm: '2026-12-17T10:30:00Z', alteradoPor: 'admin', proPagoAte: null });
   }),
   http.get(`${API}/api/dashboard/maquinas`, () => HttpResponse.json(maquinas)),
   http.get(`${API}/api/dashboard/quantidade`, ({ request }) => {
