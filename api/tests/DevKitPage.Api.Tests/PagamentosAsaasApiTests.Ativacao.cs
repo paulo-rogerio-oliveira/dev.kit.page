@@ -486,4 +486,27 @@ public sealed partial class PagamentosAsaasApiTests
 
         async Task<CompradorSemPeriodoV1[]> ListaAsync() => (await admin.GetFromJsonAsync<CompradorSemPeriodoV1[]>("/api/planos/sem-periodo"))!;
     }
+
+    /// <summary>(item 8) O que a tela Pagamentos pede: quem mantém o Pro só sai da lista com a validade E o Pro confirmado pelo admin.</summary>
+    [Fact]
+    public async Task Pro_comprado_antes_do_periodo_gravado_so_sai_da_lista_com_a_validade_e_o_plano_decididos()
+    {
+        var (api, admin, relogio) = await LojaAsync();
+        await ComprarAsync(api, PlanosV1.Pro);
+        NoBanco(api, db => db.Usuarios.Where(u => u.Login == Rui).ExecuteUpdate(s => s.SetProperty(u => u.PagoAteUtc, (DateTime?)null)
+            .SetProperty(u => u.ProPagoAteUtc, (DateTime?)null)));
+        NoBanco(api, db => db.ComprasDePagamento.ExecuteUpdate(s => s.SetProperty(c => c.Ativacao, string.Empty)));
+        var antes = Assert.Single(await ListaAsync()).Usuario;
+        Assert.Equal((PlanosV1.Pro, RegrasDoPeriodoPago.AutorDaCompra, (DateTimeOffset?)null), (antes.Plano, antes.AlteradoPor, antes.ProPagoAte));
+
+        (await admin.PutAsJsonAsync($"/api/usuarios/{antes.Id}/licenca",
+            new DefinicaoDeLicencaV1(ModosDaValidade.AteData, null, DateOnly.FromDateTime(relogio.Hoje.AddDays(30)), null, "compra antiga"))).EnsureSuccessStatusCode();
+        Assert.Equal(RegrasDoPeriodoPago.AutorDaCompra, Assert.Single(await ListaAsync()).Usuario.AlteradoPor); // falta o plano
+        Assert.True((await admin.GetFromJsonAsync<UsuarioResumo[]>("/api/usuarios"))!.Single(u => u.Id == antes.Id).Licenca!.DefinidaPeloAdmin);
+
+        (await admin.PutAsJsonAsync($"/api/usuarios/{antes.Id}/plano", new AlteracaoDePlanoV1(PlanosV1.Pro))).EnsureSuccessStatusCode();
+        Assert.Empty(await ListaAsync());
+
+        async Task<CompradorSemPeriodoV1[]> ListaAsync() => (await admin.GetFromJsonAsync<CompradorSemPeriodoV1[]>("/api/planos/sem-periodo"))!;
+    }
 }

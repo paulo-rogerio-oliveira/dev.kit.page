@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import type { AmbienteDoGateway, AssinaturaDoAdmin, ChavePix, CompraDoAdmin, CompradorSemPeriodo } from '../api/tipos';
 import { renderizar } from '../testes/renderizar';
 import {
-  ambienteSandbox, API, chavesPixDoAsaas, comprasDoAdminNoAsaas, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuariosDosPlanos,
+  ambienteSandbox, API, chavesPixDoAsaas, comprasDoAdminNoAsaas, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuarios, usuariosDosPlanos,
 } from '../testes/servidor';
 
 const cartao = (nome: string) => within(screen.getByRole('region', { name: nome }));
@@ -181,6 +181,45 @@ describe('Admin > Pagamentos (pagamento-asaas, item 2)', { timeout: 30_000 }, ()
     expect(anteriores.getByText('sem registro no Asaas')).toBeInTheDocument();
     expect(linha.getByRole('link', { name: 'Mudar o plano de bia.demo' })).toHaveAttribute('href', '/planos?retorno=%2Fpagamentos');
     expect(linha.getByRole('link', { name: 'Definir a validade de bia.demo' })).toHaveAttribute('href', '/usuarios?licenca=2&retorno=%2Fpagamentos');
+  });
+
+  describe('o que falta decidir na compra anterior sem validade', () => {
+    const [, bia, gestor] = usuariosDosPlanos();
+    const comprador = (mudanca: Partial<CompradorSemPeriodo['usuario']>): CompradorSemPeriodo =>
+      ({ usuario: { ...gestor, alteradoPor: 'pagamento', ...mudanca }, compras: [], periodoEstimadoAte: null });
+    const usuario = (id: number, definidaPeloAdmin: boolean) => ({ ...usuarios[1], id, licenca: { ...usuarios[1].licenca!, definidaPeloAdmin } });
+    const anteriores = () => cartao('Compras anteriores, sem validade definida');
+    const linha = async (login: string) => within((await anteriores().findByText(login, { selector: '.nome-e-login small' })).closest('tr')!);
+
+    it('no Pro são a validade e o plano, e cada linha diz o que ainda falta', async () => {
+      servidor.use(
+        http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json([
+          comprador({ id: 11, login: 'pro.nada' }),
+          comprador({ id: 12, login: 'pro.com.validade' }),
+          comprador({ id: 13, login: 'pro.do.admin', alteradoPor: 'admin' }),
+          { ...comprador({}), usuario: { ...bia, id: 14, login: 'basico.nada' } },
+        ])),
+        http.get(`${API}/api/usuarios`, () => HttpResponse.json([usuario(11, false), usuario(12, true), usuario(13, false), usuario(14, false)])),
+      );
+      renderizar('/pagamentos', tokenValido());
+
+      expect((await linha('pro.nada')).getByText('Faltam a validade e o plano')).toBeInTheDocument();
+      expect((await linha('pro.nada')).getByRole('link', { name: 'Decidir o plano de pro.nada' })).toBeInTheDocument();
+      expect((await linha('pro.com.validade')).getByText('Falta o plano')).toBeInTheDocument();
+      expect((await linha('pro.do.admin')).getByText('Falta a validade')).toBeInTheDocument();
+      expect((await linha('basico.nada')).getByText('Falta a validade')).toBeInTheDocument();
+      expect(anteriores().getByText(/No Básico, decida a validade; no Pro, a validade e o plano\./)).toBeInTheDocument();
+    });
+
+    it('sem a lista de usuários, não afirma se a validade do Pro já foi definida', async () => {
+      servidor.use(
+        http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json([comprador({ id: 11, login: 'pro.nada' })])),
+        http.get(`${API}/api/usuarios`, () => HttpResponse.json({ detail: 'O banco não respondeu.' }, { status: 500 })),
+      );
+      renderizar('/pagamentos', tokenValido());
+      expect((await linha('pro.nada')).getByText('Falta o plano; confira também a validade')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('O banco não respondeu.');
+    });
   });
 
   it('sem nada parado, as duas listas dizem que não há o que fazer', async () => {

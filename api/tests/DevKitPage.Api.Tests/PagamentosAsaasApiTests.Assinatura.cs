@@ -516,6 +516,11 @@ public sealed partial class PagamentosAsaasApiTests
         var cancelada = Assert.Single(await PendentesAsync());
         Assert.Equal((Lia, SituacoesDaAssinaturaV1.Cancelada, FormasDePagamentoV1.Cartao, Lia), (cancelada.Email, cancelada.Situacao, cancelada.Forma, cancelada.CanceladaPor));
         Assert.NotNull(cancelada.CanceladaEm);
+        // Só estes campos: o documento de quem comprou e o cartão não saem nesta leitura.
+        var corpo = await admin.GetStringAsync("/api/admin/pagamentos/assinaturas");
+        Assert.Equal(["acessoAte", "canceladaEm", "canceladaPor", "email", "forma", "nome", "periodicidade", "plano", "situacao", "usuarioId", "valor"],
+            JsonNode.Parse(corpo)!.AsArray().Single()!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(CpfLimpo, corpo);
 
         // Vencida e ainda na tolerância: em atraso, antes da cancelada.
         IrPara(relogio, fim.AddMinutes(10));

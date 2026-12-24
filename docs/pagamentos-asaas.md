@@ -151,7 +151,8 @@ sem `id` e `event`, recebe **400**.
 - **Quem comprou antes desta versão** não tem o fim do período gravado e continua com o acesso que tinha. O admin vê a lista em
   **Pagamentos** (`GET /api/planos/sem-periodo`) — inclusive quem pagou com uma conta de teste e nunca foi ativado —, com as compras pagas e até
   quando iria o período delas, e decide pela licença (`PUT /api/usuarios/{id}/licenca`) e pelo plano
-  (`PUT /api/usuarios/{id}/plano`). Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
+  (`PUT /api/usuarios/{id}/plano`): no Básico basta a validade da licença; no Pro são **as duas decisões**, e o Pro mantido pelo admin fica
+  sem prazo no site até ele mudar o plano. Se a pessoa comprar de novo antes disso, o que resta das compras do Asaas é somado.
 
 ### A assinatura (assinaturas-e-leads, item 3)
 
@@ -392,7 +393,8 @@ assinatura em `/conta`, do item 7.
   (listar e **Criar chave aleatória**, EVP; no simulado, nem consulta); as cobranças recentes e, **só no sandbox**, o
   **Simular pagamento** da compra pendente — o efeito chega pelo webhook, e o **Atualizar** o traz. A compra paga **sem ativação** fica
   destacada; as **assinaturas em atraso ou canceladas** e as **compras anteriores, sem validade definida** têm cada uma a sua tabela, e a
-  última leva à licença do usuário e aos planos, onde o admin decide (assinaturas-e-leads, item 8).
+  última diz o que falta em cada linha (a validade, o plano ou os dois) e leva à licença do usuário e aos planos, onde o admin decide. Em
+  **Planos**, clicar no **Pro** de quem comprou antes do período gravado confirma que ele fica sem prazo (assinaturas-e-leads, item 8).
 - Testes: `npx vitest run src/pagamentos.test.ts src/paginas/Comprar.test.tsx src/paginas/PagamentosAdmin.test.tsx` e o e2e
   contra a API falsa (`web/e2e/servidor-pagamentos.mjs`, sem chamar o Asaas): `npx playwright test -c playwright.pagamentos.config.ts`,
   que grava as capturas em `web/test-results/pagamentos-asaas/`.

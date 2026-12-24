@@ -9,7 +9,7 @@ import { Topo } from '../componentes/Topo';
 import { formatar } from '../formatar';
 import { comRetorno } from '../navegacao';
 import { NOME_DA_FORMA, NOME_DA_SITUACAO } from '../pagamentos';
-import { NOME_DO_PLANO, precoCompleto } from '../planos';
+import { NOME_DO_PLANO, precoCompleto, proEsperaDecisao } from '../planos';
 import { useSessao } from '../sessao';
 import './Pagamentos.css';
 
@@ -35,6 +35,16 @@ const SITUACAO_DA_ASSINATURA: Record<AssinaturaDoAdmin['situacao'], { rotulo: st
 const licencaDe = (usuarioId: number) => comRetorno(`/usuarios?licenca=${usuarioId}`, '/pagamentos');
 
 /**
+ * O que ainda falta para a compra anterior sair da lista: no Básico, só a validade; no Pro, a validade e o plano. Quem já tem o
+ * plano decidido só está na lista pela validade. `comValidade` nulo: a leitura dos usuários falhou, e a validade do Pro não é sabida.
+ */
+function faltaDecidir({ usuario }: CompradorSemPeriodo, comValidade: ReadonlySet<number> | null): string {
+  if (!proEsperaDecisao(usuario)) return 'Falta a validade';
+  if (usuario.pagoAte || comValidade?.has(usuario.id)) return 'Falta o plano';
+  return comValidade ? 'Faltam a validade e o plano' : 'Falta o plano; confira também a validade';
+}
+
+/**
  * (pagamento-asaas, item 2) A aba Pagamentos do admin (/pagamentos): o ambiente do gateway — o modo (simulado, sandbox ou
  * produção), a URL em uso e se a chave de API e o token do webhook estão configurados, NUNCA os valores —, as chaves Pix
  * da conta Asaas (listar e criar a aleatória, EVP, de que o Pix depende) e as compras recentes; no sandbox, cada compra
@@ -51,6 +61,8 @@ export function PagamentosAdmin() {
   const [compras, setCompras] = useState<CompraDoAdmin[] | null>(null);
   const [assinaturas, setAssinaturas] = useState<AssinaturaDoAdmin[] | null>(null);
   const [semPeriodo, setSemPeriodo] = useState<CompradorSemPeriodo[] | null>(null);
+  /** Os usuários com a validade já definida pelo admin; nulo sem a leitura. */
+  const [comValidade, setComValidade] = useState<ReadonlySet<number> | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -63,7 +75,12 @@ export function PagamentosAdmin() {
   const lerCompras = useCallback(() => Promise.all([
     api.comprasDoAdmin(token).then(setCompras).catch(tratar),
     api.assinaturasDoAdmin(token).then(setAssinaturas).catch(tratar),
-    api.compradoresSemPeriodo(token).then(setSemPeriodo).catch(tratar),
+    api.compradoresSemPeriodo(token).then(async (lista) => {
+      // Só o Pro à espera do plano pode já ter a validade: sem nenhum, a lista de usuários nem é pedida.
+      const usuarios = lista.some((c) => proEsperaDecisao(c.usuario)) ? await api.usuarios(token).catch((falha) => { tratar(falha); return null; }) : null;
+      setComValidade(usuarios && new Set(usuarios.filter((u) => u.licenca?.definidaPeloAdmin).map((u) => u.id)));
+      setSemPeriodo(lista);
+    }).catch(tratar),
   ]), [token, tratar]);
 
   useEffect(() => {
@@ -281,7 +298,7 @@ export function PagamentosAdmin() {
           <header className="pagamentos-tabela-topo">
             <div>
               <h2 id="titulo-sem-validade">Compras anteriores, sem validade definida</h2>
-              <p className="pagamentos-nota">Pagas antes de a validade ser gravada: o acesso continua como estava até você decidir a validade ou o plano.</p>
+              <p className="pagamentos-nota">Pagas antes de a validade ser gravada: o acesso continua como estava até você decidir. No Básico, decida a validade; no Pro, a validade e o plano.</p>
             </div>
           </header>
           {!semPeriodo ? (
@@ -293,27 +310,36 @@ export function PagamentosAdmin() {
               <table className="tabela tabela-do-cartao tabela-das-compras">
                 <thead><tr><th>Comprador</th><th>Plano atual</th><th>Última compra</th><th>Período das compras iria até</th><th>Decidir</th></tr></thead>
                 <tbody>
-                  {semPeriodo.map(({ usuario, compras: pagas, periodoEstimadoAte }) => (
-                    <tr key={usuario.id}>
-                      <td><span className="nome-e-login"><strong>{usuario.nome || usuario.login}</strong><small>{usuario.login}</small></span></td>
-                      <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[usuario.plano] ?? usuario.plano}</td>
-                      <td>
-                        {pagas.length === 0 ? 'sem registro no Asaas' : (
+                  {semPeriodo.map((comprador) => {
+                    const { usuario, compras: pagas, periodoEstimadoAte } = comprador;
+                    const verbo = proEsperaDecisao(usuario) ? 'Decidir' : 'Mudar';
+                    return (
+                      <tr key={usuario.id}>
+                        <td>
                           <span className="nome-e-login">
-                            <span>{NOME_DO_PLANO[pagas[0].plano] ?? pagas[0].plano} {pagas[0].periodicidade} · {precoCompleto(pagas[0].valor)}</span>
-                            <small>paga em {formatar.data(pagas[0].pagaEm)}{pagas.length > 1 ? ` · ${pagas.length} compras` : ''}</small>
+                            <strong>{usuario.nome || usuario.login}</strong><small>{usuario.login}</small>
+                            <span className="falta-decidir">{faltaDecidir(comprador, comValidade)}</span>
                           </span>
-                        )}
-                      </td>
-                      <td className="pagamentos-data">{formatar.data(periodoEstimadoAte)}</td>
-                      <td>
-                        <span className="acoes-da-decisao">
-                          <Link className="botao botao-fantasma botao-pequeno" to={licencaDe(usuario.id)} aria-label={`Definir a validade de ${usuario.login}`}>Definir validade</Link>
-                          <Link className="link" to={comRetorno('/planos', '/pagamentos')} aria-label={`Mudar o plano de ${usuario.login}`}>Mudar o plano</Link>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[usuario.plano] ?? usuario.plano}</td>
+                        <td>
+                          {pagas.length === 0 ? 'sem registro no Asaas' : (
+                            <span className="nome-e-login">
+                              <span>{NOME_DO_PLANO[pagas[0].plano] ?? pagas[0].plano} {pagas[0].periodicidade} · {precoCompleto(pagas[0].valor)}</span>
+                              <small>paga em {formatar.data(pagas[0].pagaEm)}{pagas.length > 1 ? ` · ${pagas.length} compras` : ''}</small>
+                            </span>
+                          )}
+                        </td>
+                        <td className="pagamentos-data">{formatar.data(periodoEstimadoAte)}</td>
+                        <td>
+                          <span className="acoes-da-decisao">
+                            <Link className="botao botao-fantasma botao-pequeno" to={licencaDe(usuario.id)} aria-label={`Definir a validade de ${usuario.login}`}>Definir validade</Link>
+                            <Link className="link" to={comRetorno('/planos', '/pagamentos')} aria-label={`${verbo} o plano de ${usuario.login}`}>{verbo} o plano</Link>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -104,6 +104,7 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .cartao p.pagamentos-alerta { color: var(--texto); }
 .tabela-do-cartao tr.compra-sem-ativacao td:first-child { box-shadow: inset 3px 0 0 var(--marca); }
 .pagamentos-detalhe { color: var(--texto-2); font-size: 0.78rem; overflow-wrap: anywhere; }
+.falta-decidir { margin-top: 2px; font-size: 0.82rem; font-weight: 600; }
 .acoes-da-decisao { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; white-space: nowrap; }
 
 @media (max-width: 900px) {
