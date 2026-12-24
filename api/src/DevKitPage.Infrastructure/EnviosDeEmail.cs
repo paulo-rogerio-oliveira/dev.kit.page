@@ -233,7 +233,7 @@ public sealed class EnviosDeEmail(
         var usuario = registro.Usuario!;
         if (registro.Tipo == TiposDeEmailV1.CompraSemAtivacao)
             return (await smtp.EnviarAsync(RegrasDoEmail.CompraSemAtivacao(usuario), CancellationToken.None), null, null);
-        if (registro.Tipo is TiposDeEmailV1.Cancelamento or TiposDeEmailV1.CartaoRecusado)
+        if (registro.Tipo is TiposDeEmailV1.Cancelamento or TiposDeEmailV1.CartaoRecusado or TiposDeEmailV1.FormaTrocada)
             return (await EnviarDaAssinaturaAsync(registro.Tipo, usuario, agora), null, null);
         if (usuario.BloqueadoPeloAdmin)
             return (ResultadoDoEnvioDeEmail.Falhou("A conta foi bloqueada pelo admin: o link não é enviado.", definitiva: true), null, null);
@@ -286,7 +286,7 @@ public sealed class EnviosDeEmail(
             RegrasDoEmail.Renovacao(tipo, usuario, assinatura, conta.Value, token, licencas.Value.ToleranciaDoPagamentoDias), CancellationToken.None);
     }
 
-    /// <summary>O cancelamento e o cartão recusado: sem token. O que deixou de ser verdade enquanto o e-mail esperava não sai.</summary>
+    /// <summary>O cancelamento, a forma trocada e o cartão recusado: sem token. O que deixou de ser verdade enquanto o e-mail esperava não sai.</summary>
     private async Task<ResultadoDoEnvioDeEmail> EnviarDaAssinaturaAsync(string tipo, Usuario usuario, DateTime agora)
     {
         var assinatura = await db.Assinaturas.AsNoTracking().Include(a => a.Formas).FirstOrDefaultAsync(a => a.UsuarioId == usuario.Id);
@@ -296,8 +296,15 @@ public sealed class EnviosDeEmail(
                 ? await smtp.EnviarAsync(RegrasDoEmail.AssinaturaCancelada(usuario, assinatura!, agora), CancellationToken.None)
                 : ResultadoDoEnvioDeEmail.Falhou("A assinatura voltou a valer: o aviso do cancelamento não é mais enviado.", definitiva: true);
 
-        var recusada = assinatura is null || cancelada ? null : await db.ComprasDePagamento.AsNoTracking()
-            .Where(c => c.AssinaturaId == assinatura.Id && c.Forma == FormasDePagamentoV1.Cartao).OrderByDescending(c => c.Id).FirstOrDefaultAsync();
+        if (tipo == TiposDeEmailV1.FormaTrocada)
+            return assinatura?.FormaAtiva is not null && !cancelada
+                ? await smtp.EnviarAsync(RegrasDoEmail.FormaTrocada(usuario, assinatura, conta.Value, agora), CancellationToken.None)
+                : ResultadoDoEnvioDeEmail.Falhou("A assinatura foi cancelada: o aviso da troca não é mais enviado.", definitiva: true);
+
+        // Só as cobranças do cartão que vale hoje: a página de uma troca e o cartão anterior não contam.
+        var cartao = assinatura?.FormaAtiva?.AssinaturaExterna ?? string.Empty;
+        var recusada = cartao.Length == 0 || cancelada ? null : await db.ComprasDePagamento.AsNoTracking()
+            .Where(c => c.AssinaturaId == assinatura!.Id && c.AssinaturaExterna == cartao && c.CobrancaExterna != string.Empty).OrderByDescending(c => c.Id).FirstOrDefaultAsync();
         return recusada is { Situacao: SituacoesDaCompraV1.Pendente or SituacoesDaCompraV1.Vencida }
             ? await smtp.EnviarAsync(RegrasDoEmail.CartaoRecusado(usuario, assinatura!, conta.Value, recusada.UrlDaFatura, licencas.Value.ToleranciaDoPagamentoDias), CancellationToken.None)
             : ResultadoDoEnvioDeEmail.Falhou("A renovação foi paga ou cancelada: o aviso do cartão não é mais enviado.", definitiva: true);

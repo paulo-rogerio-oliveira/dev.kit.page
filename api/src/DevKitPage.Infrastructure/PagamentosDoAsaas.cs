@@ -119,17 +119,10 @@ public sealed partial class Pagamentos
     /// </summary>
     private async Task AbrirCheckoutDoCartaoAsync(CompraDePagamento compra, DateTimeOffset agora, CancellationToken ct)
     {
-        var cfg = opcoesDoAsaas.Value;
         var site = conta.Value.UrlDoSite.Trim().TrimEnd('/');
         var comprar = $"{site}/comprar?plano={Uri.EscapeDataString($"{compra.Plano}-{compra.Periodicidade}")}";
-        var titulo = RegrasDosPlanos.Titulo(compra.Plano);
-        var checkout = await asaas.CriarCheckoutAsync(new NovoCheckoutNoAsaas(
-            compra.ClienteExterno, $"dev.kit {titulo} {compra.Periodicidade}",
-            $"Plano {titulo} do dev.kit, renovado {(compra.Periodicidade == PlanosV1.Anual ? "todo ano" : "todo mês")} no cartão.",
-            compra.Valor, RegrasDosPagamentos.Ciclo(compra.Periodicidade), RegrasDosPagamentos.Hoje(agora), compra.Codigo, RegrasDosPagamentos.MinutosDoCheckout(cfg),
-            $"{site}/compra-concluida?compra={compra.Codigo}", comprar, comprar), ct);
-        compra.CheckoutExterno = checkout.Id;
-        compra.UrlDaFatura = string.IsNullOrWhiteSpace(checkout.Link) ? RegrasDosPagamentos.UrlDoCheckout(cfg, checkout.Id) : checkout.Link;
+        (compra.CheckoutExterno, compra.UrlDaFatura) = await PaginaDoCartao.AbrirAsync(
+            asaas, opcoesDoAsaas.Value, compra, RegrasDosPagamentos.Hoje(agora), $"{site}/compra-concluida?compra={compra.Codigo}", comprar, comprar, ct);
     }
 
     /// <summary>
@@ -170,6 +163,22 @@ public sealed partial class Pagamentos
     }
 
     private static string? Vazio(string texto) => string.IsNullOrEmpty(texto) ? null : texto;
+}
+
+/// <summary>A página do cartão no Asaas Checkout, igual na compra e na troca da forma de pagamento: só mudam a primeira cobrança e a volta ao site.</summary>
+internal static class PaginaDoCartao
+{
+    public static async Task<(string Id, string Url)> AbrirAsync(
+        IGatewayAsaas asaas, OpcoesDoAsaas cfg, CompraDePagamento compra, DateOnly primeiraCobranca, string sucesso, string cancelada, string expirada, CancellationToken ct)
+    {
+        var titulo = RegrasDosPlanos.Titulo(compra.Plano);
+        var checkout = await asaas.CriarCheckoutAsync(new NovoCheckoutNoAsaas(
+            compra.ClienteExterno, $"dev.kit {titulo} {compra.Periodicidade}",
+            $"Plano {titulo} do dev.kit, renovado {(compra.Periodicidade == PlanosV1.Anual ? "todo ano" : "todo mês")} no cartão.",
+            compra.Valor, RegrasDosPagamentos.Ciclo(compra.Periodicidade), primeiraCobranca, compra.Codigo, RegrasDosPagamentos.MinutosDoCheckout(cfg),
+            sucesso, cancelada, expirada), ct);
+        return (checkout.Id, string.IsNullOrWhiteSpace(checkout.Link) ? RegrasDosPagamentos.UrlDoCheckout(cfg, checkout.Id) : checkout.Link);
+    }
 }
 
 /// <summary>
@@ -246,6 +255,27 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
         }, ct);
         return string.IsNullOrWhiteSpace(criado.Id) ? throw new ErroDoAsaas(null, "O Asaas não devolveu o id do checkout.") : new CheckoutNoAsaas(criado.Id, criado.Link);
     }
+
+    public async Task<bool> CancelarCheckoutAsync(string checkout, CancellationToken ct)
+    {
+        try
+        {
+            await EnviarAsync<CheckoutJson>(HttpMethod.Post, $"checkouts/{Uri.EscapeDataString(checkout)}/cancel", new { }, ct);
+            return true;
+        }
+        catch (ErroDoAsaas ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    public async Task<IReadOnlyList<CobrancaNoAsaas>> CobrancasDaAssinaturaAsync(string assinatura, CancellationToken ct)
+        => (await EnviarAsync<Lista<CobrancaJson>>(HttpMethod.Get, $"payments?subscription={Uri.EscapeDataString(assinatura)}&limit=100", null, ct))
+            .Data?.Where(c => c.Deleted != true && !string.IsNullOrWhiteSpace(c.Id)).Select(Cobranca).ToArray() ?? [];
+
+    public Task AlterarProximaCobrancaAsync(string assinatura, DateOnly dia, CancellationToken ct)
+        => EnviarAsync<AssinaturaJson>(HttpMethod.Put, $"subscriptions/{Uri.EscapeDataString(assinatura)}",
+            new { nextDueDate = dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, ct);
 
     public async Task<AssinaturaNoAsaas?> AssinaturaAsync(string assinatura, CancellationToken ct)
     {

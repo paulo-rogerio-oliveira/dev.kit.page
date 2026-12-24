@@ -29,16 +29,30 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     /// <summary>As assinaturas que existem no Asaas, pelo id; a removida sai, e a segunda remoção é 404.</summary>
     public Dictionary<string, JsonObject> Assinaturas { get; } = [];
 
+    /// <summary>As páginas do cartão, pelo id, com a situação: <c>ACTIVE</c>, <c>CANCELED</c> ou a que o teste puser.</summary>
+    public Dictionary<string, string> Paginas { get; } = [];
+
+    /// <summary>Uma cobrança que o Asaas gerou da assinatura (GET /v3/payments?subscription=).</summary>
+    public void Gerar(string id, string assinatura, DateOnly vencimento, string status = "PENDING")
+    {
+        lock (_pedidos)
+            Cobrancas[id] = new JsonObject
+            {
+                ["object"] = "payment", ["id"] = id, ["customer"] = "cus_000001", ["subscription"] = assinatura, ["status"] = status, ["billingType"] = "CREDIT_CARD",
+                ["value"] = 100m, ["dueDate"] = vencimento.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ["externalReference"] = null,
+            };
+    }
+
     /// <summary>Quando definido, falha só os pedidos que ele aponta (o status), com o <see cref="CorpoDaFalha"/>.</summary>
     public Func<Pedido, HttpStatusCode?>? FalhaEm { get; set; }
 
     /// <summary>
     /// A assinatura que o comprador contrata na página do cartão, no formato de docs.asaas.com/reference/retrieve-a-single-subscription.
     /// </summary>
-    public void Contratar(string id, string cliente, decimal valor, string? referencia = null, string? checkout = null) => Assinaturas[id] = new JsonObject
+    public void Contratar(string id, string cliente, decimal valor, string? referencia = null, string? checkout = null, string proxima = "2027-01-23") => Assinaturas[id] = new JsonObject
     {
         ["object"] = "subscription", ["id"] = id, ["dateCreated"] = "2026-12-23", ["customer"] = cliente, ["paymentLink"] = null, ["billingType"] = "CREDIT_CARD",
-        ["cycle"] = "MONTHLY", ["value"] = valor, ["nextDueDate"] = "2027-01-23", ["endDate"] = null, ["description"] = "dev.kit Pro mensal", ["status"] = "ACTIVE",
+        ["cycle"] = "MONTHLY", ["value"] = valor, ["nextDueDate"] = proxima, ["endDate"] = null, ["description"] = "dev.kit Pro mensal", ["status"] = "ACTIVE",
         ["discount"] = new JsonObject { ["value"] = 0, ["limitDate"] = null, ["dueDateLimitDays"] = 0, ["type"] = "FIXED" },
         ["fine"] = new JsonObject { ["value"] = 0, ["type"] = "FIXED" }, ["interest"] = new JsonObject { ["value"] = 0, ["type"] = "PERCENTAGE" },
         ["deleted"] = false, ["maxPayments"] = null, ["externalReference"] = referencia, ["checkoutSession"] = checkout, ["split"] = null,
@@ -99,8 +113,10 @@ public sealed class AsaasDeMentira : HttpMessageHandler
             ("GET", ["payments"]) => ListarCobrancas(request.RequestUri),
             ("DELETE", ["payments", var id]) => Remover(Cobrancas, id),
             ("POST", ["checkouts"]) => CriarCheckout(pedido.Json!),
+            ("POST", ["checkouts", var id, "cancel"]) => CancelarPagina(id),
+            ("PUT", ["subscriptions", var id]) => AlterarAssinatura(id, pedido.Json!),
             ("GET", ["subscriptions", var id]) => Achar(Assinaturas, id) is { } assinatura ? Ok(assinatura) : NaoAchado(),
-            ("DELETE", ["subscriptions", var id]) => Remover(Assinaturas, id),
+            ("DELETE", ["subscriptions", var id]) => RemoverAssinatura(id),
             ("GET", ["payments", _, "pixQrCode"]) => PixFalha
                 ? Resposta(HttpStatusCode.BadRequest, """{"errors":[{"code":"invalid_action","description":"Não há chave Pix ativa."}]}""")
                 : Ok(new JsonObject { ["encodedImage"] = ImagemDoQr, ["payload"] = CopiaECola, ["expirationDate"] = "2026-12-21 23:59:59" }),
@@ -154,10 +170,13 @@ public sealed class AsaasDeMentira : HttpMessageHandler
 
     private HttpResponseMessage ListarCobrancas(Uri url)
     {
-        var referencia = System.Web.HttpUtility.ParseQueryString(url.Query)["externalReference"];
+        var query = System.Web.HttpUtility.ParseQueryString(url.Query);
+        var (referencia, assinatura) = (query["externalReference"], query["subscription"]);
         JsonNode[] achadas;
         lock (_pedidos)
-            achadas = Cobrancas.Values.Where(c => c["externalReference"]?.GetValue<string>() == referencia).Select(c => c.DeepClone()).ToArray();
+            achadas = Cobrancas.Values.Where(c => assinatura is null
+                ? c["externalReference"]?.GetValue<string>() == referencia
+                : c["subscription"]?.GetValue<string>() == assinatura).Select(c => c.DeepClone()).ToArray();
         return Ok(new JsonObject { ["object"] = "list", ["hasMore"] = false, ["totalCount"] = achadas.Length, ["limit"] = 10, ["offset"] = 0, ["data"] = new JsonArray(achadas) });
     }
 
@@ -165,6 +184,8 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     private HttpResponseMessage CriarCheckout(JsonNode corpo)
     {
         var id = $"5bfa8bd6-0000-4000-8000-{Interlocked.Increment(ref _sequencia):D12}";
+        lock (_pedidos)
+            Paginas[id] = "ACTIVE";
         return Ok(new JsonObject
         {
             ["id"] = id, ["link"] = $"https://sandbox.asaas.com/checkoutSession/show?id={id}", ["status"] = "ACTIVE",
@@ -172,6 +193,30 @@ public sealed class AsaasDeMentira : HttpMessageHandler
             ["chargeTypes"] = corpo["chargeTypes"]!.DeepClone(), ["callback"] = corpo["callback"]!.DeepClone(), ["items"] = corpo["items"]!.DeepClone(),
             ["subscription"] = corpo["subscription"]!.DeepClone(), ["externalReference"] = corpo["externalReference"]!.GetValue<string>(),
         });
+    }
+
+    private HttpResponseMessage CancelarPagina(string id)
+    {
+        lock (_pedidos)
+        {
+            if (!Paginas.TryGetValue(id, out var situacao))
+                return NaoAchado();
+            if (situacao != "ACTIVE")
+                return Resposta(HttpStatusCode.BadRequest, """{"errors":[{"code":"invalid_action","description":"O checkout não está ativo."}]}""");
+            Paginas[id] = "CANCELED";
+            return Ok(new JsonObject { ["id"] = id, ["status"] = "CANCELED" });
+        }
+    }
+
+    private HttpResponseMessage AlterarAssinatura(string id, JsonNode corpo)
+    {
+        lock (_pedidos)
+        {
+            if (!Assinaturas.TryGetValue(id, out var assinatura))
+                return NaoAchado();
+            assinatura["nextDueDate"] = corpo["nextDueDate"]!.GetValue<string>();
+            return Ok(assinatura);
+        }
     }
 
     private JsonObject? Achar(Dictionary<string, JsonObject> onde, string id)
@@ -184,6 +229,15 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     {
         lock (_pedidos)
             return onde.Remove(id) ? Ok(new JsonObject { ["deleted"] = true, ["id"] = id }) : NaoAchado();
+    }
+
+    /// <summary>Com a assinatura saem as cobranças pendentes e vencidas dela (docs.asaas.com/reference/remove-subscription).</summary>
+    private HttpResponseMessage RemoverAssinatura(string id)
+    {
+        lock (_pedidos)
+            foreach (var cobranca in Cobrancas.Where(c => c.Value["subscription"]?.GetValue<string>() == id && c.Value["status"]!.GetValue<string>() is "PENDING" or "OVERDUE").Select(c => c.Key).ToArray())
+                Cobrancas.Remove(cobranca);
+        return Remover(Assinaturas, id);
     }
 
     private static HttpResponseMessage NaoAchado() => Resposta(HttpStatusCode.NotFound, """{"errors":[{"code":"not_found","description":"Não encontrado."}]}""");
