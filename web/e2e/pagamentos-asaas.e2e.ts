@@ -330,6 +330,7 @@ for (const largura of LARGURAS) {
     await page.getByRole('button', { name: 'Baixar o dev.kit' }).click();
     expect((await arquivo).suggestedFilename()).toBe('devkit-5.zip');
     await expect(page.getByRole('status')).toHaveText('Download concluído: devkit-5.zip.');
+    await capturar(page, `43-baixar-concluido-${largura}-claro`, true);
     await contexto.close();
 
     for (const [token, titulo] of [['vencido', 'Este link venceu'], ['esgotado', 'Este link já foi usado'], ['xyz', 'Este link não é válido']] as const) {
@@ -341,6 +342,42 @@ for (const largura of LARGURAS) {
       }
       await recusado.contexto.close();
     }
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: o painel da cobrança na compra — Pix, vencida e cartão`, async ({ browser }) => {
+    const { contexto, page } = await comprador(browser, largura);
+    const painel = async (nome: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(largura);
+      await capturar(page, `${nome}-${largura}-claro`, true);
+    };
+    await preencher(page, 'Pix');
+    await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
+    await expect(page.getByRole('img', { name: 'QR Code do Pix' })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Aguardando o pagamento');
+    await painel('32-comprar-pix-aguardando');
+    await controle(page, '/__asaas/situacao', { codigo: (await estado(page)).compras[0].codigo, situacao: 'vencida' });
+    await expect(page.getByRole('alert')).toContainText('A cobrança venceu sem pagamento.', { timeout: 15_000 });
+    await painel('33-comprar-vencida');
+    await preencher(page, 'Cartão de crédito');
+    await Promise.all([contexto.waitForEvent('page'), page.getByRole('button', { name: 'Ir para o pagamento' }).click()]);
+    await expect(page.getByRole('heading', { name: 'Pague com cartão' })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Aguardando o pagamento');
+    await painel('34-comprar-cartao-aguardando');
+    await contexto.close();
+  });
+
+  test(`(assinaturas-e-leads, item 6) ${largura} px: o cadastro do teste diz para onde o link vai, sem afirmar o envio`, async ({ browser }) => {
+    const { contexto, page } = await comprador(browser, largura);
+    await page.goto('/?baixar=cadastro');
+    await page.getByRole('dialog', { name: 'Baixar o dev.kit' }).getByLabel('Nome').fill('Ana Souza');
+    await page.getByRole('dialog').getByLabel('E-mail').fill('ana.souza@example.com');
+    await page.getByRole('dialog').getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Enviar o link de download' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Confira o seu e-mail' });
+    await expect(dialogo.getByRole('status')).toContainText('O link de download vai para ana.souza@example.com');
+    await expect(dialogo).not.toContainText(/enviamos/i);
+    await capturar(page, `52-cadastro-confira-o-email-${largura}-claro`);
+    await contexto.close();
   });
 
   test(`(assinaturas-e-leads, item 6) ${largura} px: a conta de teste logada só recebe o link por e-mail`, async ({ browser }) => {

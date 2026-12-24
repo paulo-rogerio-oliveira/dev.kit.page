@@ -12,7 +12,7 @@ type Recusa = 'link-vencido' | 'link-esgotado' | 'link-invalido';
 type Estado = { tipo: 'abrindo' } | { tipo: 'pronto'; link: LinkDeDownload } | { tipo: Recusa } | { tipo: 'falhou'; texto: string };
 
 const RECUSAS: Record<Recusa, { titulo: string; texto: string }> = {
-  'link-vencido': { titulo: 'Este link venceu', texto: 'Ele vale por 24 horas, ou até um mais novo ser enviado. Peça outro para o mesmo e-mail.' },
+  'link-vencido': { titulo: 'Este link venceu', texto: 'Ele vale por 24 horas. Peça outro para o mesmo e-mail.' },
   'link-esgotado': { titulo: 'Este link já foi usado', texto: 'O limite de downloads dele acabou. Peça outro para o mesmo e-mail.' },
   'link-invalido': { titulo: 'Este link não é válido', texto: 'Confira se o endereço veio inteiro do e-mail, ou faça o cadastro do teste.' },
 };
@@ -96,18 +96,14 @@ export function Baixar() {
         </PaginaEmCartao>
       );
     default:
-      return (
-        <PaginaEmCartao {...moldura} {...RECUSAS[estado.tipo]}>
-          {estado.tipo === 'link-invalido'
-            ? <div className="acoes-do-cartao"><Link className="botao botao-primario" to="/?baixar=cadastro">Fazer o cadastro</Link></div>
-            : <OutroLink token={token} />}
-        </PaginaEmCartao>
-      );
+      return estado.tipo === 'link-invalido'
+        ? <PaginaEmCartao secao={moldura.secao} {...RECUSAS[estado.tipo]} acao={<Link className="botao botao-fantasma" to="/?baixar=cadastro">Fazer o cadastro</Link>} />
+        : <LinkAcabado secao={moldura.secao} recusa={estado.tipo} token={token} />;
   }
 }
 
-/** Pedir outro link para o mesmo e-mail. A resposta da API é igual para qualquer link, e a tela a repete sem afirmar o envio. */
-function OutroLink({ token }: { token: string }) {
+/** O link vencido ou esgotado, e o pedido de outro para o mesmo e-mail. A resposta da API é igual para qualquer link, e a tela a repete sem afirmar o envio. */
+function LinkAcabado({ secao, recusa, token }: { secao: string; recusa: Recusa; token: string }) {
   const { espera, esperar } = useEsperaDoReenvio();
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState('');
@@ -128,14 +124,13 @@ function OutroLink({ token }: { token: string }) {
   }
 
   return (
-    <>
+    <PaginaEmCartao secao={secao} {...RECUSAS[recusa]} acao={(
+      <button className="botao botao-fantasma" type="button" disabled={enviando || espera > 0} onClick={() => void enviar()}>
+        {enviando ? 'Enviando…' : textoDoReenvio(espera, 'Enviar outro link')}
+      </button>
+    )}>
       {aviso && <p className="aviso sucesso" role="status">{aviso}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <div className="acoes-do-cartao">
-        <button className="botao botao-primario" type="button" disabled={enviando || espera > 0} onClick={() => void enviar()}>
-          {enviando ? 'Enviando…' : textoDoReenvio(espera, 'Enviar outro link')}
-        </button>
-      </div>
-    </>
+    </PaginaEmCartao>
   );
 }

@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { Compra } from '../api/tipos';
-import { textoDoReenvio, useEsperaDoReenvio } from '../componentes/BaixarDevKit';
+import { ESPERA_DO_REENVIO_SEGUNDOS, textoDoReenvio, useEsperaDoReenvio } from '../componentes/BaixarDevKit';
 import { AguardandoPagamento, useAcompanharCompra, type FimDoAcompanhamento } from '../componentes/Cobranca';
 import { PaginaEmCartao } from '../componentes/PaginaEmCartao';
 import { diaPorExtenso, INTERVALO_DO_POLLING_MS } from '../pagamentos';
@@ -60,6 +60,17 @@ export function CompraConcluida() {
   return <CompraPaga compra={fim} atualizar={setFim} />;
 }
 
+/**
+ * Quanto falta para a API aceitar o reenvio. Ela ignora o pedido feito a menos de um minuto da última tentativa, que acontece logo
+ * depois do pagamento; os 30 segundos a mais são o tempo que o próprio envio pode levar. O que está em nova tentativa não espera:
+ * a fila já o manda.
+ */
+function esperaDoEnvioRecente({ email, pagaEm }: Compra): number {
+  if (email === 'tentando' || !pagaEm) return 0;
+  const passaram = Math.floor((Date.now() - Date.parse(pagaEm)) / 1000);
+  return Math.min(ESPERA_DO_REENVIO_SEGUNDOS, Math.max(0, ESPERA_DO_REENVIO_SEGUNDOS + 30 - passaram));
+}
+
 /** A compra paga: o que ela ativou, o que falta e o e-mail. */
 function CompraPaga({ compra, atualizar }: { compra: Compra; atualizar: (compra: Compra) => void }) {
   const plano = NOME_DO_PLANO[compra.plano];
@@ -69,7 +80,14 @@ function CompraPaga({ compra, atualizar }: { compra: Compra; atualizar: (compra:
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
-  const { espera, esperar } = useEsperaDoReenvio();
+  const { espera, esperar } = useEsperaDoReenvio(esperaDoEnvioRecente(compra));
+
+  // A nova tentativa que terminou com a página aberta acabou de acontecer: a espera conta dela.
+  const emailAnterior = useRef(compra.email);
+  useEffect(() => {
+    if (emailAnterior.current === 'tentando' && compra.email !== 'tentando') esperar();
+    emailAnterior.current = compra.email;
+  }, [compra.email, esperar]);
 
   // O e-mail em nova tentativa sai sem a pessoa fazer nada: a página acompanha até a API dizer que saiu, ou que desistiu.
   useEffect(() => {
@@ -120,11 +138,7 @@ function CompraPaga({ compra, atualizar }: { compra: Compra; atualizar: (compra:
       </div>
       {aviso && <p className="aviso sucesso" role="status">{aviso}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
-      {!semAtivacao && (
-        <p className="nota-do-cartao">
-          Primeiro acesso? O e-mail traz o link para definir a senha, que vale 24 horas. Se você já tinha um período pago, ele é somado: a data final aparece em Minha conta.
-        </p>
-      )}
+      {!semAtivacao && <p className="nota-do-cartao">Primeiro acesso? O e-mail traz o link para definir a senha, que vale 24 horas.</p>}
     </PaginaEmCartao>
   );
 }
@@ -133,7 +147,7 @@ function PassoDoEmail({ email }: { email: Compra['email'] }) {
   switch (email) {
     case 'enviado': return <Passo icone="✓" titulo="E-mail enviado">Foi para o endereço informado na compra. Se não encontrar, veja a caixa de spam.</Passo>;
     case 'tentando': return <Passo icone="!" titulo="O e-mail ainda não saiu">Estamos tentando de novo. Você também pode reenviar agora.</Passo>;
-    case 'falhou': return <Passo icone="!" titulo="O e-mail não saiu">Não há outra tentativa marcada. Reenvie agora ou, se continuar assim, fale com o suporte.</Passo>;
+    case 'falhou': return <Passo icone="!" titulo="O e-mail não saiu">Não há outra tentativa marcada. Reenvie pelo botão abaixo ou, se continuar assim, fale com o suporte.</Passo>;
     default: return <Passo icone="…" titulo="O e-mail da compra">O resultado vai para o e-mail informado na compra. Se não chegar em alguns minutos, reenvie.</Passo>;
   }
 }

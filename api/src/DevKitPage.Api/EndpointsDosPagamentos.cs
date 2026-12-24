@@ -34,12 +34,13 @@ public static class EndpointsDosPagamentos
                 ? Results.Ok(compra)
                 : Results.Problem("Compra não encontrada.", statusCode: StatusCodes.Status404NotFound)).AllowAnonymous();
 
-        // A mesma resposta para qualquer código: a rota não diz se a compra existe, se foi paga nem se o e-mail saiu.
+        // A mesma resposta para qualquer código: a rota não diz se a compra existe, se foi paga nem se o e-mail saiu. Por isso o texto
+        // traz as condições: o pedido dentro da espera, ou acima do limite, não manda nada.
         publico.MapPost("/compras/{codigo}/reenviar-email", async (string codigo, IPagamentos pagamentos, CancellationToken ct) =>
         {
             await pagamentos.ReenviarEmailDaCompraAsync(codigo, ct);
             return Results.Accepted(value: new AdesaoFeitaV1(
-                "Pedido recebido. O e-mail da compra sai de novo para o endereço informado nela, com um minuto de espera entre um envio e outro. Se ele não chegar, fale com o suporte."));
+                $"Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até {RegrasDosPagamentos.MaximoDeReenviosDoEmail} reenvios. Se ele não chegar, fale com o suporte."));
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
         publico.MapPost("/asaas/webhook", async (HttpContext http, IOptions<OpcoesDoAsaas> opcoes, IPagamentos pagamentos, CancellationToken ct) =>

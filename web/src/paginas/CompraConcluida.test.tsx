@@ -33,7 +33,7 @@ describe('A compra concluída (assinaturas-e-leads, item 6)', () => {
     expect(passos()).toEqual(['✓Plano Pro liberado', '…Remote control em preparação', '✓E-mail enviado']);
     // Os dois caminhos, sempre: a página não sabe, nem diz, se a conta já existia.
     expect(screen.getByRole('link', { name: 'Entrar na minha conta' })).toHaveAttribute('href', '/conta');
-    expect(screen.getByText(/^Primeiro acesso\? O e-mail traz o link para definir a senha, que vale 24 horas\./)).toBeInTheDocument();
+    expect(screen.getByText('Primeiro acesso? O e-mail traz o link para definir a senha, que vale 24 horas.')).toBeInTheDocument();
     expect(screen.getByRole('main')).not.toHaveTextContent('@');
   });
 
@@ -74,6 +74,35 @@ describe('A compra concluída (assinaturas-e-leads, item 6)', () => {
     expect(screen.getByText('Estamos tentando de novo. Você também pode reenviar agora.')).toBeInTheDocument();
     expect(await screen.findByText('E-mail enviado')).toBeInTheDocument();
     expect(screen.queryByText('O e-mail ainda não saiu')).toBeNull();
+    // A tentativa acabou de acontecer: a API ignoraria outro pedido agora.
+    expect(await screen.findByRole('button', { name: /^Reenviar em (1:00|0:5\d)/ })).toBeDisabled();
+  });
+
+  it.each([
+    ['paga agora, com o e-mail enviado', 'enviado', 0, /^Reenviar em (1:00|0:5\d)/, false],
+    ['paga agora, com o e-mail que falhou', 'falhou', 0, /^Reenviar em (1:00|0:5\d)/, false],
+    ['paga há 70 segundos', 'falhou', 70, /^Reenviar em 0:(20|1\d)/, false],
+    ['paga há dois minutos', 'falhou', 120, 'Reenviar o e-mail', true],
+    ['paga agora, com o e-mail na fila', 'tentando', 0, 'Reenviar o e-mail', true],
+  ] as const)('%s: o reenvio só abre quando a API o aceita', async (_caso, email, segundos, nome, aberto) => {
+    compras({ ...compraNoAsaas(CODIGO, 'pix', 'paga'), email, pagaEm: new Date(Date.now() - segundos * 1000).toISOString() });
+    renderizar(`/compra-concluida?compra=${CODIGO}`);
+
+    const botao = await screen.findByRole('button', { name: nome });
+    if (aberto) expect(botao).toBeEnabled();
+    else expect(botao).toBeDisabled();
+    expect(escritas).toEqual([]);
+  });
+
+  it('acima do limite de reenvios, a API não manda: a tela traz as condições e continua dizendo que o e-mail não saiu', async () => {
+    compras({ ...compraNoAsaas(CODIGO, 'pix', 'paga'), email: 'falhou' });
+    renderizar(`/compra-concluida?compra=${CODIGO}`);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Reenviar o e-mail' }));
+
+    expect(await screen.findByText(/Se ainda der para reenviar.*até 5 reenvios.*fale com o suporte/)).toBeInTheDocument();
+    expect(screen.getByText('O e-mail não saiu')).toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toHaveTextContent(/e-mail enviado|sai de novo/i);
   });
 
   it('a volta da página do cartão antes da confirmação: espera, passa por uma falha de rede e avança sozinha', async () => {

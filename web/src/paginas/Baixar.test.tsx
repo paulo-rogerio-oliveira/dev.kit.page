@@ -33,8 +33,8 @@ describe('O download pelo link do e-mail (/baixar, assinaturas-e-leads, item 6)'
   });
 
   it.each([
-    ['vencido', 'Este link venceu', /Ele vale por 24 horas/],
-    ['esgotado', 'Este link já foi usado', /O limite de downloads dele acabou/],
+    ['vencido', 'Este link venceu', 'Ele vale por 24 horas. Peça outro para o mesmo e-mail.'],
+    ['esgotado', 'Este link já foi usado', 'O limite de downloads dele acabou. Peça outro para o mesmo e-mail.'],
   ])('%s: explica e pede outro para o mesmo e-mail, com a espera — sem afirmar o envio', async (token, titulo, texto) => {
     renderizar(`/baixar?token=${token}`);
 

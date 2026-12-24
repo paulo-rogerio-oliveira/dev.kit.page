@@ -569,7 +569,7 @@ export function checkoutDoAsaas(forma: FormaDePagamento, codigo = 'c0ffee00c0ffe
   };
 }
 
-export const REENVIO_DA_COMPRA = 'Pedido recebido. O e-mail da compra sai de novo para o endereço informado nela, com um minuto de espera entre um envio e outro. Se ele não chegar, fale com o suporte.';
+export const REENVIO_DA_COMPRA = 'Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até 5 reenvios. Se ele não chegar, fale com o suporte.';
 
 /** A compra como o polling a vê (GET /api/pagamentos/compras/{codigo}). */
 export function compraNoAsaas(codigo: string, forma: FormaDePagamento, situacao: SituacaoDaCompra): Compra {

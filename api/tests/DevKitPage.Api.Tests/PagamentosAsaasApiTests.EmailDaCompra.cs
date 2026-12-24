@@ -91,6 +91,9 @@ public sealed partial class PagamentosAsaasApiTests
 
         Assert.Single(respostas.Distinct());
         Assert.DoesNotContain("@", respostas[0]);
+        // O pedido pode não mandar nada (a espera, o limite, a compra que não é paga): o texto traz as condições, e não afirma o envio.
+        Assert.Contains("Se ainda der para reenviar", respostas[0]);
+        Assert.Contains($"um minuto entre um envio e outro, e cada compra tem até {RegrasDosPagamentos.MaximoDeReenviosDoEmail} reenvios", respostas[0]);
         Assert.Equal([(Rui, "/definir-senha?token="), ("ana@a.com", "suporte")],
             api.Emails.Mensagens.Skip(antes).Select(m => (m.Para, m.Texto.Contains("/definir-senha?token=", StringComparison.Ordinal) ? "/definir-senha?token=" : "suporte")));
         await EntrarPeloLinkAsync(api); // o link reenviado abre a conta

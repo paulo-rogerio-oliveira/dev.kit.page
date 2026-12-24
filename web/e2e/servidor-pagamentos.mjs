@@ -161,10 +161,15 @@ async function download(req, res, caminho) {
 async function api(req, res, url, origem) {
   const caminho = url.pathname;
   if (caminho.startsWith('/api/versoes/')) return download(req, res, caminho);
+  // O cadastro do teste: a resposta é a mesma quando o envio falha.
+  if (req.method === 'POST' && caminho === '/api/conta/cadastro') {
+    escritas.push({ caminho, corpo: await lerCorpo(req) });
+    return json(res, 202, { mensagem: 'Pedido recebido. O link de download vai para o e-mail informado.' });
+  }
   if (req.method === 'POST' && caminho === '/api/pagamentos/renovacao/abrir') return renovacao(req, res);
   if (req.method === 'POST' && /^\/api\/pagamentos\/compras\/[^/]+\/reenviar-email$/.test(caminho)) {
     escritas.push({ caminho, corpo: null });
-    return json(res, 202, { mensagem: 'Pedido recebido. O e-mail da compra sai de novo para o endereço informado nela, com um minuto de espera entre um envio e outro. Se ele não chegar, fale com o suporte.' });
+    return json(res, 202, { mensagem: 'Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até 5 reenvios. Se ele não chegar, fale com o suporte.' });
   }
   if (req.method === 'GET' && caminho === '/api/planos/precos') return json(res, 200, { precos: PRECOS });
   if (req.method === 'GET' && caminho === '/api/pagamentos/configuracao')

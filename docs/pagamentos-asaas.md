@@ -317,12 +317,14 @@ Recusas:
 
 ### `POST /api/pagamentos/compras/{codigo}/reenviar-email` (anônima, limitada por IP)
 
-Sem corpo. Responde sempre **202** com a mesma `{ "mensagem": "..." }`, exista ou não a compra: a situação nova está no campo
+Sem corpo. Responde sempre **202** com a mesma `{ "mensagem": "..." }`, exista ou não a compra, e o texto traz as condições em vez
+de afirmar o envio: o pedido dentro da espera ou acima do limite não manda nada. A situação nova está no campo
 `email` de `GET /api/pagamentos/compras/{codigo}`. Acima do limite por IP (`Conta:LimitePorMinuto`), **429**.
 
 - Só a compra `paga` manda o e-mail, e sempre para o endereço já gravado. A compra que tem outra mais nova do mesmo dono não reenvia.
 - O que está em nova tentativa é antecipado no mesmo envio, sem um segundo e-mail.
-- Entre dois envios da mesma compra há um minuto de espera, e ela manda no máximo cinco a mais. Além disso, o admin reenvia em **E-mail**.
+- Entre dois envios da mesma compra há um minuto de espera, contado da última tentativa, e ela manda no máximo cinco a mais. O site
+  abre o botão só depois da espera do envio que acabou de acontecer. Além disso, o admin reenvia em **E-mail**.
 
 ### `GET /api/conta`, campo `assinatura` (a do próprio usuário)
 
@@ -447,7 +449,7 @@ criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
    `/api/pagamentos/asaas/webhook`; ou um webhook cadastrado num inspetor público (ex.: webhook.site) e o **repasse** de cada
    entrega — o corpo e o header `asaas-access-token` exatamente como o Asaas mandou — para a rota local. Foi o segundo, sem
    instalar nada: o token entregue pelo Asaas conferiu com o segredo em todos os eventos.
-6. A tela do comprador sai sozinha para `/compra-concluida?pago=1`; em Development, o e-mail de definir a senha vai para o log da API
+6. A tela do comprador sai sozinha para `/compra-concluida?compra=<codigo>`; em Development, o e-mail de definir a senha vai para o log da API
    quando `Email:Host` está vazio (o link sai relativo, `/definir-senha?token=…`, quando `Conta:UrlDoSite` está vazio). Fora de
    Development o log não leva o link: o envio fica registrado como falha e é reenviado (`GET /api/admin/email`).
 
