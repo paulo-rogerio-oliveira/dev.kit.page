@@ -349,14 +349,33 @@ Recusas:
 ```json
 { "codigo": "3f2a...", "situacao": "pendente", "forma": "pix", "plano": "pro", "periodicidade": "anual", "valor": 990.00,
   "criadaEm": "...", "pagaEm": null, "vencimento": "2026-12-21", "urlDaFatura": "https://...",
-  "pixCopiaECola": "00020101...", "boleto": null }
+  "pixCopiaECola": "00020101...", "boleto": null, "acessoAte": null, "ativacao": null, "email": null }
 ```
 
 - `situacao` é uma de `pendente`, `paga`, `vencida`, `estornada` ou `cancelada`. A tela consulta a cada poucos segundos e
-  para em `paga`, que é quando a compra foi tratada e o e-mail com o resultado foi enviado.
+  para em `paga`, que é quando a compra foi tratada.
 - A resposta não traz e-mail, nome nem documento.
+- Os três últimos campos (assinaturas-e-leads, item 6) são opcionais e só vêm na compra `paga`:
+
+| Campo | Valores |
+|---|---|
+| `acessoAte` | O dia (`yyyy-MM-dd`) em que acaba o período que **esta** compra pagou; nulo quando ela não ativou o plano. O tempo que a conta já tinha é somado, mas não aparece aqui: diria que a conta já existia. A data final está em `GET /api/conta` |
+| `ativacao` | `ativada`, ou `sem-ativacao` quando o suporte trata; nulo na compra paga antes de o campo existir |
+| `email` | O último e-mail do resultado: `enviado`, `tentando` (não saiu, e a API tenta de novo) ou `falhou` (não há outra tentativa marcada); nulo quando não há registro do envio |
+
 - Uma compra que não existe recebe **404**.
 - A compra de uma renovação vem sem `urlDaFatura`: a página da fatura mostra quem paga.
+
+### `POST /api/pagamentos/compras/{codigo}/reenviar-email` (anônima, limitada por IP)
+
+Sem corpo. Responde sempre **202** com a mesma `{ "mensagem": "..." }`, exista ou não a compra, e o texto traz as condições em vez
+de afirmar o envio: o pedido dentro da espera ou acima do limite não manda nada. A situação nova está no campo
+`email` de `GET /api/pagamentos/compras/{codigo}`. Acima do limite por IP (`Conta:LimitePorMinuto`), **429**.
+
+- Só a compra `paga` manda o e-mail, e sempre para o endereço já gravado. A compra que tem outra mais nova do mesmo dono não reenvia.
+- O que está em nova tentativa é antecipado no mesmo envio, sem um segundo e-mail.
+- Entre dois envios da mesma compra há um minuto de espera, contado da última tentativa, e ela manda no máximo cinco a mais. O site
+  abre o botão só depois da espera do envio que acabou de acontecer. Além disso, o admin reenvia em **E-mail**.
 
 ### `GET /api/conta`, campo `assinatura` (a do próprio usuário)
 
@@ -452,22 +471,30 @@ ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhec
 
 ## O site (item 2 do pagamento-asaas)
 
-A tela ainda é a de antes da assinatura: a compra sem boleto e a página `/renovar` são do item 6 de assinaturas-e-leads, e a
-assinatura em `/conta`, do item 7.
+A compra sem boleto, a página `/renovar` e a compra concluída são do item 6 de assinaturas-e-leads; a assinatura em `/conta`, do
+item 7.
 
 - **`/comprar`** lê `GET /api/pagamentos/configuracao`. Com o Asaas, pede o nome, o e-mail, o **CPF ou CNPJ** (máscara e
   dígitos verificadores, inclusive o CNPJ alfanumérico — as mesmas regras da API em `web/src/pagamentos.ts`), o telefone
-  opcional e a **forma**, só entre as habilitadas. A tela confere o documento e o telefone antes de enviar; a API confere de
+  opcional e a **forma**, só entre as habilitadas (o Pix e o cartão; o boleto não aparece nem se a API o listar). Antes de
+  pagar, o resumo diz o valor, até quando o acesso vale e como renova, e muda com a forma escolhida. A tela confere o documento e o telefone antes de enviar; a API confere de
   novo. O site nunca manda preço.
   - **Pix**: o QR Code (`pix.qrCodeBase64`), o copia-e-cola com o botão copiar e a expiração (horário de Brasília);
-  - **boleto**: a linha digitável com o botão copiar, o vencimento e o PDF (`boleto.url`), numa aba nova;
   - **cartão**: a página hospedada do Asaas (`url`) abre numa aba nova (sem `window.opener`); bloqueada pelo navegador, o
     botão "Pagar com cartão no Asaas" a abre. Nenhum campo de cartão existe no site;
-  - sem o QR ou a linha (`pix`/`boleto` nulos), o botão "Abrir a fatura no Asaas".
-- A tela consulta `GET /api/pagamentos/compras/{codigo}` a cada 4 s: `paga` leva a `/compra-concluida?pago=1` ("Pagamento
-  confirmado"); `vencida`, `estornada` ou `cancelada` explicam e oferecem **Gerar nova cobrança** (os dados continuam
+  - sem o QR (`pix` nulo), o botão "Abrir a fatura no Asaas".
+- A tela consulta `GET /api/pagamentos/compras/{codigo}` a cada 4 s: `paga` leva a
+  `/compra-concluida?compra=<codigo>`; `vencida`, `estornada` ou `cancelada` explicam e oferecem **Gerar nova cobrança** (os dados continuam
   preenchidos) ou mudar a forma. Uma falha de rede não encerra a compra: a tela avisa e continua consultando. A recusa do
   checkout (400, 409, 502) mostra a mensagem da API e mantém o formulário.
+- **`/compra-concluida?compra=<codigo>`** (também a volta da página do cartão) lê a compra pelo código e só afirma o que a
+  resposta traz: o plano ativo, a validade e o e-mail que saiu, está em nova tentativa ou falhou, com o **Reenviar o e-mail**.
+  A compra `sem-ativacao` diz que o suporte trata. A página mostra sempre os dois caminhos, entrar e definir a senha pelo
+  e-mail, porque não sabe se a conta já existia. O `?pago=1` antigo não prova pagamento.
+- **`/renovar?token=...`** abre a renovação pelo link do e-mail, sem login: o plano, o valor, as datas e o Pix. A cobrança que
+  vence oferece **Gerar outra cobrança**; o link inválido, vencido ou cancelado leva a Minha conta.
+- O cadastro, a demonstração e o checkout mandam a **origem** da visita (`utm_*` e só o endereço do site de referência), guardada
+  na aba na primeira página aberta.
 - **Sem gateway** (`simulado: true`, ou sem resposta da configuração), a tela é a mesma, o documento é opcional, a forma não
   vai à API e o checkout simulado de antes leva a `/compra-concluida?simulado=1`.
 - **Admin > Pagamentos** (`/pagamentos`, só o admin; no menu Administração): o modo (Simulado, Sandbox ou Produção), a URL em
@@ -506,7 +533,7 @@ criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
    `/api/pagamentos/asaas/webhook`; ou um webhook cadastrado num inspetor público (ex.: webhook.site) e o **repasse** de cada
    entrega — o corpo e o header `asaas-access-token` exatamente como o Asaas mandou — para a rota local. Foi o segundo, sem
    instalar nada: o token entregue pelo Asaas conferiu com o segredo em todos os eventos.
-6. A tela do comprador sai sozinha para `/compra-concluida?pago=1`; em Development, o e-mail de definir a senha vai para o log da API
+6. A tela do comprador sai sozinha para `/compra-concluida?compra=<codigo>`; em Development, o e-mail de definir a senha vai para o log da API
    quando `Email:Host` está vazio (o link sai relativo, `/definir-senha?token=…`, quando `Conta:UrlDoSite` está vazio). Fora de
    Development o log não leva o link: o envio fica registrado como falha e é reenviado (`GET /api/admin/email`).
 

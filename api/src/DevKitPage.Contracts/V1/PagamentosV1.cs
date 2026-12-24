@@ -70,11 +70,28 @@ public sealed record ConfiguracaoDoCheckoutV1(bool Simulado, IReadOnlyList<strin
 
 /// <summary>
 /// A compra para a tela acompanhar (<c>GET /api/pagamentos/compras/{codigo}</c>, anônima pelo código aleatório): a situação e
-/// os dados de pagamento — sem e-mail, nome ou documento.
+/// os dados de pagamento — sem e-mail, nome ou documento. Os três últimos campos (novos, assinaturas-e-leads, item 6) só vêm na
+/// compra PAGA, e nenhum diz se a conta já existia.
 /// </summary>
+/// <param name="AcessoAte">O fim do período que esta compra pagou; nulo quando ela não ativou o plano. O que a conta já tinha é somado, e só a própria conta o mostra.</param>
+/// <param name="Ativacao">Uma de <see cref="AtivacoesDaCompraV1"/>; nula na paga antes de o campo existir.</param>
+/// <param name="Email">Uma de <see cref="EmailsDaCompraV1"/>; nula quando não há registro do envio.</param>
 public sealed record CompraV1(
     string Codigo, string Situacao, string Forma, string Plano, string Periodicidade, decimal Valor,
-    DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, DateOnly? Vencimento, string? UrlDaFatura, string? PixCopiaECola, BoletoDaCompraV1? Boleto);
+    DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, DateOnly? Vencimento, string? UrlDaFatura, string? PixCopiaECola, BoletoDaCompraV1? Boleto,
+    DateOnly? AcessoAte = null, string? Ativacao = null, string? Email = null);
+
+/// <summary>A situação do último e-mail do resultado da compra (<see cref="CompraV1.Email"/>).</summary>
+public static class EmailsDaCompraV1
+{
+    public const string Enviado = "enviado";
+
+    /// <summary>Ainda não saiu, e a API tenta de novo sozinha.</summary>
+    public const string Tentando = "tentando";
+
+    /// <summary>Não saiu, e não há outra tentativa marcada.</summary>
+    public const string Falhou = "falhou";
+}
 
 /// <summary>
 /// O ambiente do gateway para o admin (<c>GET /api/admin/pagamentos</c>): o modo (<c>simulado</c>, <c>sandbox</c> ou

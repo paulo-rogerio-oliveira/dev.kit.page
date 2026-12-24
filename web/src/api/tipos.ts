@@ -397,6 +397,14 @@ export interface Pagina<T> {
 }
 
 /** O pedido de demonstração do formulário da landing (POST público). */
+/** (assinaturas-e-leads) De onde veio a visita: a campanha e o site de referência. Vazio é a visita direta. */
+export interface OrigemDaVisita {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  site?: string;
+}
+
 export interface PedidoDeDemonstracao {
   nome: string;
   email: string;
@@ -748,7 +756,7 @@ export interface CheckoutCriado {
 
 // ----- pagamento-asaas: o checkout com Pix, boleto e cartão e o admin Pagamentos (contrato em docs/pagamentos-asaas.md) -----
 
-/** As formas de pagamento, na ordem da tela (FormasDePagamentoV1). */
+/** As formas de pagamento (FormasDePagamentoV1). O boleto não é mais vendido: fica para as compras antigas na lista do admin. */
 export type FormaDePagamento = 'pix' | 'boleto' | 'cartao';
 
 /** A situação da compra, atualizada pelo webhook do Asaas (SituacoesDaCompraV1). */
@@ -798,6 +806,44 @@ export interface Compra {
   urlDaFatura: string | null;
   pixCopiaECola: string | null;
   boleto: BoletoDaCompra | null;
+  /** (assinaturas-e-leads) Só na paga: o fim (yyyy-MM-dd) do período que esta compra pagou; nulo se ela não ativou o plano. */
+  acessoAte?: string | null;
+  /** Só na paga. `sem-ativacao`: o suporte trata. Nula na paga antes de o campo existir. */
+  ativacao?: 'ativada' | 'sem-ativacao' | null;
+  /** Só na paga: o último e-mail do resultado; nulo quando a API não tem o registro dele. */
+  email?: 'enviado' | 'tentando' | 'falhou' | null;
+}
+
+/** As formas que o site vende. */
+export type FormaDeCompra = Exclude<FormaDePagamento, 'boleto'>;
+
+/**
+ * POST /api/pagamentos/renovacao/abrir (anônima pelo link do e-mail): a renovação pelo Pix, sem nome, e-mail nem documento. As
+ * datas são yyyy-MM-dd; na `paga` só vêm o plano, o valor e o acesso.
+ */
+export interface RenovacaoDoPlano {
+  situacao: 'aberta' | 'paga';
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  acessoAte: string;
+  novoAcessoAte?: string | null;
+  compra?: string | null;
+  vencimento?: string | null;
+  /** O `qrCodeBase64` vem vazio quando o Asaas não devolveu a imagem agora: o copia e cola ainda paga. */
+  pix?: PixDaCompra | null;
+}
+
+/** POST /api/versoes/link/abrir: o link de download que ainda vale. */
+export interface LinkDeDownload {
+  valeAte: string;
+  downloadsRestantes: number;
+}
+
+/** POST /api/versoes/link: o pedido do link pela conta logada. `enviado` falso: o e-mail não saiu, e a mensagem diz o que acontece agora. */
+export interface EnvioDoLink {
+  mensagem: string;
+  enviado: boolean;
 }
 
 /** GET /api/admin/pagamentos: o ambiente do gateway — NUNCA a chave nem o token, só se estão configurados. */
