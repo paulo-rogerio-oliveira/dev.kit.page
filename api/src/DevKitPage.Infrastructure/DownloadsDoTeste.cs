@@ -8,7 +8,7 @@ namespace DevKitPage.Infrastructure;
 
 /// <summary>O download do teste pelo link do e-mail (assinaturas-e-leads, item 4), sobre a tabela <c>LinksDeDownload</c>.</summary>
 public sealed class DownloadsDoTeste(
-    DevKitPageDb db, IEnviosDeEmail envios, IOptions<OpcoesDaConta> conta, TimeProvider relogio, ILogger<DownloadsDoTeste> log) : IDownloadsDoTeste
+    DevKitPageDb db, IEnviosDeEmail envios, IOptions<OpcoesDaConta> conta, TimeProvider relogio, ILogger<DownloadsDoTeste> log, IRegistroDeLeads leads) : IDownloadsDoTeste
 {
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
@@ -33,6 +33,7 @@ public sealed class DownloadsDoTeste(
         var agora = Agora;
         await db.LinksDeDownload.Where(l => l.Id == link.Id && l.AbertoEmUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.AbertoEmUtc, agora), ct);
+        await leads.RegistrarDaContaAsync(link.UsuarioId, EtapasDoLeadV1.AbriuLink);
         return (new LinkDeDownloadV1(DevKitPageDb.Utc(link.ExpiraEmUtc), Limite - link.Downloads), recusa);
     }
 
@@ -55,6 +56,7 @@ public sealed class DownloadsDoTeste(
             var agora = Agora;
             await db.LinksDeDownload.Where(l => l.Id == linkId && l.BaixadoEmUtc == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(l => l.BaixadoEmUtc, agora));
+            await leads.RegistrarDaContaAsync(await db.LinksDeDownload.Where(l => l.Id == linkId).Select(l => l.UsuarioId).SingleAsync(), EtapasDoLeadV1.Baixou);
         }
         catch (Exception ex)
         {

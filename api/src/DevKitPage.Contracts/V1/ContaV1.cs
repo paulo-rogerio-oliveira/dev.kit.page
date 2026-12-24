@@ -29,7 +29,8 @@ public sealed record AdesaoFeitaV1(string Mensagem);
 /// resposta (<see cref="AdesaoFeitaV1"/>, 202) é a MESMA exista ou não o e-mail — a rota não serve para descobrir quem tem conta.
 /// </summary>
 /// <param name="Aceite">O aceite de receber o link e os avisos do teste (LGPD): sem ele, 400.</param>
-public sealed record CadastroV1(string? Nome, string? Email, bool Aceite = false);
+/// <param name="Origem">(campo novo, assinaturas-e-leads) De onde a visita veio; opcional.</param>
+public sealed record CadastroV1(string? Nome, string? Email, bool Aceite = false, OrigemDaVisitaV1? Origem = null);
 
 /// <summary>O pedido de um link novo de definir a senha (o "esqueci a senha"): a resposta é a mesma exista ou não o e-mail.</summary>
 public sealed record PedidoDeLinkV1(string Email);
@@ -118,7 +119,10 @@ public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinat
 /// (campo novo, pagamento-asaas) Uma de <see cref="FormasDePagamentoV1.AVenda"/> — obrigatória com o Asaas configurado, e
 /// habilitada em <c>Pagamentos:Asaas:Formas</c>; sem efeito no checkout simulado. O boleto é recusado nos dois.
 /// </param>
-public sealed record CheckoutV1(string Email, string? Nome, string Plano, string? Periodicidade = null, string? Documento = null, string? Telefone = null, string? Forma = null);
+/// <param name="Origem">(campo novo, assinaturas-e-leads) De onde a visita veio; opcional.</param>
+public sealed record CheckoutV1(
+    string Email, string? Nome, string Plano, string? Periodicidade = null, string? Documento = null, string? Telefone = null, string? Forma = null,
+    OrigemDaVisitaV1? Origem = null);
 
 /// <summary>Para onde o site leva o comprador: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
 /// <param name="Url">

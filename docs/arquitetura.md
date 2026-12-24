@@ -107,7 +107,7 @@ caminho para regravar estão em [landing-conteudo.md](landing-conteudo.md).
   `Demonstracoes:LimitePorMinuto` (padrão 5); acima disso, 429 com `Retry-After`. Só a rota do
   formulário tem a política.
 - **Privacidade dos contatos (LGPD).** Grava só o que o visitante informou (nome, e-mail, empresa,
-  mensagem) e o instante do consentimento — nem IP, nem navegador. Ler (`GET
+  mensagem) e o instante do consentimento — nem IP, nem navegador; a origem da visita vai só para o lead. Ler (`GET
   /api/dashboard/demonstracoes`, paginado) e excluir (`DELETE /api/dashboard/demonstracoes/{id}`, o
   atendimento ao pedido de eliminação do titular) só no grupo `/api/dashboard`, sob a política JWT
   padrão. A retenção é `Demonstracoes:RetencaoDias` (padrão 365): o `ExpurgoDiario` apaga os pedidos
@@ -371,7 +371,7 @@ cliente:
   - As recusas levam o `codigo`: `link-invalido` (404: adulterado, de outro tipo ou de conta bloqueada, sem dizer qual),
     `link-vencido` (410: passou da validade, ou um mais novo saiu) e `link-esgotado` (410).
   - O link novo invalida os anteriores quando o e-mail SAI, como o da senha. As datas `EnviadoEmUtc`, `AbertoEmUtc` e
-    `BaixadoEmUtc` são a fonte do acompanhamento dos leads.
+    `BaixadoEmUtc` são a fonte da carga dos leads; daí em diante, cada etapa é registrada quando acontece.
 - **A regra de versão é pura, no Core** (`RegrasDeVersao`): a tag `vNNN` é o número; a legada `vX.Y.Z`
   vale X; prerelease, rascunho e tag ilegível ficam de fora; a ordem é numérica (v136 antes de v99), e duas
   tags da mesma versão ficam uma só (a publicada por último).
@@ -451,6 +451,36 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
   escreve na assinatura tranca antes a linha do usuário. Ver [pagamentos-asaas.md](pagamentos-asaas.md).
 
 Tabelas novas: migration `Us425CatalogoContaELicenca` e `api/scripts/sqlserver/Us425.sql`.
+
+**Leads e o caminho até a compra (assinaturas-e-leads, item 5).** A tabela `Leads` tem um lead por e-mail normalizado, com a data de
+cada etapa. É uma cópia para o acompanhamento, sem chave estrangeira: excluí-lo não toca na conta, na compra nem no pedido de demonstração.
+- **O registro** (`IRegistroDeLeads`) roda depois de a operação ser gravada, num escopo próprio, com no máximo 5 s, e nunca lança: o log
+  leva a etapa e o tipo do erro, sem o e-mail. Só os pedidos da pessoa (teste, demonstração e checkout) **criam** o lead; as outras
+  etapas atualizam o que existe, e por isso um e-mail reenviado ou uma renovação não trazem de volta o excluído.
+- **As etapas** e de onde cada uma sai:
+
+  | Etapa | Quando |
+  |---|---|
+  | `pediu-demonstracao` · `pediu-teste` | `POST /api/demonstracoes` · `POST /api/conta/cadastro` |
+  | `email-enviado` · `email-falhou` | O resultado do e-mail do cadastro, também no reenvio; a falha some quando um sai |
+  | `abriu-link` · `baixou` | `/api/versoes/link/abrir` · o download completo pelo link ou por `/ultima/download` (a atualização do dev.kit não conta) |
+  | `entrou` | `POST /api/licencas/renovar`: só o dev.kit instalado apresenta a conta e a chave da máquina. O login do site não conta |
+  | `iniciou-compra` | O checkout que abriu, também o simulado; o recusado não conta |
+  | `comprou` · `cancelou` | O pagamento da compra nova (a renovação não) · o cancelamento pelo usuário, pelo estorno ou no Asaas |
+
+  Vale a primeira vez de cada uma, e a que não aconteceu fica nula. A compra depois de um cancelamento recomeça: a data nova, sem o cancelamento.
+- **A origem** vem no campo opcional `origem` (`utmSource`, `utmMedium`, `utmCampaign`, `site`) do cadastro, da demonstração e do checkout.
+  Vale a primeira informada. Do site que trouxe a visita só o domínio é guardado; o objeto vazio é `direto`, e o ausente, sem registro.
+- **O que nunca entra:** o CPF e o telefone do checkout não são copiados, e um CPF, CNPJ ou token escrito no nome, na empresa ou na
+  campanha vira `[removido]`; na anotação do admin, é recusado (400).
+- **As rotas** (`/api/admin/leads`, `Seguranca.PoliticaAdmin`): a lista paginada (`etapa`, `situacao`, `origem`, `de`, `ate`), `/totais`,
+  `/exportar` (CSV, na trilha `AcessosAosDados`), `/{id}` com `GET`, `PUT` (situação e anotação) e `DELETE`. A `etapa` do filtro é a mais
+  avançada, a que a lista mostra; os totais contam quem **chegou** a cada uma. O período é o do primeiro contato, nos dois.
+- **LGPD:** o lead mostra os aceites dados e o que cobrem; nenhum de hoje autoriza marketing (`autorizaMarketing` é falso), e o checkout
+  não pede nenhum. `Leads:RetencaoDias` (365) conta da última atividade. Do excluído e do vencido fica só o hash do e-mail em
+  `LeadsExcluidos`, para a carga, que pode rodar de novo, não os recriar.
+
+Tabelas novas: migration `Leads` (com a carga) e `api/scripts/sqlserver/Leads.sql`.
 
 **Catálogos nomeados: o site publica (US #461).** O site passa a ser a FONTE de publicação dos catálogos,
 inclusive do básico — é a única forma de "editar pelo site, gerar o manifesto e republicar" sem duas fontes de

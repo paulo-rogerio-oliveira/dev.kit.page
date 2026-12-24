@@ -104,7 +104,7 @@ internal static class CobrancaPix
 /// </summary>
 public sealed class Assinaturas(
     DevKitPageDb db, IGatewayAsaas asaas, IEnviosDeEmail envios, TimeProvider relogio, IOptions<OpcoesDaRenovacao> renovacao, IOptions<OpcoesDeLicenca> licencas,
-    IOptions<OpcoesDoAsaas> opcoesDoAsaas, ILogger<Assinaturas> log) : IAssinaturas
+    IOptions<OpcoesDoAsaas> opcoesDoAsaas, ILogger<Assinaturas> log, IRegistroDeLeads leads) : IAssinaturas
 {
     /// <summary>Quantas remoções no Asaas uma volta da rotina tenta: o resto fica para a próxima.</summary>
     private const int Lote = 50;
@@ -169,6 +169,7 @@ public sealed class Assinaturas(
         }
 
         log.LogInformation("Assinatura {Assinatura} cancelada pelo usuário {Usuario} ({Forma}).", lida.Id, usuarioId, forma.Forma);
+        await leads.RegistrarDaContaAsync(usuarioId, EtapasDoLeadV1.Cancelou);
         if (envio is not null)
             await envios.EntregarAsync(envio);
         // A cobrança Pix em aberto sai agora; se o Asaas falhar, a rotina tenta de novo — o cancelamento não depende dela.

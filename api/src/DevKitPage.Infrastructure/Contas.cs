@@ -36,7 +36,8 @@ internal static class Assentos
 /// </summary>
 public sealed class Contas(
     DevKitPageDb db, IPasswordHasher<Usuario> hasher, IEnviosDeEmail envios, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLogin> login,
-    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas, IOptions<OpcoesDaRenovacao> renovacao) : IContas
+    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas, IOptions<OpcoesDaRenovacao> renovacao,
+    IRegistroDeLeads leads) : IContas
 {
     public async Task<ResultadoDaGestao<AdesaoFeitaV1>> AderirAsync(AdesaoV1 adesao, CancellationToken ct)
     {
@@ -111,12 +112,15 @@ public sealed class Contas(
     {
         var endereco = RegrasDaConta.Email(cadastro.Email);
         var resposta = new AdesaoFeitaV1(RegrasDaConta.CadastroFeito(endereco, Horas));
+        // O lead é registrado depois de a conta existir e ANTES do e-mail: o envio, ou a falha dele, já o encontra.
+        var pedido = new AtoDoLead(endereco, EtapasDoLeadV1.PediuTeste, cadastro.Nome, Origem: cadastro.Origem, Aceite: cadastro.Aceite);
 
         var existente = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == endereco || u.Login == endereco, ct);
         if (existente is not null)
         {
             // O e-mail que já existe recebe os links no PRÓPRIO e-mail (só o dono os lê) e nada muda na conta; o bloqueado pelo
             // admin não recebe nada. A resposta é a mesma: quem só digitou o endereço não descobre se ele tem conta.
+            await leads.RegistrarAsync(pedido);
             if (!existente.BloqueadoPeloAdmin)
                 await EnviarLinkAsync(existente, TiposDeEmailV1.Cadastro, ct);
             return resposta;
@@ -145,9 +149,11 @@ public sealed class Contas(
             // falha do banco sobe: a resposta não promete um link de uma conta que não foi criada.
             if (!await JaCadastradoAsync(endereco, ct))
                 throw;
+            await leads.RegistrarAsync(pedido);
             return resposta;
         }
 
+        await leads.RegistrarAsync(pedido);
         await envios.EntregarAsync(envio);
         return resposta;
     }

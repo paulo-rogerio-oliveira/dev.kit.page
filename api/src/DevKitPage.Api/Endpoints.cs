@@ -393,10 +393,21 @@ public static class Endpoints
         // O ALIAS PERMANENTE da última versão (US #467 · task #471): o endereço que continua valendo quando sair a próxima
         // versão, o que o /{N}/download não faz. Mesmo handler, mesmo streaming, o MESMO login e a MESMA cota por IP: é o
         // mesmo download (a landing o baixa com o token da sessão) — menos para a conta de teste, que recebe o 403 próprio.
-        grupo.MapGet("/ultima/download", async (HttpContext http, ClaimsPrincipal quem, IDownloadsDoTeste downloads, IReleasesDoDevKit releases, CancellationToken ct)
-            => Seguranca.UsuarioId(quem) is { } id && !await downloads.SoPeloLinkAsync(id, ct)
-                ? await BaixarVersaoAsync(null, http, releases, ct)
-                : EndpointsDoLinkDeDownload.SoPeloLink())
+        grupo.MapGet("/ultima/download", async (HttpContext http, ClaimsPrincipal quem, IDownloadsDoTeste downloads, IReleasesDoDevKit releases, IRegistroDeLeads leads, CancellationToken ct) =>
+            {
+                if (Seguranca.UsuarioId(quem) is not { } id || await downloads.SoPeloLinkAsync(id, ct))
+                    return EndpointsDoLinkDeDownload.SoPeloLink();
+                var transmitiu = false;
+                var resposta = await BaixarVersaoAsync(null, http, releases, ct, () =>
+                {
+                    transmitiu = true;
+                    return Task.FromResult<IResult?>(null);
+                });
+                // Chegou ao fim: o interrompido lança antes daqui. A atualização do dev.kit (/{versao}/download) não é uma etapa do lead.
+                if (transmitiu)
+                    await leads.RegistrarDaContaAsync(id, EtapasDoLeadV1.Baixou);
+                return resposta;
+            })
             .RequireAuthorization(Seguranca.PoliticaAutenticado).RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
     }
 

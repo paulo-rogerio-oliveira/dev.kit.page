@@ -91,6 +91,7 @@ publica os resultados.
 | `Telemetria:RetencaoDias` | 180 | Por quanto tempo o evento bruto é guardado (os totais diários ficam). |
 | `Telemetria:MaxEventosPorLote` · `MaxBytesPorLote` | 1000 · 1 MB | Acima disto, 413. |
 | `Demonstracoes:RetencaoDias` | 365 | Por quanto tempo o pedido de demonstração é guardado (LGPD); o expurgo diário apaga os vencidos. |
+| `Leads:RetencaoDias` | 365 | Por quantos dias sem atividade o lead é guardado (LGPD); o expurgo diário o apaga, e a conta e a compra ficam. |
 | `Demonstracoes:LimitePorMinuto` | 5 | Pedidos por minuto por IP de cliente no formulário; acima disto, 429. |
 | `Proxy:RedesConfiaveis` | — (só loopback) | As redes (CIDR) dos proxies cujo `X-Forwarded-For` vale — no Azure, a do Container Apps. |
 | `Cors:Origens` | (Development: Vite) | As origens da web. |
