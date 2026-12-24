@@ -502,6 +502,35 @@ public sealed partial class PagamentosAsaasApiTests
         Assert.Equal((1, string.Empty), (NoBanco(api, db => db.Assinaturas.Count()), NoBanco(api, db => db.Assinaturas.Single().MotivoDoCancelamento)));
     }
 
+    /// <summary>O admin (item 8): a em dia não aparece; a em atraso aparece na tolerância e depois dela, antes das canceladas.</summary>
+    [Fact]
+    public async Task Admin_ve_a_assinatura_em_atraso_e_a_cancelada_e_nao_a_que_esta_em_dia()
+    {
+        var (api, admin, relogio) = await LojaAsync();
+        await ComprarAsync(api, PlanosV1.Pro);
+        var fim = Fim(api);
+        await AssinarNoCartaoAsync(api, "sub_lia", Lia);
+        Assert.Empty(await PendentesAsync());
+
+        (await CancelarAsync(await EntrarPeloLinkAsync(api, Lia))).EnsureSuccessStatusCode();
+        var cancelada = Assert.Single(await PendentesAsync());
+        Assert.Equal((Lia, SituacoesDaAssinaturaV1.Cancelada, FormasDePagamentoV1.Cartao, Lia), (cancelada.Email, cancelada.Situacao, cancelada.Forma, cancelada.CanceladaPor));
+        Assert.NotNull(cancelada.CanceladaEm);
+
+        // Vencida e ainda na tolerância: em atraso, antes da cancelada.
+        IrPara(relogio, fim.AddMinutes(10));
+        var lista = await PendentesAsync();
+        Assert.Equal([Rui, Lia], lista.Select(a => a.Email));
+        Assert.Equal((SituacoesDaAssinaturaV1.Ativa, PlanosV1.Pro, 100m, FormasDePagamentoV1.Pix, fim.Date, (DateTimeOffset?)null, (string?)null),
+            (lista[0].Situacao, lista[0].Plano, lista[0].Valor, lista[0].Forma, lista[0].AcessoAte!.Value.UtcDateTime.Date, lista[0].CanceladaEm, lista[0].CanceladaPor));
+
+        // Passada a tolerância, antes de a rotina gravar.
+        IrPara(relogio, fim.AddDays(4));
+        Assert.Equal([SituacoesDaAssinaturaV1.Vencida, SituacoesDaAssinaturaV1.Cancelada], (await PendentesAsync()).Select(a => a.Situacao));
+
+        async Task<AssinaturaDoAdminV1[]> PendentesAsync() => (await admin.GetFromJsonAsync<AssinaturaDoAdminV1[]>("/api/admin/pagamentos/assinaturas"))!;
+    }
+
     [Fact]
     public async Task Falha_do_asaas_ao_cancelar_o_cartao_nao_grava_nada_e_a_segunda_tentativa_cancela()
     {

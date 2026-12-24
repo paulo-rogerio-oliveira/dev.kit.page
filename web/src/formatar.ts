@@ -27,6 +27,17 @@ export const formatar = {
   data: (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : SEM_VALOR),
   dataHora: (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : SEM_VALOR,
+  /** O instante curto das listas do admin, no horário local: "22/12 11:18", com o ano só quando não é o atual ("22/12/2025 11:18"). */
+  momento: (iso: string | null | undefined, agora = new Date()): string => {
+    if (!iso) return SEM_VALOR;
+    const quando = new Date(iso);
+    const dia = quando.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: quando.getFullYear() === agora.getFullYear() ? undefined : 'numeric' });
+    return `${dia} ${formatar.hora(iso)}`;
+  },
+  /** A hora local (HH:mm). */
+  hora: (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+  /** O dia local por extenso curto (dd/mm/aaaa); o `data` é do dia UTC. */
+  dataLocal: (iso: string): string => new Date(iso).toLocaleDateString('pt-BR'),
   /** Minutos como o painel de utilidade os escreve (US #687): "45 min", "6h40", "2d 3h"; o sinal quando pedido ("+1h50"). */
   duracao: (minutos: number | null | undefined, comSinal = false) => {
     if (!valido(minutos)) return SEM_VALOR;

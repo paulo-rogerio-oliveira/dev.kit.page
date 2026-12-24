@@ -400,7 +400,8 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
 /// O admin do gateway (pagamento-asaas): o ambiente configurado (sem a chave), as chaves Pix da conta (listar e criar a
 /// aleatória — o Pix depende de uma chave ativa), as compras e a simulação do pagamento no sandbox.
 /// </summary>
-public sealed class GestaoDoAsaas(DevKitPageDb db, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoes, ILogger<GestaoDoAsaas> log) : IGestaoDoGateway
+public sealed class GestaoDoAsaas(
+    DevKitPageDb db, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoes, IOptions<OpcoesDeLicenca> licencas, TimeProvider relogio, ILogger<GestaoDoAsaas> log) : IGestaoDoGateway
 {
     public AmbienteDoGatewayV1 Ambiente()
     {
@@ -422,6 +423,20 @@ public sealed class GestaoDoAsaas(DevKitPageDb db, IGatewayAsaas asaas, IOptions
 
     public async Task<IReadOnlyList<CompraDoAdminV1>> ComprasAsync(CancellationToken ct)
         => (await db.ComprasDePagamento.AsNoTracking().OrderByDescending(c => c.Id).Take(100).ToListAsync(ct)).Select(Resumo).ToArray();
+
+    public async Task<IReadOnlyList<AssinaturaDoAdminV1>> AssinaturasComPendenciaAsync(CancellationToken ct)
+    {
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var assinaturas = await db.Assinaturas.AsNoTracking().Include(a => a.Usuario).Include(a => a.Formas)
+            .Where(a => a.Situacao != SituacoesDaAssinaturaV1.Ativa || a.PeriodoAteUtc <= agora)
+            .OrderBy(a => a.Situacao == SituacoesDaAssinaturaV1.Cancelada ? 1 : 0).ThenByDescending(a => a.AtualizadaEmUtc).ThenByDescending(a => a.Id)
+            .Take(100).ToListAsync(ct);
+        return assinaturas.Select(a => new AssinaturaDoAdminV1(
+            a.UsuarioId, RegrasDoEmail.Destinatario(a.Usuario!), a.Usuario!.Nome,
+            RegrasDaAssinatura.SituacaoAgora(a, agora, licencas.Value.ToleranciaDoPagamentoDias), a.Plano, a.Periodicidade, a.Valor, a.FormaAtiva?.Forma,
+            a.PeriodoAteUtc is { } ate ? DevKitPageDb.Utc(ate) : null, a.CanceladaEmUtc is { } em ? DevKitPageDb.Utc(em) : null,
+            a.CanceladaPor.Length > 0 ? a.CanceladaPor : null)).ToArray();
+    }
 
     internal static CompraDoAdminV1 Resumo(CompraDePagamento c)
         => new(c.Codigo, c.Email, c.Nome, c.Plano, c.Periodicidade, c.Valor, c.Forma, c.Situacao, c.CobrancaExterna,

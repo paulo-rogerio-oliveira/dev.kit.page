@@ -12,8 +12,8 @@ namespace DevKitPage.Api;
 /// <item><c>GET /api/pagamentos/compras/{codigo}</c> (anônima pelo código aleatório): a situação da compra para a tela acompanhar;</item>
 /// <item><c>POST /api/pagamentos/asaas/webhook</c> (anônima na rota, conferida pelo header <c>asaas-access-token</c> em tempo
 /// constante): o id do evento torna o reenvio inofensivo, e a resposta é 200 rápida;</item>
-/// <item><c>/api/admin/pagamentos</c> (admin): o ambiente (sem a chave), as chaves Pix (listar e criar a aleatória), as compras e
-/// a simulação do pagamento no sandbox.</item>
+/// <item><c>/api/admin/pagamentos</c> (admin): o ambiente (sem a chave), as chaves Pix (listar e criar a aleatória), as compras,
+/// as assinaturas em atraso ou canceladas e a simulação do pagamento no sandbox.</item>
 /// </list>
 /// O checkout continua em <c>POST /api/pagamentos/checkout</c> (<see cref="EndpointsDaUs425.MapearPagamentos"/>).
 /// </summary>
@@ -65,6 +65,8 @@ public static class EndpointsDosPagamentos
         admin.MapPost("/chaves-pix", async (IGestaoDoGateway gestao, CancellationToken ct) => Resultado(await gestao.CriarChavePixAsync(ct)));
 
         admin.MapGet("/compras", async (IGestaoDoGateway gestao, CancellationToken ct) => Results.Ok(await gestao.ComprasAsync(ct)));
+
+        admin.MapGet("/assinaturas", async (IGestaoDoGateway gestao, CancellationToken ct) => Results.Ok(await gestao.AssinaturasComPendenciaAsync(ct)));
 
         admin.MapPost("/compras/{codigo}/simular", async (string codigo, IGestaoDoGateway gestao, CancellationToken ct)
             => Resultado(await gestao.SimularPagamentoAsync(codigo, ct)));

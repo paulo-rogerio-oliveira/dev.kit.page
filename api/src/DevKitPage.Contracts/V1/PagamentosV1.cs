@@ -117,6 +117,20 @@ public sealed record CompraDoAdminV1(
     string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, string? Ativacao = null);
 
 /// <summary>
+/// Uma assinatura que pede a atenção do admin (<c>GET /api/admin/pagamentos/assinaturas</c>): em atraso ou cancelada, até 100, com as
+/// em atraso antes.
+/// </summary>
+/// <param name="Situacao">
+/// Uma de <see cref="SituacoesDaAssinaturaV1"/>. A <c>ativa</c> DESTA lista já passou do vencimento e está nos dias de tolerância.
+/// </param>
+/// <param name="Forma">A forma de renovação ativa, uma de <see cref="FormasDePagamentoV1"/>; nula sem nenhuma.</param>
+/// <param name="AcessoAte">O fim do período pago, sem a tolerância do atraso.</param>
+/// <param name="CanceladaPor">O login de quem cancelou, <c>asaas</c> ou <c>estorno</c>; nulo na não cancelada.</param>
+public sealed record AssinaturaDoAdminV1(
+    int UsuarioId, string Email, string Nome, string Situacao, string Plano, string Periodicidade, decimal Valor, string? Forma,
+    DateTimeOffset? AcessoAte, DateTimeOffset? CanceladaEm = null, string? CanceladaPor = null);
+
+/// <summary>
 /// A simulação do pagamento no sandbox (<c>POST /api/admin/pagamentos/compras/{codigo}/simular</c>): a cobrança e a situação
 /// devolvida pelo Asaas. O efeito na conta chega pelo webhook, como num pagamento real.
 /// </summary>

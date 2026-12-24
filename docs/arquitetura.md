@@ -436,7 +436,8 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
   perde o envio, duas instâncias não o repetem, e o enviado não volta à fila. Sobra um caso, próprio do SMTP: se o servidor
   aceitar e a conexão ou o processo morrer antes da resposta, a pessoa recebe um segundo e-mail, com o link que vale.
   O admin vê o que está configurado (nunca os valores), os envios e as falhas em `GET /api/admin/email`, testa em
-  `POST /api/admin/email/teste` e reenvia em `POST /api/admin/email/envios/{id}/reenviar`. Um tipo novo entra em
+  `POST /api/admin/email/teste` e reenvia em `POST /api/admin/email/envios/{id}/reenviar`; no site, é a página
+  **E-mail** (`/email`, só do admin). Um tipo novo entra em
   `TiposDeEmailV1` e em `RegrasDoEmail` (o assunto e o texto).
 - **Licenças** (`/api/licencas/renovar`): exige o JWT E o `X-Machine-Key`; emite a licença `DKL2` (Ed25519,
   `LicencaAssinada`, chave privada `Licencas:ChavePrivada` na app setting `Licencas__ChavePrivada`, sem Key Vault) de 30 dias, a partir do 7º dia da
@@ -479,6 +480,10 @@ cada etapa. É uma cópia para o acompanhamento, sem chave estrangeira: excluí-
 - **LGPD:** o lead mostra os aceites dados e o que cobrem; nenhum de hoje autoriza marketing (`autorizaMarketing` é falso), e o checkout
   não pede nenhum. `Leads:RetencaoDias` (365) conta da última atividade. Do excluído e do vencido fica só o hash do e-mail em
   `LeadsExcluidos`, para a carga, que pode rodar de novo, não os recriar.
+
+- **No site** (item 8), a página **Leads** (`/leads`, só do admin): os totais, a lista com os filtros, o detalhe com a linha do tempo, a
+  situação e a anotação, os aceites, o CSV do recorte e a exclusão. `?lead={id}` abre um lead direto. `GET /api/dashboard/demonstracoes`
+  traz o `leadId` de cada pedido, pelo e-mail normalizado, e o nome no Dashboard leva a ele; sem o lead, o pedido continua na lista.
 
 Tabelas novas: migration `Leads` (com a carga) e `api/scripts/sqlserver/Leads.sql`.
 

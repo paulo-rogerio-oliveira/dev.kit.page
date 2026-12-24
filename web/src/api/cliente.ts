@@ -11,6 +11,7 @@ import type {
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
   PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano,
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
+  AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
@@ -489,8 +490,28 @@ export const api = {
   chavesPix: (token: string) => chamar<{ chaves: ChavePix[] }>('/api/admin/pagamentos/chaves-pix', { token }).then((r) => r.chaves ?? []),
   criarChavePix: (token: string) => chamar<ChavePix>('/api/admin/pagamentos/chaves-pix', { metodo: 'POST', token }),
   comprasDoAdmin: (token: string) => chamar<CompraDoAdmin[]>('/api/admin/pagamentos/compras', { token }),
+  assinaturasDoAdmin: (token: string) => chamar<AssinaturaDoAdmin[]>('/api/admin/pagamentos/assinaturas', { token }),
+  compradoresSemPeriodo: (token: string) => chamar<CompradorSemPeriodo[]>('/api/planos/sem-periodo', { token }),
   simularPagamento: (token: string, codigo: string) =>
     chamar<SimulacaoDePagamento>(`/api/admin/pagamentos/compras/${encodeURIComponent(codigo)}/simular`, { metodo: 'POST', token }),
+
+  // (assinaturas-e-leads, item 8) Os leads e o envio de e-mail — só do admin.
+  leads: (token: string, filtro: FiltroDeLeads, pagina: number, tamanho = 20) =>
+    chamar<Pagina<LeadResumo>>(`/api/admin/leads?${new URLSearchParams({ ...preenchidos({ ...filtro }), pagina: String(pagina), tamanho: String(tamanho) })}`, { token }),
+  /** Os totais ignoram o filtro de etapa: contam quem CHEGOU a cada uma. */
+  totaisDosLeads: (token: string, { situacao, origem, de, ate }: FiltroDeLeads) =>
+    chamar<TotaisDosLeads>(`/api/admin/leads/totais?${new URLSearchParams(preenchidos({ situacao, origem, de, ate }))}`, { token }),
+  lead: (token: string, id: number) => chamar<Lead>(`/api/admin/leads/${id}`, { token }),
+  alterarLead: (token: string, id: number, mudanca: { situacao: SituacaoDoLead; anotacao: string }) =>
+    chamar<Lead>(`/api/admin/leads/${id}`, { metodo: 'PUT', corpo: mudanca, token }),
+  excluirLead: (token: string, id: number) => chamar<void>(`/api/admin/leads/${id}`, { metodo: 'DELETE', token }),
+  exportarLeads: (token: string, filtro: FiltroDeLeads) =>
+    baixar(`/api/admin/leads/exportar?${new URLSearchParams(preenchidos({ ...filtro }))}`, token, 'leads.csv'),
+  estadoDoEmail: (token: string, situacao: SituacaoDoEnvio | '', pagina: number, tamanho = 20) =>
+    chamar<EstadoDoEmail>(`/api/admin/email?${new URLSearchParams({ ...preenchidos({ situacao }), pagina: String(pagina), tamanho: String(tamanho) })}`, { token }),
+  /** `para` só para o admin sem e-mail cadastrado; o teste dos outros vai para o e-mail deles. */
+  testarEmail: (token: string, para?: string) => chamar<EnvioDeEmail>('/api/admin/email/teste', { metodo: 'POST', corpo: para ? { para } : {}, token }),
+  reenviarEmail: (token: string, id: number) => chamar<EnvioDeEmail>(`/api/admin/email/envios/${id}/reenviar`, { metodo: 'POST', token }),
 
   // Os planos Básico e Pro (projeto sync): os preços são públicos (a landing, a compra, a conta e o cartão do recurso Pro);
   // a lista dos usuários, a troca de plano e a gravação dos preços são do admin (403 para o gestor e o usuário).

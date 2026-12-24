@@ -470,6 +470,9 @@ public interface IGestaoDoGateway
 
     Task<IReadOnlyList<CompraDoAdminV1>> ComprasAsync(CancellationToken ct);
 
+    /// <summary>As assinaturas que passaram do vencimento sem pagamento e as canceladas (as em atraso antes, até 100).</summary>
+    Task<IReadOnlyList<AssinaturaDoAdminV1>> AssinaturasComPendenciaAsync(CancellationToken ct);
+
     /// <summary>Confirma no sandbox a cobrança da compra; em produção, <see cref="FalhaNoGateway.Conflito"/> (<c>apenas-sandbox</c>).</summary>
     Task<ResultadoDoGateway<SimulacaoDePagamentoV1>> SimularPagamentoAsync(string codigo, CancellationToken ct);
 }

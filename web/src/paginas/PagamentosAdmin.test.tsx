@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { AmbienteDoGateway, ChavePix, CompraDoAdmin } from '../api/tipos';
+import type { AmbienteDoGateway, AssinaturaDoAdmin, ChavePix, CompraDoAdmin, CompradorSemPeriodo } from '../api/tipos';
 import { renderizar } from '../testes/renderizar';
 import {
-  ambienteSandbox, API, chavesPixDoAsaas, comprasDoAdminNoAsaas, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido,
+  ambienteSandbox, API, chavesPixDoAsaas, comprasDoAdminNoAsaas, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuariosDosPlanos,
 } from '../testes/servidor';
 
 const cartao = (nome: string) => within(screen.getByRole('region', { name: nome }));
@@ -124,6 +124,69 @@ describe('Admin > Pagamentos (pagamento-asaas, item 2)', { timeout: 30_000 }, ()
     } finally {
       servidor.events.removeListener('request:start', ouvir);
     }
+  });
+
+  // ----- assinaturas-e-leads, item 8 -----
+
+  it('destaca a compra paga sem ativação, e só ela', async () => {
+    const [pendente, paga] = comprasDoAdminNoAsaas();
+    servidor.use(http.get(`${API}/api/admin/pagamentos/compras`, () => HttpResponse.json([
+      { ...pendente, ativacao: null }, { ...paga, ativacao: 'ativada' }, { ...paga, codigo: 'c'.repeat(32), email: 'gestor@example.com', ativacao: 'sem-ativacao' },
+      { ...paga, codigo: 'd'.repeat(32), email: 'antiga@example.com', ativacao: null },
+    ])));
+    renderizar('/pagamentos', tokenValido());
+
+    const compras = cartao('Cobranças recentes');
+    expect(await compras.findByText('1 compra paga não ativou a conta.')).toBeInTheDocument();
+    expect(compras.getAllByText('Sem ativação')).toHaveLength(1);
+    const linha = compras.getByText('gestor@example.com').closest('tr')!;
+    expect(linha).toHaveClass('compra-sem-ativacao');
+    expect(within(linha).getByText('Sem ativação')).toHaveClass('insignia-marca');
+  });
+
+  it('lista as assinaturas em atraso e as canceladas, com quem cancelou', async () => {
+    const assinatura = (mudanca: Partial<AssinaturaDoAdmin>): AssinaturaDoAdmin => ({
+      usuarioId: 1, email: 'x@example.com', nome: 'X', situacao: 'ativa', plano: 'pro', periodicidade: 'mensal', valor: 99.9, forma: 'pix',
+      acessoAte: '2026-12-22T00:00:00Z', canceladaEm: null, canceladaPor: null, ...mudanca,
+    });
+    servidor.use(http.get(`${API}/api/admin/pagamentos/assinaturas`, () => HttpResponse.json([
+      assinatura({ email: 'tolerancia@example.com' }),
+      assinatura({ usuarioId: 2, email: 'parada@example.com', situacao: 'vencida', forma: 'cartao' }),
+      assinatura({ usuarioId: 3, email: 'saiu@example.com', situacao: 'cancelada', canceladaEm: '2026-12-20T15:00:00Z', canceladaPor: 'saiu@example.com' }),
+    ])));
+    renderizar('/pagamentos', tokenValido());
+
+    const assinaturas = cartao('Assinaturas em atraso ou canceladas');
+    const linha = async (email: string) => within((await assinaturas.findByText(email, { selector: '.nome-e-login small' })).closest('tr')!);
+    expect((await linha('tolerancia@example.com')).getByText('Em atraso, na tolerância')).toHaveClass('insignia-aviso');
+    expect((await linha('parada@example.com')).getByText('Em atraso, sem acesso')).toHaveClass('insignia-marca');
+    expect((await linha('parada@example.com')).getByText('22/12/2026')).toBeInTheDocument();
+    expect((await linha('saiu@example.com')).getByText('Cancelada')).toBeInTheDocument();
+    expect((await linha('saiu@example.com')).getByText('em 20/12/2026, por saiu@example.com')).toBeInTheDocument();
+  });
+
+  it('a compra anterior sem validade leva o admin à licença do comprador, com o voltar para Pagamentos', async () => {
+    const [, bia, gestor] = usuariosDosPlanos();
+    const compradores: CompradorSemPeriodo[] = [
+      { usuario: bia, compras: [comprasDoAdminNoAsaas()[1]], periodoEstimadoAte: '2027-01-17T00:00:00Z' },
+      { usuario: gestor, compras: [], periodoEstimadoAte: null },
+    ];
+    servidor.use(http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json(compradores)));
+    renderizar('/pagamentos', tokenValido());
+
+    const anteriores = cartao('Compras anteriores, sem validade definida');
+    const linha = within((await anteriores.findByText('Bia Demonstração')).closest('tr')!);
+    expect(linha.getByText('paga em 17/12/2026')).toBeInTheDocument();
+    expect(linha.getByText('17/01/2027')).toBeInTheDocument();
+    expect(anteriores.getByText('sem registro no Asaas')).toBeInTheDocument();
+    expect(linha.getByRole('link', { name: 'Mudar o plano de bia.demo' })).toHaveAttribute('href', '/planos?retorno=%2Fpagamentos');
+    expect(linha.getByRole('link', { name: 'Definir a validade de bia.demo' })).toHaveAttribute('href', '/usuarios?licenca=2&retorno=%2Fpagamentos');
+  });
+
+  it('sem nada parado, as duas listas dizem que não há o que fazer', async () => {
+    renderizar('/pagamentos', tokenValido());
+    expect(await cartao('Assinaturas em atraso ou canceladas').findByText('Nenhuma assinatura em atraso ou cancelada.')).toBeInTheDocument();
+    expect(await cartao('Compras anteriores, sem validade definida').findByText('Nenhuma compra anterior espera a sua decisão.')).toBeInTheDocument();
   });
 
   it.each([

@@ -22,10 +22,13 @@ export const destinos = [
   // (new-direction, item 6) A documentação do produto por tópico: todo perfil e plano logado, nunca anônima (GET /api/docs).
   { caminho: ROTA_DA_DOCUMENTACAO, nome: 'Documentação', grupo: 'trabalho' },
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
+  // (assinaturas-e-leads, item 8) Os leads e a situação do e-mail: só do admin.
+  { caminho: '/leads', nome: 'Leads', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/planos', nome: 'Planos', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/pagamentos', nome: 'Pagamentos', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/email', nome: 'E-mail', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor'], grupo: 'gestao' },
