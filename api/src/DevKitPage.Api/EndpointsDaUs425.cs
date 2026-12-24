@@ -165,7 +165,7 @@ public static class EndpointsDaUs425
     /// </summary>
     public static void MapearLicencas(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/licencas/renovar", async (RenovacaoV1? pedido, HttpContext http, ClaimsPrincipal quem, IMaquinas maquinas, ILicencas licencas, CancellationToken ct) =>
+        app.MapPost("/api/licencas/renovar", async (RenovacaoV1? pedido, HttpContext http, ClaimsPrincipal quem, IMaquinas maquinas, ILicencas licencas, IRegistroDeLeads leads, CancellationToken ct) =>
         {
             if (!licencas.Disponivel)
                 return Results.Problem(RespostasDaRenovacao.Indisponivel, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -175,6 +175,9 @@ public static class EndpointsDaUs425
             if (await maquinas.AutenticarAsync(chave, ct) is not { } maquina)
                 return Results.Problem("Informe a chave da máquina (X-Machine-Key): a licença é de um usuário numa máquina.", statusCode: StatusCodes.Status401Unauthorized);
 
+            // Só o dev.kit instalado tem a conta E a chave da máquina: é aqui, e não no login do site, que se sabe que a pessoa entrou
+            // nele — mesmo que a licença seja recusada a seguir.
+            await leads.RegistrarDaContaAsync(usuario, EtapasDoLeadV1.Entrou);
             var (licenca, recusa) = await licencas.RenovarAsync(usuario, maquina.Id, pedido?.LicencaAtual, ct);
             if (recusa == RecusaDaRenovacao.Nenhuma)
                 return Results.Ok(licenca);
@@ -193,7 +196,7 @@ public static class EndpointsDaUs425
 
         // (projeto sync) O plano e a periodicidade escolhidos, e o PREÇO GRAVADO pelo admin: o corpo não tem preço, e um valor
         // que o cliente mande a mais é ignorado. Sem o preço daquele plano e periodicidade, 409 (preco-indefinido).
-        grupo.MapPost("/checkout", async (CheckoutV1? pedido, IPagamentos pagamentos, CancellationToken ct) =>
+        grupo.MapPost("/checkout", async (CheckoutV1? pedido, IPagamentos pagamentos, IRegistroDeLeads leads, CancellationToken ct) =>
         {
             var email = RegrasDaConta.Email(pedido?.Email);
             if (pedido is null || !ValidadorDeDemonstracao.EmailValido(email) || string.IsNullOrWhiteSpace(pedido.Plano) || pedido.Plano.Length > ValidadorDeEmpresa.TamanhoMaximoDoPlano)
@@ -202,7 +205,11 @@ public static class EndpointsDaUs425
                 return Results.Problem($"O plano é um de: {string.Join(", ", PlanosV1.Todos)}; a periodicidade, uma de: {string.Join(", ", PlanosV1.Periodicidades)}.",
                     statusCode: StatusCodes.Status400BadRequest);
             // (pagamento-asaas) Com o Asaas configurado, a cobrança na forma pedida (CPF/CNPJ exigido); sem ele, o de antes.
-            return EndpointsDosPagamentos.Resultado(await pagamentos.CheckoutAsync(pedido, escolha.Plano, escolha.Periodicidade, ct));
+            var checkout = await pagamentos.CheckoutAsync(pedido, escolha.Plano, escolha.Periodicidade, ct);
+            // Só o checkout que abriu é uma compra iniciada. Sem aceite: ele não pede nenhum, e o lead mostra isso.
+            if (checkout.Valor is not null)
+                await leads.RegistrarAsync(new AtoDoLead(email, EtapasDoLeadV1.IniciouCompra, pedido.Nome, Origem: pedido.Origem));
+            return EndpointsDosPagamentos.Resultado(checkout);
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
         grupo.MapPost("/webhook", async (HttpContext http, IOptions<OpcoesDePagamento> opcoes, IPagamentos pagamentos, TimeProvider relogio, CancellationToken ct) =>

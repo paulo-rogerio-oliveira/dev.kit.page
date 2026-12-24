@@ -36,6 +36,8 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<FormaDaAssinatura> FormasDaAssinatura => Set<FormaDaAssinatura>();
     public DbSet<AvisoDaAssinatura> AvisosDaAssinatura => Set<AvisoDaAssinatura>();
     public DbSet<LinkDeRenovacao> LinksDeRenovacao => Set<LinkDeRenovacao>();
+    public DbSet<Lead> Leads => Set<Lead>();
+    public DbSet<LeadExcluido> LeadsExcluidos => Set<LeadExcluido>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
@@ -461,6 +463,32 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(p => p.Tipo).HasMaxLength(50);
             // O id do evento ÚNICO é o que torna o reenvio do gateway inofensivo, como o eventId da telemetria.
             e.HasIndex(p => p.EventoId).IsUnique();
+        });
+
+        // Os leads (assinaturas-e-leads, item 5), sem chave estrangeira: excluir um não toca na conta nem na compra. No Azure SQL vêm
+        // de api/scripts/sqlserver/Leads.sql, que também traz os dados que já existiam.
+        modelBuilder.Entity<Lead>(e =>
+        {
+            e.ToTable("Leads");
+            e.Property(l => l.Email).HasMaxLength(ValidadorDeDemonstracao.TamanhoMaximoDoEmail);
+            e.Property(l => l.Nome).HasMaxLength(ValidadorDeDemonstracao.TamanhoMaximoDoNome);
+            e.Property(l => l.Empresa).HasMaxLength(ValidadorDeDemonstracao.TamanhoMaximoDaEmpresa);
+            e.Property(l => l.Origem).HasMaxLength(RegrasDosLeads.TamanhoMaximoDaOrigem);
+            e.Property(l => l.Midia).HasMaxLength(RegrasDosLeads.TamanhoMaximoDaOrigem);
+            e.Property(l => l.Campanha).HasMaxLength(RegrasDosLeads.TamanhoMaximoDaOrigem);
+            e.Property(l => l.Site).HasMaxLength(RegrasDosLeads.TamanhoMaximoDaOrigem);
+            e.Property(l => l.Situacao).HasMaxLength(20);
+            e.Property(l => l.Anotacao).HasMaxLength(RegrasDosLeads.TamanhoMaximoDaAnotacao);
+            e.HasIndex(l => l.Email).IsUnique();
+            e.HasIndex(l => l.PrimeiroContatoEmUtc);
+            e.HasIndex(l => l.UltimaAtividadeEmUtc);
+        });
+
+        modelBuilder.Entity<LeadExcluido>(e =>
+        {
+            e.ToTable("LeadsExcluidos");
+            e.HasKey(l => l.EmailHash);
+            e.Property(l => l.EmailHash).HasMaxLength(64);
         });
 
         // As compras pelo Asaas (pagamento-asaas). No Azure SQL vêm de api/scripts/sqlserver/ComprasDePagamento.sql.

@@ -202,6 +202,13 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/Assinaturas.sql
 
+      # Os leads (assinaturas-e-leads, item 5): duas tabelas e a carga do que já existe; vem depois das tabelas que a carga lê.
+      - name: Leads.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Leads.sql
+
   deploy:
     runs-on: ubuntu-latest
     needs: [build, worker, configuracao, sql]

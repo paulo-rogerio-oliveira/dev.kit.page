@@ -126,7 +126,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
     ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLicenca> licencas,
-    IFilasDoPro filas)
+    IFilasDoPro filas, IRegistroDeLeads leads)
     : IPagamentos
 {
     public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -135,7 +135,10 @@ public sealed partial class Pagamentos(
             switch (aviso.Tipo)
             {
                 case TiposDeAviso.PagamentoAprovado:
-                    return RegistrarAprovacao(await AprovarAsync(aviso.Dados, agora, ct));
+                    var aprovada = await AprovarAsync(aviso.Dados, agora, ct);
+                    if (aprovada is not null)
+                        _etapasDoEvento.Add(new AtoDoLead(aviso.Dados?.Email ?? string.Empty, EtapasDoLeadV1.Comprou));
+                    return RegistrarAprovacao(aprovada);
                 case TiposDeAviso.AssinaturaCancelada:
                     await CancelarAsync(aviso.Dados, agora, ct);
                     break;
@@ -161,6 +164,7 @@ public sealed partial class Pagamentos(
         db.EventosDePagamento.Add(new EventoDePagamento { EventoId = eventoId, Tipo = Cortar(tipo, 50), RecebidoEmUtc = agora });
         RegistroDeEmail? envio;
         _aprovadaNoEvento = null;
+        _etapasDoEvento.Clear();
 
         try
         {
@@ -179,6 +183,9 @@ public sealed partial class Pagamentos(
             throw;
         }
 
+        // O lead só anda com o que foi mesmo gravado, e a falha dele não desfaz a compra.
+        foreach (var etapa in _etapasDoEvento)
+            await leads.RegistrarAsync(etapa);
         // O e-mail sai DEPOIS do commit: um aviso que falhou não manda link para uma conta que não existe.
         if (envio is not null)
             await envios.EntregarAsync(envio);
@@ -227,6 +234,11 @@ public sealed partial class Pagamentos(
 
     /// <summary>A compra, ou a renovação, que o evento em curso aprovou: é dela que sai o pedido da fila depois do commit.</summary>
     private CompraAprovada? _aprovadaNoEvento;
+
+    /// <summary>O que o evento em curso mudou no lead do comprador: registrado depois do commit.</summary>
+    private readonly List<AtoDoLead> _etapasDoEvento = [];
+
+    private void CancelouNoLead(Usuario usuario) => _etapasDoEvento.Add(new AtoDoLead(RegrasDoEmail.Destinatario(usuario), EtapasDoLeadV1.Cancelou));
 
     /// <summary>
     /// O que vem depois de toda aprovação, a do aviso genérico e a do Asaas: o e-mail, no contexto, gravado com a compra; e a
@@ -333,7 +345,10 @@ public sealed partial class Pagamentos(
             // A mesma regra da assinatura do Asaas: o acesso vai até o fim do período pago, sem a tolerância do atraso.
             if (empresa.Individual)
                 foreach (var usuario in await db.Usuarios.Where(u => u.EmpresaId == empresa.Id).ToListAsync(ct))
+                {
                     usuario.RenovacaoEncerrada = true;
+                    CancelouNoLead(usuario);
+                }
         }
     }
 

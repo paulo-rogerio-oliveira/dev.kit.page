@@ -9,7 +9,7 @@ namespace DevKitPage.Infrastructure;
 /// Os pedidos de demonstração da landing. Grava só o que o visitante informou (já validado pela
 /// API) e o instante do consentimento; a leitura e a exclusão são do dashboard autenticado.
 /// </summary>
-public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio) : IPedidosDeDemonstracao
+public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio, IRegistroDeLeads leads) : IPedidosDeDemonstracao
 {
     public async Task<PedidoDeDemonstracaoCriadoV1> RegistrarAsync(PedidoDeDemonstracaoV1 pedido, CancellationToken ct)
     {
@@ -25,6 +25,7 @@ public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio)
         };
         db.PedidosDeDemonstracao.Add(novo);
         await db.SaveChangesAsync(ct);
+        await leads.RegistrarAsync(new AtoDoLead(novo.Email, EtapasDoLeadV1.PediuDemonstracao, novo.Nome, novo.Empresa, pedido.Origem, pedido.Consentimento));
         return new PedidoDeDemonstracaoCriadoV1(novo.Id, DevKitPageDb.Utc(novo.RecebidoEmUtc));
     }
 

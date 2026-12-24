@@ -24,7 +24,8 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 public sealed class EnviosDeEmail(
     DevKitPageDb db, IEnvioDeEmail smtp, IOptions<OpcoesDeEmail> opcoes, IOptions<OpcoesDaConta> conta, TimeProvider relogio,
-    ILogger<EnviosDeEmail> log, IOptions<OpcoesDaRenovacao> renovacao, IOptions<OpcoesDeLicenca> licencas, IHostEnvironment? ambiente = null) : IEnviosDeEmail
+    ILogger<EnviosDeEmail> log, IOptions<OpcoesDaRenovacao> renovacao, IOptions<OpcoesDeLicenca> licencas, IRegistroDeLeads leads,
+    IHostEnvironment? ambiente = null) : IEnviosDeEmail
 {
     /// <summary>Quantos envios uma volta do worker tenta: o resto fica para a próxima.</summary>
     private const int Lote = 20;
@@ -145,9 +146,14 @@ public sealed class EnviosDeEmail(
         await NaHora(agora).Where(r => db.EnviosDeEmail.Any(n => n.UsuarioId == r.UsuarioId && n.Tipo == r.Tipo && n.Id > r.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Situacao, SituacoesDoEmailV1.Falhou).SetProperty(r => r.ProximaTentativaEmUtc, (DateTime?)null)
                 .SetProperty(r => r.UltimoErro, "Substituído por um pedido mais novo do mesmo e-mail."), ct);
-        await NaHora(agora).Where(r => r.Tentativas >= RegrasDoEmail.MaximoDeTentativas || r.CriadoEmUtc < limite || r.Tipo == TiposDeEmailV1.Teste)
+        var encerrados = NaHora(agora).Where(r => r.Tentativas >= RegrasDoEmail.MaximoDeTentativas || r.CriadoEmUtc < limite || r.Tipo == TiposDeEmailV1.Teste);
+        // O que a API parada deixou no meio nunca registrou a falha: ela só é conhecida aqui.
+        var semRegistro = await encerrados.AsNoTracking().Where(r => r.Tipo == TiposDeEmailV1.Cadastro && r.UltimoErro == "").ToListAsync(ct);
+        await encerrados
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Situacao, SituacoesDoEmailV1.Falhou).SetProperty(r => r.ProximaTentativaEmUtc, (DateTime?)null)
                 .SetProperty(r => r.UltimoErro, r => r.UltimoErro == "" ? "A API parou antes de concluir o envio, e o prazo para tentar de novo acabou." : r.UltimoErro), ct);
+        foreach (var registro in semRegistro)
+            await RegistrarNoLeadAsync(registro, EtapasDoLeadV1.EmailFalhou);
     }
 
     /// <summary>Reserva o envio se ninguém o reservou desde a leitura; nulo quando outra instância (ou o admin) chegou antes.</summary>
@@ -181,6 +187,7 @@ public sealed class EnviosDeEmail(
             {
                 await Minha(id, reserva).ExecuteUpdateAsync(s => s.SetProperty(r => r.Situacao, SituacoesDoEmailV1.Enviado)
                     .SetProperty(r => r.EnviadoEmUtc, fim).SetProperty(r => r.UltimoErro, string.Empty).SetProperty(r => r.ProximaTentativaEmUtc, (DateTime?)null));
+                await RegistrarNoLeadAsync(registro, EtapasDoLeadV1.EmailEnviado);
                 // Uso único também entre links: o que saiu invalida os ANTERIORES (nunca um mais novo, de um pedido simultâneo).
                 if (link is not null)
                     await db.LinksDeSenha.Where(l => l.UsuarioId == registro.UsuarioId && l.Id < link.Id && l.UsadoEmUtc == null)
@@ -201,6 +208,7 @@ public sealed class EnviosDeEmail(
                 .SetProperty(r => r.UltimoErro, erro).SetProperty(r => r.ProximaTentativaEmUtc, proxima));
             log.LogWarning("O envio de e-mail {Envio} ({Tipo}) falhou na tentativa {Tentativa}: {Erro} Próxima tentativa: {Proxima:O}.",
                 id, registro.Tipo, registro.Tentativas, erro, proxima);
+            await RegistrarNoLeadAsync(registro, EtapasDoLeadV1.EmailFalhou);
         }
         catch (Exception ex)
         {
@@ -212,6 +220,10 @@ public sealed class EnviosDeEmail(
 
         return false;
     }
+
+    /// <summary>O lead só acompanha o e-mail do teste; os outros não são uma etapa dele.</summary>
+    private Task RegistrarNoLeadAsync(RegistroDeEmail registro, string etapa)
+        => registro.Tipo == TiposDeEmailV1.Cadastro ? leads.RegistrarAsync(new AtoDoLead(registro.Destinatario, etapa)) : Task.CompletedTask;
 
     private async Task<(ResultadoDoEnvioDeEmail Resultado, LinkDeSenha? Link, LinkDeDownload? Download)> EnviarAsync(RegistroDeEmail registro, DateTime agora)
     {
