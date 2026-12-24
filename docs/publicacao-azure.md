@@ -536,11 +536,14 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     tabela `PrecosDosPlanos` (o preço de cada plano por periodicidade, em reais). Aplique antes da API que confere o plano;
     é aditivo e não apaga nada. Depois do deploy, **o admin grava os preços na aba Planos** (`PUT /api/planos/precos`): sem
     o preço do plano e da periodicidade, o checkout responde 409 (`preco-indefinido`), e passa ao Pro quem usa o Board
-    remoto, os Projetos e o Design (`PUT /api/usuarios/{id}/plano`) — no Básico essas rotas respondem 403 (`plano-basico`).
+    remoto, os Projetos, o Design e os Produtos (`PUT /api/usuarios/{id}/plano`) — no Básico essas rotas respondem 403 (`plano-basico`).
 15. `ComprasDePagamento.sql` — as compras pelo gateway Asaas (pagamento-asaas, item 1): a tabela `ComprasDePagamento` (o
     código da compra, o comprador, o plano e o preço cobrados, a forma, a cobrança no Asaas e a situação que o webhook
     atualiza). Aplique antes da API com o checkout do Asaas; é aditivo e não muda nada existente. A configuração do
     gateway (a chave, o token do webhook e a URL do sandbox ou da produção) está em [pagamentos-asaas.md](pagamentos-asaas.md).
+16. `ProdutosDoUsuario.sql` — os produtos do usuário e as Rules deles (login-sinc, item 1): a tabela `ProdutosDoUsuario`.
+    Aplique antes da API com as rotas `/api/produtos`; é aditivo e não muda nada existente. Sem ele, as duas rotas respondem
+    500, e a verificação do esquema na subida o aponta.
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela

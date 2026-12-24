@@ -9,8 +9,8 @@ public sealed record ExigePlanoPro(string Recurso);
 
 /// <summary>
 /// A política ÚNICA do plano Pro (projeto sync, item 1): um filtro de endpoint aplicado aos grupos do controle remoto
-/// (<c>/api/remoto</c>, a conversa, as decisões, o push e o vínculo da máquina), dos Projetos (<c>/api/projetos</c>) e do Design
-/// (<c>/api/design</c>). Confere o plano NO BANCO a cada requisição — a troca pelo admin vale na chamada seguinte, e o token
+/// (<c>/api/remoto</c>, a conversa, as decisões, o push e o vínculo da máquina), dos Projetos (<c>/api/projetos</c>), do Design
+/// (<c>/api/design</c>) e dos Produtos (<c>/api/produtos</c>). Confere o plano NO BANCO a cada requisição — a troca pelo admin vale na chamada seguinte, e o token
 /// não carrega o plano —, inclusive com o token da máquina, que fala pelo dono (o <c>sub</c> é o usuário). O admin passa
 /// sempre; o Básico recebe 403 com o <c>codigo</c> <see cref="PlanosV1.CodigoPlanoBasico"/>, o <c>plano</c> e o <c>recurso</c>.
 /// O que já foi gravado no Básico fica guardado: a rota só não abre, e volta a abrir no Pro.
@@ -23,6 +23,7 @@ public static class PlanoPro
         PlanosV1.RecursoControleRemoto => "O controle remoto (Remote control) é do plano Pro. O seu plano é o Básico: fale com o administrador para passar ao Pro.",
         PlanosV1.RecursoProjetos => "Os Projetos sincronizados são do plano Pro. O seu plano é o Básico: o que já foi enviado fica guardado e volta a abrir no Pro.",
         PlanosV1.RecursoDesign => "O Design sincronizado é do plano Pro. O seu plano é o Básico: o que já foi enviado fica guardado e volta a abrir no Pro.",
+        PlanosV1.RecursoProdutos => "Os Produtos sincronizados são do plano Pro. O seu plano é o Básico: o que já foi enviado fica guardado e volta a abrir no Pro.",
         _ => "Este recurso é do plano Pro.",
     };
 

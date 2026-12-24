@@ -2,7 +2,8 @@ namespace DevKitPage.Contracts.V1;
 
 /// <summary>
 /// Os planos do USUÁRIO (projeto sync, item 1): o Básico é o dev.kit na máquina, sem nada no site; o Pro abre o controle remoto
-/// (o Board remoto, a conversa, as decisões, o push e o vínculo da máquina), os Projetos e o Design — e a sincronização deles.
+/// (o Board remoto, a conversa, as decisões, o push e o vínculo da máquina), os Projetos, o Design e os Produtos — e a
+/// sincronização deles.
 /// O plano é do usuário, e não da empresa: o <c>Empresa.Plano</c> continua sendo o teto do design. O admin acessa tudo,
 /// qualquer que seja o plano dele.
 /// </summary>
@@ -37,8 +38,11 @@ public static class PlanosV1
     /// <summary>O recurso do Design sincronizado (<c>/api/design</c>).</summary>
     public const string RecursoDesign = "design";
 
-    /// <summary>O que o Pro (e o admin) libera, na ordem do contrato.</summary>
-    public static IReadOnlyList<string> RecursosDoPro { get; } = [RecursoControleRemoto, RecursoProjetos, RecursoDesign];
+    /// <summary>O recurso dos Produtos do usuário sincronizados, com as Rules deles (<c>/api/produtos</c>).</summary>
+    public const string RecursoProdutos = "produtos";
+
+    /// <summary>O que o Pro (e o admin) libera, na ordem do contrato (o recurso novo entra no fim).</summary>
+    public static IReadOnlyList<string> RecursosDoPro { get; } = [RecursoControleRemoto, RecursoProjetos, RecursoDesign, RecursoProdutos];
 
     /// <summary>O <c>codigo</c> do 403 de quem está no Básico numa rota do Pro (o ProblemDetails leva também <c>plano</c> e <c>recurso</c>).</summary>
     public const string CodigoPlanoBasico = "plano-basico";

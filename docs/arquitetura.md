@@ -650,6 +650,12 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
 - **Migração de acesso:** `AcessoAosProjetos` e `api/scripts/sqlserver/AcessoAosProjetos.sql`, depois de
   `DesignAcesso`, preservam o dono atual dos projetos em ondas e copiam as concessões de design para a tabela comum.
   O painel React `AcessoAoProjeto` atende às duas telas; `AcessoAoDesign` mantém a entrada do design.
+- **Produtos do usuário (login-sinc, item 1):** `GET /api/produtos?desde=` e `PUT /api/produtos` sincronizam os produtos e as
+  Rules de produto entre as máquinas do MESMO usuário, só no Pro (recurso `produtos`; no Básico, 403 `plano-basico`). Não há
+  nível nem acesso compartilhado: nem o gestor nem o admin leem os de outra pessoa. O `PUT` leva o produto inteiro com a
+  versão lida (201 criado, 200 substituído ou removido, 409 com o gravado em `atual`, 404 inexistente, 400 inválido), e o
+  conteúdo de cada Rule volta como foi enviado. A remoção (`removido: true`) deixa uma marca sem as Rules, que só a leitura
+  com `desde` traz: é ela que apaga o produto nas outras máquinas. Regras em `RegrasDosProdutos`; tabela `ProdutosDoUsuario`.
 - Tabelas novas pela migration `Us693ProjetosCompartilhados` e, no Azure SQL, pelo script `api/scripts/sqlserver/Us693.sql`
   — publicados ANTES do pacote do dev.kit que chama a rota (o cliente trata o 404 da API antiga).
 - **Artefatos (controle-v4, item 2):** `ArtefatoDoProjeto` guarda o que o "Gerar artefato" do dev.kit produziu — o zip do

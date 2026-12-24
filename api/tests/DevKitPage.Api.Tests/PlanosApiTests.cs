@@ -15,7 +15,7 @@ namespace DevKitPage.Api.Tests;
 
 /// <summary>
 /// Os planos Básico e Pro do usuário (projeto sync, item 1): o Básico é o padrão do cadastro; só o admin troca o plano e grava
-/// os preços; o controle remoto (remoto, conversa, decisões, push e vínculo da máquina), os Projetos e o Design só abrem no Pro
+/// os preços; o controle remoto (remoto, conversa, decisões, push e vínculo da máquina), os Projetos, o Design e os Produtos só abrem no Pro
 /// — conferido a cada requisição, também com o token da máquina — e o admin passa sempre; o heartbeat diz ao dev.kit o plano.
 /// Aqui os usuários dos helpers nascem no Básico (o padrão real), e o Pro é dado pela rota do admin.
 /// </summary>
@@ -77,6 +77,10 @@ public sealed class PlanosApiTests : IDisposable
         yield return ("POST /api/design/versoes (envio)", c => c.PostAsync("/api/design/versoes", DesignApiTests.Envio("home", DesignApiTests.Png())), de);
         yield return ("GET /api/design/{projeto}/{tela}/v{n} (PNG)", c => c.GetAsync("/api/design/1/home/v1"), de);
         yield return ("GET /api/design/projetos/{id}/acessos", c => c.GetAsync("/api/design/projetos/1/acessos"), de);
+        var pd = PlanosV1.RecursoProdutos;
+        yield return ("GET /api/produtos", c => c.GetAsync("/api/produtos"), pd);
+        yield return ("GET /api/produtos?desde=", c => c.GetAsync("/api/produtos?desde=2026-01-01T00:00:00Z"), pd);
+        yield return ("PUT /api/produtos (envio)", c => c.PutAsJsonAsync("/api/produtos", ProdutosDoUsuarioApiTests.Envio("Plano")), pd);
     }
 
     private static RetratoV1 Retrato(string maquina) => new(RemotoV1.Contrato, maquina, DateTimeOffset.UtcNow, [], [], []);
@@ -201,7 +205,7 @@ public sealed class PlanosApiTests : IDisposable
     }
 
     [Fact]
-    public async Task O_basico_e_barrado_no_controle_remoto_nos_projetos_e_no_design_o_pro_e_o_admin_passam()
+    public async Task O_basico_e_barrado_no_controle_remoto_nos_projetos_no_design_e_nos_produtos_o_pro_e_o_admin_passam()
     {
         var admin = await _api.AdminAsync();
         var (ana, _) = await _api.UsuarioAsync(admin, "ana.dev", Papeis.Dev);
@@ -219,6 +223,7 @@ public sealed class PlanosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/remoto/maquinas")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/projetos")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/design/projetos")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/produtos")).StatusCode);
 
         // No Pro, a mesma Ana passa — conferido a cada requisição, sem novo login.
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, (await ResumoAsync(admin, "ana.dev")).Id, PlanosV1.Pro)).StatusCode);
@@ -227,6 +232,7 @@ public sealed class PlanosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync("/api/remoto/maquinas")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync("/api/projetos")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync("/api/design/projetos")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync("/api/produtos")).StatusCode);
 
         // E volta a ser barrada quando o admin a devolve ao Básico.
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, (await ResumoAsync(admin, "ana.dev")).Id, PlanosV1.Basico)).StatusCode);
@@ -338,14 +344,17 @@ public sealed class PlanosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, id, PlanosV1.Pro)).StatusCode);
         var projeto = (await (await ana.PutAsJsonAsync("/api/projetos", Projeto("guardado"))).Content.ReadFromJsonAsync<ProjetoV1>())!;
         var versao = (await (await ana.PostAsync("/api/design/versoes", DesignApiTests.Envio("home", DesignApiTests.Png(semente: 9)))).Content.ReadFromJsonAsync<VersaoEnviadaV1>())!;
+        Assert.Equal(HttpStatusCode.Created, (await ana.PutAsJsonAsync("/api/produtos", ProdutosDoUsuarioApiTests.Envio("Guardado"))).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, id, PlanosV1.Basico)).StatusCode);
         await RecusadoPeloPlanoAsync(await ana.GetAsync($"/api/projetos/{projeto.Id}"), PlanosV1.RecursoProjetos, "projeto no Básico");
         await RecusadoPeloPlanoAsync(await ana.GetAsync(versao.Versao.Link), PlanosV1.RecursoDesign, "PNG no Básico");
+        await RecusadoPeloPlanoAsync(await ana.GetAsync("/api/produtos"), PlanosV1.RecursoProdutos, "produtos no Básico");
 
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, id, PlanosV1.Pro)).StatusCode);
         Assert.Equal("guardado", (await ana.GetFromJsonAsync<ProjetoV1>($"/api/projetos/{projeto.Id}"))!.Slug);
         Assert.Equal(DesignApiTests.Png(semente: 9), await ana.GetByteArrayAsync(versao.Versao.Link));
+        Assert.Equal("Guardado", Assert.Single((await ana.GetFromJsonAsync<ProdutoV1[]>("/api/produtos"))!).Nome);
     }
 
     [Fact]
