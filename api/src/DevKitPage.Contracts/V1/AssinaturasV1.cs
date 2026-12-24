@@ -83,10 +83,11 @@ public static class SituacoesDaTrocaV1
 /// <param name="ProximoAvisoEm">O dia do próximo e-mail de renovação do Pix; nulo quando não há outro neste período.</param>
 /// <param name="BandeiraDoCartao">(campo novo, item 11) A bandeira, quando o Asaas a informa; nula no Pix.</param>
 /// <param name="Troca">(campo novo, item 11) A troca da forma de pagamento em andamento; nula quando não há.</param>
+/// <param name="UrlDaFatura">(campo novo, item 7) A fatura da renovação que não passou no cartão, para pagar; nula com o pagamento em dia, no Pix e na cancelada.</param>
 public sealed record AssinaturaDaContaV1(
     string Situacao, string Plano, string Periodicidade, decimal Valor, string Forma, DateTimeOffset? AcessoAte, DateOnly? ProximaCobranca,
     string? FinalDoCartao = null, DateTimeOffset? CanceladaEm = null, DateTimeOffset? CobrancaEnviadaEm = null, DateOnly? ProximoAvisoEm = null,
-    string? BandeiraDoCartao = null, TrocaDaFormaV1? Troca = null);
+    string? BandeiraDoCartao = null, TrocaDaFormaV1? Troca = null, string? UrlDaFatura = null);
 
 /// <summary><c>POST /api/conta/assinatura/troca</c>: a forma nova, <c>pix</c> ou <c>cartao</c> (também de um cartão para outro).</summary>
 public sealed record PedidoDeTrocaV1(string? Forma);

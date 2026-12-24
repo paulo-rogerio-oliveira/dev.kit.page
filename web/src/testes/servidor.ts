@@ -9,7 +9,7 @@ import type {
   AcessosDoDesign, PapelDeAcessoAoDesign, ProjetoDeDesign, UsoDoDesign, VersaoDeDesign, Vitrine,
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
-  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano,
+  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma,
   AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
   EnvioDeEmail, EstadoDoEmail, Lead, LeadResumo, TotaisDosLeads,
 } from '../api/tipos';
@@ -372,6 +372,28 @@ export const conta: Conta = {
 export const contaIndividual: Conta = {
   ...conta, login: 'rui@solo.com', nome: 'Rui', email: 'rui@solo.com', empresa: 'Rui', individual: true, urlGerenciarAssinatura: 'https://gateway.test/portal',
 };
+
+/** A assinatura da Ana no cartão, em dia: os dados das propostas (assinaturas-e-leads, item 7). */
+export const assinaturaNoCartao = (mudancas: Partial<AssinaturaDaConta> = {}): AssinaturaDaConta => ({
+  situacao: 'ativa', plano: 'pro', periodicidade: 'mensal', valor: 79, forma: 'cartao', acessoAte: '2027-01-23T23:59:59Z', proximaCobranca: '2027-01-23',
+  finalDoCartao: '8829', canceladaEm: null, cobrancaEnviadaEm: null, proximoAvisoEm: null, bandeiraDoCartao: 'VISA', troca: null, urlDaFatura: null, ...mudancas,
+});
+
+/** A mesma assinatura no Pix, antes do primeiro e-mail de cobrança. */
+export const assinaturaNoPix = (mudancas: Partial<AssinaturaDaConta> = {}): AssinaturaDaConta =>
+  assinaturaNoCartao({ forma: 'pix', finalDoCartao: null, bandeiraDoCartao: null, proximoAvisoEm: '2027-01-18', ...mudancas });
+
+/** A troca para o cartão que espera o cartão na página do Asaas. */
+export const trocaAberta = (mudancas: Partial<TrocaDaForma> = {}): TrocaDaForma => ({
+  situacao: 'aberta', de: 'pix', para: 'cartao', valor: 79, iniciadaEm: '2026-12-24T12:00:00Z', primeiraCobranca: '2027-01-23',
+  url: 'https://sandbox.asaas.com/checkoutSession/show?id=abc', expiraEm: '2026-12-24T18:00:00Z', encerradaEm: null, ...mudancas,
+});
+
+/** A conta individual de quem assina o Pro. */
+export const contaAssinante = (assinatura: AssinaturaDaConta | null = assinaturaNoCartao(), mudancas: Partial<Conta> = {}): Conta => ({
+  ...conta, login: 'ana.souza', email: 'ana.souza@example.com', empresa: 'Ana Souza', individual: true, loginObrigatorio: false, plano: 'pro',
+  recursos: RECURSOS_DO_PRO, pagoAte: '2027-01-23T23:59:59Z', proPagoAte: '2027-01-23T23:59:59Z', assinatura, testeAte: null, ...mudancas,
+});
 
 /** A empresa do gestor e os usuários dela. */
 export const empresaDoGestor: EmpresaDoGestor = {

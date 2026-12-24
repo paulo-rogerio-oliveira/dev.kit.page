@@ -667,6 +667,14 @@ export interface Conta {
   plano?: PlanoDoUsuario;
   /** (projeto sync) O que o plano libera; o admin tem todos. */
   recursos?: RecursoDoPlano[] | null;
+  /** (assinaturas-e-leads) O fim de tudo o que foi pago, sem a tolerância do atraso; nulo sem compra. */
+  pagoAte?: string | null;
+  /** O fim do Pro comprado; nulo no Pro dado pelo admin e no Básico. */
+  proPagoAte?: string | null;
+  /** A assinatura do próprio usuário; nula em quem não tem uma. */
+  assinatura?: AssinaturaDaConta | null;
+  /** O fim do teste grátis, também depois de ele passar; nulo fora da conta de teste. */
+  testeAte?: string | null;
 }
 
 /** A empresa vista pelo gestor (GET /api/empresa). */
@@ -836,6 +844,51 @@ export interface RenovacaoDoPlano {
   vencimento?: string | null;
   /** O `qrCodeBase64` vem vazio quando o Asaas não devolveu a imagem agora: o copia e cola ainda paga. */
   pix?: PixDaCompra | null;
+}
+
+/** A situação da assinatura (SituacoesDaAssinaturaV1). A `ativa` inclui os dias de tolerância depois do vencimento. */
+export type SituacaoDaAssinatura = 'ativa' | 'vencida' | 'cancelada';
+
+/** A situação da troca da forma de pagamento (SituacoesDaTrocaV1). Na `aberta`, a forma antiga continua valendo. */
+export type SituacaoDaTroca = 'aberta' | 'concluida' | 'desistida' | 'expirada' | 'recusada' | 'substituida' | 'falhou';
+
+/** GET /api/conta/assinatura/troca e o campo `troca` da assinatura. Os dias são yyyy-MM-dd. */
+export interface TrocaDaForma {
+  situacao: SituacaoDaTroca;
+  de: FormaDeCompra;
+  para: FormaDeCompra;
+  valor: number;
+  iniciadaEm: string;
+  primeiraCobranca?: string | null;
+  /** A página do Asaas em que o cartão é digitado; nula depois de ele ser informado e enquanto a página é refeita. */
+  url?: string | null;
+  expiraEm?: string | null;
+  encerradaEm?: string | null;
+}
+
+/** O campo `assinatura` de GET /api/conta e a resposta das rotas de /api/conta/assinatura. Os dias são yyyy-MM-dd. */
+export interface AssinaturaDaConta {
+  situacao: SituacaoDaAssinatura;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  /** O valor contratado, em reais. */
+  valor: number;
+  forma: FormaDeCompra;
+  /** O fim do período pago, sem a tolerância do atraso. */
+  acessoAte: string | null;
+  /** Nula na cancelada e na vencida. */
+  proximaCobranca: string | null;
+  finalDoCartao?: string | null;
+  canceladaEm?: string | null;
+  /** O último e-mail de renovação do Pix neste período; nulo antes do primeiro. */
+  cobrancaEnviadaEm?: string | null;
+  /** O dia do próximo e-mail de renovação do Pix. */
+  proximoAvisoEm?: string | null;
+  bandeiraDoCartao?: string | null;
+  /** A troca em andamento; nula quando não há. */
+  troca?: TrocaDaForma | null;
+  /** A fatura da renovação que não passou no cartão; nula com o pagamento em dia. */
+  urlDaFatura?: string | null;
 }
 
 /** POST /api/versoes/link/abrir: o link de download que ainda vale. */

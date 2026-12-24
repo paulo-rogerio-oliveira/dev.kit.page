@@ -301,11 +301,7 @@ public sealed class EnviosDeEmail(
                 ? await smtp.EnviarAsync(RegrasDoEmail.FormaTrocada(usuario, assinatura, conta.Value, agora), CancellationToken.None)
                 : ResultadoDoEnvioDeEmail.Falhou("A assinatura foi cancelada: o aviso da troca não é mais enviado.", definitiva: true);
 
-        // Só as cobranças do cartão que vale hoje: a página de uma troca e o cartão anterior não contam.
-        var cartao = assinatura?.FormaAtiva?.AssinaturaExterna ?? string.Empty;
-        var recusada = cartao.Length == 0 || cancelada ? null : await db.ComprasDePagamento.AsNoTracking()
-            .Where(c => c.AssinaturaId == assinatura!.Id && c.AssinaturaExterna == cartao && c.CobrancaExterna != string.Empty).OrderByDescending(c => c.Id).FirstOrDefaultAsync();
-        return recusada is { Situacao: SituacoesDaCompraV1.Pendente or SituacoesDaCompraV1.Vencida }
+        return await DadosDaAssinatura.CobrancaDoCartaoAsync(db, assinatura, CancellationToken.None) is { } recusada
             ? await smtp.EnviarAsync(RegrasDoEmail.CartaoRecusado(usuario, assinatura!, conta.Value, recusada.UrlDaFatura, licencas.Value.ToleranciaDoPagamentoDias), CancellationToken.None)
             : ResultadoDoEnvioDeEmail.Falhou("A renovação foi paga ou cancelada: o aviso do cartão não é mais enviado.", definitiva: true);
     }

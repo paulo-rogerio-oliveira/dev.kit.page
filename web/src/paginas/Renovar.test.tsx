@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { RenovacaoDoPlano, SituacaoDaCompra } from '../api/tipos';
 import { renderizar } from '../testes/renderizar';
-import { API, compraNoAsaas, PIX_COPIA_E_COLA, recusa, renovacaoAberta, servidor } from '../testes/servidor';
+import { API, compraNoAsaas, PIX_COPIA_E_COLA, recusa, renovacaoAberta, servidor, tokenDoDev } from '../testes/servidor';
 
 vi.mock('../pagamentos', async (original) => ({ ...(await original<typeof import('../pagamentos')>()), INTERVALO_DO_POLLING_MS: 30 }));
 
@@ -98,5 +98,46 @@ describe('A renovação pelo Pix, pelo link do e-mail (/renovar, assinaturas-e-l
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível gerar o Pix agora.');
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByText(PIX_COPIA_E_COLA)).toBeInTheDocument();
+  });
+});
+
+describe('O "Renovar agora com Pix" da Minha conta (/renovar sem o link, assinaturas-e-leads, item 7)', () => {
+  it('com a sessão, abre a cobrança da própria assinatura e volta para a conta', async () => {
+    const tokens: (string | null)[] = [];
+    servidor.use(http.post(`${API}/api/conta/assinatura/renovar`, ({ request }) => {
+      tokens.push(request.headers.get('authorization'));
+      return HttpResponse.json({ ...renovacaoAberta(), situacao: 'paga', acessoAte: '2027-02-23', compra: null, pix: null });
+    }));
+    renderizar('/renovar', tokenDoDev());
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'O seu Pro está renovado' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voltar para a minha conta' })).toHaveAttribute('href', '/conta');
+    expect(tokens).toEqual([`Bearer ${tokenDoDev().token}`]);
+  });
+
+  it('o link do e-mail vale mais que a sessão aberta: a cobrança é a do link', async () => {
+    const tokens = renovacao([renovacaoAberta()]);
+    renderizar('/renovar?token=abc', tokenDoDev());
+
+    expect(await screen.findByText(PIX_COPIA_E_COLA)).toBeInTheDocument();
+    expect(tokens).toEqual(['abc']);
+  });
+
+  it('quem renova no cartão vê o motivo; a sessão vencida vai ao login', async () => {
+    servidor.use(http.post(`${API}/api/conta/assinatura/renovar`, () => recusa(409, 'renova-no-cartao', 'O motivo da API.'), { once: true }));
+    const { unmount } = renderizar('/renovar', tokenDoDev());
+    expect(await screen.findByRole('heading', { level: 1, name: 'A sua assinatura renova no cartão' })).toBeInTheDocument();
+    unmount();
+
+    servidor.use(http.post(`${API}/api/conta/assinatura/renovar`, () => new HttpResponse(null, { status: 401 })));
+    renderizar('/renovar', tokenDoDev());
+    expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument();
+    expect(screen.getByText('Sua sessão expirou. Entre de novo.')).toBeInTheDocument();
+  });
+
+  it('NEGATIVO: sem o link e sem a sessão, o link não é válido', async () => {
+    servidor.use(http.post(`${API}/api/pagamentos/renovacao/abrir`, () => recusa(404, 'link-invalido', 'O motivo da API.')));
+    renderizar('/renovar');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Este link não é válido' })).toBeInTheDocument();
   });
 });

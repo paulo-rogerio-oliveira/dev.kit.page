@@ -12,7 +12,7 @@ import type {
   PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano,
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
   AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
-  EnvioDoLink, LinkDeDownload, RenovacaoDoPlano,
+  AssinaturaDaConta, EnvioDoLink, FormaDeCompra, LinkDeDownload, RenovacaoDoPlano, TrocaDaForma,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
@@ -506,6 +506,19 @@ export const api = {
   // (assinaturas-e-leads) A renovação pelo Pix, pelo link do e-mail: o token vai no corpo. Abrir de novo depois do vencimento gera outra cobrança.
   abrirRenovacao: (link: string, signal?: AbortSignal) =>
     chamar<RenovacaoDoPlano>('/api/pagamentos/renovacao/abrir', { metodo: 'POST', corpo: { token: link }, signal }),
+
+  // (assinaturas-e-leads, item 7) A assinatura de quem está logado: a API a acha pelo token, e nenhuma rota recebe o número dela.
+  cancelarAssinatura: (token: string, motivo: string) =>
+    chamar<AssinaturaDaConta>('/api/conta/assinatura/cancelar', { metodo: 'POST', corpo: motivo ? { motivo } : {}, token }),
+  /** O Pix do período, sem o link do e-mail: a mesma cobrança enquanto ela valer. */
+  renovarAssinatura: (token: string, signal?: AbortSignal) =>
+    chamar<RenovacaoDoPlano>('/api/conta/assinatura/renovar', { metodo: 'POST', token, signal }),
+  /** Para o Pix, a resposta já vem trocada; para o cartão, com a `troca` aberta e a página do Asaas. */
+  trocarFormaDePagamento: (token: string, forma: FormaDeCompra) =>
+    chamar<AssinaturaDaConta>('/api/conta/assinatura/troca', { metodo: 'POST', corpo: { forma }, token }),
+  /** A última troca, em qualquer situação. */
+  trocaDaForma: (token: string, signal?: AbortSignal) => chamar<TrocaDaForma>('/api/conta/assinatura/troca', { token, signal }),
+  desistirDaTroca: (token: string) => chamar<AssinaturaDaConta>('/api/conta/assinatura/troca/desistir', { metodo: 'POST', token }),
 
   // (pagamento-asaas) O admin Pagamentos (PoliticaAdmin): o ambiente sem a chave, as chaves Pix, as compras e a simulação no sandbox.
   ambienteDoGateway: (token: string) => chamar<AmbienteDoGateway>('/api/admin/pagamentos', { token }),

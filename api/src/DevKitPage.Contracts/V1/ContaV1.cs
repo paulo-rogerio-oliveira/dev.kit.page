@@ -48,10 +48,11 @@ public sealed record DefinirSenhaV1(string Token, string NovaSenha);
 /// <param name="PagoAte">(campo novo, assinaturas-e-leads) O fim do período pago, sem a tolerância do atraso; nulo sem compra.</param>
 /// <param name="ProPagoAte">(campo novo, assinaturas-e-leads) O fim do Pro comprado; nulo no Pro dado pelo admin e no Básico.</param>
 /// <param name="Assinatura">(campo novo, assinaturas-e-leads) A assinatura do próprio usuário; nula em quem não tem uma.</param>
+/// <param name="TesteAte">(campo novo, assinaturas-e-leads, item 7) O fim do teste grátis, também depois de ele passar; nulo fora da conta de teste.</param>
 public sealed record ContaV1(
     string Login, string Nome, string Email, string Papel, string? Empresa, bool Individual, bool AssinaturaAtiva,
     string? UrlGerenciarAssinatura, bool LoginObrigatorio, string Plano = PlanosV1.Basico, IReadOnlyList<string>? Recursos = null,
-    DateTimeOffset? PagoAte = null, DateTimeOffset? ProPagoAte = null, AssinaturaDaContaV1? Assinatura = null);
+    DateTimeOffset? PagoAte = null, DateTimeOffset? ProPagoAte = null, AssinaturaDaContaV1? Assinatura = null, DateTimeOffset? TesteAte = null);
 
 /// <summary>A empresa vista pelo gestor (<c>/api/empresa</c>): os assentos por usuário e a política de login dela.</summary>
 /// <param name="LoginObrigatorio">O que o gestor escolheu; nulo segue o padrão global.</param>

@@ -31,6 +31,31 @@ internal static class DadosDaAssinatura
         => db.LinksDeRenovacao.Where(l => l.AssinaturaId == assinaturaId && l.RevogadoEmUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.RevogadoEmUtc, agora), ct);
 
+    /// <summary>
+    /// A cobrança em aberto do cartão que renova a assinatura hoje; nula quando a última foi paga, no Pix e na cancelada. A página de uma
+    /// troca e o cartão anterior não contam.
+    /// </summary>
+    public static async Task<CompraDePagamento?> CobrancaDoCartaoAsync(DevKitPageDb db, Assinatura? assinatura, CancellationToken ct)
+    {
+        var cartao = assinatura?.FormaAtiva?.AssinaturaExterna ?? string.Empty;
+        if (assinatura is null || cartao.Length == 0 || assinatura.Situacao == SituacoesDaAssinaturaV1.Cancelada)
+            return null;
+        var ultima = await db.ComprasDePagamento.AsNoTracking()
+            .Where(c => c.AssinaturaId == assinatura.Id && c.AssinaturaExterna == cartao && c.CobrancaExterna != string.Empty).OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        return ultima is { Situacao: SituacoesDaCompraV1.Pendente or SituacoesDaCompraV1.Vencida } ? ultima : null;
+    }
+
+    /// <summary>
+    /// A fatura a pagar na conta. O Asaas cria a cobrança do cartão antes do vencimento: ela só aparece quando o período acabou ou quando
+    /// o cartão já foi recusado neste período.
+    /// </summary>
+    private static async Task<string?> FaturaEmAtrasoAsync(DevKitPageDb db, Assinatura assinatura, DateTime agora, CancellationToken ct)
+        => assinatura.PeriodoAteUtc is { } fim
+           && (fim <= agora || await db.AvisosDaAssinatura.AnyAsync(a => a.AssinaturaId == assinatura.Id && a.PeriodoAteUtc == fim && a.Tipo == TiposDeEmailV1.CartaoRecusado, ct))
+           && await CobrancaDoCartaoAsync(db, assinatura, ct) is { UrlDaFatura.Length: > 0 } cobranca
+            ? cobranca.UrlDaFatura
+            : null;
+
     /// <summary>A assinatura do usuário como a conta a mostra; nula em quem não tem uma.</summary>
     public static async Task<AssinaturaDaContaV1?> ResumoAsync(
         DevKitPageDb db, int usuarioId, DateTimeOffset agora, int diasDeTolerancia, int diasDoAviso, CancellationToken ct)
@@ -59,7 +84,8 @@ internal static class DadosDaAssinatura
             assinatura.CanceladaEmUtc is { } cancelada ? DevKitPageDb.Utc(cancelada) : null,
             enviada is { } em ? DevKitPageDb.Utc(em) : null, proximo,
             forma.BandeiraDoCartao.Length > 0 ? forma.BandeiraDoCartao : null,
-            assinatura.Situacao == SituacoesDaAssinaturaV1.Cancelada ? null : await DadosDaTroca.AbertaAsync(db, assinatura, agora.UtcDateTime, ct));
+            assinatura.Situacao == SituacoesDaAssinaturaV1.Cancelada ? null : await DadosDaTroca.AbertaAsync(db, assinatura, agora.UtcDateTime, ct),
+            await FaturaEmAtrasoAsync(db, assinatura, agora.UtcDateTime, ct));
     }
 }
 

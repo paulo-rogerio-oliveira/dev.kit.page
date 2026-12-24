@@ -130,6 +130,12 @@ public sealed class LicencasApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await trial.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1(licenca.Conteudo))).StatusCode);
         // O admin vê o usuário do teste com a validade do teste, e não "automática".
         Assert.Equal((TiposDaLicencaDoUsuario.Trial, fimDoTeste, false), (resumo.Licenca.Tipo, resumo.Licenca.ValidaAte!.Value, resumo.Licenca.DefinidaPeloAdmin));
+        // A própria conta diz até quando vai o teste (assinaturas-e-leads, item 7); com o Pro dado pelo admin ela não é de teste, e
+        // a do admin não tem um.
+        Assert.Null((await trial.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
+        await _api.DefinirPlanoAsync("teste@solo.com", PlanosV1.Basico);
+        Assert.Equal(fimDoTeste, (await trial.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
+        Assert.Null((await admin.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
     }
 
     [Fact]
@@ -265,6 +271,7 @@ public sealed class LicencasApiTests : IDisposable
 
         var conta = (await teste.GetFromJsonAsync<ContaV1>("/api/conta"))!;
         Assert.Equal((true, true, PlanosV1.Pro), (conta.Individual, conta.AssinaturaAtiva, conta.Plano));
+        Assert.Null(conta.TesteAte); // quem paga deixa de estar em teste
         Assert.Equal([PlanosV1.RecursoControleRemoto, PlanosV1.RecursoProjetos, PlanosV1.RecursoDesign], conta.Recursos!);
         Assert.Contains(conta.PagoAte!.Value.UtcDateTime.Date, new[] { DateTime.UtcNow.Date.AddMonths(1), DateTime.UtcNow.AddMinutes(-5).Date.AddMonths(1) });
         var paga = Ler(await (await teste.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).Content.ReadFromJsonAsync<LicencaV1>())!;
