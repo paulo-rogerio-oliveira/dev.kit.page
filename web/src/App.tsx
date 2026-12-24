@@ -13,6 +13,8 @@ import { DefinirSenha } from './paginas/DefinirSenha';
 import { Conta } from './paginas/Conta';
 import { Comprar } from './paginas/Comprar';
 import { CompraConcluida } from './paginas/CompraConcluida';
+import { Baixar } from './paginas/Baixar';
+import { Renovar } from './paginas/Renovar';
 import { EmpresaUsuarios } from './paginas/EmpresaUsuarios';
 import { EmpresaCatalogo } from './paginas/EmpresaCatalogo';
 import { EmpresaConhecimento } from './paginas/EmpresaConhecimento';
@@ -120,6 +122,9 @@ export function App() {
       <Route path="/definir-senha" element={<DefinirSenha />} />
       <Route path="/comprar" element={<Comprar />} />
       <Route path="/compra-concluida" element={<CompraConcluida />} />
+      {/* (assinaturas-e-leads, item 6) As páginas dos links dos e-mails: o download do teste e a renovação pelo Pix. */}
+      <Route path="/baixar" element={<Baixar />} />
+      <Route path="/renovar" element={<Renovar />} />
       <Route path="/trocar-senha" element={<RotaProtegida permiteTrocaPendente><TrocarSenha /></RotaProtegida>} />
       <Route path="/conta" element={<RotaProtegida><Conta /></RotaProtegida>} />
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />

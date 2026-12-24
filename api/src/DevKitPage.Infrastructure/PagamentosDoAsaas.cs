@@ -31,17 +31,19 @@ public sealed partial class Pagamentos
 
     public async Task<CompraV1?> CompraAsync(string codigo, CancellationToken ct)
     {
-        var chave = (codigo ?? string.Empty).Trim().ToLowerInvariant();
-        if (chave.Length != 32 || !chave.All(char.IsAsciiHexDigitLower))
+        if (await PeloCodigoAsync(codigo, ct) is not { } compra)
             return null;
-        var compra = await db.ComprasDePagamento.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == chave, ct);
-        return compra is null ? null : new CompraV1(
+        var pagaEm = compra.Situacao == SituacoesDaCompraV1.Paga ? compra.PagaEmUtc : null;
+        return new CompraV1(
             compra.Codigo, compra.Situacao, compra.Forma, compra.Plano, compra.Periodicidade, compra.Valor,
             DevKitPageDb.Utc(compra.CriadaEmUtc), compra.PagaEmUtc is { } paga ? DevKitPageDb.Utc(paga) : null,
             compra.Vencimento is { } dia ? DateOnly.FromDateTime(dia) : null,
             // A fatura do Asaas mostra quem paga: a renovação, que abre sem login pelo link do e-mail, não a leva.
             compra.AssinaturaId is null ? Vazio(compra.UrlDaFatura) : null, Vazio(compra.PixCopiaECola),
-            compra.LinhaDigitavel.Length > 0 ? new BoletoDaCompraV1(compra.LinhaDigitavel, Vazio(compra.UrlDoBoleto), compra.Vencimento is { } v ? DateOnly.FromDateTime(v) : null) : null);
+            compra.LinhaDigitavel.Length > 0 ? new BoletoDaCompraV1(compra.LinhaDigitavel, Vazio(compra.UrlDoBoleto), compra.Vencimento is { } v ? DateOnly.FromDateTime(v) : null) : null,
+            pagaEm is { } em && compra.Ativacao == AtivacoesDaCompraV1.Ativada ? AcessoDaCompra(compra, em) : null,
+            pagaEm is null ? null : Vazio(compra.Ativacao),
+            pagaEm is { } quando ? await SituacaoDoEmailAsync(compra, quando, ct) : null);
     }
 
     /// <summary>O CPF/CNPJ (exigido com o Asaas, conferido se vier) e o telefone opcional; nula quando estão em ordem.</summary>

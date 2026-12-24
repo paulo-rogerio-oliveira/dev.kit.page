@@ -101,7 +101,7 @@ export function destinoDoCaminho(caminho: string) {
 export function podeAbrir(sessao: LoginResponse, caminho: string): boolean {
   const destino = destinoDoCaminho(caminho);
   if (destino) return !('papeis' in destino) || (destino.papeis as readonly string[]).includes(papelDaNavegacao(sessao));
-  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/catalogo-base'].includes(caminho);
+  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/baixar', '/renovar', '/catalogo-base'].includes(caminho);
 }
 
 /** Aceita somente rotas conhecidas, sem normalização para outro host ou rota. */

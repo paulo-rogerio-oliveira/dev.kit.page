@@ -12,11 +12,13 @@ import type {
   PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano,
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
   AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
+  EnvioDoLink, LinkDeDownload, RenovacaoDoPlano,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
 import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
+import { origemDaVisita } from '../origem';
 import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
@@ -44,6 +46,12 @@ export function mensagemDaFalha(falha: unknown): string {
   const campos = falha instanceof ErroDaApi ? Object.values(falha.erros).flat() : [];
   if (campos.length > 0) return campos.join(' ');
   return falha instanceof Error ? falha.message : 'Falha ao consultar a API.';
+}
+
+/** O `codigo` do ProblemDetails, com que a API distingue as recusas de mesmo status (o link vencido do esgotado, por exemplo). */
+export function codigoDaFalha(falha: unknown): string | null {
+  const corpo = falha instanceof ErroDaApi ? (falha.corpo as { codigo?: unknown } | null) : null;
+  return typeof corpo?.codigo === 'string' ? corpo.codigo : null;
 }
 
 /**
@@ -125,8 +133,8 @@ export function nomeDoArquivo(disposicao: string | null, padrao: string): string
 }
 
 /** Baixa um arquivo da API (a exportação, o dev.kit): o conteúdo e o nome que ela sugeriu. Sem token, o pedido é anônimo. */
-async function baixar(caminho: string, token: string | undefined, padrao: string): Promise<ArquivoBaixado> {
-  const resposta = await requisitar(caminho, { token, aceita: '*/*' });
+async function baixar(caminho: string, token: string | undefined, padrao: string, opcoes: Pick<Opcoes, 'metodo' | 'corpo'> = {}): Promise<ArquivoBaixado> {
+  const resposta = await requisitar(caminho, { ...opcoes, token, aceita: '*/*' });
   return { conteudo: await resposta.blob(), nome: nomeDoArquivo(resposta.headers.get('Content-Disposition'), padrao) };
 }
 
@@ -278,7 +286,7 @@ export const api = {
     chamar<RoiResposta>(`/api/dashboard/roi?${consulta(filtro)}`, { token }),
 
   pedirDemonstracao: (pedido: PedidoDeDemonstracao) =>
-    chamar<PedidoDeDemonstracaoCriado>('/api/demonstracoes', { metodo: 'POST', corpo: pedido }),
+    chamar<PedidoDeDemonstracaoCriado>('/api/demonstracoes', { metodo: 'POST', corpo: { ...pedido, origem: origemDaVisita() } }),
 
   demonstracoes: (token: string, pagina: number, tamanho = 10) =>
     chamar<Pagina<DemonstracaoResumo>>(`/api/dashboard/demonstracoes?${new URLSearchParams({ pagina: String(pagina), tamanho: String(tamanho) })}`, { token }),
@@ -325,10 +333,18 @@ export const api = {
   // direto para a rota não levaria o Bearer, então o conteúdo vem pelo fetch e o salvarArquivo o entrega ao navegador.
   baixarDevKit: (token: string) => baixar('/api/versoes/ultima/download', token, 'devkit.zip'),
 
+  // O download do teste pelo link do e-mail (assinaturas-e-leads, item 4). O token vai no corpo, nunca no endereço: abrir só
+  // confere o link, e o que gasta um download é o /download.
+  pedirLinkDeDownload: (token: string) => chamar<EnvioDoLink>('/api/versoes/link', { metodo: 'POST', token }),
+  abrirLinkDeDownload: (link: string, signal?: AbortSignal) =>
+    chamar<LinkDeDownload>('/api/versoes/link/abrir', { metodo: 'POST', corpo: { token: link }, signal }),
+  baixarPeloLink: (link: string) => baixar('/api/versoes/link/download', undefined, 'devkit.zip', { metodo: 'POST', corpo: { token: link } }),
+  reenviarLinkDeDownload: (link: string) => chamar<Mensagem>('/api/versoes/link/reenviar', { metodo: 'POST', corpo: { token: link } }),
+
   // O cadastro curto de quem quer testar (new-direction, item 8): nome e e-mail; o link de download vai por e-mail, e a
   // resposta é a mesma exista ou não o e-mail.
   cadastrar: (nome: string, email: string, aceite: boolean) =>
-    chamar<Mensagem>('/api/conta/cadastro', { metodo: 'POST', corpo: { nome, email, aceite } }),
+    chamar<Mensagem>('/api/conta/cadastro', { metodo: 'POST', corpo: { nome, email, aceite, origem: origemDaVisita() } }),
 
   // O catálogo (US #425): a vitrine pública do básico e o catálogo da empresa.
   vitrine: () => chamar<Vitrine>('/api/catalogo/base/vitrine'),
@@ -478,12 +494,18 @@ export const api = {
   // de antes recebe o mesmo corpo de sempre.
   checkout: (email: string, nome: string, plano: string, periodicidade?: PeriodicidadeDoPlano, cobranca: DadosDeCobranca = {}) =>
     chamar<CheckoutCriado>('/api/pagamentos/checkout', { metodo: 'POST', corpo: {
-      email, nome, plano, ...(periodicidade ? { periodicidade } : {}), ...preenchidos({ ...cobranca }),
+      email, nome, plano, ...(periodicidade ? { periodicidade } : {}), ...preenchidos({ ...cobranca }), origem: origemDaVisita(),
     } }),
 
   // (pagamento-asaas) O que a página /comprar mostra e a situação da compra (o polling): anônimas.
   configuracaoDoCheckout: (signal?: AbortSignal) => chamar<ConfiguracaoDoCheckout>('/api/pagamentos/configuracao', { signal }),
   compra: (codigo: string, signal?: AbortSignal) => chamar<Compra>(`/api/pagamentos/compras/${encodeURIComponent(codigo)}`, { signal }),
+  /** O e-mail da compra paga, de novo: a resposta é a mesma para qualquer código. */
+  reenviarEmailDaCompra: (codigo: string) => chamar<Mensagem>(`/api/pagamentos/compras/${encodeURIComponent(codigo)}/reenviar-email`, { metodo: 'POST' }),
+
+  // (assinaturas-e-leads) A renovação pelo Pix, pelo link do e-mail: o token vai no corpo. Abrir de novo depois do vencimento gera outra cobrança.
+  abrirRenovacao: (link: string, signal?: AbortSignal) =>
+    chamar<RenovacaoDoPlano>('/api/pagamentos/renovacao/abrir', { metodo: 'POST', corpo: { token: link }, signal }),
 
   // (pagamento-asaas) O admin Pagamentos (PoliticaAdmin): o ambiente sem a chave, as chaves Pix, as compras e a simulação no sandbox.
   ambienteDoGateway: (token: string) => chamar<AmbienteDoGateway>('/api/admin/pagamentos', { token }),

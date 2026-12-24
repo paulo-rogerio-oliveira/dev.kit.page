@@ -144,6 +144,13 @@ public interface IPagamentos
     Task<CompraV1?> CompraAsync(string codigo, CancellationToken ct);
 
     /// <summary>
+    /// Manda de novo o último e-mail da compra paga, ao endereço já gravado. Não diz o que fez: quem chama responde igual para
+    /// qualquer código. Respeita <see cref="RegrasDosPagamentos.EsperaDoReenvioDoEmail"/> e
+    /// <see cref="RegrasDosPagamentos.MaximoDeReenviosDoEmail"/>, e o que já está na fila não ganha outro envio.
+    /// </summary>
+    Task ReenviarEmailDaCompraAsync(string codigo, CancellationToken ct);
+
+    /// <summary>
     /// Processa o webhook do Asaas JÁ conferido pelo token (<see cref="RegrasDosPagamentos.TokenDoWebhookValido"/>): o id do
     /// evento é gravado em <c>EventosDePagamento</c> na MESMA transação do efeito (o reenvio não duplica); o pagamento
     /// recebido ou confirmado ativa a compra pelo mesmo caminho do aviso genérico (a conta, a empresa individual e o plano) e cria

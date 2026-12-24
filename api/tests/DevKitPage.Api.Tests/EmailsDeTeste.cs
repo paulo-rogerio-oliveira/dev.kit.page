@@ -20,8 +20,13 @@ public sealed partial class EmailsDeTeste : IEnvioDeEmail
         }
     }
 
+    /// <summary>O resultado de todo envio enquanto não for nulo: a mensagem não sai.</summary>
+    public ResultadoDoEnvioDeEmail? Falha { get; set; }
+
     public Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
+        if (Falha is { } falha)
+            return Task.FromResult(falha);
         lock (_mensagens)
             _mensagens.Add(mensagem);
         return Task.FromResult(ResultadoDoEnvioDeEmail.Ok);

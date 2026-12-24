@@ -10,6 +10,8 @@ namespace DevKitPage.Api;
 /// <list type="bullet">
 /// <item><c>GET /api/pagamentos/configuracao</c> (anônima): simulado ou não, as formas habilitadas e se o CPF/CNPJ é exigido;</item>
 /// <item><c>GET /api/pagamentos/compras/{codigo}</c> (anônima pelo código aleatório): a situação da compra para a tela acompanhar;</item>
+/// <item><c>POST /api/pagamentos/compras/{codigo}/reenviar-email</c> (anônima, com a mesma resposta para qualquer código): o e-mail
+/// da compra paga, de novo;</item>
 /// <item><c>POST /api/pagamentos/asaas/webhook</c> (anônima na rota, conferida pelo header <c>asaas-access-token</c> em tempo
 /// constante): o id do evento torna o reenvio inofensivo, e a resposta é 200 rápida;</item>
 /// <item><c>/api/admin/pagamentos</c> (admin): o ambiente (sem a chave), as chaves Pix (listar e criar a aleatória), as compras,
@@ -31,6 +33,15 @@ public static class EndpointsDosPagamentos
             => await pagamentos.CompraAsync(codigo, ct) is { } compra
                 ? Results.Ok(compra)
                 : Results.Problem("Compra não encontrada.", statusCode: StatusCodes.Status404NotFound)).AllowAnonymous();
+
+        // A mesma resposta para qualquer código: a rota não diz se a compra existe, se foi paga nem se o e-mail saiu. Por isso o texto
+        // traz as condições: o pedido dentro da espera, ou acima do limite, não manda nada.
+        publico.MapPost("/compras/{codigo}/reenviar-email", async (string codigo, IPagamentos pagamentos, CancellationToken ct) =>
+        {
+            await pagamentos.ReenviarEmailDaCompraAsync(codigo, ct);
+            return Results.Accepted(value: new AdesaoFeitaV1(
+                $"Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até {RegrasDosPagamentos.MaximoDeReenviosDoEmail} reenvios. Se ele não chegar, fale com o suporte."));
+        }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDaConta);
 
         publico.MapPost("/asaas/webhook", async (HttpContext http, IOptions<OpcoesDoAsaas> opcoes, IPagamentos pagamentos, CancellationToken ct) =>
         {
