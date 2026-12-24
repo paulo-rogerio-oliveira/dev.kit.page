@@ -95,6 +95,7 @@ app.MapearPagamentos();
 app.MapearPagamentosDoAsaas();
 app.MapearAssinatura();
 app.MapearEmail();
+app.MapearLeads();
 app.MapearRemoto();
 app.MapearConversa();
 app.MapearDecisoes();

@@ -127,8 +127,14 @@ public sealed partial class Pagamentos
         if (aprovada is null)
             return null;
         if (renovada is not null)
+        {
             await EstenderAsync(renovada, compra, aprovada, cobranca, agora, ct);
-        else if (compra.Recorrente)
+            return RegistrarAprovacao(aprovada);
+        }
+
+        // Só a compra nova é uma etapa do lead: a renovação não.
+        _etapasDoEvento.Add(new AtoDoLead(compra.Email, EtapasDoLeadV1.Comprou));
+        if (compra.Recorrente)
             await AssinarAsync(compra, aprovada, cobranca, agora, ct);
         return RegistrarAprovacao(aprovada);
     }
@@ -241,6 +247,7 @@ public sealed partial class Pagamentos
             if (assinatura.Situacao != SituacoesDaAssinaturaV1.Cancelada && RegrasDaAssinatura.DaFormaAtiva(assinatura, compra, contratada))
             {
                 RegrasDaAssinatura.Cancelar(assinatura, usuario, usuario.Empresa, agora, RegrasDaAssinatura.CanceladaPeloEstorno, string.Empty);
+                CancelouNoLead(usuario);
                 if (assinatura.FormaAtiva is { AssinaturaExterna.Length: > 0 } cartao)
                     cartao.RemocaoPedidaEmUtc = agora;
                 await DadosDaAssinatura.RevogarLinksAsync(db, assinatura.Id, agora, ct);
@@ -248,7 +255,11 @@ public sealed partial class Pagamentos
         }
 
         if (encerrou && assinatura is null or { Situacao: SituacoesDaAssinaturaV1.Cancelada })
+        {
             RegrasDaAssinatura.EncerrarRenovacao(usuario, usuario.Empresa, agora);
+            CancelouNoLead(usuario);
+        }
+
         log.LogInformation("Estorno da compra {Compra}: o acesso do usuário {Usuario} vai até {Ate:O}.", compra.Codigo, usuario.Id, usuario.PagoAteUtc);
     }
 
@@ -313,6 +324,7 @@ public sealed partial class Pagamentos
         if (assinatura.Situacao == SituacoesDaAssinaturaV1.Cancelada || assinatura.FormaAtiva?.AssinaturaExterna != id)
             return null;
         RegrasDaAssinatura.Cancelar(assinatura, assinatura.Usuario!, assinatura.Usuario!.Empresa, agora, RegrasDaAssinatura.CanceladaNoAsaas, string.Empty);
+        CancelouNoLead(assinatura.Usuario!);
         log.LogInformation("Assinatura {Assinatura} cancelada pelo {Evento} do Asaas ({Externa}).", assinatura.Id, tipo, id);
         return envios.Registrar(assinatura.Usuario!, TiposDeEmailV1.Cancelamento);
     }

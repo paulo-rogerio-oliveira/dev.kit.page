@@ -75,6 +75,15 @@ public sealed class OpcoesDeDemonstracao
     public int LimitePorMinuto { get; set; } = 5;
 }
 
+/// <summary>Os leads do admin (seção <c>Leads</c>, assinaturas-e-leads, item 5).</summary>
+public sealed class OpcoesDeLeads
+{
+    public const string Secao = "Leads";
+
+    /// <summary>Por quantos dias sem atividade o lead é guardado (LGPD): depois disso o expurgo diário o apaga. A conta e a compra ficam.</summary>
+    public int RetencaoDias { get; set; } = 365;
+}
+
 /// <summary>O painel empresarial (seção <c>Painel</c>, US #381).</summary>
 public sealed class OpcoesDoPainel
 {

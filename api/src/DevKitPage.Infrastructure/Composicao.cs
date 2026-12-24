@@ -28,6 +28,11 @@ public static class Composicao
         servicos.Configure<OpcoesDoBanco>(configuracao.GetSection(OpcoesDoBanco.Secao));
         servicos.Configure<OpcoesDaSemente>(configuracao.GetSection(OpcoesDaSemente.Secao));
         servicos.Configure<OpcoesDeDemonstracao>(configuracao.GetSection(OpcoesDeDemonstracao.Secao));
+        // Os leads (assinaturas-e-leads, item 5): o registro abre o próprio escopo a cada etapa, e por isso é único.
+        servicos.Configure<OpcoesDeLeads>(configuracao.GetSection(OpcoesDeLeads.Secao));
+        servicos.AddSingleton<IRegistroDeLeads, RegistroDeLeads>();
+        servicos.AddScoped<ILeads, Leads>();
+        servicos.AddScoped<IExpurgoDeLeads, ExpurgoDeLeads>();
         // A US #425: a conta do dev, o e-mail, a licença assinada e o gateway de pagamento.
         servicos.Configure<OpcoesDaConta>(configuracao.GetSection(OpcoesDaConta.Secao));
         servicos.Configure<OpcoesDeEmail>(configuracao.GetSection(OpcoesDeEmail.Secao));

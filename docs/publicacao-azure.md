@@ -53,6 +53,7 @@ No App Service, além das variáveis da tabela abaixo:
 | `Cors__Origens__0` | A URL da web (Static Web App) |
 | `Telemetria__RetencaoDias` | 180 (ou o que a política pedir) |
 | `Demonstracoes__RetencaoDias` | 365 — por quanto tempo o pedido de demonstração fica guardado (LGPD) |
+| `Leads__RetencaoDias` | 365 — por quantos dias sem atividade o lead fica guardado (LGPD); a conta e a compra não são apagadas |
 | `Demonstracoes__LimitePorMinuto` | 5 — pedidos por minuto por IP de cliente no formulário (429 acima) |
 | `REPO_KEY` | **Segredo** (US #405): o PAT do GitHub com leitura do repositório do dev.kit (fine-grained, *Contents: Read-only* no `git.kit`), para a API ler as Releases e fazer o proxy do zip. Referência ao Key Vault (`repo-key`). É lido SÓ desta variável — um `Atualizacao:Token` no appsettings é ignorado. Sem ele, `GET /api/versoes/ultima` e o download respondem **503** (e a landing mostra "Download indisponível") |
 | `Atualizacao__Repositorio` | `owner/nome` das releases — padrão `paulo-rogerio-oliveira/git.kit` |
@@ -504,7 +505,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica dezoito scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica vinte scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -568,6 +569,13 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     `RemocaoPedidaEmUtc`. Rode-o depois dos passos 15 e 18 e **antes** da API que cria a assinatura: sem ele, o login, a conta, a
     compra e o webhook respondem 500. É aditivo e idempotente, a API anterior convive com ele, e vai nos **dois** workflows. As
     compras já pagas não viram assinatura. O cartão exige o `Conta__UrlDoSite` (o Asaas volta para ele): sem ele, o checkout do cartão responde 503.
+20. `Leads.sql` — os leads (assinaturas-e-leads, item 5): as tabelas `Leads` (um por e-mail, com a data de cada etapa, a origem, os
+    aceites e a anotação do admin; nunca CPF, CNPJ, token nem senha) e `LeadsExcluidos` (só o hash do e-mail), e a **carga** do que já
+    existe: os cadastros de teste, os pedidos de demonstração e os checkouts. Rode-o depois dos passos 15, 16, 17 e 19 (e do `Us425.sql`,
+    já aplicado) e **antes** da API que registra os leads: sem ele, o cadastro, o download e a compra seguem funcionando, mas nenhuma
+    etapa é registrada e `/api/admin/leads` responde 500. É idempotente, e a API anterior convive com ele; vai nos **dois** workflows.
+    Rodar de novo acrescenta só o e-mail que ainda não é um lead: não duplica, não muda a situação nem a anotação e não traz de volta o
+    excluído. Quem pediu algo entre o script e a publicação da API entra na execução seguinte.
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -587,7 +595,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
 done
 ```

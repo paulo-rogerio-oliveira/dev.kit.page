@@ -138,6 +138,47 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("LinksDeDownload", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.Lead", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<string>("Email").IsRequired().HasMaxLength(254).HasColumnType("TEXT");
+                    b.Property<string>("Nome").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Empresa").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Origem").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Midia").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Campanha").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Site").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<string>("Anotacao").IsRequired().HasMaxLength(2000).HasColumnType("TEXT");
+                    b.Property<DateTime?>("AbriuLinkEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("AceiteDaDemonstracaoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("AceiteDoTesteEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("BaixouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("CancelouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ComprouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EmailEnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EmailFalhouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EntrouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("IniciouCompraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("PediuDemonstracaoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("PediuTesteEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("PrimeiroContatoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("UltimaAtividadeEmUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("Email").IsUnique();
+                    b.HasIndex("PrimeiroContatoEmUtc");
+                    b.HasIndex("UltimaAtividadeEmUtc");
+                    b.ToTable("Leads", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LeadExcluido", b =>
+                {
+                    b.Property<string>("EmailHash").HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<DateTime>("ExcluidoEmUtc").HasColumnType("TEXT");
+                    b.HasKey("EmailHash");
+                    b.ToTable("LeadsExcluidos", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.RevisaoMatrixNoBanco", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
