@@ -505,7 +505,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica vinte scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica vinte e um scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -601,11 +601,15 @@ ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
 for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma; do
-  sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -i api/scripts/sqlserver/$s.sql || break
+  sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -b -I -i api/scripts/sqlserver/$s.sql || break
 done
 ```
 
-O workflow da `main` também os aplica, **desligado por padrão**: *Actions → Build and deploy… → Run workflow* com
+O `-b` é o que para o laço no script que falha: sem ele, o `sqlcmd` sai com 0 mesmo com erro. O `-I` liga o `QUOTED_IDENTIFIER`, que os
+índices filtrados exigem e o `sqlcmd` do ODBC deixa desligado.
+
+O workflow da `main` também os aplica (o da `develop`, todos menos o `CatalogoGit.sql` e o `DisparoDoProjeto.sql`), **desligado por
+padrão**, e o push nunca os aplica: *Actions → Build and deploy… → Run workflow* com
 **aplicar_sql** marcado roda o job `sql` (um passo por script, na ordem acima) depois da pré-checagem das app settings
 (seção seguinte) e antes do deploy, e um script que falha segura o deploy. Ele usa o segredo do repositório `AZURE_SQL_CONNECTION_STRING`
 (`Server=tcp:<servidor>.database.windows.net;Database=<base>;Authentication=Active Directory Default;Encrypt=True`) e o
@@ -873,6 +877,102 @@ projeto de TESTE em que o dev é editor, de `GET /api/projetos`):
       traz de volta (`GET …/decisoes?dispensadas=true` com `dispensada: true`); um comando do chat com fluxo e parâmetros
       grava o `Contexto` (o reenvio do que falhou leva o mesmo fluxo); a fala do Orquestrador com imagem mostra a miniatura e
       abre o modal.
+
+### Ativação das assinaturas e leads — roteiro e checklist
+
+O roteiro é do desenvolvedor, no Azure e no Asaas reais; nada dele roda pelo agente. O branch do projeto só vai para a `develop` no
+**passo 6**, porque **o push na `develop` publica a API em Production na hora, com o job `sql` pulado**. A API nova sem os scripts
+responde 500 no login, no cadastro e na compra (conferido num SQL Server local).
+
+**1. Descubra o banco da produção.** Leia `Banco__Provider` no App Service `devkit`:
+
+- **`Sqlite`** (era o caso em 16/11): não há script a rodar, porque as migrations entram na subida. Pule os passos 2 e 5 e **copie o
+  arquivo da base** antes do passo 6. Voltar a API anterior sobre a base já migrada não foi testado.
+- **`SqlServer`**: siga todos os passos.
+
+**2. Só com `SqlServer`: confira que a API atual sobe nele.** Os `.csproj` da API e do worker têm
+`InvariantGlobalization`, e no teste local (Windows, LocalDB) o cliente do SQL Server recusou esse modo: `NotSupportedException` na
+abertura da conexão, e a API não subiu. É de antes deste projeto (#270). Se a produção já roda com `SqlServer` e o `/health` responde, siga. Se a ideia é **mudar** para `SqlServer` agora, corrija isso
+antes, numa entrega própria.
+
+**3. App settings**, pelo nome (os valores e os padrões estão em "Configuração", acima):
+
+| Grupo | Settings |
+|---|---|
+| E-mail | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Senha` (segredo), `Email__Remetente`, `Conta__UrlDoSite`; opcionais: `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` |
+| Asaas | `Pagamentos__Asaas__ApiKey` (segredo), `Pagamentos__Asaas__TokenDoWebhook` (segredo), `Pagamentos__Asaas__BaseUrl`; opcionais: `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento`, `Pagamentos__Asaas__MinutosDoCheckout` |
+| Renovação e licença | `Licencas__ChavePrivada` (segredo); opcionais: `Licencas__ToleranciaDoPagamentoDias`, `Renovacao__DiasDoAviso`, `Renovacao__DiasDoLink`, `Renovacao__IntervaloMinutos` |
+| Provisão | `Provisao__AssinaturaId`, `Provisao__Grupo`, `Provisao__IdentidadeClientId`; `Provisao__Provedor` ausente ou `azure` |
+| Download e leads | `REPO_KEY` (segredo); opcional: `Leads__RetencaoDias` |
+
+- Sem o `Email__Remetente`, o remetente é `dev.kit <nao-responda@devkit.app>`. Muitos servidores SMTP recusam um remetente que não é da
+  conta: grave um que o seu aceite.
+- O `Conta__UrlDoSite` entra nos links dos e-mails e na volta da página do cartão. Sem ele, o checkout do cartão responde 503.
+- O `conferir-app-settings.sh` só **avisa** da falta do `Email__Host` e do `Conta__UrlDoSite`, e **não confere** os `Pagamentos__Asaas__*`,
+  o `Email__Remetente` nem o `Email__Senha`. Confira esses à mão.
+
+**4. WebJob e webhook.**
+
+- O WebJob `provisao` precisa estar *Running* (App Service → *WebJobs*). Cerca de 1 minuto depois da subida, a API nova pede a fila de
+  **todos** os que já compraram o Pro e estão com ele em vigor: são recursos no Azure, com custo.
+- No painel do Asaas, no **mesmo ambiente** da chave, acrescente ao webhook os eventos da lista de
+  [pagamentos-asaas.md](pagamentos-asaas.md) ("Cadastro do webhook"). Os novos são os de assinatura, os de checkout, as recusas do
+  cartão e o `PAYMENT_CREATED`. Pode ser antes do deploy: a API atual responde 200 ao evento que não conhece.
+
+**5. Só com `SqlServer`: os scripts, antes de a API nova receber tráfego.** Escolha um caminho:
+
+- **A (recomendado), à mão e antes do merge.** Num checkout do **branch do projeto** (a `develop` ainda não tem os scripts novos), rode o laço de
+  "Scripts SQL do controle remoto, na ordem". Numa base em dia, os novos são `EnviosDeEmail`, `LinksDeDownload`, `PeriodoPago`,
+  `Assinaturas`, `Leads` e `TrocasDeForma`, nesta ordem. A API atual continua atendendo com eles aplicados, então não há pressa
+  para o passo 6.
+- **B, pelo workflow.** Desligue o do push, mescle, religue e dispare com os scripts. O `deploy` espera o `sql`, e um script que falha o
+  segura:
+
+  ```bash
+  gh workflow disable develop_devkit.yml
+  # mescle o branch do projeto na develop: nada é publicado
+  gh workflow enable develop_devkit.yml
+  gh workflow run develop_devkit.yml --ref develop -f aplicar_sql=true
+  ```
+
+  Exige o segredo `AZURE_SQL_CONNECTION_STRING` e o usuário da identidade do workflow na base. Nas publicações conferidas da
+  `develop` o job `sql` foi pulado, então esse caminho pode não ter sido usado ainda: não o estreie sem o caminho A à mão.
+
+**6. API e worker.** Mescle na `develop`. O push publica os dois (no caminho B, quem publica é o disparo). Não mude settings durante o deploy.
+
+**7. Site, logo em seguida.** O push na `develop` **não publica o site**. Até ele sair, os links dos e-mails novos (`/baixar`, `/renovar`)
+caem na landing, e a conta de teste não acha o caminho do download. Dispare:
+
+```bash
+gh workflow run azure-static-web-apps-black-forest-00e9a2410.yml --ref develop
+```
+
+Não publique pela `main` antes de ela receber este projeto: o workflow dela usa o mesmo App Service e o mesmo site, e voltaria os dois.
+
+**8. Depois do deploy.**
+
+- Com `SqlServer`, rode o `Leads.sql` de novo: ele traz quem se cadastrou entre o passo 5 e o 6, sem duplicar.
+- Em **Pagamentos**, decida cada comprador antigo sem validade: no Básico, a validade; no Pro, o plano e a validade. Quem comprou o Pro e hoje está
+  numa empresa comum: decida o **plano primeiro** ([pagamentos-asaas.md](pagamentos-asaas.md), "Defeitos conhecidos").
+- Antes de vender no cartão com a chave de produção, faça as confirmações no sandbox da mesma página: elas **não** foram feitas.
+
+**Se precisar voltar** com `SqlServer`: *Re-run* do último deploy bom da `develop`. A API anterior convive com os scripts, e não os desfaça. Ela não
+renova, não troca nem cancela assinatura: pause a venda até a nova voltar.
+
+Checklist verificável (`<api>` é a URL da API, e `$ADMIN`, o JWT de um admin):
+
+- [ ] **O esquema e o e-mail.** `curl -s https://<api>/health` responde `Healthy`. `Degraded` é script, e-mail ou chave da licença faltando, e
+      o log da subida diz qual.
+- [ ] **O e-mail sai.** Em **E-mail** (menu Administração), o envio de teste chega, e a lista não tem falha.
+- [ ] **O modo do Asaas.** `curl -s https://<api>/api/admin/pagamentos -H "Authorization: Bearer $ADMIN"` traz o `modo` esperado, com
+      `chaveConfigurada` e `webhookConfigurado` em `true`.
+- [ ] **O download só pelo link.** `curl -s -o /dev/null -w '%{http_code}' https://<api>/api/versoes/ultima/download` responde **401**; o cadastro
+      pela landing manda o e-mail, e o link baixa o pacote.
+- [ ] **Uma compra de cada forma** (no sandbox, se for o ambiente): a compra fica `paga` e `ativada`, o e-mail chega, e a conta mostra a
+      assinatura. No painel do Asaas, a fila do webhook não tem falha.
+- [ ] **O Pro com a fila.** A `/conta` de quem comprou o Pro mostra a fila do controle remoto pronta em poucos minutos.
+- [ ] **O cancelamento.** Em `/conta`, cancelar mostra a data final do acesso, o e-mail chega, e a assinatura do cartão some do painel do Asaas.
+- [ ] **Os leads.** **Leads** abre, e o cadastro de teste acima aparece com as etapas.
 
 ## Web
 

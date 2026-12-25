@@ -69,6 +69,8 @@ Asaas, que a API devolve como 502 com a mensagem acima. Por isso o padrão é o 
    - **Tipo de envio**: *sequencial* (`SEQUENTIALLY`), que preserva a ordem dos eventos;
    - **Eventos de cobrança**: pelo menos `PAYMENT_RECEIVED`, `PAYMENT_CONFIRMED`, `PAYMENT_OVERDUE`, `PAYMENT_REFUNDED` e
      `PAYMENT_DELETED`, e as recusas do cartão, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e `PAYMENT_REPROVED_BY_RISK_ANALYSIS`;
+   - **A cobrança criada**: `PAYMENT_CREATED`. Ela não muda a compra, mas liga a assinatura do cartão à conta quando o
+     `SUBSCRIPTION_CREATED` não chega;
    - **Eventos de assinatura**: `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_INACTIVATED` e `SUBSCRIPTION_DELETED`;
    - **Eventos de checkout**: `CHECKOUT_PAID`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`.
      Os outros eventos são aceitos, registrados e ignorados.
@@ -195,7 +197,8 @@ mesma linha. As compras de antes desta versão valem pelo período pago e **não
 - quem assina de novo e troca de forma tem a assinatura anterior do cartão removida no Asaas pela rotina, que tenta até conseguir;
 - a troca da forma em andamento (seção seguinte) é encerrada, e a página do cartão dela, fechada.
 
-**A confirmar no sandbox** (a documentação não diz, ou se contradiz; nada disto foi testado contra o Asaas real no item 3):
+**A confirmar no sandbox** (a documentação não diz, ou se contradiz; nada disto foi testado contra o Asaas real, nem no item 3 nem na
+validação do item 9):
 
 - qual campo do `SUBSCRIPTION_CREATED` e da cobrança liga a assinatura ao checkout (por isso os quatro caminhos acima);
 - o formato do `subscription.nextDueDate` do checkout: a referência diz `yyyy-MM-dd`, que é o usado, e o guia mostra data e hora;
@@ -242,7 +245,8 @@ sem que o aviso tenha chegado. Uma troca por vez: pedir outra encerra a anterior
 **O registro**: `TrocasDeForma` guarda quem pediu, de qual para qual, quando e como terminou, e sai um e-mail quando a troca se conclui. Do
 cartão ficam só a bandeira e o final, quando o webhook os traz.
 
-**A confirmar no sandbox** (não havia chave do sandbox no item 11, e a documentação não diz; nada disto foi testado contra o Asaas real):
+**A confirmar no sandbox** (não havia chave do sandbox no item 11 nem no 9, e a documentação não diz; nada disto foi testado contra o
+Asaas real):
 
 - se a página com o `nextDueDate` no futuro cobra algo na hora. A referência diz que é a data da primeira cobrança. Se cobrar, o valor
   soma um período, e a próxima cobrança é acertada para o fim dele;
@@ -576,6 +580,57 @@ criada no plano comprado (Pro ou Básico), o login dela e a licença renovada**.
 - **O admin com dados reais**: com uma compra pendente, os ids de 20 caracteres e e-mails longos, a coluna só do "Simular
   pagamento" levava a tabela além do cartão a 1440 px (o botão cortado). A ação passou para baixo do selo da situação, e o e2e
   `(item 3) 1440 px com os dados do sandbox real` falha se a tabela voltar a passar da largura.
+
+## Validação de ponta a ponta da assinatura (assinaturas-e-leads, item 9)
+
+Feita em 25/12/2026 sobre o conjunto integrado (`89ebb1e5`), com a API, o worker da provisão e o site do branch do projeto rodando
+juntos. **Não havia chave do sandbox do Asaas disponível: nada desta seção foi confirmado no Asaas real.** O Asaas, o SMTP e o GitHub
+foram servidores locais de teste, e o relógio foi adiantado de dezembro de 2026 a fevereiro de 2027. O duble do Asaas segue a
+documentação e o que os itens 3 e 11 supuseram dela. Ele prova o nosso lado, e não que o Asaas se comporta assim.
+
+### O que o percurso local provou
+
+| Passo | Resultado |
+|---|---|
+| Teste de 14 dias | Sem o link não há download (401 sem login, 403 com a conta de teste, 404 com o link adulterado). Pelo link do e-mail, o pacote chega com o mesmo SHA-256 |
+| Compra do Básico (Pix, e-mail novo) | Conta criada, licença renovada e 403 em Projetos, Design e Remote control |
+| Compra do Pro (cartão com a conta de teste; Pix com e-mail novo) | Os três recursos abertos, a licença renovada e a fila do controle remoto em `pronto`, com `Provisao__Provedor=simulado` |
+| Segunda cobrança do cartão | Uma cobrança e um mês somado. Recusada, sai um e-mail, e o acesso acaba depois da tolerância |
+| Renovação do Pix | Os três avisos saem, uma vez cada. Paga antes do vencimento ou na tolerância, soma a partir do fim do período. Sem pagamento, o acesso acaba depois dos 3 dias |
+| Cartão → Pix, Pix → cartão, cartão → cartão | Nada cobrado na troca: três períodos, três cobranças |
+| Cancelamento | O acesso vai até o último dia pago e acaba no dia seguinte, sem tolerância. Não há cobrança nova |
+| Estorno | O acesso acaba na hora, e a assinatura sai do Asaas |
+| Lead | Um só por e-mail, do pedido do teste ao cancelamento, com as datas certas e sem CPF |
+
+### O que falta confirmar no sandbox
+
+Precisa da chave do sandbox e de um webhook que alcance a API (os dois caminhos estão em "Como repetir", acima). O pagamento na página do
+cartão é manual, por causa do reCAPTCHA.
+
+1. **Assinar no cartão.** Se o `POST /v3/checkouts` aceita o `customer`, o item sem `imageBase64` e o `nextDueDate` em `yyyy-MM-dd`; e
+   qual campo do `SUBSCRIPTION_CREATED` e da cobrança traz o código da compra ou a sessão do checkout.
+2. **Segunda cobrança.** Se ela chega como `PAYMENT_CREATED` e `PAYMENT_CONFIRMED` com o `subscription` da primeira, e qual evento
+   chega quando o cartão é recusado.
+3. **Trocar para o cartão.** Se a página com a data no futuro **não cobra na hora**, e qual evento confirma o cartão. A API conclui com
+   o `CHECKOUT_PAID` ou, sem ele, 10 minutos depois da assinatura criada sem recusa. No percurso local o cartão foi confirmado pelo
+   `CHECKOUT_PAID`, porque o duble o envia.
+4. **Fechar a página já paga** (`POST /v3/checkouts/{id}/cancel`) e **antecipar o `nextDueDate`** (`PUT /v3/subscriptions/{id}`).
+5. **Trocar para o Pix e cancelar.** Se o `DELETE /v3/subscriptions/{id}` remove também as cobranças pendentes.
+6. **Avisos do Asaas.** Se o `notificationDisabled` cala todos os e-mails dele, inclusive os da assinatura.
+
+Faça estas confirmações **antes de vender no cartão com a chave de produção**. As de 1 a 3 mexem com dinheiro: uma compra paga sem
+ligação com a conta, ou uma cobrança na hora da troca.
+
+### Defeitos conhecidos
+
+- **Renovação paga depois do cancelamento, até 3 dias depois do fim do período**: `/compra-concluida` mostra uma data menor que a real. Com o
+  período acabando em 25/01 e o pagamento em 27/01, ela diz 25/02, e a conta, o e-mail e o banco dizem 27/02. Vale a data da
+  conta. Causa: `AcessoDaCompra` (`PagamentosEmailDaCompra.cs`) aplica a tolerância sem olhar o cancelamento. Paga dentro do período,
+  ou depois dos 3 dias, as quatro datas são iguais. Responsável: item 6.
+- **Comprador antigo do Pro que hoje está numa empresa comum**: a tela **Pagamentos** pede a validade e o plano, mas ele sai da lista só com a
+  validade e fica com o **Pro sem prazo**. A tela usa `proEsperaDecisao` (`web/src/planos.ts`), e a API, `ProDoAdmin`
+  (`PeriodoPago.cs`), que trata o Pro sem prazo em empresa comum como dado pelo admin. Até a correção, decida o **plano primeiro**, em
+  **Planos**, e a validade depois. Responsáveis: item 2 (a regra) e item 8 (a tela).
 
 ## Banco
 
