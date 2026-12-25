@@ -1,7 +1,7 @@
 import type {
   ArquivoBaixado, CatalogoDisponivel, CatalogoNomeado, CatalogoNovo, CheckoutCriado, ColaboradorResumo, Conta, ConvencaoDaEmpresa, DemonstracaoResumo, EmpresaDoGestor,
   EmpresaNova, EmpresaResumo, EstadoDoGrupo, EventoDoLog, Filtro, GestorCriado, GrupoDeErroDetalhe, GrupoDeErroResumo, Harness, ImportacaoDoBasico,
-  ItemDaEmpresa, ItemEditado, ItemEditavel, LoginResponse, MaquinaResumo, Mensagem, Pagina, PedidoDeDemonstracao, PedidoDeDemonstracaoCriado,
+  ItemDaEmpresa, ItemEditado, ItemEditavel, LoginResponse, MaquinaResumo, Previa, Mensagem, Pagina, PedidoDeDemonstracao, PedidoDeDemonstracaoCriado,
   NivelDeConvencao, PublicacaoDoCatalogo, QualidadeResposta, QuantidadeResposta, RecorteDoLog, RelatorioDePublicacao, ReleaseDoCatalogo, RepositorioDaEmpresa,
   EstadoDoRelato, FiltroDeRelatos, MeuRelato, RelatoDetalhe, RelatoNovo, RelatoRecebido, RelatoResumo,
   AcessosDoDesign, AcessosDoProjeto, PapelDeAcessoAoDesign, ProjetoDeDesign, RoiResposta, UsoDoDesign, UsuarioComSenha,
@@ -262,6 +262,9 @@ export const api = {
     chamar<Projeto>(`/api/projetos/${id}/configuracao-do-pacote`, { token, signal, metodo: 'PUT', corpo: { versaoEsperada, configuracaoDoPacote } }),
   login: (login: string, senha: string) =>
     chamar<LoginResponse>('/api/auth/login', { metodo: 'POST', corpo: { login, senha } }),
+
+  /** O estado da prévia (projeto previa-completa): a API em modo demonstração devolve as contas da semente. */
+  previa: (signal?: AbortSignal) => chamar<Previa>('/api/previa', { signal }),
 
   trocarSenha: (token: string, senhaAtual: string, novaSenha: string) =>
     chamar<LoginResponse>('/api/auth/trocar-senha', { metodo: 'POST', corpo: { senhaAtual, novaSenha }, token }),

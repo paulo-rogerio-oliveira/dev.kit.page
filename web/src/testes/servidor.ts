@@ -703,6 +703,8 @@ export const handlersPadrao = [
     return HttpResponse.json({ detail: 'Login ou senha inválidos.' }, { status: 401 });
   }),
   http.post(`${API}/api/auth/trocar-senha`, () => HttpResponse.json(tokenValido())),
+  // A API fora do modo demonstração (a de produção): nenhuma conta, e o login não mostra o aviso da prévia.
+  http.get(`${API}/api/previa`, () => HttpResponse.json({ demonstracao: false, contas: [] })),
   // (projeto sync) Os planos: os preços são públicos; a lista, a troca de plano e os preços novos são do admin.
   http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })),
   http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json([])),
