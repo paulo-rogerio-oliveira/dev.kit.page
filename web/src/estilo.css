@@ -1019,7 +1019,20 @@ body { background: var(--pagina); -webkit-font-smoothing: antialiased; }
   .conta > .secao-do-plano { grid-column: 2; grid-row: 2 / span 2; }
   .conta > .secao-do-contexto { grid-column: 1 / -1; }
   .conta > .secao-da-provisao { grid-column: 1 / -1; }
+  /* (assinaturas-e-leads, item 7) Com a Assinatura à direita, o Plano desce para a linha inteira. A última linha ao lado dela é a
+     que estica: os dois cartões da esquerda ficam juntos. */
+  .painel.conta-com-assinatura { grid-template-rows: auto auto 1fr; row-gap: 30.5px; }
+  .conta-com-assinatura > .secao-da-assinatura { grid-column: 2; grid-row: 2 / span 2; }
+  .conta-com-assinatura > .secao-do-plano, .conta-com-assinatura > .secao-da-licenca { grid-column: 1 / -1; grid-row: auto; }
 }
+.dados-da-conta dd { min-width: 0; overflow-wrap: anywhere; }
+.dados-da-conta > .aviso { margin: 0 0 16px; }
+.dados-da-conta > .aviso:focus { outline: none; }
+@media (max-width: 600px) { .dados-da-conta dl { column-gap: 12px; } }
+.conta .cartao.secao-da-licenca h2 { margin-bottom: 16px; }
+.provisao-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.conta .cartao .provisao-topo h2 { margin: 0; }
+@media (max-width: 600px) { .provisao-topo { flex-direction: column; align-items: flex-start; } }
 
 /* A fila do controle remoto na conta (controle remoto v2, item 4; proposta conta v12; só a situação desde a v30 do
    remote-control-v3, item 5): o recurso e o histórico. */

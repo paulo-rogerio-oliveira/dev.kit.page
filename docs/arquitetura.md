@@ -846,8 +846,9 @@ Azure, por skills e fluxos do dev.kit.
   fica no Azure e continua visível ao admin. Com `removerFila=true` (`LiberacaoDeRecursoV1.RemoverFila`, a caixa marcada na
   confirmação do painel), a fila ativa vai para a remoção do worker (`IProvisao.RemoverAsync`, autor o admin). A fila ainda em
   criação recusa essa retirada com 409, antes de mudar qualquer coisa.
-- **No site.** A `/conta` (`FilaDoControleRemoto.tsx`, proposta `conta` v30) só mostra a SITUAÇÃO da fila — sem região, sem
-  "Criar a fila" e sem Remover; o Repetir fica no que falhou (devolve ao worker o pedido do admin, sem recurso novo). A
+- **No site.** A `/conta` (`FilaDoControleRemoto.tsx`, proposta `conta-assinatura` v2) só mostra a SITUAÇÃO da fila — pedida, em
+  provisão, pronta ou falhou —, sem "Criar a fila" e sem Remover, e só no Pro: no Básico a seção não aparece. Quem comprou o Pro lê que ela
+  foi pedida com a compra (assinaturas-e-leads, item 7); o Repetir fica no que falhou (devolve ao worker o pedido do admin, sem recurso novo). A
   `/usuarios` (proposta `admin-usuarios` v11) mostra a liberação na LISTA: o selo Provisão com a situação da fila
   (`UsuarioResumo.Fila`, `FilaDoUsuarioV1`) e o Liberar/Retirar a provisão no menu ⋯; a retirada abre a confirmação no painel
   do usuário.

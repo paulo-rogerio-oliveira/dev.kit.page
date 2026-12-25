@@ -383,12 +383,17 @@ de afirmar o envio: o pedido dentro da espera ou acima do limite não manda nada
 ```json
 { "situacao": "ativa", "plano": "pro", "periodicidade": "mensal", "valor": 49.90, "forma": "pix", "acessoAte": "2027-01-23T23:59:59Z",
   "proximaCobranca": "2027-01-23", "finalDoCartao": null, "canceladaEm": null, "cobrancaEnviadaEm": "...", "proximoAvisoEm": "2027-01-23",
-  "bandeiraDoCartao": null, "troca": null }
+  "bandeiraDoCartao": null, "troca": null, "urlDaFatura": null }
 ```
 
 Nulo em quem não tem assinatura. `situacao` é `ativa`, `vencida` ou `cancelada`, e `acessoAte` é o fim do período pago, sem a tolerância.
 `proximaCobranca` é nula na cancelada e na vencida. `finalDoCartao` e `bandeiraDoCartao` só vêm quando o Asaas os informa. `troca` é a
 troca da forma **em andamento** (o formato da seção seguinte), e nula quando não há; enquanto ela durar, `forma` é a antiga.
+`urlDaFatura` é a página do Asaas da renovação que não passou no cartão: só vem com o período acabado ou com o cartão recusado, e nunca
+na cancelada nem com o pagamento em dia.
+
+A mesma resposta traz `testeAte`, o fim do teste grátis, também depois de ele passar. É nulo em quem já pagou, no usuário de empresa, no
+admin e em quem tem o Pro dado pelo admin.
 
 ### `POST /api/conta/assinatura/troca`, `GET` da mesma rota e `POST /api/conta/assinatura/troca/desistir` (com login)
 
@@ -476,6 +481,20 @@ ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhec
 A compra sem boleto, a página `/renovar` e a compra concluída são do item 6 de assinaturas-e-leads; a assinatura em `/conta`, do
 item 7.
 
+- **`/conta`, o cartão Assinatura** (`componentes/Assinatura.tsx`, com as regras em `assinatura.ts`; propostas `conta-assinatura`,
+  `conta-assinatura-pix`, `conta-trocar-pagamento` e `conta-cancelar`):
+  - mostra o plano, o valor, as datas, a situação e a forma. Em atraso no cartão, tem o link da fatura; no Pix, o **Renovar agora com
+    Pix** aparece a partir do primeiro e-mail de cobrança e abre `/renovar` com a sessão. A conta de teste vê os dias restantes, e a compra
+    avulsa, a validade, as duas com **Assinar**. O usuário de empresa e o admin não têm o cartão.
+    A exceção é quem está numa empresa e ainda paga uma assinatura própria: o cartão aparece só para ela ser cancelada, sem a troca nem a
+    data de acesso (a compra não ativou nada, e a API recusa a troca), e diz que o acesso pela empresa não muda;
+  - **cancelar** pede uma confirmação com a data final. Se a API falhar, a tela lê a conta de novo e mostra a situação dela, com o motivo;
+  - **trocar** diz antes o que acontece. O Pix vale com a resposta da API. Para o cartão, a mesma aba vai à página do Asaas; na volta, a tela
+    consulta `GET /api/conta/assinatura/troca` a cada 4 s e **só diz que mudou quando ela vier `concluida`**. O `?troca=` da volta não
+    prova nada, e sai do endereço depois de lido;
+  - a conta é relida quando a aba volta a ficar visível, e a compra concluída também a lê: o plano da sessão muda sem outro login;
+  - o roteiro `web/e2e/conta-assinatura.e2e.ts` (`playwright.conta.config.ts`) captura cada estado em 1440 e 390 px, sem API nem Asaas.
+
 - **`/comprar`** lê `GET /api/pagamentos/configuracao`. Com o Asaas, pede o nome, o e-mail, o **CPF ou CNPJ** (máscara e
   dígitos verificadores, inclusive o CNPJ alfanumérico — as mesmas regras da API em `web/src/pagamentos.ts`), o telefone
   opcional e a **forma**, só entre as habilitadas (o Pix e o cartão; o boleto não aparece nem se a API o listar). Antes de
@@ -494,7 +513,8 @@ item 7.
   A compra `sem-ativacao` diz que o suporte trata. A página mostra sempre os dois caminhos, entrar e definir a senha pelo
   e-mail, porque não sabe se a conta já existia. O `?pago=1` antigo não prova pagamento.
 - **`/renovar?token=...`** abre a renovação pelo link do e-mail, sem login: o plano, o valor, as datas e o Pix. A cobrança que
-  vence oferece **Gerar outra cobrança**; o link inválido, vencido ou cancelado leva a Minha conta.
+  vence oferece **Gerar outra cobrança**; o link inválido, vencido ou cancelado leva a Minha conta. Sem o `token` e com a sessão, abre a
+  renovação da própria assinatura (`POST /api/conta/assinatura/renovar`).
 - O cadastro, a demonstração e o checkout mandam a **origem** da visita (`utm_*` e só o endereço do site de referência), guardada
   na aba na primeira página aberta.
 - **Sem gateway** (`simulado: true`, ou sem resposta da configuração), a tela é a mesma, o documento é opcional, a forma não

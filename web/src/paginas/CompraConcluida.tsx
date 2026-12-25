@@ -5,6 +5,7 @@ import type { Compra } from '../api/tipos';
 import { ESPERA_DO_REENVIO_SEGUNDOS, textoDoReenvio, useEsperaDoReenvio } from '../componentes/BaixarDevKit';
 import { AguardandoPagamento, useAcompanharCompra, type FimDoAcompanhamento } from '../componentes/Cobranca';
 import { PaginaEmCartao } from '../componentes/PaginaEmCartao';
+import { useAtualizarPlanoDaSessao } from '../componentes/useAtualizarPlanoDaSessao';
 import { diaPorExtenso, INTERVALO_DO_POLLING_MS } from '../pagamentos';
 import { NOME_DO_PLANO } from '../planos';
 
@@ -81,6 +82,7 @@ function CompraPaga({ compra, atualizar }: { compra: Compra; atualizar: (compra:
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
   const { espera, esperar } = useEsperaDoReenvio(esperaDoEnvioRecente(compra));
+  useAtualizarPlanoDaSessao(true);
 
   // A nova tentativa que terminou com a página aberta acabou de acontecer: a espera conta dela.
   const emailAnterior = useRef(compra.email);

@@ -53,8 +53,10 @@ export function LinhaDoTempo({ eventos }: { eventos: EventoDaProvisao[] }) {
  * da auditoria sob demanda. Remover não fica com o usuário (remote-control-v3, item 5): a fila é do admin, que a pede ao
  * liberar a provisão e só a remove confirmando, na retirada.
  */
-function RecursoDaConta({ recurso, token, aoMudar, tratar }: {
+function RecursoDaConta({ recurso, comSelo, token, aoMudar, tratar }: {
   recurso: RecursoProvisionado;
+  /** Com mais de uma fila, cada uma tem o seu selo; com uma só, ele está no cabeçalho da seção. */
+  comSelo: boolean;
   token: string;
   aoMudar: (mensagem: string) => void;
   tratar: (falha: unknown) => void;
@@ -82,7 +84,7 @@ function RecursoDaConta({ recurso, token, aoMudar, tratar }: {
     <article className={`recurso-provisionado${removido ? ' recurso-removido' : ''}`} aria-label={`Fila ${recurso.fila} na conta ${recurso.nome}`}>
       <header className="recurso-cabecalho">
         <h3>Fila <code>{recurso.fila}</code></h3>
-        <Selo variante={situacao.variante} ponto={recurso.estado === 'pronto'}>{situacao.texto}</Selo>
+        {comSelo && <Selo variante={situacao.variante} ponto>{situacao.texto}</Selo>}
       </header>
       <dl className="recurso-dados">
         <dt>Conta</dt><dd><code>{recurso.nome}</code></dd>
@@ -114,14 +116,34 @@ function RecursoDaConta({ recurso, token, aoMudar, tratar }: {
   );
 }
 
+/** O que a seção diz da fila, em palavras: pedida, em provisão, pronta ou falhou. */
+function textoDaFila(fila: RecursoProvisionado | undefined, comprouOPro: boolean, doAdmin: boolean): string {
+  const inclui = doAdmin ? 'A fila leva os comandos do site ao seu dev.kit.' : 'O seu plano Pro inclui a fila de comandos do dev.kit.';
+  if (!fila)
+    return `${inclui} ${comprouOPro ? 'O pedido sai com a compra e aparece aqui em alguns minutos.' : 'Ela ainda não foi pedida para esta conta: fale com o administrador do dev.kit.'}`;
+  if (fila.operacao === 'remover')
+    return `${inclui} ${fila.estado === 'removido' ? 'A desta conta foi removida.' : fila.estado === 'falhou' ? 'A remoção da desta conta falhou.' : 'A desta conta está sendo removida.'}`;
+  if (fila.estado === 'pronto') return `${inclui} Ela está pronta para o Remote control.`;
+  if (fila.estado === 'falhou') return `${inclui} A criação dela falhou${comprouOPro ? ', e a sua compra continua valendo' : ''}. Repita o pedido ou fale com o suporte.`;
+  return `${inclui} Ela ${comprouOPro ? 'foi pedida com a compra' : 'já foi pedida'} e fica pronta em alguns minutos.`;
+}
+
+/** O detalhe técnico só ajuda com a fila pronta, na falha ou com o erro da tentativa; enquanto ela é criada, bastam o selo e o texto. */
+const comDetalhe = (r: RecursoProvisionado) => !emCurso(r) || !!r.erro;
+
 /**
- * A FILA DO CONTROLE REMOTO na conta (controle remoto v2, item 4; proposta `conta` v12), que SÓ aparece com a provisão
- * liberada — a permissão do admin hoje, o plano da assinatura depois (`GET /api/provisao/permissao`). Sem ela a seção não
- * existe, e a API recusa do mesmo jeito. Desde o remote-control-v3 (item 5, proposta `conta` v30) ela só mostra a SITUAÇÃO:
- * quem pede a fila é o admin, ao liberar a provisão, e o usuário não a cria nem a remove. O pedido é assíncrono: a seção
- * relê os recursos enquanto o worker executa (pedido, em provisão, pronto ou falhou).
+ * A FILA DO CONTROLE REMOTO na conta (controle remoto v2, item 4; proposta `conta-assinatura` v2), que SÓ aparece no Pro e com a
+ * provisão liberada (`GET /api/provisao/permissao`), e a API recusa do mesmo jeito. Ela só mostra a SITUAÇÃO: quem pede a fila
+ * é a compra do Pro (assinaturas-e-leads, item 10) ou o admin, ao liberar a provisão, e o usuário não a cria nem a remove. O
+ * pedido é assíncrono: a seção relê os recursos enquanto o worker executa (pedido, em provisão, pronto ou falhou).
  */
-export function FilaDoControleRemoto({ token, sair }: { token: string; sair: (motivo?: 'expirou') => void }) {
+export function FilaDoControleRemoto({ token, sair, comprouOPro = false, doAdmin = false }: {
+  token: string;
+  sair: (motivo?: 'expirou') => void;
+  /** Quem tem o Pro pago: a compra pediu a fila, e a seção a espera aparecer. */
+  comprouOPro?: boolean;
+  doAdmin?: boolean;
+}) {
   const [permissao, setPermissao] = useState<PermissaoDeProvisao | null>(null);
   const [recursos, setRecursos] = useState<RecursoProvisionado[] | null>(null);
   const [erro, setErro] = useState('');
@@ -146,7 +168,7 @@ export function FilaDoControleRemoto({ token, sair }: { token: string; sair: (mo
     });
   }, [token, carregar, sair]);
 
-  const acompanhar = (recursos ?? []).some(emCurso);
+  const acompanhar = (recursos ?? []).some(emCurso) || (comprouOPro && recursos?.length === 0);
   useEffect(() => {
     if (!acompanhar) return;
     const relogio = window.setInterval(() => void carregar(), INTERVALO_DE_ACOMPANHAMENTO_MS);
@@ -161,24 +183,25 @@ export function FilaDoControleRemoto({ token, sair }: { token: string; sair: (mo
     await carregar();
   }
 
+  // A fila que vale: a removida só conta quando não há outra.
+  const fila = recursos?.find((r) => r.estado !== 'removido') ?? recursos?.[0];
+  const situacao = fila && situacaoDoRecurso(fila);
+  const detalhados = (recursos ?? []).filter(comDetalhe);
   return (
     <section aria-labelledby="titulo-provisao" className="cartao secao-da-provisao">
-      <p className="rotulo-da-pagina">Provisão</p>
-      <h2 id="titulo-provisao">Fila do controle remoto</h2>
-      <p className="nota-da-secao">
-        A fila de comandos do seu dev.kit no Azure: uma conta de armazenamento com a fila, num grupo de recursos só seu, na
-        assinatura do dev.kit. O administrador do dev.kit a cria quando libera a provisão para você; esta tela mostra a situação:
-        pedida, em provisão, pronta ou falhou.
-      </p>
+      <p className="rotulo-da-pagina">Remote control</p>
+      <header className="provisao-topo">
+        <h2 id="titulo-provisao">Fila do controle remoto</h2>
+        {situacao && recursos!.length === 1 && <Selo variante={situacao.variante} ponto>{situacao.texto}</Selo>}
+      </header>
+      {recursos && <p className="nota-da-secao" role="status">{textoDaFila(fila, comprouOPro, doAdmin)}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
       {aviso && <p className="aviso" role="status">{aviso}</p>}
       {!recursos ? (
         !erro && <p className="carregando" role="status">Carregando…</p>
-      ) : recursos.length === 0 ? (
-        <p className="vazio">Nenhuma fila ainda: ela é criada quando o administrador do dev.kit libera a provisão para você.</p>
-      ) : (
+      ) : detalhados.length > 0 && (
         <div className="recursos-da-conta">
-          {recursos.map((r) => <RecursoDaConta key={r.id} recurso={r} token={token} aoMudar={(m) => void mudou(m)} tratar={tratar} />)}
+          {detalhados.map((r) => <RecursoDaConta key={r.id} recurso={r} comSelo={recursos.length > 1} token={token} aoMudar={(m) => void mudou(m)} tratar={tratar} />)}
         </div>
       )}
     </section>

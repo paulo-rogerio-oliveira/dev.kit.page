@@ -213,6 +213,10 @@ public sealed class Contas(
         var agora = relogio.GetUtcNow();
         var tolerancia = licencas.Value.ToleranciaDoPagamentoDias;
         var plano = RegrasDoPeriodoPago.DoUsuario(usuario, agora, tolerancia);
+        // A mesma regra do download do teste, menos quem já pagou: a validade dele é a do período pago.
+        var fimDoTeste = usuario.PagoAteUtc is null && !usuario.EhAdmin && RegrasDoDownload.ContaDeTeste(usuario, empresa)
+            ? RegrasDeLicenca.Licenca(usuario, empresa, licencas.Value.TrialDias, tolerancia).ValidaAte
+            : null;
         return new ContaV1(
             usuario.Login, usuario.Nome, usuario.Email, usuario.EhAdmin ? Papeis.Admin : usuario.Papel, empresa?.Nome, individual,
             empresa is not null && empresa.AssinaturaCanceladaEmUtc is null,
@@ -220,7 +224,7 @@ public sealed class Contas(
             RegrasDaConta.LoginObrigatorio(empresa?.LoginObrigatorio, login.Value.Obrigatorio),
             plano.Plano, plano.Recursos,
             usuario.PagoAteUtc is { } pago ? DevKitPageDb.Utc(pago) : null, usuario.ProPagoAteUtc is { } pro ? DevKitPageDb.Utc(pro) : null,
-            await DadosDaAssinatura.ResumoAsync(db, usuarioId, agora, tolerancia, Math.Max(0, renovacao.Value.DiasDoAviso), ct));
+            await DadosDaAssinatura.ResumoAsync(db, usuarioId, agora, tolerancia, Math.Max(0, renovacao.Value.DiasDoAviso), ct), fimDoTeste);
     }
 
     public async Task<bool> LoginObrigatorioAsync(int? empresaId, CancellationToken ct)

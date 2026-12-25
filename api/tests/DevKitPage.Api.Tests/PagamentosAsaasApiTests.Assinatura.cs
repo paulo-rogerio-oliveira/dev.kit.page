@@ -262,8 +262,14 @@ public sealed partial class PagamentosAsaasApiTests
         var fim = Fim(api);
         var antes = api.Emails.Mensagens.Count;
 
+        // A cobrança que o Asaas cria antes do vencimento não é um atraso: a conta não mostra a fatura dela.
+        await AvisarAsync(api, DoCartao("evt_0", "PAYMENT_CREATED", "pay_2", "sub_1"));
+        Assert.Null((await AssinaturaDaContaAsync(rui))!.UrlDaFatura);
+
         IrPara(relogio, fim.AddHours(20)); // dentro da tolerância
         await AvisarAsync(api, DoCartao("evt_a", EventosDoAsaas.CartaoRecusado, "pay_2", "sub_1"));
+        Assert.Equal((SituacoesDaAssinaturaV1.Ativa, "https://sandbox.asaas.com/i/pay_2"),
+            await AssinaturaDaContaAsync(rui) is { } emAtraso ? (emAtraso.Situacao, emAtraso.UrlDaFatura) : default);
         await AvisarAsync(api, DoCartao("evt_b", EventosDoAsaas.PagamentoVencido, "pay_2", "sub_1"));
 
         var carta = Assert.Single(api.Emails.Mensagens.Skip(antes));
@@ -274,7 +280,15 @@ public sealed partial class PagamentosAsaasApiTests
 
         await AvisarAsync(api, DoCartao("evt_c", EventosDoAsaas.PagamentoConfirmado, "pay_2", "sub_1"));
         Assert.Equal(fim.AddMonths(1).Date, Fim(api).Date); // na tolerância, conta do fim do período
-        Assert.Equal(SituacoesDaAssinaturaV1.Ativa, (await AssinaturaDaContaAsync(rui))!.Situacao);
+        var emDia = (await AssinaturaDaContaAsync(rui))!;
+        Assert.Equal((SituacoesDaAssinaturaV1.Ativa, (string?)null), (emDia.Situacao, emDia.UrlDaFatura));
+
+        // Recusado ANTES de o período acabar: a fatura já aparece. Cancelada a assinatura, não há o que pagar.
+        IrPara(relogio, Fim(api).AddHours(-10));
+        await AvisarAsync(api, DoCartao("evt_d", EventosDoAsaas.CartaoRecusado, "pay_3", "sub_1"));
+        Assert.Equal("https://sandbox.asaas.com/i/pay_3", (await AssinaturaDaContaAsync(rui))!.UrlDaFatura);
+        Assert.Equal(HttpStatusCode.OK, (await CancelarAsync(rui)).StatusCode);
+        Assert.Null((await AssinaturaDaContaAsync(rui))!.UrlDaFatura);
     }
 
     [Fact]
