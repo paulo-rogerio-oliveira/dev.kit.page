@@ -3254,6 +3254,23 @@ namespace DevKitPage.Infrastructure.Migrations
                         .HasForeignKey("ProjetoId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                     b.Navigation("Projeto");
                 });
+            modelBuilder.Entity("DevKitPage.Core.ProdutoDoUsuario", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("AtualizadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Chave").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Nome").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<bool>("Removido").HasColumnType("INTEGER");
+                    b.Property<string>("Rules").IsRequired().HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.Property<int>("Versao").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("UsuarioId", "AtualizadoEmUtc");
+                    b.HasIndex("UsuarioId", "Chave").IsUnique();
+                    b.ToTable("ProdutosDoUsuario");
+                    b.HasOne("DevKitPage.Core.Usuario", null).WithMany().HasForeignKey("UsuarioId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -67,6 +67,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<AssercaoDoCliente> AssercoesDoCliente => Set<AssercaoDoCliente>();
     public DbSet<ArtefatoDoProjeto> ArtefatosDosProjetos => Set<ArtefatoDoProjeto>();
     public DbSet<PedidoDeArtefatos> PedidosDeArtefatos => Set<PedidoDeArtefatos>();
+    public DbSet<ProdutoDoUsuario> ProdutosDoUsuario => Set<ProdutoDoUsuario>();
 
     private void ConfigurarMatrix(ModelBuilder modelBuilder)
     {
@@ -336,6 +337,18 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(i => i.Dependencias).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDoTexto);
             e.Property(i => i.Situacao).HasMaxLength(20);
             e.HasIndex(i => new { i.ProjetoId, i.Numero }).IsUnique();
+        });
+
+        // Os produtos do usuário (login-sinc, item 1). No Azure SQL a tabela vem de api/scripts/sqlserver/ProdutosDoUsuario.sql.
+        modelBuilder.Entity<ProdutoDoUsuario>(e =>
+        {
+            e.ToTable("ProdutosDoUsuario");
+            e.Property(p => p.Chave).HasMaxLength(RegrasDosCatalogos.TamanhoMaximoDoProduto);
+            e.Property(p => p.Nome).HasMaxLength(RegrasDosCatalogos.TamanhoMaximoDoProduto);
+            e.Property(p => p.Versao).IsConcurrencyToken();
+            e.HasIndex(p => new { p.UsuarioId, p.Chave }).IsUnique();
+            e.HasIndex(p => new { p.UsuarioId, p.AtualizadoEmUtc });
+            e.HasOne<Usuario>().WithMany().HasForeignKey(p => p.UsuarioId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Os catálogos nomeados (US #461). No Azure SQL as tabelas vêm de api/scripts/sqlserver/Us461.sql.
