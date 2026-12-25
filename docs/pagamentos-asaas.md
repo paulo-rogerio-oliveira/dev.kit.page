@@ -485,7 +485,9 @@ item 7.
   `conta-assinatura-pix`, `conta-trocar-pagamento` e `conta-cancelar`):
   - mostra o plano, o valor, as datas, a situação e a forma. Em atraso no cartão, tem o link da fatura; no Pix, o **Renovar agora com
     Pix** aparece a partir do primeiro e-mail de cobrança e abre `/renovar` com a sessão. A conta de teste vê os dias restantes, e a compra
-    avulsa, a validade, as duas com **Assinar**. O usuário de empresa e o admin não têm o cartão;
+    avulsa, a validade, as duas com **Assinar**. O usuário de empresa e o admin não têm o cartão.
+    A exceção é quem está numa empresa e ainda paga uma assinatura própria: o cartão aparece só para ela ser cancelada, sem a troca nem a
+    data de acesso (a compra não ativou nada, e a API recusa a troca), e diz que o acesso pela empresa não muda;
   - **cancelar** pede uma confirmação com a data final. Se a API falhar, a tela lê a conta de novo e mostra a situação dela, com o motivo;
   - **trocar** diz antes o que acontece. O Pix vale com a resposta da API. Para o cartão, a mesma aba vai à página do Asaas; na volta, a tela
     consulta `GET /api/conta/assinatura/troca` a cada 4 s e **só diz que mudou quando ela vier `concluida`**. O `?troca=` da volta não

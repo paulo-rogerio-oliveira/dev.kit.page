@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { AssinaturaDaConta, Conta, FormaDeCompra, SituacaoDaTroca } from '../api/tipos';
 import {
-  abrirPaginaDoCartao, aoTrocarParaCartao, aoTrocarParaPix, datasDaAssinatura, desfechoDaTroca, formaNaFrase, momentoDaAssinatura, nomeDaForma,
-  periodoAcabou, primeiraCobrancaNoCartao, restanteDoTeste, seloDaAssinatura, type VisaoDaAssinatura,
+  abrirPaginaDoCartao, aoTrocarParaCartao, aoTrocarParaPix, datasDaAssinatura, desfechoDaTroca, fimDoPeriodoPago, formaNaFrase, momentoDaAssinatura,
+  nomeDaForma, periodoAcabou, primeiraCobrancaNoCartao, restanteDoTeste, seloDaAssinatura, type VisaoDaAssinatura,
 } from '../assinatura';
 import { formatar } from '../formatar';
-import { INTERVALO_DO_POLLING_MS, quandoExpira } from '../pagamentos';
+import { diaPorExtenso, INTERVALO_DO_POLLING_MS, quandoExpira } from '../pagamentos';
 import { NOME_DO_PLANO, precoCompleto } from '../planos';
 import { CaixaDoDialogo } from './CaixaDoDialogo';
 import { Selo } from './Selo';
@@ -34,8 +34,15 @@ const motivoDa = (falha: unknown) => (falha instanceof ErroDaApi ? mensagemDaFal
 const expirou = (falha: unknown) => falha instanceof ErroDaApi && falha.status === 401;
 
 /** O cartão Assinatura da Minha conta (assinaturas-e-leads, item 7): a assinatura, o teste grátis ou a compra avulsa. */
-export function CartaoDaAssinatura({ visao, conta, volta, ...daConta }: DaConta & { visao: VisaoDaAssinatura; conta: Conta; volta: VoltaDoAsaas | null }) {
-  if (visao.tipo === 'assinatura') return <Assinatura assinatura={visao.assinatura} conta={conta} volta={volta} {...daConta} />;
+export function CartaoDaAssinatura({ visao, conta, volta, aoEncerrar, ...daConta }: DaConta & {
+  visao: VisaoDaAssinatura;
+  conta: Conta;
+  volta: VoltaDoAsaas | null;
+  /** Cancelada a assinatura própria de quem está numa empresa, o cartão sai da tela: quem diz o que aconteceu é a Minha conta. */
+  aoEncerrar: (texto: string) => void;
+}) {
+  if (visao.tipo === 'assinatura')
+    return <Assinatura assinatura={visao.assinatura} deEmpresa={visao.deEmpresa} conta={conta} volta={volta} aoEncerrar={aoEncerrar} {...daConta} />;
   return visao.tipo === 'teste' ? <TesteGratis ate={visao.ate} /> : <CompraAvulsa ate={visao.ate} conta={conta} />;
 }
 
@@ -80,7 +87,14 @@ function CompraAvulsa({ ate, conta }: { ate: string; conta: Conta }) {
   );
 }
 
-function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar }: DaConta & { assinatura: AssinaturaDaConta; conta: Conta; volta: VoltaDoAsaas | null }) {
+function Assinatura({ assinatura, deEmpresa, conta, volta, aoEncerrar, token, sair, recarregar, aoMudar }: DaConta & {
+  assinatura: AssinaturaDaConta;
+  /** O acesso é o da empresa: esta assinatura não o dá nem o tira, e aqui só se cancela. */
+  deEmpresa: boolean;
+  conta: Conta;
+  volta: VoltaDoAsaas | null;
+  aoEncerrar: (texto: string) => void;
+}) {
   const [dialogo, setDialogo] = useState<'cancelar' | 'trocar' | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [erro, setErro] = useState('');
@@ -109,6 +123,8 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
   const { plano, periodicidade, forma } = assinatura;
   const cancelada = momento === 'cancelada';
   const ate = formatar.data(assinatura.acessoAte);
+  const proxima = diaPorExtenso(assinatura.proximaCobranca);
+  const datas = !deEmpresa ? datasDaAssinatura(assinatura) : proxima ? [['Próxima cobrança', proxima]] : [];
   return (
     <>
       <section aria-labelledby="titulo-assinatura" className="cartao secao-da-assinatura">
@@ -121,9 +137,11 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
         <p className="assinatura-plano">
           {NOME_DO_PLANO[plano]} {periodicidade} · {precoCompleto(assinatura.valor)} <small>{periodicidade === 'mensal' ? 'por mês' : 'por ano'}</small>
         </p>
-        <dl className="assinatura-datas">
-          {datasDaAssinatura(assinatura).map(([rotulo, dia]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{dia}</dd></div>)}
-        </dl>
+        {datas.length > 0 && (
+          <dl className="assinatura-datas">
+            {datas.map(([rotulo, dia]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{dia}</dd></div>)}
+          </dl>
+        )}
 
         {cancelada ? (
           <div className="assinatura-linha">
@@ -137,7 +155,7 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
                 <strong>{nomeDaForma(assinatura)}</strong>
                 <small>{forma === 'pix' ? 'A cobrança chega por e-mail antes de cada vencimento' : 'Cobrança automática pelo Asaas'}</small>
               </div>
-              {!troca && <button type="button" className="botao botao-fantasma" onClick={() => abrir('trocar')}>Trocar forma de pagamento</button>}
+              {!troca && !deEmpresa && <button type="button" className="botao botao-fantasma" onClick={() => abrir('trocar')}>Trocar forma de pagamento</button>}
             </div>
             {troca && (
               <TrocaEmAndamento assinatura={assinatura} volta={voltaDaTroca} token={token} sair={sair} trocarDeNovo={() => abrir('trocar')}
@@ -149,7 +167,8 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
                 recarregar={recarregar} />
             )}
 
-            {forma === 'pix' && momento !== 'em-dia' && (
+            {deEmpresa && <p className="assinatura-nota">Esta assinatura é sua, e não da empresa. O seu acesso é o da empresa e não depende dela.</p>}
+            {!deEmpresa && forma === 'pix' && momento !== 'em-dia' && (
               <div className="assinatura-linha">
                 <p>{momento === 'renovar' ? `Pague até ${ate} para continuar sem interrupção.`
                   : momento === 'atraso' ? `O período pago terminou em ${ate}. Pague agora para não perder o acesso.`
@@ -157,10 +176,10 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
                 <Link className="botao botao-primario" to="/renovar">Renovar agora com Pix</Link>
               </div>
             )}
-            {forma === 'cartao' && momento === 'conferindo' && (
+            {!deEmpresa && forma === 'cartao' && momento === 'conferindo' && (
               <p className="assinatura-nota">O período pago terminou em {ate}, e o Asaas ainda não informou o resultado da cobrança no cartão.</p>
             )}
-            {forma === 'cartao' && (momento === 'atraso' || momento === 'vencida') && (
+            {!deEmpresa && forma === 'cartao' && (momento === 'atraso' || momento === 'vencida') && (
               <div className="assinatura-linha">
                 <p>{momento === 'atraso' ? 'A cobrança no cartão não passou. Pague a fatura ou troque a forma de pagamento para não perder o acesso.'
                   : `O pagamento não chegou, e o acesso terminou. ${assinatura.urlDaFatura ? 'Pague a fatura ou troque' : 'Troque'} a forma de pagamento para voltar.`}</p>
@@ -169,7 +188,7 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
             )}
 
             <div className="assinatura-linha">
-              <p>{forma === 'pix' ? 'Ao cancelar, não enviamos mais cobranças.' : periodoAcabou(assinatura) ? 'Ao cancelar, o cartão não é mais cobrado.' : 'Ao cancelar, o acesso continua até o fim do período pago.'}</p>
+              <p>{forma === 'pix' ? 'Ao cancelar, não enviamos mais cobranças.' : deEmpresa || periodoAcabou(assinatura) ? 'Ao cancelar, o cartão não é mais cobrado.' : 'Ao cancelar, o acesso continua até o fim do período pago.'}</p>
               <button type="button" className="botao botao-fantasma" onClick={() => abrir('cancelar')}>Cancelar assinatura</button>
             </div>
           </>
@@ -177,13 +196,14 @@ function Assinatura({ assinatura, conta, volta, token, sair, recarregar, aoMudar
       </section>
 
       {dialogo === 'cancelar' && (
-        <DialogoDeCancelar assinatura={assinatura} conta={conta} token={token} sair={sair} recarregar={recarregar} quemPediu={quemPediu} aoFalhar={setErro}
+        <DialogoDeCancelar assinatura={assinatura} deEmpresa={deEmpresa} conta={conta} token={token} sair={sair} recarregar={recarregar} quemPediu={quemPediu} aoFalhar={setErro}
           fechar={() => setDialogo(null)}
           aoCancelar={(nova) => {
             setDialogo(null);
             setErro('');
             aoMudar(nova);
-            setAviso({ texto: `Assinatura cancelada. ${periodoAcabou(nova) ? 'O acesso terminou.' : `O acesso continua até ${formatar.data(nova.acessoAte)}.`}`, sucesso: true });
+            if (deEmpresa) aoEncerrar('Assinatura cancelada. Não haverá novas cobranças, e o seu acesso pela empresa não muda.');
+            else setAviso({ texto: `Assinatura cancelada. ${periodoAcabou(nova) ? 'O acesso terminou.' : `O acesso continua até ${formatar.data(nova.acessoAte)}.`}`, sucesso: true });
             void recarregar();
           }} />
       )}
@@ -314,8 +334,9 @@ function TrocaEmAndamento({ assinatura, volta, token, sair, recarregar, trocarDe
  * A confirmação do cancelamento (proposta conta-cancelar v1): a data final, o que deixa de funcionar e o que continua. O foco
  * entra no Manter, e as duas ações têm o mesmo peso.
  */
-function DialogoDeCancelar({ assinatura, conta, token, sair, recarregar, quemPediu, fechar, aoFalhar, aoCancelar }: Omit<DaConta, 'aoMudar'> & {
+function DialogoDeCancelar({ assinatura, deEmpresa, conta, token, sair, recarregar, quemPediu, fechar, aoFalhar, aoCancelar }: Omit<DaConta, 'aoMudar'> & {
   assinatura: AssinaturaDaConta;
+  deEmpresa: boolean;
   conta: Conta;
   quemPediu: RefObject<Element | null>;
   fechar: () => void;
@@ -356,13 +377,13 @@ function DialogoDeCancelar({ assinatura, conta, token, sair, recarregar, quemPed
         <div>
           <h2 id={titulo}>Cancelar a assinatura?</h2>
           <p className="dialogo-baixar-texto">
-            Não haverá novas cobranças. {acabou ? <>O período pago terminou em <strong>{ate}</strong>, e o acesso para agora.</>
+            Não haverá novas cobranças. {deEmpresa ? 'O seu acesso pela empresa não muda.' : acabou ? <>O período pago terminou em <strong>{ate}</strong>, e o acesso para agora.</>
               : <>{perdeOPro || assinatura.plano === 'basico' ? `O seu ${NOME_DO_PLANO[assinatura.plano]} continua` : 'O período pago continua'} até <strong>{ate}</strong>.</>}
           </p>
         </div>
         <ul className="lista-do-dialogo">
-          <li>{acabou ? 'A licença do dev.kit para de renovar.' : 'Depois dessa data, a licença do dev.kit para de renovar.'}</li>
-          {perdeOPro && <li>Projetos, Design e Remote control deixam de abrir no site.</li>}
+          <li>{deEmpresa ? 'A licença do dev.kit é a da empresa e continua valendo.' : acabou ? 'A licença do dev.kit para de renovar.' : 'Depois dessa data, a licença do dev.kit para de renovar.'}</li>
+          {perdeOPro && !deEmpresa && <li>Projetos, Design e Remote control deixam de abrir no site.</li>}
           <li>Os projetos na sua máquina continuam com você.</li>
         </ul>
         <label className="motivo-do-cancelamento">
@@ -398,7 +419,7 @@ function DialogoDeTrocar({ assinatura, token, sair, recarregar, quemPediu, fecha
     ...(noCartao ? [{ forma: 'pix' as const, nome: 'Pix', descricao: 'Enviamos a cobrança por e-mail antes de cada vencimento, e você paga pelo QR Code.' }] : []),
     {
       forma: 'cartao', nome: noCartao ? 'Outro cartão de crédito' : 'Cartão de crédito',
-      descricao: primeira.hoje ? `O período pago acabou: a primeira cobrança no cartão${noCartao ? ' novo' : ''} é hoje.`
+      descricao: primeira.hoje ? `${fimDoPeriodoPago(assinatura)}: a primeira cobrança no cartão${noCartao ? ' novo' : ''} é hoje.`
         : `Nada é cobrado agora. A primeira cobrança no cartão${noCartao ? ' novo' : ''} é em ${primeira.dia}.`,
     },
   ];
@@ -457,7 +478,7 @@ function DialogoDeTrocar({ assinatura, token, sair, recarregar, quemPediu, fecha
             {enviando ? 'Trocando…' : escolha === 'pix' ? 'Trocar para o Pix' : 'Informar o cartão no Asaas'}
           </button>
         </div>
-        <p className="dialogo-baixar-nota">{escolha === 'pix' ? 'Você pode voltar ao cartão quando quiser.' : 'Você pode voltar ao Pix quando quiser.'}</p>
+        <p className="dialogo-baixar-nota">{escolha === 'pix' ? 'Você pode voltar ao cartão quando quiser.' : noCartao ? 'Você pode trocar de novo quando quiser.' : 'Você pode voltar ao Pix quando quiser.'}</p>
       </div>
     </CaixaDoDialogo>
   );

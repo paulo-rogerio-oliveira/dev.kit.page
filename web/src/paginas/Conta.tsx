@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ConvencaoDaEmpresa, Conta as DadosDaConta } from '../api/tipos';
@@ -26,6 +26,10 @@ export function Conta() {
   const { sessao, sair, entrar } = useSessao();
   const [conta, setConta] = useState<DadosDaConta | null>(null);
   const [erro, setErro] = useState('');
+  // A assinatura própria cancelada por quem está numa empresa: o cartão dela já saiu da tela, e o foco vem para cá.
+  const [encerrada, setEncerrada] = useState('');
+  const daEncerrada = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (encerrada) daEncerrada.current?.focus(); }, [encerrada]);
   const token = sessao!.token;
   const [parametros, setParametros] = useSearchParams();
   const [volta] = useState(() => voltaDoAsaas(parametros.get('troca')));
@@ -85,6 +89,7 @@ export function Conta() {
         </header>
         <section aria-labelledby="titulo-conta" className="cartao dados-da-conta">
           {erro && <p className="erro" role="alert">{erro}</p>}
+          {encerrada && <p ref={daEncerrada} tabIndex={-1} className="aviso sucesso" role="status">{encerrada}</p>}
           {!conta ? (
             !erro && <p className="carregando" role="status">Carregando…</p>
           ) : (
@@ -98,7 +103,7 @@ export function Conta() {
           )}
         </section>
         {visao && (
-          <CartaoDaAssinatura visao={visao} conta={conta} volta={volta} token={token} sair={sair} recarregar={recarregar}
+          <CartaoDaAssinatura visao={visao} conta={conta} volta={volta} token={token} sair={sair} recarregar={recarregar} aoEncerrar={setEncerrada}
             aoMudar={(assinatura) => setConta((atual) => atual && { ...atual, assinatura })} />
         )}
         {!visao && conta?.urlGerenciarAssinatura && (

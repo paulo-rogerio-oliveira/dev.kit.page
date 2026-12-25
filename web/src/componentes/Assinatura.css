@@ -1,18 +1,18 @@
 /* (assinaturas-e-leads, item 7) O cartão Assinatura da Minha conta e os diálogos de cancelar e de trocar a forma de pagamento
    (propostas conta-assinatura v2, conta-assinatura-pix v1, conta-trocar-pagamento v2 e conta-cancelar v1). */
-.assinatura-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.assinatura-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .conta .cartao .assinatura-topo h2 { margin: 0; }
-.cartao .assinatura-plano { margin: 0 0 4px; color: var(--texto); font-size: 1.6rem; font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; }
-.assinatura-plano small { color: var(--texto-2); font-size: 0.9375rem; font-weight: 500; letter-spacing: normal; }
-.conta .assinatura-datas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
-.assinatura-datas dt { color: var(--texto-2); font-size: 0.8125rem; line-height: 1.45; }
-.assinatura-datas dd { margin: 0; color: var(--texto); font-weight: 700; line-height: 1.45; }
+.cartao .assinatura-plano { margin: 0 0 5px; color: var(--texto); font-size: 1.6rem; font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; }
+.assinatura-plano small { white-space: nowrap; color: var(--texto-2); font-size: 0.9375rem; font-weight: 500; letter-spacing: normal; }
+.conta .assinatura-datas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+.assinatura-datas dt { color: var(--texto-2); font-size: 0.8125rem; line-height: 1.3; }
+.assinatura-datas dd { margin: 0; color: var(--texto); font-weight: 700; line-height: 1.3; }
 
 /* A forma de pagamento e as linhas de ação: o texto à esquerda e o botão à direita. */
 .assinatura-forma, .assinatura-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; }
-.assinatura-forma { margin-top: 18px; padding: 16px; border: 1px solid var(--borda); border-radius: 12px; }
+.assinatura-forma { margin-top: 17px; padding: 16px; border: 1px solid var(--borda); border-radius: 12px; }
 .assinatura-forma strong { display: block; color: var(--texto); }
-.assinatura-forma small { display: block; margin-top: 4px; color: var(--texto-2); font-size: 0.8125rem; line-height: 1.45; }
+.assinatura-forma small { display: block; margin-top: 7px; color: var(--texto-2); font-size: 0.8125rem; line-height: 1.3; }
 .assinatura-linha { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--borda); }
 .cartao .assinatura-linha p { min-width: 0; font-size: 0.875rem; line-height: 1.6; }
 .assinatura-forma .botao, .assinatura-linha .botao { flex: none; }
@@ -30,20 +30,24 @@
 .dialogo-baixar.dialogo-baixar-cancelar, .dialogo-baixar.dialogo-baixar-trocar { width: min(560px, 100%); }
 .dialogo-baixar .dialogo-da-assinatura h2 { margin-bottom: 4px; font-size: 1.6rem; font-weight: 800; line-height: 1.3; }
 .dialogo-da-assinatura { display: flex; flex-direction: column; gap: 16px; }
-.dialogo-da-assinatura p { margin: 0; line-height: 1.45; }
+.dialogo-da-assinatura p { margin: 0; line-height: 1.6; }
+.dialogo-da-assinatura > :first-child { margin-bottom: 4px; }
 .dialogo-da-assinatura .erro { font-weight: 600; }
 .dialogo-da-assinatura > .dialogo-baixar-texto strong { color: var(--texto); }
-.lista-do-dialogo { display: grid; gap: 4px; margin: 0; padding-left: 18px; line-height: 1.45; }
-.dialogo-da-assinatura label.motivo-do-cancelamento { display: grid; gap: 6px; font-size: 0.875rem; font-weight: 600; }
+.lista-do-dialogo { display: grid; margin: 0; padding-left: 18px; line-height: 1.6; }
+.dialogo-da-assinatura label.motivo-do-cancelamento { display: grid; gap: 7px; font-size: 0.875rem; font-weight: 600; }
 .motivo-do-cancelamento textarea { width: 100%; min-height: 88px; font-weight: 400; resize: vertical; }
 .dialogo-da-assinatura .formas-de-pagamento { grid-template-columns: minmax(0, 1fr); }
-.o-que-acontece { padding: 16px; border: 1px solid var(--info-borda); border-radius: 12px; background: var(--info-tinta); font-size: 0.875rem; }
+.o-que-acontece { padding: 15px 16px 14px; border: 1px solid var(--info-borda); border-radius: 12px; background: var(--info-tinta); font-size: 0.875rem; }
 .o-que-acontece strong { display: block; margin-bottom: 6px; }
+.o-que-acontece .lista-do-dialogo { line-height: 1.55; }
+.dialogo-da-assinatura .dialogo-baixar-acoes { margin-top: 2px; }
 .dialogo-da-assinatura .dialogo-baixar-acoes .botao { min-height: 43px; padding: 8px 12px; text-align: center; }
 .dialogo-da-assinatura .botao[aria-disabled='true'] { opacity: 0.65; cursor: default; }
-.dialogo-da-assinatura .dialogo-baixar-nota { margin: 0; }
+.dialogo-da-assinatura .dialogo-baixar-nota { margin: 0; line-height: 1.45; }
 
 @media (max-width: 600px) {
   .assinatura-forma, .assinatura-linha { flex-direction: column; align-items: flex-start; }
-  .cartao .assinatura-plano { font-size: 1.4rem; }
+  .assinatura-topo { margin-bottom: 17px; }
+  .cartao .assinatura-plano { margin-bottom: 3px; font-size: 1.4rem; }
 }

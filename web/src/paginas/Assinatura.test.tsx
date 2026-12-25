@@ -177,6 +177,42 @@ describe('O cartão Assinatura da Minha conta (assinaturas-e-leads, item 7)', ()
   });
 });
 
+describe('Quem está numa empresa e ainda paga uma assinatura própria', () => {
+  // A compra de quem já é de uma empresa não ativa nada: a API a devolve sem o período.
+  const daEmpresa = () => contaAssinante(assinaturaNoCartao({ acessoAte: null, proximaCobranca: null }),
+    { empresa: 'Empresa A', individual: false, pagoAte: null, proPagoAte: null });
+
+  it('o cartão só deixa cancelar: sem a troca, sem data vazia e sem dizer que o acesso depende dela', async () => {
+    api(daEmpresa());
+    renderizar('/conta', tokenDoDev());
+
+    const secao = await cartao();
+    expect(within(secao).getByText('Esta assinatura é sua, e não da empresa. O seu acesso é o da empresa e não depende dela.')).toBeInTheDocument();
+    expect(within(secao).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancelar assinatura']);
+    expect(datas(secao)).toEqual([]);
+    expect(secao).not.toHaveTextContent('—');
+  });
+
+  it('cancelar não promete data nem mexe na licença da empresa, e a confirmação fica na tela', async () => {
+    const estado = api(daEmpresa());
+    renderizar('/conta', tokenDoDev());
+
+    await cartao();
+    await userEvent.click(botao('Cancelar assinatura'));
+    const dialogo = screen.getByRole('dialog', { name: 'Cancelar a assinatura?' });
+    expect(dialogo).toHaveTextContent('Não haverá novas cobranças. O seu acesso pela empresa não muda.');
+    expect(within(dialogo).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      'A licença do dev.kit é a da empresa e continua valendo.', 'Os projetos na sua máquina continuam com você.',
+    ]);
+    expect(dialogo).not.toHaveTextContent('—');
+    await userEvent.click(botao('Cancelar a assinatura'));
+
+    expect(await screen.findByText('Assinatura cancelada. Não haverá novas cobranças, e o seu acesso pela empresa não muda.')).toHaveFocus();
+    expect(screen.queryByRole('region', { name: 'Assinatura' })).toBeNull();
+    expect(estado.pedidos).toEqual([{ caminho: '/api/conta/assinatura/cancelar', corpo: {} }]);
+  });
+});
+
 describe('Cancelar a assinatura', () => {
   it('em dois passos: a data final, o que para, o que continua e o motivo opcional; a tela mostra a cancelada', async () => {
     const estado = api(contaAssinante());
@@ -340,6 +376,9 @@ describe('Trocar a forma de pagamento', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('radio', { name: /^Outro cartão de crédito/ })).toBeChecked();
     expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Nada é cobrado agora. A primeira cobrança, de R$ 79,00, é em 23/01/2027.');
+    // Quem está no cartão não veio do Pix.
+    expect(screen.getByRole('dialog')).toHaveTextContent('Você pode trocar de novo quando quiser.');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('voltar ao Pix');
     await userEvent.tab();
     await userEvent.tab();
     expect(botao('Informar o cartão no Asaas')).toHaveFocus();
@@ -363,6 +402,18 @@ describe('Trocar a forma de pagamento', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(1);
     expect(screen.getByRole('dialog')).toHaveTextContent('O período pago acabou: o cartão novo é cobrado hoje, em R$ 79,00.');
     expect(screen.getByRole('dialog')).not.toHaveTextContent('Nada é cobrado agora');
+  });
+
+  it('no último dia do período, o cartão novo é cobrado hoje porque o período termina hoje, e não porque acabou', async () => {
+    vi.setSystemTime('2027-01-23T15:00:00Z');
+    api(contaAssinante(assinaturaNoPix({ cobrancaEnviadaEm: '2027-01-18T12:00:00Z' })));
+    renderizar('/conta', tokenDoDev());
+
+    expect(within(await cartao()).getByText('Vence hoje')).toBeInTheDocument();
+    await userEvent.click(botao('Trocar forma de pagamento'));
+    expect(screen.getByRole('radio')).toHaveAccessibleName(/O período pago termina hoje: a primeira cobrança no cartão é hoje\./);
+    expect(screen.getByRole('dialog')).toHaveTextContent('O período pago termina hoje: o cartão novo é cobrado hoje, em R$ 79,00.');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('acabou');
   });
 });
 

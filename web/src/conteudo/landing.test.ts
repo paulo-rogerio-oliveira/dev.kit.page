@@ -154,6 +154,8 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
   it('o Fale com a gente é o contato das empresas: o plano para empresas leva a ele, e o FAQ fala dos dados do contato', () => {
     expect(CHAMADAS.faleConosco).toEqual({ rotulo: 'Fale com a gente', destino: '#contato' });
     expect(PERGUNTAS.find((p) => p.pergunta === 'O que acontece com os dados do contato?')!.resposta).toContain('só para o contato');
+    // O botão que a Minha conta mostra ao assinante (componentes/Assinatura.tsx).
+    expect(PERGUNTAS.find((p) => p.pergunta === 'Como cancelo a assinatura?')!.resposta).toContain('em "Cancelar assinatura"');
     expect(PERGUNTAS.find((p) => p.pergunta === 'Como funciona o plano para empresas?')!.resposta).toMatch(/^Fale com a gente/);
   });
 

@@ -25,17 +25,19 @@ const somarDias = (dia: string, dias: number) => new Date(emMs(dia) + dias * DIA
 /** O dia UTC (yyyy-MM-dd) de um instante da API. */
 const diaDe = (iso: string) => new Date(iso).toISOString().slice(0, 10);
 
-/** O que a Minha conta mostra no lugar da assinatura; nulo para o admin e para o usuário de empresa. */
+/**
+ * O que a Minha conta mostra no lugar da assinatura; nulo para o admin e para o usuário de empresa. A exceção é quem está numa empresa
+ * e ainda paga uma assinatura própria (`deEmpresa`): o cartão aparece só para ela poder ser cancelada.
+ */
 export type VisaoDaAssinatura =
-  | { tipo: 'assinatura'; assinatura: AssinaturaDaConta }
+  | { tipo: 'assinatura'; assinatura: AssinaturaDaConta; deEmpresa: boolean }
   | { tipo: 'teste'; ate: string }
   | { tipo: 'avulsa'; ate: string };
 
 export function visaoDaAssinatura(conta: Conta): VisaoDaAssinatura | null {
   if (conta.papel === 'admin') return null;
   const deEmpresa = !!conta.empresa && !conta.individual;
-  // Quem entrou numa empresa com a própria assinatura ainda cobrando precisa poder cancelá-la.
-  if (conta.assinatura && (!deEmpresa || conta.assinatura.situacao !== 'cancelada')) return { tipo: 'assinatura', assinatura: conta.assinatura };
+  if (conta.assinatura && (!deEmpresa || conta.assinatura.situacao !== 'cancelada')) return { tipo: 'assinatura', assinatura: conta.assinatura, deEmpresa };
   if (deEmpresa) return null;
   if (conta.testeAte) return { tipo: 'teste', ate: conta.testeAte };
   return conta.pagoAte ? { tipo: 'avulsa', ate: conta.pagoAte } : null;
@@ -94,6 +96,9 @@ export const nomeDaForma = (a: AssinaturaDaConta) =>
 export const formaNaFrase = (a: AssinaturaDaConta) =>
   a.forma === 'pix' ? 'o Pix' : `o cartão de crédito${a.finalDoCartao ? ` final ${a.finalDoCartao}` : ''}`;
 
+/** Por que o cartão novo é cobrado hoje: o período pago já acabou ou acaba hoje. */
+export const fimDoPeriodoPago = (a: AssinaturaDaConta, agora = new Date()) => (periodoAcabou(a, agora) ? 'O período pago acabou' : 'O período pago termina hoje');
+
 /** O dia da primeira cobrança no cartão novo, como na API: o fim do período pago ou, com ele acabado (ou acabando hoje), hoje. */
 export function primeiraCobrancaNoCartao(a: AssinaturaDaConta, agora = new Date()): { dia: string; hoje: boolean } {
   const hoje = hojeEmBrasilia(agora);
@@ -123,7 +128,7 @@ export function aoTrocarParaCartao(a: AssinaturaDaConta, valor: string, agora = 
   const { dia, hoje } = primeiraCobrancaNoCartao(a, agora);
   return [
     'Você informa o cartão na página segura do Asaas. Ele não passa pelo dev.kit.',
-    hoje ? `O período pago acabou: o cartão novo é cobrado hoje, em ${semQuebra(valor)}.` : `Nada é cobrado agora. A primeira cobrança, de ${semQuebra(valor)}, é em ${dia}.`,
+    hoje ? `${fimDoPeriodoPago(a, agora)}: o cartão novo é cobrado hoje, em ${semQuebra(valor)}.` : `Nada é cobrado agora. A primeira cobrança, de ${semQuebra(valor)}, é em ${dia}.`,
     `Até o Asaas confirmar o cartão novo, ${formaNaFrase(a)} continua valendo.`,
   ];
 }
