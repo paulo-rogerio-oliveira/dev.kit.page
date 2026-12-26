@@ -17,8 +17,14 @@ namespace DevKitPage.Contracts.V1;
 /// (campo novo, new-direction item 10) Os produtos do projeto, pelo nome do catálogo da máquina (<see cref="ProdutoNoCatalogoV1.Nome"/>):
 /// as Rules desses produtos entram na execução dos itens. Ausente ou vazio é o projeto sem produto (só as Rules gerais).
 /// </param>
+/// <param name="Modelo">
+/// (campo novo, funcionamento-workflow item 3) O modelo do projeto inteiro, <c>cli</c> ou <c>cli:modelo</c>, um dos
+/// <see cref="CatalogoRemotoV1.Agentes"/> da máquina. Ausente é o pedido do site antigo: o projeto nasce sem a escolha. O site só o
+/// manda à API que anuncia <see cref="CriacaoRemotaV1.RecursoModelo"/>; quem confere se a máquina o tem é o dev.kit.
+/// </param>
 public sealed record NovoProjetoRemotoV1(
-    string Nome, IReadOnlyList<string> Repositorios, string? Definicao = null, string? Nivel = null, IReadOnlyList<string>? Produtos = null);
+    string Nome, IReadOnlyList<string> Repositorios, string? Definicao = null, string? Nivel = null, IReadOnlyList<string>? Produtos = null,
+    string? Modelo = null);
 
 /// <summary>
 /// O formulário do NOVO PROJETO DE DESIGN pelo site: o JSON do <c>texto</c> do comando <see cref="ConversaV1.ComandoDesign"/>. O
@@ -31,6 +37,9 @@ public sealed record NovoDesignRemotoV1(string Repositorio);
 /// <summary>Os tetos dos formulários de criação pelo site.</summary>
 public static class CriacaoRemotaV1
 {
+    /// <summary>O sinal do heartbeat: a API confere e leva à fila o <see cref="NovoProjetoRemotoV1.Modelo"/>.</summary>
+    public const string RecursoModelo = "modelo-no-novo-projeto-v1";
+
     /// <summary>Quantos repositórios um projeto criado pelo site leva.</summary>
     public const int MaximoDeRepositorios = 20;
 

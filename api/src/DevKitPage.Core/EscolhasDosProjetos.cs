@@ -32,6 +32,7 @@ public static class EscolhasDosProjetos
         EstadosNoBoard = envio.EstadosNoBoard ?? anterior?.EstadosNoBoard,
         DisparadoEm = envio.DisparadoEm ?? anterior?.DisparadoEm,
         Produtos = envio.Produtos ?? anterior?.Produtos,
+        CiDosRepositorios = RegrasDoCi.Preservar(envio, anterior),
         Itens = envio.Itens.Select(i => Preservar(i, anterior?.Itens.FirstOrDefault(a => a.Numero == i.Numero))).ToArray(),
     };
 

@@ -259,6 +259,63 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("Catalogos", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.CiDoRepositorio", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AjustadoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ajuste")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("AjusteAutorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AjusteVersao")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Espaco")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Leitura")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LeituraAutorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LeituraRecebidaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LidaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AjusteAutorId");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("LeituraAutorId");
+
+                    b.HasIndex("Espaco", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("CiDosRepositorios", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ComandoRemoto", b =>
                 {
                     b.Property<long>("Id")
@@ -2656,6 +2713,30 @@ namespace DevKitPage.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Maquina");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.CiDoRepositorio", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "AjusteAutor")
+                        .WithMany()
+                        .HasForeignKey("AjusteAutorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DevKitPage.Core.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("DevKitPage.Core.Usuario", "LeituraAutor")
+                        .WithMany()
+                        .HasForeignKey("LeituraAutorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AjusteAutor");
+
+                    b.Navigation("Empresa");
+
+                    b.Navigation("LeituraAutor");
                 });
 
             modelBuilder.Entity("DevKitPage.Core.ComandoRemoto", b =>

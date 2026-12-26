@@ -39,7 +39,7 @@ public static partial class RegrasDoRemoto
         && !CaminhoLocal(p.Nome) && p.Tipo is "skill" or "principal" or "todos-os-executaveis" or "previa" or "nao-aplicavel"
         // (projeto visual, item 1) A origem da skill do pacote, também em lista branca; ausente no host anterior.
         && p.Origem is null or "especifica" or "global" or "legado" or "nativo";
-    private static bool CaminhoLocal(string? texto) => texto is not null && Regex.IsMatch(texto,
+    internal static bool CaminhoLocal(string? texto) => texto is not null && Regex.IsMatch(texto,
         @"(?:[A-Za-z]:[\\/]|\\\\|file://|/(?:home|Users|tmp)/)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     [GeneratedRegex("^[A-Za-z0-9-]{1,64}$", RegexOptions.CultureInvariant)]

@@ -81,6 +81,7 @@ app.MapearConhecimentoDaEmpresa();
 app.MapearContextoPorNivel();
 app.MapearOrigemDoContexto();
 app.MapearContexto();
+app.MapearCiDosRepositorios();
 app.MapearRelatos();
 app.MapearDocumentacao();
 app.MapearDesign();
