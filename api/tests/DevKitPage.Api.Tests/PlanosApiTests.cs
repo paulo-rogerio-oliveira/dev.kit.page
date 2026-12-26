@@ -72,6 +72,10 @@ public sealed class PlanosApiTests : IDisposable
         yield return ("GET /api/projetos/{id}/acessos", c => c.GetAsync("/api/projetos/1/acessos"), pr);
         yield return ("GET /api/projetos/{id}/artefatos/pedidos", c => c.GetAsync("/api/projetos/1/artefatos/pedidos"), pr);
         yield return ("DELETE /api/projetos/{id}", c => c.DeleteAsync("/api/projetos/1"), pr);
+        yield return ("GET /api/projetos/{id}/estado", c => c.GetAsync("/api/projetos/1/estado"), pr);
+        yield return ("PUT /api/projetos/{id}/execucao", c => c.PutAsJsonAsync("/api/projetos/1/execucao", new PedidoDeExecucaoV1("m-plano", "PC", 0)), pr);
+        yield return ("GET /api/produtos", c => c.GetAsync("/api/produtos"), pr);
+        yield return ("POST /api/produtos", c => c.PostAsJsonAsync("/api/produtos", new EnvioDoProdutoV1("Portal")), pr);
         var de = PlanosV1.RecursoDesign;
         yield return ("GET /api/design/projetos", c => c.GetAsync("/api/design/projetos"), de);
         yield return ("POST /api/design/versoes (envio)", c => c.PostAsync("/api/design/versoes", DesignApiTests.Envio("home", DesignApiTests.Png())), de);
@@ -246,6 +250,8 @@ public sealed class PlanosApiTests : IDisposable
         Assert.DoesNotContain(PlanosV1.RecursoControleRemoto, basico.Recursos!);
         Assert.DoesNotContain(RemotoV1.RecursoFalasDoDesktop, basico.Recursos!);
         Assert.DoesNotContain(CicloDosItensV1.Recurso, basico.Recursos!);
+        Assert.DoesNotContain(EstadoDoProjetoContratoV1.Recurso, basico.Recursos!);
+        Assert.DoesNotContain(ProdutosV1.Recurso, basico.Recursos!);
         Assert.Contains(DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, basico.Recursos!);
 
         Assert.Equal(HttpStatusCode.OK, (await PlanoAsync(admin, (await ResumoAsync(admin, "ana.dev")).Id, PlanosV1.Pro)).StatusCode);

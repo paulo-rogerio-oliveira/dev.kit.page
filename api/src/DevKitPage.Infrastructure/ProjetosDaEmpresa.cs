@@ -234,6 +234,12 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException ex) when (ErrosDoBanco.TextoNaoCabe(ex))
+        {
+            db.ChangeTracker.Clear();
+            return ResultadoDaGestao<ProjetoGravado>.Falhou(FalhaNaGestao.Recusada, "O banco desta API ainda não guarda descrição de item com mais de "
+                + $"{ProjetosV1.TamanhoMaximoDoTexto} caracteres: peça ao administrador para aplicar o ProjetoEmOutraMaquina.sql e envie de novo.");
+        }
         catch (DbUpdateException)
         {
             // Dois envios do mesmo slug ao mesmo tempo: o índice único decide, e o perdedor relê.

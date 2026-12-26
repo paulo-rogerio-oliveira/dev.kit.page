@@ -187,14 +187,22 @@ public static partial class RegrasDosProjetos
             if (item.Numero <= 0 || !numeros.Add(item.Numero))
                 return $"O número do item é positivo e único no plano (o {item.Numero} se repete ou não vale).";
             var titulo = item.Titulo?.Trim() ?? string.Empty;
-            if (titulo.Length == 0 || titulo.Length > ProjetosV1.TamanhoMaximoDoNome)
+            if (titulo.Length == 0)
                 return $"O item {item.Numero} precisa de título (até {ProjetosV1.TamanhoMaximoDoNome} caracteres).";
-            if ((item.Descricao?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoTexto || (item.Fluxo?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome)
-                return $"Um dos textos do item {item.Numero} passa do tamanho do contrato.";
-            if ((item.Agente?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome || (item.Modelo?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome)
-                return $"Agente ou modelo do item {item.Numero} passa do tamanho do contrato.";
+            if (titulo.Length > ProjetosV1.TamanhoMaximoDoNome)
+                return $"Item {item.Numero}, titulo: tem {titulo.Length} caracteres; o limite é {ProjetosV1.TamanhoMaximoDoNome}.";
+            foreach (var (campo, texto, limite) in new[]
+            {
+                ("descricao", item.Descricao, ProjetosV1.TamanhoMaximoDaDescricaoDoItem), ("fluxo", item.Fluxo, ProjetosV1.TamanhoMaximoDoNome),
+                ("agente", item.Agente, ProjetosV1.TamanhoMaximoDoNome), ("modelo", item.Modelo, ProjetosV1.TamanhoMaximoDoNome),
+                ("branch", item.Branch, ProjetosV1.TamanhoMaximoDoBranch),
+            })
+            {
+                if (texto?.Length > limite)
+                    return $"Item {item.Numero}, {campo}: tem {texto.Length} caracteres; o limite é {limite}.";
+            }
             if (item.Prioridade is < 0 or > 4 || !double.IsFinite(item.Horas) || item.Horas < 0
-                || item.WorkItemId < 0 || item.Branch is null || item.Branch.Length > ProjetosV1.TamanhoMaximoDoBranch)
+                || item.WorkItemId < 0 || item.Branch is null)
                 return $"Metadados inválidos no item {item.Numero}.";
             if (item.Onda < 0)
                 return $"A onda do item {item.Numero} não é negativa.";

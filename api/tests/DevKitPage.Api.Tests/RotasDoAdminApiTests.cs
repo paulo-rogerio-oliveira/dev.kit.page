@@ -113,7 +113,8 @@ public sealed class RotasDoAdminApiTests : IDisposable
         Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/remoto", StringComparison.Ordinal) && r.Padrao != "/api/remoto/heartbeat"),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoControleRemoto), (r.Chave, Recurso(r))));
         Assert.Equal(PlanosV1.RecursoControleRemoto, Recurso(rotas.Single(r => r.Chave == "POST /api/auth/cliente-da-maquina")));
-        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/projetos", StringComparison.Ordinal)),
+        Assert.Contains(rotas, r => r.Padrao.StartsWith("/api/produtos", StringComparison.Ordinal));
+        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/projetos", StringComparison.Ordinal) || r.Padrao.StartsWith("/api/produtos", StringComparison.Ordinal)),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoProjetos), (r.Chave, Recurso(r))));
         Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/design", StringComparison.Ordinal)),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoDesign), (r.Chave, Recurso(r))));

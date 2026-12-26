@@ -49,7 +49,7 @@ BEGIN
         [ProjetoId] bigint NOT NULL,
         [Numero] int NOT NULL,
         [Titulo] nvarchar(200) NOT NULL,
-        [Descricao] nvarchar(2000) NOT NULL,
+        [Descricao] nvarchar(max) NOT NULL,
         [Fluxo] nvarchar(200) NOT NULL,
         [Repositorios] nvarchar(max) NOT NULL,
         [Componentes] nvarchar(max) NOT NULL,
