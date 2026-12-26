@@ -121,7 +121,11 @@ export interface NovoProjetoRemoto {
   nome: string; repositorios: string[]; definicao?: string; nivel?: 'usuario' | 'time' | 'empresa';
   /** (new-direction, item 10) Os produtos marcados, pelo nome do catálogo: as Rules deles entram na execução dos itens. */
   produtos?: string[];
+  /** (funcionamento-workflow) O `cli:modelo` do projeto inteiro; só vai à API que anuncia {@link recursoDoModelo}. */
+  modelo?: string;
 }
+/** O sinal de `GET /api/projetos/recursos` (CriacaoRemotaV1.RecursoModelo): a API aceita o modelo no Novo projeto. */
+export const recursoDoModelo = 'modelo-no-novo-projeto-v1';
 /** O formulário do Novo design: o repositório pelo nome do catálogo. */
 export interface NovoDesignRemoto { repositorio: string }
 

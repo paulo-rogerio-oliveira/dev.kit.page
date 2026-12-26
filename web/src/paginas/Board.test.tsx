@@ -965,6 +965,85 @@ describe('Board remoto', () => {
       });
     }, 15_000);
 
+    /** (funcionamento-workflow, item 7) A API que aceita o modelo, a máquina com os agentes dados e o formulário aberto e preenchido. */
+    async function novoProjeto(agentes: string[] | undefined, recursos: string[] | null = ['ciclo-humano-item-v1', 'modelo-no-novo-projeto-v1']) {
+      responder();
+      const enviados = comFila(() => ({ estado: 'concluido', texto: "Projeto 'Fiscal' criado (fiscal)." }));
+      servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => {
+        const base = catalogo();
+        return HttpResponse.json({ ...base, catalogo: { ...base.catalogo, ...(agentes ? { agentes } : {}) } });
+      }));
+      if (recursos) servidor.use(http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ recursos })));
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      await userEvent.click(await painel.findByRole('button', { name: '+ Novo projeto' }));
+      const dialogo = within(screen.getByRole('dialog', { name: 'Novo projeto no dev.kit' }));
+      await userEvent.type(dialogo.getByLabelText('Nome'), 'Fiscal');
+      await userEvent.click(await dialogo.findByRole('checkbox', { name: 'github.com/acme/api' }));
+      return { enviados, dialogo, criar: dialogo.getByRole('button', { name: 'Criar no dev.kit' }) };
+    }
+    const semModelo = { nome: 'Fiscal', repositorios: ['github.com/acme/api'], nivel: 'usuario' };
+
+    it('o Novo projeto pede o modelo entre os da máquina, começa vazio e o comando leva o escolhido, só com o teclado', async () => {
+      const { enviados, dialogo, criar } = await novoProjeto(['claude', 'claude:opus', 'claude:opus[1m]', 'codex:gpt-6.1-sol', 'novo:x1', 'inválido']);
+      const campo = await dialogo.findByRole('combobox', { name: 'Modelo do projeto' });
+      expect(campo).toHaveValue('');
+      expect(campo).toBeRequired();
+      expect(campo).toHaveAccessibleDescription('Usado em todos os itens e na finalização.');
+      // Só o que inicia um projeto: o agente sem modelo e o formato que a API recusa ficam de fora.
+      expect(within(campo).getAllByRole('option').map(o => o.textContent)).toEqual(
+        ['Escolha o modelo', 'Claude Code · Opus', 'Claude Code · Opus[1m]', 'Codex · gpt-6.1-sol', 'novo · x1']);
+      expect(criar).toBeDisabled();
+
+      for (let i = 0; i < 20 && document.activeElement !== campo; i++) await userEvent.tab();
+      expect(campo).toHaveFocus();
+      await userEvent.selectOptions(campo, 'claude:opus');
+      expect(criar).toBeEnabled();
+      criar.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(JSON.parse(unico(enviados).texto)).toEqual({ ...semModelo, modelo: 'claude:opus' });
+    }, 15_000);
+
+    it.each([['não enviou agentes', undefined], ['só enviou agentes sem modelo', ['claude', 'codex']]])(
+      'a máquina que %s cria como antes, com o aviso de que o modelo será escolhido no dev.kit', async (_, agentes) => {
+        const { enviados, dialogo, criar } = await novoProjeto(agentes);
+        expect(await dialogo.findByText('Esta máquina não enviou modelos: o modelo do projeto será escolhido no dev.kit.')).toBeInTheDocument();
+        expect(dialogo.queryByLabelText('Modelo do projeto')).not.toBeInTheDocument();
+        await waitFor(() => expect(criar).toBeEnabled());
+        await userEvent.click(criar);
+        expect(JSON.parse(unico(enviados).texto)).toEqual(semModelo);
+      }, 15_000);
+
+    it.each([['sem a rota', null], ['sem a capacidade', ['ciclo-humano-item-v1']]])(
+      'a API %s deixa o formulário como antes: sem campo, sem aviso e sem o modelo no pedido', async (_, recursos) => {
+        const { enviados, dialogo, criar } = await novoProjeto(['claude:opus'], recursos);
+        await waitFor(() => expect(criar).toBeEnabled());
+        expect(dialogo.queryByLabelText('Modelo do projeto')).not.toBeInTheDocument();
+        expect(dialogo.queryByText(/modelo/i)).not.toBeInTheDocument();
+        await userEvent.click(criar);
+        expect(JSON.parse(unico(enviados).texto)).toEqual(semModelo);
+      }, 15_000);
+
+    it('enquanto confere a capacidade não cria; a falha é dita, deixa criar sem o modelo e tentar de novo', async () => {
+      let liberar = () => {};
+      const espera = new Promise<void>(r => { liberar = r; });
+      let leituras = 0;
+      servidor.use(http.get(`${API}/api/projetos/recursos`, async () => {
+        if (++leituras > 1) return HttpResponse.json({ recursos: ['modelo-no-novo-projeto-v1'] });
+        await espera;
+        return HttpResponse.json({ detail: 'Fora do ar.' }, { status: 500 });
+      }));
+      const { dialogo, criar } = await novoProjeto(['claude:opus'], null);
+      expect(dialogo.getByText('Conferindo os modelos da máquina…')).toBeInTheDocument();
+      expect(criar).toBeDisabled();
+      liberar();
+      expect(await dialogo.findByText(/Não foi possível conferir os modelos/)).toBeInTheDocument();
+      expect(criar).toBeEnabled();
+      await userEvent.click(dialogo.getByRole('button', { name: 'Tentar novamente' }));
+      expect(await dialogo.findByLabelText('Modelo do projeto')).toHaveValue('');
+      expect(criar).toBeDisabled();
+    }, 15_000);
+
     it('o design mostra o teto de versões cheio e a recusa do dev.kit antigo volta com o motivo', async () => {
       responder();
       const enviados = comFila(() => ({ estado: 'recusado', texto: "Não executado: o tipo de comando 'design' não é conhecido por esta versão do dev.kit." }));

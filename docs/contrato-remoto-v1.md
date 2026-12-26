@@ -359,7 +359,10 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
 - **Modelo do projeto (funcionamento-workflow, item 3):** `modelo` é opcional e só no formato `cli` ou `cli:modelo` (como
   `claude:opus`), até 200 caracteres; outro formato é **400**, antes da fila. Vem dos `agentes` do catálogo da máquina, e quem
   confere se ela o tem é o dev.kit. Sem o campo, o pedido é o de antes. O site só o manda à API que anuncia
-  `modelo-no-novo-projeto-v1` nos `recursos` do heartbeat (seção 1).
+  `modelo-no-novo-projeto-v1` em `GET /api/projetos/recursos` (o dev.kit lê o mesmo sinal no heartbeat, seção 1), e então
+  exige a escolha entre os `cli:modelo` dos `agentes`: só o `cli`, sem o modelo, é escolha pendente no dev.kit e não é
+  oferecido. Máquina que não enviou nenhum: o formulário vai sem o campo e avisa que o modelo será escolhido no dev.kit. O
+  dev.kit que envia os `agentes` mas é anterior ao campo o ignora: cria o rascunho sem modelo, e a resposta diz o que falta.
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
 - **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
   `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido

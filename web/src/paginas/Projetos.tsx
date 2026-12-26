@@ -7,6 +7,7 @@ import { Topo } from '../componentes/Topo';
 import { AcessoAoProjeto } from '../componentes/AcessoAoProjeto';
 import { OndasDoProjeto } from '../componentes/OndasDoProjeto';
 import { AcoesDoProjeto } from '../componentes/AcoesDoProjeto';
+import { CiDoProjeto } from '../componentes/projetos/CiDoProjeto';
 import { disparadoNoDetalhe, espelhoNoResumo, estadosDoConjunto, situacaoDoDetalhe, situacaoDoResumo, workItemsCriados,
   type ConjuntoDoEspelho, type SituacaoExibida } from '../componentes/projetos/situacaoDoProjeto';
 import { useSessao } from '../sessao';
@@ -211,6 +212,7 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar, topoDasAcoes }: {
                 <p>Base: <code>{p.baseDoBranch || 'Não informada'}</code> · Destino da PR: <code>{p.destinoDaPr || 'Não informado'}</code></p>
                 <p>{Number.isFinite(atual) ? `Onda ${atual} de ${ondas.length}` : itens.length ? semTrabalhoRestante : 'Ainda sem plano'}</p>
                 <p className="projetos-nota">Abra Ondas para consultar ou editar os itens deste projeto.</p></section>
+              <CiDoProjeto projeto={p} />
               <section className="cartao"><h3>Resumo disponível</h3><p>Os painéis de Ondas, Impactos e Entregas são montados ao abrir cada aba.</p></section>
             </div></div>}
     </Suspense>

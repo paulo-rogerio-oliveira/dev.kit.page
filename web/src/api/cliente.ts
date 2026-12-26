@@ -14,6 +14,7 @@ import type {
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
+import type { CiDoRepositorio } from './ciDosRepositorios';
 import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
 import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
@@ -431,6 +432,11 @@ export const api = {
 
   // O que a empresa compartilha com o dev.kit (US #491): o catálogo de repositórios e as convenções — do gestor e do dev.
   repositoriosDaEmpresa: (token: string) => chamar<RepositorioDaEmpresa[]>('/api/empresa/repositorios', { token }),
+  /** O CI que vale em cada repositório (só leitura). Nulo na API que não o tem: a rota ausente (404) ou a base sem a tabela (503). */
+  ciDosRepositorios: (token: string) => chamar<CiDoRepositorio[]>('/api/repositorios/ci', { token }).catch(falha => {
+    if (falha instanceof ErroDaApi && (falha.status === 404 || falha.status === 503)) return null;
+    throw falha;
+  }),
 
   gravarRepositorio: (token: string, origem: string, descricao: string) =>
     chamar<RepositorioDaEmpresa>('/api/empresa/repositorios', { metodo: 'POST', corpo: { origem, descricao }, token }),

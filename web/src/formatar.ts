@@ -27,6 +27,12 @@ export const formatar = {
   data: (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : SEM_VALOR),
   dataHora: (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : SEM_VALOR,
+  /** O dia e a hora numa frase (a leitura do CI): "25/12 às 16:40", com o ano quando não é o corrente. */
+  diaEHora: (iso: string, agora = new Date()) => {
+    const data = new Date(iso);
+    const ano = data.getFullYear() === agora.getFullYear() ? undefined : 'numeric' as const;
+    return `${data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: ano })} às ${data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  },
   /** Minutos como o painel de utilidade os escreve (US #687): "45 min", "6h40", "2d 3h"; o sinal quando pedido ("+1h50"). */
   duracao: (minutos: number | null | undefined, comSinal = false) => {
     if (!valido(minutos)) return SEM_VALOR;

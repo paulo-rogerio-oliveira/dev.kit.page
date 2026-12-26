@@ -9,7 +9,8 @@ Tipos em `api/src/DevKitPage.Contracts/V1/CiDosRepositoriosV1.cs`; regras puras 
 
 ## Sinais de suporte
 
-Nos `recursos` do heartbeat ([contrato remoto](contrato-remoto-v1.md), seção 1). Sem o sinal, o dev.kit não envia.
+Nos `recursos` do heartbeat ([contrato remoto](contrato-remoto-v1.md), seção 1). Sem o sinal, o dev.kit não envia. O site não lê
+o heartbeat: para ele, `GET /api/projetos/recursos` também anuncia `modelo-no-novo-projeto-v1`.
 
 | Recurso | O que a API aceita | Plano |
 |---|---|---|
@@ -74,6 +75,17 @@ encerra e o que mudou no caminho.
   projeto. O projeto sem CI não leva a propriedade na resposta: o JSON é o de antes.
 - 400 para o repositório que não é do projeto ou se repete, o campo a mais, a forma e o dado sensível.
 - O papel é o do projeto: o leitor vê e recebe 403 ao gravar; quem não tem acesso recebe 404.
+
+## No site
+
+Só para consulta: nenhuma tela do dev.kit.page altera o CI, para nenhum perfil. O ajuste é no dev.kit, em Configurações ›
+Repositórios.
+
+- **Repositórios e convenções**: a coluna **CI ao encerrar**, com a origem (Automático, Ajustado ou Arquivo do repositório). O
+  repositório do catálogo sem linha em `/api/repositorios/ci` aparece como "Ainda sem leitura", nunca como "Sem CI". Rota ausente
+  (404, a API anterior) ou sem a tabela (503): a página fica como antes, sem a coluna. Outra falha vira aviso, e o catálogo segue.
+- **Página do projeto**: o cartão **CI dos repositórios**, do `ciDosRepositorios` do projeto, com a hora da leitura e o que
+  mudou. Projeto sem o campo não mostra o cartão.
 
 ## Banco
 

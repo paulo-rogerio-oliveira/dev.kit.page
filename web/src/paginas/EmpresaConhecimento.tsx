@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { chaveDoRepositorio, origemDoCi, textoDoCi, type CiDoRepositorio } from '../api/ciDosRepositorios';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ConvencaoDaEmpresa, NivelDeConvencao, RepositorioDaEmpresa } from '../api/tipos';
 import { Abas } from '../componentes/Abas';
@@ -13,6 +14,7 @@ import { Selo } from '../componentes/Selo';
 import { Topo } from '../componentes/Topo';
 import { formatar } from '../formatar';
 import { papelDa, useSessao } from '../sessao';
+import { nomeDoRepositorio } from './catalogo/conteudo';
 
 /**
  * As abas da página: o catálogo de repositórios, as convenções, o contexto (US #550) e o design compartilhado (US #669).
@@ -50,6 +52,9 @@ export function EmpresaConhecimento() {
 
   const [repositorios, setRepositorios] = useState<RepositorioDaEmpresa[] | null>(null);
   const [convencoes, setConvencoes] = useState<ConvencaoDaEmpresa[] | null>(null);
+  // (funcionamento-workflow, item 7) O CI de cada repositório, só leitura; nulo na API sem ele: a aba fica como antes.
+  const [cis, setCis] = useState<CiDoRepositorio[] | null>(null);
+  const [falhaDoCi, setFalhaDoCi] = useState('');
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
 
@@ -63,7 +68,14 @@ export function EmpresaConhecimento() {
 
   const carregar = useCallback(async () => {
     try {
-      const [repos, convs] = await Promise.all([api.repositoriosDaEmpresa(token), api.convencoesDaEmpresa(token)]);
+      // A falha do CI não derruba o catálogo: vira aviso na aba, e o CI lido antes sai, para não passar por atual.
+      const lerCi = api.ciDosRepositorios(token).then(lista => ({ lista, falha: '' }), (falha: unknown) => {
+        if (falha instanceof ErroDaApi && falha.status === 401) throw falha;
+        return { lista: null, falha: mensagemDaFalha(falha) };
+      });
+      const [repos, convs, ci] = await Promise.all([api.repositoriosDaEmpresa(token), api.convencoesDaEmpresa(token), lerCi]);
+      setCis(ci.lista);
+      setFalhaDoCi(ci.falha);
       setRepositorios(repos);
       setConvencoes(convs);
     } catch (falha) {
@@ -97,7 +109,7 @@ export function EmpresaConhecimento() {
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="aviso" role="status">{aviso}</p>}
         <Abas rotulo="Conhecimento da empresa" abas={ABAS} ativa={aba} aoMudar={(id) => { setAviso(''); setErro(''); const q = new URLSearchParams(busca); q.set('aba', id); setBusca(q); }} prefixo="conhecimento">
-          {aba === 'repositorios' && <AbaRepositorios repositorios={repositorios} ehGestor={ehGestor} token={token} escrever={escrever} />}
+          {aba === 'repositorios' && <AbaRepositorios repositorios={repositorios} cis={cis} falhaDoCi={falhaDoCi} reler={carregar} ehGestor={ehGestor} token={token} escrever={escrever} />}
           {aba === 'convencoes' && <AbaConvencoes convencoes={convencoes} ehGestor={ehGestor} token={token} escrever={escrever} />}
           {aba === 'contexto' && <AbaContexto convencoes={convencoes} ehGestor={ehGestor} token={token} escrever={escrever} tratar={tratar} />}
           {aba === 'design' && <DesignCompartilhado token={token} comEmpresa={Boolean(sessao!.empresa)} tratar={tratar} />}
@@ -109,12 +121,33 @@ export function EmpresaConhecimento() {
 
 type Escrever = (acao: () => Promise<unknown>, mensagem: string) => Promise<boolean>;
 
-/** O catálogo de repositórios: a lista com o autor e a data, e o formulário que grava (ou corrige) uma descrição. */
-function AbaRepositorios({ repositorios, ehGestor, token, escrever }: {
-  repositorios: RepositorioDaEmpresa[] | null; ehGestor: boolean; token: string; escrever: Escrever;
+/** De onde veio o CI do repositório em edição e onde ajustá-lo: o site só consulta (funcionamento-workflow, item 7). */
+function NotaDoCi({ ci }: { ci: CiDoRepositorio | undefined }) {
+  const ajustar = 'Para ajustar, use Configurações › Repositórios no dev.kit.';
+  if (!ci) return <p className="nota-do-formulario">O CI é descoberto pelo dev.kit no GitHub. {ajustar}</p>;
+  const lidaEm = ci.leitura && formatar.diaEHora(ci.leitura.lidaEm);
+  const [hoje, dia] = [formatar.diaEHora(new Date().toISOString()), lidaEm].map(em => em?.split(' às ')[0]);
+  const quando = lidaEm ? `, lido ${dia === hoje ? lidaEm.replace(dia!, 'hoje') : `em ${lidaEm}`}` : '';
+  const texto = ci.regressaoCompleta || !ci.workflows.length ? textoDoCi(ci) : new Intl.ListFormat('pt-BR').format(ci.workflows);
+  if (ci.origem === 'arquivo')
+    return <p className="nota-do-formulario">O CI vem do arquivo do repositório: {texto}{quando}. O arquivo prevalece sobre o ajuste em Configurações › Repositórios no dev.kit.</p>;
+  if (ci.origem === 'ajuste')
+    return <p className="nota-do-formulario">O CI foi ajustado no dev.kit{ci.ajuste && ` por ${ci.ajuste.autor} em ${formatar.diaEHora(ci.ajuste.ajustadoEm)}`}: {texto}. {ajustar}</p>;
+  return <p className="nota-do-formulario">O CI é descoberto pelo dev.kit no GitHub: {texto}{quando}. {ajustar}</p>;
+}
+
+/**
+ * O catálogo de repositórios: a lista com o autor e a data, e o formulário que grava (ou corrige) uma descrição. Com o CI
+ * servido pela API, a coluna "CI ao encerrar" entra, e a descrição e a data vão para baixo do caminho e do autor.
+ */
+function AbaRepositorios({ repositorios, cis, falhaDoCi, reler, ehGestor, token, escrever }: {
+  repositorios: RepositorioDaEmpresa[] | null; cis: CiDoRepositorio[] | null; falhaDoCi: string; reler: () => Promise<void>;
+  ehGestor: boolean; token: string; escrever: Escrever;
 }) {
   const [origem, setOrigem] = useState('');
   const [descricao, setDescricao] = useState('');
+  const ciDe = (caminho: string) => cis?.find((c) => chaveDoRepositorio(c.repositorio) === chaveDoRepositorio(caminho));
+  const emEdicao = cis && repositorios?.find((r) => chaveDoRepositorio(r.origem) === chaveDoRepositorio(origem));
 
   async function gravar(evento: FormEvent) {
     evento.preventDefault();
@@ -132,23 +165,44 @@ function AbaRepositorios({ repositorios, ehGestor, token, escrever }: {
   return (
     <div className="com-lateral">
       <section className="cartao cartao-de-tabela" aria-label="Repositórios da empresa">
+        {falhaDoCi && (
+          <p className="erro" role="alert">
+            Não foi possível consultar o CI dos repositórios. {falhaDoCi}{' '}
+            <button className="botao botao-fantasma botao-pequeno" type="button" onClick={() => void reler()}>Tentar novamente</button>
+          </p>
+        )}
         {!repositorios ? (
           <p className="carregando" role="status">Carregando…</p>
         ) : repositorios.length === 0 ? (
           <p className="vazio">Nenhum repositório descrito ainda — o agente do dev.kit grava cada um ao terminar a task.</p>
         ) : (
           <div className="tabela-rolavel-simples">
-            <table className="tabela tabela-do-cartao">
+            <table className={cis ? 'tabela tabela-do-cartao tabela-do-ci' : 'tabela tabela-do-cartao'}>
               <thead>
-                <tr><th>Repositório</th><th>Descrição</th><th>Autor</th><th>Atualizado em</th><th>Ações</th></tr>
+                {cis ? <tr><th>Repositório</th><th>CI ao encerrar</th><th>Gravado por</th><th>Ações</th></tr>
+                  : <tr><th>Repositório</th><th>Descrição</th><th>Autor</th><th>Atualizado em</th><th>Ações</th></tr>}
               </thead>
               <tbody>
                 {repositorios.map((r) => (
                   <tr key={r.origem}>
-                    <td><code className="codigo">{r.origem}</code></td>
-                    <td>{r.descricao}</td>
-                    <td>{r.autor || '—'}</td>
-                    <td>{formatar.dataHora(r.atualizadoEm)}</td>
+                    {cis ? (
+                      <>
+                        <td>
+                          <span className="nome-e-login"><code className="codigo">{r.origem.replace(/^https?:\/\//, '').replace(/\.git$/, '')}</code><small>{r.descricao}</small></span>
+                        </td>
+                        <td>
+                          <span className="nome-e-login ci-ao-encerrar"><strong>{textoDoCi(ciDe(r.origem))}</strong><Selo variante={origemDoCi(ciDe(r.origem)).variante}>{origemDoCi(ciDe(r.origem)).rotulo}</Selo></span>
+                        </td>
+                        <td><span className="nome-e-login">{r.autor || '—'}<small>{formatar.dataHora(r.atualizadoEm)}</small></span></td>
+                      </>
+                    ) : (
+                      <>
+                        <td><code className="codigo">{r.origem}</code></td>
+                        <td>{r.descricao}</td>
+                        <td>{r.autor || '—'}</td>
+                        <td>{formatar.dataHora(r.atualizadoEm)}</td>
+                      </>
+                    )}
                     <td>
                       <span className="acoes">
                         <button className="botao botao-fantasma botao-pequeno" type="button" aria-label={`Editar ${r.origem}`}
@@ -166,7 +220,7 @@ function AbaRepositorios({ repositorios, ehGestor, token, escrever }: {
         )}
       </section>
 
-      <PainelLateral id="titulo-gravar-repositorio" titulo="Descrever um repositório">
+      <PainelLateral id="titulo-gravar-repositorio" titulo={emEdicao ? `Editar ${nomeDoRepositorio(emEdicao.origem)}` : 'Descrever um repositório'}>
         <form className="formulario-lateral" onSubmit={(e) => void gravar(e)} aria-label="Descrever um repositório">
           <label>
             Caminho
@@ -177,6 +231,7 @@ function AbaRepositorios({ repositorios, ehGestor, token, escrever }: {
             <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={1000} rows={4} placeholder="Para que serve, a tecnologia, o que mora nele" required />
           </label>
           <p className="nota-do-formulario">O mesmo caminho troca a descrição. O dev.kit consulta este catálogo para resolver o repositório de um pedido.</p>
+          {cis && <NotaDoCi ci={ciDe(origem)} />}
           <button className="botao botao-primario botao-largo" type="submit" disabled={!origem.trim() || !descricao.trim()}>Gravar</button>
         </form>
       </PainelLateral>

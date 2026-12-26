@@ -849,6 +849,9 @@ export const handlersPadrao = [
   }),
   // US #491: o catálogo de repositórios e as convenções da empresa.
   http.get(`${API}/api/empresa/repositorios`, () => HttpResponse.json(repositoriosDaEmpresa)),
+  // (funcionamento-workflow, item 7) Por padrão, a API ANTERIOR às capacidades novas: as telas ficam como antes. Quem as testa, serve.
+  http.get(`${API}/api/repositorios/ci`, () => HttpResponse.json({ title: 'Not Found' }, { status: 404 })),
+  http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ title: 'Not Found' }, { status: 404 })),
   http.post(`${API}/api/empresa/repositorios`, async ({ request }) => {
     const corpo = (await request.json()) as { origem: string; descricao: string };
     escritas.push({ metodo: 'POST', caminho: '/api/empresa/repositorios', corpo });

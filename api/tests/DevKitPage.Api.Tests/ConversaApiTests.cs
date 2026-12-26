@@ -517,6 +517,27 @@ public sealed partial class ConversaApiTests : IDisposable
     }
 
     /// <summary>
+    /// (funcionamento-workflow, item 7) O SITE confere na rota, e não no heartbeat, se pode mandar o modelo: quem abre o Board lê os
+    /// dois sinais, e o pedido com o modelo escolhido, no corpo que o navegador monta, chega à fila igual.
+    /// </summary>
+    [Fact]
+    public async Task O_site_le_na_rota_a_capacidade_do_modelo_e_o_pedido_leva_o_escolhido()
+    {
+        var (_, ana) = await DevComFilaAsync();
+        using var recursos = JsonDocument.Parse(await ana.GetStringAsync("/api/projetos/recursos"));
+        Assert.Equal(["ciclo-humano-item-v1", "modelo-no-novo-projeto-v1"],
+            recursos.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()!));
+
+        var doSite = new { nome = "Projeto do Board", repositorios = new[] { "github.com/org/dev.kit.page" }, nivel = "usuario", modelo = "claude:opus" };
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("pm-site", ConversaV1.ComandoProjeto, doSite))).StatusCode);
+        var texto = JsonSerializer.Deserialize<MensagemDaFilaV1>(Assert.Single(_api.Fila.Enviadas).Mensagem, Json)!.Texto;
+        Assert.Equal(JsonSerializer.Serialize(doSite, Json), texto);
+        Assert.Equal("claude:opus", JsonSerializer.Deserialize<NovoProjetoRemotoV1>(texto, Json)!.Modelo);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/projetos/recursos")).StatusCode);
+    }
+
+    /// <summary>
     /// (new-direction, item 10) Os PRODUTOS do Novo projeto vão na fila como o site mandou; o produto fora da lista branca, longo
     /// ou a lista acima do teto é recusado antes da fila (Rule 27: negativo HTTP).
     /// </summary>
