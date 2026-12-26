@@ -607,7 +607,7 @@ public sealed partial class ConversaApiTests : IDisposable
         {
             Assert.Equal(60, json.RootElement.GetProperty("intervaloSegundos").GetInt32());
             // Recursos são aditivos: preserva o prefixo publicado e anuncia o novo contrato no fim.
-            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados, "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1", "retrato-artefatos-locais-v1", "preview-local-v1", RemotoV1.RecursoCancelarTurno, PlanosV1.RecursoControleRemoto],
+            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados, "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1", "retrato-artefatos-locais-v1", "preview-local-v1", RemotoV1.RecursoCancelarTurno, "estado-do-projeto-v1", "produtos-do-usuario-v1", PlanosV1.RecursoControleRemoto],
                  json.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()));
         }
 

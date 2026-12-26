@@ -746,6 +746,13 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
   a conferência da matriz (`ProntidaoDoDisparoRemoto`); `GET /api/projetos/{id}/prontidao-disparo?acao=` devolve a
   pendência da ação que o site vai pedir (sem `acao`, a de disparar, como antes). O site não edita o espelho: o resumo do
   projeto o mostra só para leitura.
+- **Projeto em outra máquina e produtos do usuário (new-sync, item 8):** `EstadoDoProjeto` (o andamento, em JSON) e
+  `ExecucaoDoProjeto` (qual máquina abre os itens) são tabelas próprias, cada uma com a sua versão: gravar o andamento, assumir a
+  execução e editar o plano não disputam entre si. A chave primária é o projeto, e a versão é o token de concorrência: entre
+  duas máquinas, o banco aceita uma. `ProdutoDoUsuario` e `RuleDoProduto` são o cadastro de cada pessoa, sem relação com o
+  catálogo da empresa. A API publicada antes do script do banco segue atendendo as rotas antigas; as novas respondem 503 e o
+  heartbeat não as anuncia (`TabelasDoRecurso`). Rotas, limites e recusas em
+  [contrato-projeto-em-outra-maquina.md](contrato-projeto-em-outra-maquina.md).
 
 ### O admin útil: painel de utilidade, licença, empresa e editor de artefato (US #687)
 
