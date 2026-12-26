@@ -47,6 +47,50 @@ const projeto: Projeto = {
   ],
 };
 
+describe('CI dos repositórios na página do projeto (funcionamento-workflow, item 7)', () => {
+  const abrir = async (extra: Partial<Projeto>) => {
+    servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([{ ...projeto, ...extra }])));
+    renderizar('/projetos?projeto=7&nivel=usuario', tokenDoDev());
+    await screen.findByRole('heading', { name: 'Resumo disponível' });
+  };
+  const repositorios = ['https://github.com/acme/portal', 'git@github.com:Acme/API.git', 'https://github.com/acme/docs', 'https://github.com/acme/novo'];
+  const ciDosRepositorios: Projeto['ciDosRepositorios'] = [
+    { repositorio: 'github.com/acme/portal', origem: 'automatico', workflows: ['Testes do portal', 'Build'], lidaEm: '2026-12-25T19:40:00Z',
+      mudancas: [{ tipo: 'renomeado', workflow: 'Testes do portal', anterior: 'Testes' }] },
+    { repositorio: 'github.com/acme/api', origem: 'arquivo', workflows: ['ci-completo'], regressaoCompleta: 'regressao', lidaEm: '2026-12-24T12:05:00Z' },
+    { repositorio: 'github.com/acme/docs', origem: 'sem-ci', workflows: [], lidaEm: '2026-12-25T19:40:00Z' },
+  ];
+
+  it.each(['dono', 'editor', 'leitor'] as const)('%s vê o CI, a hora da leitura e o que mudou, sem nenhuma ação', async papel => {
+    await abrir({ repositorios, ciDosRepositorios, papel });
+    const cartao = screen.getByRole('region', { name: 'CI dos repositórios' });
+    expect(cartao).toHaveTextContent(/O que o dev\.kit cobra ao encerrar, lido do GitHub em 25\/12.* às \d\d:40\./);
+    const [portal, api, docs, novo] = within(cartao).getAllByRole('listitem');
+    expect(portal).toHaveTextContent(/^portalTestes do portal, BuildTestes virou Testes do portal em 25\/12.*; a suíte inteira também roda na máquina\.Automático$/);
+    // O repositório por ssh casa com a chave da API; lido em outra hora, diz a dele.
+    expect(api).toHaveTextContent(/^APIci-completo · job regressaoLido em 24\/12.* às \d\d:05\.Arquivo do repositório$/);
+    expect(docs).toHaveTextContent(/^docsSem CIA suíte roda na máquina de quem encerra\.Automático$/);
+    // Sem leitura nunca aparece como sem CI.
+    expect(novo).toHaveTextContent(/^novoAinda sem leituraO dev\.kit ainda não leu o CI deste repositório\./);
+    expect(novo).not.toHaveTextContent('Sem CI');
+    for (const papelDaAcao of ['button', 'link', 'textbox', 'combobox', 'checkbox'] as const)
+      expect(within(cartao).queryByRole(papelDaAcao)).not.toBeInTheDocument();
+  });
+
+  it('nenhum repositório lido: o cartão diz que falta a leitura, e não que falta CI', async () => {
+    await abrir({ ciDosRepositorios: [{ repositorio: 'github.com/acme/portal', origem: 'sem-leitura' }] });
+    const cartao = screen.getByRole('region', { name: 'CI dos repositórios' });
+    expect(cartao).toHaveTextContent('Nenhum repositório foi lido ainda.');
+    expect(cartao).toHaveTextContent('Ainda sem leitura');
+    expect(cartao).not.toHaveTextContent('Sem CI');
+  });
+
+  it.each([['a API anterior, sem o campo', undefined], ['nulo', null], ['vazio', []]])('%s: a página fica como antes, sem o cartão', async (_, cis) => {
+    await abrir({ ciDosRepositorios: cis });
+    expect(screen.queryByText('CI dos repositórios')).not.toBeInTheDocument();
+  });
+});
+
 describe('Projetos sincronizados', () => {
   it('foco acompanha abertura e troca de projeto sem interferir em filtros ou abas', async () => {
     servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, { ...projeto, id: 8, slug: 'outro', nome: 'Outro' }])));

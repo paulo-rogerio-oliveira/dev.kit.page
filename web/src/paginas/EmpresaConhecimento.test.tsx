@@ -1,10 +1,109 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { vi } from 'vitest';
 import { renderizar } from '../testes/renderizar';
-import { escritas, servidor, sugestoesDaEmpresa, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
+import type { CiDoRepositorio } from '../api/ciDosRepositorios';
+import { API, escritas, repositoriosDaEmpresa, servidor, sugestoesDaEmpresa, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('CI ao encerrar em Repositórios (funcionamento-workflow, item 7)', () => {
+  const repositorio = (nome: string) => ({ ...repositoriosDaEmpresa[0], origem: `https://github.com/acme/${nome}`, descricao: `Sobre ${nome}` });
+  const lidaEm = new Date().toISOString();
+  const cis: CiDoRepositorio[] = [
+    { repositorio: 'github.com/acme/portal-web', origem: 'automatico', workflows: ['Testes', 'Build'], leitura: { lidaEm, mudancas: [] } },
+    { repositorio: 'github.com/acme/api', origem: 'ajuste', workflows: ['ci'], leitura: { lidaEm, mudancas: [] }, ajuste: { autor: 'Bia', ajustadoEm: '2026-12-24T12:00:00Z' } },
+    { repositorio: 'github.com/acme/app', origem: 'arquivo', workflows: ['ci-completo'], regressaoCompleta: 'regressao', leitura: { lidaEm, mudancas: [] } },
+    { repositorio: 'github.com/acme/docs', origem: 'sem-ci', workflows: [], leitura: { lidaEm, mudancas: [] } },
+  ];
+  const servir = (lista = cis) => servidor.use(
+    http.get(`${API}/api/empresa/repositorios`, () => HttpResponse.json(['portal-web', 'api', 'app', 'docs', 'novo'].map(repositorio))),
+    http.get(`${API}/api/repositorios/ci`, () => HttpResponse.json(lista)));
+  const linhaDe = async (nome: string) => (await screen.findByText(`github.com/acme/${nome}`)).closest('tr')!;
+
+  it('cada repositório mostra o CI e a origem; o que ninguém leu não vira sem CI', async () => {
+    servir();
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    expect(await linhaDe('portal-web')).toHaveTextContent(/Sobre portal-web.*Testes, BuildAutomático.*Ana Souza/);
+    expect(await linhaDe('api')).toHaveTextContent(/ciAjustado/);
+    expect(await linhaDe('app')).toHaveTextContent(/ci-completo · job regressaoArquivo do repositório/);
+    expect(await linhaDe('docs')).toHaveTextContent(/Sem CIAutomático/);
+    const novo = await linhaDe('novo');
+    expect(novo).toHaveTextContent('Ainda sem leitura');
+    expect(novo).not.toHaveTextContent('Sem CI');
+    expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['Repositório', 'CI ao encerrar', 'Gravado por', 'Ações']);
+  });
+
+  it('o formulário segue com caminho e descrição e diz de onde vem o CI e onde ajustar, sem ação de alterá-lo', { timeout: 15_000 }, async () => {
+    servir();
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    const onde = 'Para ajustar, use Configurações › Repositórios no dev.kit.';
+    const casos: [string, RegExp][] = [
+      ['portal-web', /O CI é descoberto pelo dev\.kit no GitHub: Testes e Build, lido hoje às \d\d:\d\d\. Para ajustar, use Configurações › Repositórios no dev\.kit\./],
+      ['api', /O CI foi ajustado no dev\.kit por Bia em 24\/12.*: ci\. Para ajustar/],
+      ['app', /O CI vem do arquivo do repositório: ci-completo · job regressao.*O arquivo prevalece sobre o ajuste/],
+      ['docs', /descoberto pelo dev\.kit no GitHub: Sem CI, lido hoje.*Para ajustar/],
+      ['novo', /O CI é descoberto pelo dev\.kit no GitHub\. Para ajustar/],
+    ];
+    await linhaDe('novo');
+    expect(screen.getByText(new RegExp(onde))).toBeInTheDocument();
+    for (const [nome, texto] of casos) {
+      const editar = screen.getByRole('button', { name: `Editar https://github.com/acme/${nome}` });
+      editar.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByRole('heading', { name: `Editar ${nome}` })).toBeInTheDocument();
+      expect(screen.getByText(texto)).toBeInTheDocument();
+    }
+    const formulario = screen.getByRole('form', { name: 'Descrever um repositório' });
+    expect(within(formulario).getAllByRole('textbox')).toHaveLength(2);
+    expect(within(formulario).queryByRole('combobox')).not.toBeInTheDocument();
+    // Nenhum botão da aba fala de CI: só editar e remover a descrição, e gravar o formulário.
+    const tabela = screen.getByRole('table');
+    expect(within(tabela).getAllByRole('button').every(b => /^(Editar|Remover) https/.test(b.getAttribute('aria-label')!))).toBe(true);
+    expect(within(formulario).getAllByRole('button').map(b => b.textContent)).toEqual(['Gravar']);
+    expect(escritas).toEqual([]);
+  });
+
+  it.each([404, 503])('a API sem o CI (%s) deixa a aba como antes: sem coluna, sem nota e sem erro', async status => {
+    servidor.use(http.get(`${API}/api/repositorios/ci`, () => HttpResponse.json({ title: 'x' }, { status })));
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    await screen.findByText('https://github.com/acme/vendas-api');
+    expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['Repositório', 'Descrição', 'Autor', 'Atualizado em', 'Ações']);
+    expect(screen.queryByText(/\bCI\b/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('o CI lento não segura o catálogo nem as convenções; quando chega, a coluna entra', async () => {
+    let liberar = () => {};
+    const espera = new Promise<void>((r) => { liberar = r; });
+    servir();
+    servidor.use(http.get(`${API}/api/repositorios/ci`, async () => { await espera; return HttpResponse.json(cis); }));
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    expect(await screen.findByText('https://github.com/acme/portal-web')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Consultando o CI dos repositórios…');
+    expect(screen.queryByRole('columnheader', { name: 'CI ao encerrar' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Convenções' }));
+    expect(await screen.findByText('feature/{equipe}/{id}')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Repositórios' }));
+    liberar();
+    expect(await screen.findByRole('columnheader', { name: 'CI ao encerrar' })).toBeInTheDocument();
+    expect(screen.queryByText('Consultando o CI dos repositórios…')).not.toBeInTheDocument();
+  });
+
+  it('a falha do CI é dita sem derrubar o catálogo, e tentar novamente traz a coluna', async () => {
+    let falhar = true;
+    servir();
+    servidor.use(http.get(`${API}/api/repositorios/ci`, () => falhar ? HttpResponse.json({ detail: 'Banco fora do ar.' }, { status: 500 }) : HttpResponse.json(cis)));
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível consultar o CI dos repositórios.');
+    expect(screen.getByText('https://github.com/acme/portal-web')).toBeInTheDocument();
+    falhar = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('columnheader', { name: 'CI ao encerrar' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
 
 describe('Repositórios e convenções da empresa (US #491)', () => {
   // Os testes que digitam muito (userEvent, letra a letra) levam o teto do Usuarios.test: no build carregado, 5 s não bastam.

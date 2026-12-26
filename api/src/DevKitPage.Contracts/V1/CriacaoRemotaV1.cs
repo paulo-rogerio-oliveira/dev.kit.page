@@ -19,8 +19,9 @@ namespace DevKitPage.Contracts.V1;
 /// </param>
 /// <param name="Modelo">
 /// (campo novo, funcionamento-workflow item 3) O modelo do projeto inteiro, <c>cli</c> ou <c>cli:modelo</c>, um dos
-/// <see cref="CatalogoRemotoV1.Agentes"/> da máquina. Ausente é o pedido do site antigo: o projeto nasce sem a escolha. O site só o
-/// manda à API que anuncia <see cref="CriacaoRemotaV1.RecursoModelo"/>; quem confere se a máquina o tem é o dev.kit.
+/// <see cref="CatalogoRemotoV1.Agentes"/> da máquina. Ausente é o pedido do site antigo, ou o da máquina que não enviou modelos: o
+/// projeto nasce sem a escolha. O site só o manda à API que anuncia <see cref="CriacaoRemotaV1.RecursoModelo"/> em
+/// <c>GET /api/projetos/recursos</c>; quem confere se a máquina o tem é o dev.kit.
 /// </param>
 public sealed record NovoProjetoRemotoV1(
     string Nome, IReadOnlyList<string> Repositorios, string? Definicao = null, string? Nivel = null, IReadOnlyList<string>? Produtos = null,
@@ -37,7 +38,10 @@ public sealed record NovoDesignRemotoV1(string Repositorio);
 /// <summary>Os tetos dos formulários de criação pelo site.</summary>
 public static class CriacaoRemotaV1
 {
-    /// <summary>O sinal do heartbeat: a API confere e leva à fila o <see cref="NovoProjetoRemotoV1.Modelo"/>.</summary>
+    /// <summary>
+    /// A API confere e leva à fila o <see cref="NovoProjetoRemotoV1.Modelo"/>. O dev.kit lê o sinal no heartbeat; o site, em
+    /// <c>GET /api/projetos/recursos</c>.
+    /// </summary>
     public const string RecursoModelo = "modelo-no-novo-projeto-v1";
 
     /// <summary>Quantos repositórios um projeto criado pelo site leva.</summary>
