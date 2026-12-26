@@ -20,9 +20,12 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ErroUtilDaApi>();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<DevKitPageDb>("banco").AddCheck<EsquemaDoBancoCheck>("esquema")
-    .AddCheck<LicencasCheck>("licencas");
+    .AddCheck<LicencasCheck>("licencas").AddCheck<EmailCheck>("email");
 builder.Services.AddHostedService<ExpurgoDiario>();
 builder.Services.AddHostedService<WorkerDePush>();
+builder.Services.AddHostedService<WorkerDeEmail>();
+builder.Services.AddHostedService<ConferenciaDasFilasDoPro>();
+builder.Services.AddHostedService<WorkerDeAssinaturas>();
 
 // CORS por configuração: em Development, o Vite; no Azure, a origem do Static Web App.
 builder.Services.AddCors(opcoes => opcoes.AddDefaultPolicy(politica =>
@@ -70,6 +73,7 @@ app.MapearEmpresas();
 app.MapearUsuarios();
 app.MapearPlanos();
 app.MapearVersoes();
+app.MapearLinkDeDownload();
 app.MapearDemonstracoes();
 app.MapearPrevia();
 app.MapearCatalogoBase();
@@ -92,6 +96,9 @@ app.MapearLicencaDosUsuarios();
 app.MapearEdicaoDeEmpresas();
 app.MapearPagamentos();
 app.MapearPagamentosDoAsaas();
+app.MapearAssinatura();
+app.MapearEmail();
+app.MapearLeads();
 app.MapearRemoto();
 app.MapearConversa();
 app.MapearDecisoes();

@@ -1,8 +1,9 @@
 namespace DevKitPage.Contracts.V1;
 
 /// <summary>
-/// As formas de pagamento do checkout (pagamento-asaas). No Asaas: Pix e boleto mostrados no próprio site; o cartão na
-/// página hospedada do Asaas (a <c>invoiceUrl</c>) — os dados do cartão não passam pela API.
+/// As formas de pagamento (pagamento-asaas). A compra nova usa as de <see cref="AVenda"/>: o Pix mostrado no próprio site e o
+/// cartão na página do Asaas Checkout — os dados do cartão não passam pela API. O boleto saiu da venda (assinaturas-e-leads, item
+/// 3) e continua aqui pelo que já foi emitido: o webhook o reconhece e o histórico do admin o mostra.
 /// </summary>
 public static class FormasDePagamentoV1
 {
@@ -10,8 +11,11 @@ public static class FormasDePagamentoV1
     public const string Boleto = "boleto";
     public const string Cartao = "cartao";
 
-    /// <summary>As formas, na ordem da tela.</summary>
+    /// <summary>As formas conhecidas, inclusive a que só existe no histórico.</summary>
     public static IReadOnlyList<string> Todas { get; } = [Pix, Boleto, Cartao];
+
+    /// <summary>As formas de uma compra nova, na ordem da tela.</summary>
+    public static IReadOnlyList<string> AVenda { get; } = [Pix, Cartao];
 }
 
 /// <summary>A situação de uma compra pelo gateway, atualizada pelo webhook.</summary>
@@ -36,7 +40,7 @@ public static class SituacoesDaCompraV1
 /// <summary>Os códigos (<c>codigo</c> do ProblemDetails) das recusas das rotas de pagamento.</summary>
 public static class CodigosDePagamentoV1
 {
-    /// <summary>400: a forma pedida não está habilitada em <c>Pagamentos:Asaas:Formas</c>.</summary>
+    /// <summary>400: a forma pedida não está habilitada em <c>Pagamentos:Asaas:Formas</c>, ou é o boleto, que saiu da venda.</summary>
     public const string FormaDesabilitada = "forma-desabilitada";
 
     /// <summary>400: CPF/CNPJ ausente ou com dígitos verificadores inválidos.</summary>
@@ -55,7 +59,7 @@ public static class CodigosDePagamentoV1
 /// <summary>O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração.</summary>
 public sealed record PixDaCompraV1(string QrCodeBase64, string CopiaECola, DateTimeOffset? ExpiraEm);
 
-/// <summary>O boleto da compra: a linha digitável, o PDF (<c>bankSlipUrl</c>) e o vencimento.</summary>
+/// <summary>O boleto de uma compra antiga: a linha digitável, o PDF (<c>bankSlipUrl</c>) e o vencimento.</summary>
 public sealed record BoletoDaCompraV1(string LinhaDigitavel, string? Url, DateOnly? Vencimento);
 
 /// <summary>
@@ -66,11 +70,28 @@ public sealed record ConfiguracaoDoCheckoutV1(bool Simulado, IReadOnlyList<strin
 
 /// <summary>
 /// A compra para a tela acompanhar (<c>GET /api/pagamentos/compras/{codigo}</c>, anônima pelo código aleatório): a situação e
-/// os dados de pagamento — sem e-mail, nome ou documento.
+/// os dados de pagamento — sem e-mail, nome ou documento. Os três últimos campos (novos, assinaturas-e-leads, item 6) só vêm na
+/// compra PAGA, e nenhum diz se a conta já existia.
 /// </summary>
+/// <param name="AcessoAte">O fim do período que esta compra pagou; nulo quando ela não ativou o plano. O que a conta já tinha é somado, e só a própria conta o mostra.</param>
+/// <param name="Ativacao">Uma de <see cref="AtivacoesDaCompraV1"/>; nula na paga antes de o campo existir.</param>
+/// <param name="Email">Uma de <see cref="EmailsDaCompraV1"/>; nula quando não há registro do envio.</param>
 public sealed record CompraV1(
     string Codigo, string Situacao, string Forma, string Plano, string Periodicidade, decimal Valor,
-    DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, DateOnly? Vencimento, string? UrlDaFatura, string? PixCopiaECola, BoletoDaCompraV1? Boleto);
+    DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, DateOnly? Vencimento, string? UrlDaFatura, string? PixCopiaECola, BoletoDaCompraV1? Boleto,
+    DateOnly? AcessoAte = null, string? Ativacao = null, string? Email = null);
+
+/// <summary>A situação do último e-mail do resultado da compra (<see cref="CompraV1.Email"/>).</summary>
+public static class EmailsDaCompraV1
+{
+    public const string Enviado = "enviado";
+
+    /// <summary>Ainda não saiu, e a API tenta de novo sozinha.</summary>
+    public const string Tentando = "tentando";
+
+    /// <summary>Não saiu, e não há outra tentativa marcada.</summary>
+    public const string Falhou = "falhou";
+}
 
 /// <summary>
 /// O ambiente do gateway para o admin (<c>GET /api/admin/pagamentos</c>): o modo (<c>simulado</c>, <c>sandbox</c> ou
@@ -94,10 +115,37 @@ public sealed record ChavePixV1(string Id, string Chave, string Tipo, string Sit
 /// <summary>As chaves Pix da conta (<c>GET /api/admin/pagamentos/chaves-pix</c>).</summary>
 public sealed record ChavesPixV1(IReadOnlyList<ChavePixV1> Chaves);
 
+/// <summary>O que a compra PAGA fez na conta do comprador.</summary>
+public static class AtivacoesDaCompraV1
+{
+    /// <summary>O plano comprado foi aplicado à conta.</summary>
+    public const string Ativada = "ativada";
+
+    /// <summary>Paga e sem ativação: a conta é de uma empresa, é de administração, ou está bloqueada ou revogada. O suporte trata.</summary>
+    public const string SemAtivacao = "sem-ativacao";
+}
+
 /// <summary>Uma compra na lista do admin (<c>GET /api/admin/pagamentos/compras</c>): as últimas 100, da mais nova.</summary>
+/// <param name="Ativacao">
+/// (campo novo, assinaturas-e-leads) Uma de <see cref="AtivacoesDaCompraV1"/>; nula na compra não paga e na paga antes do campo.
+/// </param>
 public sealed record CompraDoAdminV1(
     string Codigo, string Email, string Nome, string Plano, string Periodicidade, decimal Valor, string Forma, string Situacao,
-    string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm);
+    string Cobranca, DateTimeOffset CriadaEm, DateTimeOffset? PagaEm, string? Ativacao = null);
+
+/// <summary>
+/// Uma assinatura que pede a atenção do admin (<c>GET /api/admin/pagamentos/assinaturas</c>): em atraso ou cancelada, até 100, com as
+/// em atraso antes.
+/// </summary>
+/// <param name="Situacao">
+/// Uma de <see cref="SituacoesDaAssinaturaV1"/>. A <c>ativa</c> DESTA lista já passou do vencimento e está nos dias de tolerância.
+/// </param>
+/// <param name="Forma">A forma de renovação ativa, uma de <see cref="FormasDePagamentoV1"/>; nula sem nenhuma.</param>
+/// <param name="AcessoAte">O fim do período pago, sem a tolerância do atraso.</param>
+/// <param name="CanceladaPor">O login de quem cancelou, <c>asaas</c> ou <c>estorno</c>; nulo na não cancelada.</param>
+public sealed record AssinaturaDoAdminV1(
+    int UsuarioId, string Email, string Nome, string Situacao, string Plano, string Periodicidade, decimal Valor, string? Forma,
+    DateTimeOffset? AcessoAte, DateTimeOffset? CanceladaEm = null, string? CanceladaPor = null);
 
 /// <summary>
 /// A simulação do pagamento no sandbox (<c>POST /api/admin/pagamentos/compras/{codigo}/simular</c>): a cobrança e a situação

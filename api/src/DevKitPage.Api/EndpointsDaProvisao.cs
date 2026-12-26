@@ -13,6 +13,8 @@ namespace DevKitPage.Api;
 /// <item><c>GET /recursos</c>, <c>GET /recursos/{id}</c> (com a auditoria), <c>POST /filas</c> (202 o pedido novo, 200 a fila que
 /// já existe), <c>POST /recursos/{id}/repetir</c> e <c>DELETE /recursos/{id}</c> (202 a remoção pedida, 200 a já pedida): só com
 /// a provisão LIBERADA — sem ela, 403 com <c>codigo</c> <see cref="ProvisaoV1.CodigoNaoLiberada"/>, mesmo que o site esconda a ação;</item>
+/// <item>quem COMPROU o Pro (assinaturas-e-leads, item 10) tem só a fila, que nasce sozinha: as duas leituras e o repetir DELA.
+/// Criar, remover e os aplicativos continuam 403 sem a liberação do admin;</item>
 /// <item>o App Service e o Static Web App (item 12): <c>GET /cota</c> (o uso de cada tipo e o custo do mês), <c>POST /aplicativos</c>
 /// (409 com <see cref="ProvisaoV1.CodigoCotaCheia"/> ou <see cref="ProvisaoV1.CodigoCustoNoLimite"/>) e
 /// <c>POST /recursos/{id}/remover</c> com o código do segundo fator (403 com <see cref="ProvisaoV1.CodigoSegundoFator"/> sem ele);</item>
@@ -38,10 +40,10 @@ public static class EndpointsDaProvisao
             => Seguranca.UsuarioId(quem) is { } usuario ? Results.Ok(await provisao.PermissaoAsync(usuario, ct)) : Results.Forbid());
 
         grupo.MapGet("/recursos", (ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct)
-            => ComLiberacao(quem, provisao, ct, async (usuario, _) => Results.Ok(await provisao.RecursosAsync(usuario, ct))));
+            => ComAFila(quem, provisao, ct, async (usuario, _, _) => Results.Ok(await provisao.RecursosAsync(usuario, ct))));
 
         grupo.MapGet("/recursos/{id:long}", (long id, ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct)
-            => ComLiberacao(quem, provisao, ct, async (usuario, _) => await provisao.DetalheAsync(usuario, id, ct) is { } detalhe
+            => ComAFila(quem, provisao, ct, async (usuario, _, _) => await provisao.DetalheAsync(usuario, id, ct) is { } detalhe
                 ? Results.Ok(detalhe)
                 : Results.Problem("Recurso não encontrado.", statusCode: StatusCodes.Status404NotFound)));
 
@@ -68,7 +70,11 @@ public static class EndpointsDaProvisao
             })).RequireRateLimiting(LimiteDeTaxa.PoliticaDaProvisao);
 
         grupo.MapPost("/recursos/{id:long}/repetir", (long id, ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct)
-            => ComLiberacao(quem, provisao, ct, async (usuario, autor) => Aceito(await provisao.RepetirAsync(usuario, autor, id, ct))))
+            => ComAFila(quem, provisao, ct, async (usuario, autor, liberacao) =>
+                // O aplicativo que falhou enquanto o admin o liberava não volta pela compra do Pro.
+                liberacao.SoAFila && await provisao.DetalheAsync(usuario, id, ct) is { Recurso.Tipo: not ProvisaoV1.TipoFila }
+                    ? NaoLiberada()
+                    : Aceito(await provisao.RepetirAsync(usuario, autor, id, ct))))
             .RequireRateLimiting(LimiteDeTaxa.PoliticaDaProvisao);
 
         // A fila se remove pelo DELETE; o aplicativo, só com o código do segundo fator (o DELETE dele é 403 com o código).
@@ -92,18 +98,25 @@ public static class EndpointsDaProvisao
     }
 
     /// <summary>
-    /// A ação só com a provisão liberada (a permissão do admin ou o plano), conferida a CADA pedido — a retirada vale na hora,
-    /// sem esperar o token vencer. O token sem usuário é 403.
+    /// A ação só com a provisão liberada por INTEIRO (a permissão do admin ou o plano configurado da empresa), conferida a CADA
+    /// pedido — a retirada vale na hora, sem esperar o token vencer. O token sem usuário é 403.
     /// </summary>
-    private static async Task<IResult> ComLiberacao(ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct, Func<int, string, Task<IResult>> acao)
+    private static Task<IResult> ComLiberacao(ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct, Func<int, string, Task<IResult>> acao)
+        => ComAFila(quem, provisao, ct, (usuario, autor, liberacao) => liberacao.Completa ? acao(usuario, autor) : Task.FromResult(NaoLiberada()));
+
+    /// <summary>A ação que serve também a quem só tem a fila, pelo Pro comprado em vigor; conferida a cada pedido, como a de cima.</summary>
+    private static async Task<IResult> ComAFila(
+        ClaimsPrincipal quem, IProvisao provisao, CancellationToken ct, Func<int, string, LiberacaoDaProvisao, Task<IResult>> acao)
     {
         if (Seguranca.UsuarioId(quem) is not { } usuario)
             return Results.Forbid();
-        if (!(await provisao.PermissaoAsync(usuario, ct)).Liberada)
-            return Results.Problem(MensagemNaoLiberada, statusCode: StatusCodes.Status403Forbidden,
-                extensions: new Dictionary<string, object?> { ["codigo"] = ProvisaoV1.CodigoNaoLiberada });
-        return await acao(usuario, Autor(quem));
+        var liberacao = await provisao.LiberacaoAsync(usuario, ct);
+        return liberacao.Liberada ? await acao(usuario, Autor(quem), liberacao) : NaoLiberada();
     }
+
+    private static IResult NaoLiberada()
+        => Results.Problem(MensagemNaoLiberada, statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?> { ["codigo"] = ProvisaoV1.CodigoNaoLiberada });
 
     /// <summary>O pedido NOVO é 202 (o worker ainda vai executar); o que já existia volta como está, 200.</summary>
     private static IResult Aceito(ResultadoDaGestao<PedidoAceito> resultado)

@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { renderizar } from '../testes/renderizar';
 import { vi } from 'vitest';
 import {
-  API, conta, contaIndividual, escritas, filaPronta, permissaoLiberada, provisao, servidor, tokenDoDev, tokenDoDevBasico, tokenValido,
+  API, conta, contaAssinante, contaIndividual, escritas, filaPronta, permissaoLiberada, provisao, servidor, tokenDoDev, tokenDoDevBasico, tokenValido,
 } from '../testes/servidor';
 import { CHAVE_DA_SESSAO } from '../sessao';
 import { INTERVALO_DE_ACOMPANHAMENTO_MS } from '../componentes/FilaDoControleRemoto';
@@ -92,7 +92,8 @@ describe('Conta (US #425)', () => {
 
     const dados = (await screen.findByText('Ana Souza')).closest('dl')!;
     expect(dados).toHaveTextContent('Empresa A');
-    expect(dados).toHaveTextContent('Ativa');
+    expect(dados).toHaveTextContent('Licença do dev.kitAtiva');
+    expect(dados).toHaveTextContent('PlanoPro');
     expect(dados).toHaveTextContent('Obrigatório');
     expect(screen.queryByRole('link', { name: 'Gerenciar assinatura' })).not.toBeInTheDocument();
   });
@@ -223,13 +224,12 @@ describe('Fila do controle remoto na conta (controle remoto v2, item 4; só a si
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Fila do controle remoto' })).not.toBeInTheDocument());
   });
 
-  it('liberada e sem fila, só diz que o administrador a cria — o usuário não pede a fila', async () => {
+  it('liberada e sem fila, diz que ela não foi pedida — o usuário não pede a fila', async () => {
     provisao.permissao = permissaoLiberada;
     renderizar('/conta', tokenDoDev());
 
     const secao = await screen.findByRole('region', { name: 'Fila do controle remoto' });
-    expect(await within(secao).findByText('Nenhuma fila ainda: ela é criada quando o administrador do dev.kit libera a provisão para você.')).toBeInTheDocument();
-    expect(within(secao).getByText(/O administrador do dev.kit a cria quando libera a provisão para você/)).toBeInTheDocument();
+    expect(await within(secao).findByText(/Ela ainda não foi pedida para esta conta: fale com o administrador do dev.kit/)).toBeInTheDocument();
     expect(within(secao).queryByRole('form')).not.toBeInTheDocument();
     expect(within(secao).queryByLabelText('Região')).not.toBeInTheDocument();
     expect(within(secao).queryByRole('button', { name: 'Criar a fila' })).not.toBeInTheDocument();
@@ -242,7 +242,9 @@ describe('Fila do controle remoto na conta (controle remoto v2, item 4; só a si
     renderizar('/conta', tokenDoDev());
 
     const fila = await screen.findByRole('article', { name: 'Fila comandos na conta dkq2x7k4m9pa' });
-    expect(within(fila).getByText('Pronta')).toBeInTheDocument();
+    const secao = screen.getByRole('region', { name: 'Fila do controle remoto' });
+    expect(within(secao).getByText('Pronta')).toBeInTheDocument();
+    expect(within(secao).getByRole('status')).toHaveTextContent('O seu plano Pro inclui a fila de comandos do dev.kit. Ela está pronta para o Remote control.');
     expect(within(fila).getByText('rg-devkit-u2')).toBeInTheDocument();
     expect(within(fila).queryByRole('button', { name: 'Repetir' })).not.toBeInTheDocument();
     expect(within(fila).queryByRole('button', { name: 'Remover' })).not.toBeInTheDocument();
@@ -261,7 +263,8 @@ describe('Fila do controle remoto na conta (controle remoto v2, item 4; só a si
     renderizar('/conta', tokenDoDev());
 
     const fila = await screen.findByRole('article', { name: 'Fila comandos na conta dkq2x7k4m9pa' });
-    expect(within(fila).getByText('Falhou')).toBeInTheDocument();
+    expect(screen.getByText('Falhou')).toBeInTheDocument();
+    expect(screen.getByText(/A criação dela falhou\. Repita o pedido ou fale com o suporte/)).toBeInTheDocument();
     expect(within(fila).getByRole('alert')).toHaveTextContent('AuthorizationFailed');
     expect(within(fila).queryByRole('button', { name: 'Remover' })).not.toBeInTheDocument();
     await userEvent.click(within(fila).getByRole('button', { name: 'Repetir' }));
@@ -283,18 +286,52 @@ describe('Fila do controle remoto na conta (controle remoto v2, item 4; só a si
     provisao.recursos = [{ ...filaPronta(), estado: 'pedido', prontoEm: null, tentativas: 0 }];
     renderizar('/conta', tokenDoDev());
 
-    const fila = await screen.findByRole('article', { name: 'Fila comandos na conta dkq2x7k4m9pa' });
-    expect(within(fila).getByText('Pedida')).toBeInTheDocument();
+    const secao = await screen.findByRole('region', { name: 'Fila do controle remoto' });
+    expect(await within(secao).findByText('Pedida')).toBeInTheDocument();
+    expect(within(secao).queryByRole('article')).not.toBeInTheDocument();
     await waitFor(() => expect(relogios.length).toBeGreaterThan(0));
 
     provisao.recursos = [{ ...filaPronta(), estado: 'em-provisao', prontoEm: null, tentativas: 1 }];
     relogios.at(-1)!();
-    expect(await within(fila).findByText('Em provisão')).toBeInTheDocument();
+    expect(await within(secao).findByText('Em provisão')).toBeInTheDocument();
 
     provisao.recursos = [filaPronta()];
     relogios.at(-1)!();
-    expect(await within(fila).findByText('Pronta')).toBeInTheDocument();
+    expect(await within(secao).findByText('Pronta')).toBeInTheDocument();
+    expect(within(secao).getByRole('article', { name: 'Fila comandos na conta dkq2x7k4m9pa' })).toBeInTheDocument();
     intervalo.mockRestore();
+  });
+
+  it('quem comprou o Pro: a fila foi pedida com a compra, e nada diz que só o administrador a cria', async () => {
+    servidor.use(http.get(`${API}/api/conta`, () => HttpResponse.json(contaAssinante())));
+    provisao.permissao = { ...permissaoLiberada, origem: 'plano' };
+    provisao.recursos = [{ ...filaPronta(), estado: 'em-provisao', prontoEm: null, tentativas: 1 }];
+    renderizar('/conta', tokenDoDev());
+
+    const secao = await screen.findByRole('region', { name: 'Fila do controle remoto' });
+    expect(await within(secao).findByText('O seu plano Pro inclui a fila de comandos do dev.kit. Ela foi pedida com a compra e fica pronta em alguns minutos.')).toBeInTheDocument();
+    expect(within(secao).getByText('Em provisão')).toBeInTheDocument();
+    expect(secao).not.toHaveTextContent(/administrador/);
+  });
+
+  it('quem comprou o Pro e a fila ainda não apareceu: espera o pedido da compra, sem mandar falar com o administrador', async () => {
+    servidor.use(http.get(`${API}/api/conta`, () => HttpResponse.json(contaAssinante())));
+    provisao.permissao = { ...permissaoLiberada, origem: 'plano' };
+    renderizar('/conta', tokenDoDev());
+
+    const secao = await screen.findByRole('region', { name: 'Fila do controle remoto' });
+    expect(await within(secao).findByText(/O pedido sai com a compra e aparece aqui em alguns minutos/)).toBeInTheDocument();
+    expect(secao).not.toHaveTextContent(/administrador/);
+  });
+
+  it('NEGATIVO: no Básico a seção não aparece, nem com a provisão liberada e a fila antiga', async () => {
+    servidor.use(http.get(`${API}/api/conta`, () => HttpResponse.json({ ...conta, plano: 'basico', recursos: [] })));
+    provisao.permissao = permissaoLiberada;
+    provisao.recursos = [filaPronta()];
+    renderizar('/conta', tokenDoDevBasico());
+
+    expect(await screen.findByRole('region', { name: 'Meu contexto' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Fila do controle remoto' })).not.toBeInTheDocument());
   });
 });
 

@@ -22,7 +22,7 @@ public sealed class CadastroApiTests : IDisposable
     public void Dispose() => _api.Dispose();
 
     [Fact]
-    public async Task Cadastro_cria_o_dev_sem_empresa_manda_os_links_e_ele_baixa_depois_de_definir_a_senha()
+    public async Task Cadastro_cria_o_dev_sem_empresa_manda_os_links_e_o_download_sai_pelo_do_email()
     {
         var anonimo = _api.CreateClient();
 
@@ -35,11 +35,11 @@ public sealed class CadastroApiTests : IDisposable
         Assert.Equal("maria@exemplo.com", email.Para);
         Assert.Contains("Maria Souza", email.Texto);
         Assert.Contains($"{ApiDeTeste.UrlDoSite}/definir-senha?token=", email.Texto);
-        Assert.Contains($"{ApiDeTeste.UrlDoSite}/?baixar=1", email.Texto);
+        Assert.Contains($"{ApiDeTeste.UrlDoSite}/baixar?token=", email.Texto);
         var token = _api.Emails.TokenPara("maria@exemplo.com");
         Assert.DoesNotContain(token, await cadastro.Content.ReadAsStringAsync()); // o link só vai por e-mail
 
-        // Antes da senha, nada baixa; depois dela, o login baixa o zip.
+        // O site só baixa pelo link do e-mail (assinaturas-e-leads, item 4): nem anônimo, nem com o login da conta de teste.
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonimo.GetAsync("/api/versoes/ultima/download")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await anonimo.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(token, ApiDeTeste.NovaSenha))).StatusCode);
         var login = (await (await anonimo.PostAsJsonAsync("/api/auth/login", new LoginRequest("maria@exemplo.com", ApiDeTeste.NovaSenha))).Content.ReadFromJsonAsync<LoginResponse>())!;
@@ -47,7 +47,8 @@ public sealed class CadastroApiTests : IDisposable
 
         var logada = _api.CreateClient();
         logada.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
-        var zip = await logada.GetAsync("/api/versoes/ultima/download");
+        Assert.Equal(HttpStatusCode.Forbidden, (await logada.GetAsync("/api/versoes/ultima/download")).StatusCode);
+        var zip = await anonimo.PostAsJsonAsync("/api/versoes/link/download", new TokenDoDownloadV1(_api.Emails.TokenDoDownloadPara("maria@exemplo.com")));
         Assert.Equal(HttpStatusCode.OK, zip.StatusCode);
         Assert.Equal(_api.GitHub.Zip, await zip.Content.ReadAsByteArrayAsync());
     }
@@ -141,13 +142,15 @@ public sealed class CadastroApiTests : IDisposable
 
     /// <summary>
     /// O MODO DEMONSTRAÇÃO (sem SMTP, <c>Email:Host</c> vazio): o envio de verdade (<see cref="EnvioDeEmail"/>) grava o e-mail do
-    /// cadastro no log, com o link de definir a senha e o de baixar — é assim que o ambiente local vê o link.
+    /// cadastro no log, com o link de definir a senha e o de baixar — é assim que o ambiente local vê o link. Só em Development:
+    /// fora dele o log não leva o link (<see cref="EmailApiTests"/>).
     /// </summary>
     [Fact]
     public async Task Cadastro_sem_smtp_grava_o_email_no_log()
     {
         var logs = new LogsGuardados();
         using var demonstracao = new ApiDeTeste(
+            ambiente: "Development",
             configurarServicos: s =>
             {
                 s.AddSingleton<IEnvioDeEmail, EnvioDeEmail>();
@@ -162,7 +165,7 @@ public sealed class CadastroApiTests : IDisposable
         var linha = Assert.Single(logs.Linhas, l => l.Contains("caio@x.com", StringComparison.Ordinal));
         Assert.Contains("E-mail não enviado (Email:Host não configurado)", linha);
         Assert.Contains($"{ApiDeTeste.UrlDoSite}/definir-senha?token=", linha);
-        Assert.Contains($"{ApiDeTeste.UrlDoSite}/?baixar=1", linha);
+        Assert.Contains($"{ApiDeTeste.UrlDoSite}/baixar?token=", linha);
     }
 
     /// <summary>Guarda as linhas de log do <see cref="EnvioDeEmail"/> (o modo demonstração).</summary>

@@ -1,4 +1,4 @@
-import type { FormaDePagamento, SituacaoDaCompra } from './api/tipos';
+import type { FormaDeCompra, FormaDePagamento, PeriodicidadeDoPlano, SituacaoDaCompra } from './api/tipos';
 
 /**
  * (pagamento-asaas, item 2) As regras do checkout no site: a máscara e os dígitos verificadores do CPF/CNPJ (as mesmas de
@@ -6,15 +6,30 @@ import type { FormaDePagamento, SituacaoDaCompra } from './api/tipos';
  * nomes das formas e das situações. A API confere tudo de novo: aqui é só para o comprador corrigir antes de enviar.
  */
 
-export const FORMAS_DE_PAGAMENTO: readonly FormaDePagamento[] = ['pix', 'boleto', 'cartao'];
+/** As formas que o site vende. O boleto saiu (assinaturas-e-leads): a API o recusa sempre, mesmo que a configuração o liste. */
+export const FORMAS_DE_PAGAMENTO: readonly FormaDeCompra[] = ['pix', 'cartao'];
 
 export const NOME_DA_FORMA: Record<FormaDePagamento, string> = { pix: 'Pix', boleto: 'Boleto', cartao: 'Cartão de crédito' };
 
-export const DESCRICAO_DA_FORMA: Record<FormaDePagamento, string> = {
-  pix: 'QR Code e copia-e-cola, aprovado na hora.',
-  boleto: 'Linha digitável e PDF; compensa em até 3 dias úteis.',
-  cartao: 'Na página segura do Asaas; o cartão não passa pelo dev.kit.',
+export const DESCRICAO_DA_FORMA: Record<FormaDeCompra, string> = {
+  pix: 'QR Code agora. Antes de cada vencimento, o Pix da renovação chega por e-mail.',
+  cartao: 'Na página segura do Asaas, com cobrança automática. O cartão não passa pelo dev.kit.',
 };
+
+/** Como a assinatura renova, antes de pagar: no Pix nada é debitado sozinho; no cartão a cobrança se repete. */
+export function comoRenova(forma: FormaDeCompra, periodicidade: PeriodicidadeDoPlano): string {
+  const periodo = periodicidade === 'mensal' ? 'mês' : 'ano';
+  return forma === 'pix'
+    ? `Cinco dias antes, enviamos o Pix do próximo ${periodo} por e-mail. Nada é debitado sozinho.`
+    : `Nesse dia, a renovação é cobrada sozinha no cartão, e assim a cada ${periodo}, até você cancelar.`;
+}
+
+/** Até quando vai o acesso de quem paga em `inicio` (dd/mm/aaaa): a conta da API (PeriodoPago.Fim), um mês ou um ano pelo dia UTC, sem passar do fim do mês. */
+export function acessoAte(periodicidade: PeriodicidadeDoPlano, inicio = new Date()): string {
+  const mes = inicio.getUTCMonth() + (periodicidade === 'mensal' ? 1 : 12);
+  const ultimoDia = new Date(Date.UTC(inicio.getUTCFullYear(), mes + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(inicio.getUTCFullYear(), mes, Math.min(inicio.getUTCDate(), ultimoDia))).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+}
 
 export const NOME_DA_SITUACAO: Record<SituacaoDaCompra, string> = {
   pendente: 'Aguardando o pagamento',
@@ -105,8 +120,8 @@ export function quandoExpira(iso: string | null | undefined): string | null {
   return `${dia} às ${hora}`;
 }
 
-/** O dia yyyy-MM-dd (o vencimento do boleto) como 21/12/2026. */
-export function diaDoVencimento(dia: string | null | undefined): string | null {
+/** O dia yyyy-MM-dd (um vencimento, o fim do acesso) como 21/12/2026. */
+export function diaPorExtenso(dia: string | null | undefined): string | null {
   const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia ?? '');
   return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : null;
 }

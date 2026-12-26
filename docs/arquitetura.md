@@ -107,7 +107,7 @@ caminho para regravar estão em [landing-conteudo.md](landing-conteudo.md).
   `Demonstracoes:LimitePorMinuto` (padrão 5); acima disso, 429 com `Retry-After`. Só a rota do
   formulário tem a política.
 - **Privacidade dos contatos (LGPD).** Grava só o que o visitante informou (nome, e-mail, empresa,
-  mensagem) e o instante do consentimento — nem IP, nem navegador. Ler (`GET
+  mensagem) e o instante do consentimento — nem IP, nem navegador; a origem da visita vai só para o lead. Ler (`GET
   /api/dashboard/demonstracoes`, paginado) e excluir (`DELETE /api/dashboard/demonstracoes/{id}`, o
   atendimento ao pedido de eliminação do titular) só no grupo `/api/dashboard`, sob a política JWT
   padrão. A retenção é `Demonstracoes:RetencaoDias` (padrão 365): o `ExpurgoDiario` apaga os pedidos
@@ -340,9 +340,10 @@ cliente:
   new-direction (item 8) EXIGE O LOGIN de novo** (`Seguranca.PoliticaAutenticado`: qualquer papel, inclusive com a
   troca de senha pendente; o anônimo recebe 401 sem a API pedir o asset). Quem não tem conta se cadastra pelo
   `POST /api/conta/cadastro` (nome, e-mail e o aceite; anônimo, `PoliticaDaConta` por IP, 202 com a MESMA resposta
-  exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnvioDeEmail`; sem SMTP, o log) leva o
-  link de definir a senha e o de baixar (`/?baixar=1`). O app baixa com o token da sessão (`PacoteDaVersao`); a
-  landing baixa pelo `fetch` com o Bearer. Continua limitado por IP pela
+  exista ou não o e-mail): a conta nasce papel dev sem empresa e o e-mail (`IEnviosDeEmail`, abaixo) leva o
+  link de definir a senha e o de baixar (abaixo). O app baixa com o token da sessão (`PacoteDaVersao`), **também na conta de
+  teste**: é assim que o dev.kit instalado se atualiza, e a senha dela só existe porque um link do e-mail já foi usado.
+  Continua limitado por IP pela
   `PoliticaDoDownload` (`Atualizacao:DownloadsPorHora`, padrão 20, 429 acima). Segue um **proxy em streaming**: o `ReleasesDoDevKit` pede
   `releases/assets/{id}` com `Accept: application/octet-stream` e `HttpCompletionOption.ResponseHeadersRead`,
   e a rota copia o stream para a resposta — o zip nunca é bufferizado. O HttpClient nasce **sem
@@ -352,7 +353,25 @@ cliente:
 - `GET /api/versoes/ultima/download` (US #467) é o **alias permanente** da última estável: o mesmo handler,
   o mesmo streaming, o mesmo login e a mesma cota por IP (503 sem versão estável). É o que o "Baixar o dev.kit"
   da landing pede com o token da sessão — continua valendo na próxima versão, o que o `/{versao}/download`
-  não faz.
+  não faz. A **conta de teste** (`RegrasDoDownload.ContaDeTeste`: a licença dos 14 dias, sem empresa e sem o Pro) recebe 403
+  com o `codigo` `teste-pelo-email`; assinante, usuário de empresa e admin baixam logados. Quem tem empresa
+  (inclusive a da compra individual) nunca é teste, mesmo com o tipo `trial` gravado pelo admin. A regra é lida do banco a
+  cada pedido: a mudança na conta vale na hora.
+- **O teste pelo link do e-mail** (`IDownloadsDoTeste`, `/api/versoes/link`; assinaturas-e-leads, item 4). O e-mail do
+  cadastro leva `/baixar?token=…`, com token próprio (na tabela `LinksDeDownload`, só o hash) e a validade do link da
+  senha. O link abre uma página do site, e só o botão dela baixa. O token vai no **corpo** de um POST: o leitor de e-mail
+  que segue o link não baixa, e o log não leva o token.
+  - `POST /link/abrir` (anônima): confere, registra a primeira abertura e devolve até quando vale e quantos downloads
+    restam. Não consome.
+  - `POST /link/download` (anônima, `PoliticaDoDownload`): transmite a última estável e gasta um dos
+    `Conta:DownloadsPorLink` (5), só depois de o pacote abrir. O interrompido gasta um e recomeça; `BaixadoEmUtc` só é
+    gravada quando o pacote chega ao fim.
+  - `POST /link/reenviar` (anônima): manda outro ao dono do token, mesmo vencido; a resposta é igual para qualquer token.
+  - `POST /link` (com login): manda ao e-mail da própria conta e diz se ele saiu (`enviado`).
+  - As recusas levam o `codigo`: `link-invalido` (404: adulterado, de outro tipo ou de conta bloqueada, sem dizer qual),
+    `link-vencido` (410: passou da validade, ou um mais novo saiu) e `link-esgotado` (410).
+  - O link novo invalida os anteriores quando o e-mail SAI, como o da senha. As datas `EnviadoEmUtc`, `AbertoEmUtc` e
+    `BaixadoEmUtc` são a fonte da carga dos leads; daí em diante, cada etapa é registrada quando acontece.
 - **A regra de versão é pura, no Core** (`RegrasDeVersao`): a tag `vNNN` é o número; a legada `vX.Y.Z`
   vale X; prerelease, rascunho e tag ilegível ficam de fora; a ordem é numérica (v136 antes de v99), e duas
   tags da mesma versão ficam uma só (a publicada por último).
@@ -401,22 +420,73 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
 - **Catálogo da empresa** (`/api/catalogo/empresa`): o gestor e o dev publicam, listam, assinam e retiram
   itens da empresa DELES — o isolamento entre empresas fica num ponto só (`CatalogoDaEmpresa.DaEmpresaAsync`).
 - **Conta** (`/api/conta`, `/api/empresa`): a adesão por código e e-mail cria o dev e manda o link de definir
-  a senha (uso único, 24 h, só o hash no banco) pelo `IEnvioDeEmail` (SMTP; sem SMTP, o log); o assento
+  a senha (uso único, 24 h, só o hash no banco) pelo `IEnviosDeEmail`; o assento
   conta por USUÁRIO (`Assentos.DentroAsync`: os primeiros devs ativos da empresa) e o login além dele é 403
   `sem-assento`; o gestor bloqueia (libera o assento), gera código novo e define a política de login da
   empresa, que sobrepõe o `DEVKIT_LOGIN_OBRIGATORIO` (agora só o padrão). Cada recusa do login leva o seu
   `codigo` (`CodigosDeRecusa`), e `POST /api/auth/renovar` troca o token válido por um novo com as MESMAS
   recusas — o app renova sozinho, e o corte do gestor vale também ali.
+- **E-mail** (`IEnviosDeEmail`, `/api/admin/email`; assinaturas-e-leads, item 1): quem precisa mandar um e-mail chama
+  `Registrar` (acrescenta a linha de `EnviosDeEmail` ao contexto, salva na MESMA transação da operação) e, depois do
+  commit, `EntregarAsync` (a primeira tentativa, na hora, que nunca lança). A tabela guarda o destinatário, o tipo, a
+  situação (`pendente`, `enviado`, `falhou`), as tentativas, o último erro e as datas — nunca o corpo nem o token. O
+  `WorkerDeEmail` (a cada 30 s) tenta de novo a falha temporária em 1 min, 5 min, 15 min, 1 h, 4 h e 12 h (7 tentativas, e
+  nada depois de 72 h do pedido); a recusa do destinatário (5xx) é definitiva. Cada tentativa gera um link novo, que
+  invalida os anteriores só quando SAI. A troca atômica da `Reserva` (5 min) decide quem envia: a API que cai no meio não
+  perde o envio, duas instâncias não o repetem, e o enviado não volta à fila. Sobra um caso, próprio do SMTP: se o servidor
+  aceitar e a conexão ou o processo morrer antes da resposta, a pessoa recebe um segundo e-mail, com o link que vale.
+  O admin vê o que está configurado (nunca os valores), os envios e as falhas em `GET /api/admin/email`, testa em
+  `POST /api/admin/email/teste` e reenvia em `POST /api/admin/email/envios/{id}/reenviar`; no site, é a página
+  **E-mail** (`/email`, só do admin). Um tipo novo entra em
+  `TiposDeEmailV1` e em `RegrasDoEmail` (o assunto e o texto) e ganha o nome que a página mostra em `web/src/paginas/Email.tsx`.
 - **Licenças** (`/api/licencas/renovar`): exige o JWT E o `X-Machine-Key`; emite a licença `DKL2` (Ed25519,
   `LicencaAssinada`, chave privada `Licencas:ChavePrivada` na app setting `Licencas__ChavePrivada`, sem Key Vault) de 30 dias, a partir do 7º dia da
-  atual; bloqueado, sem assento ou assinatura cancelada não renovam (`RecusaDaRenovacao`). O registro da
+  atual; bloqueado, sem assento ou assinatura cancelada não renovam (`RecusaDaRenovacao`) — na conta individual, a
+  cancelada renova até o fim do período pago. O registro da
   máquina com a impressão (`/api/maquinas/registrar`) devolve o TRIAL assinado, contado do primeiro registro
   daquela impressão.
 - **Pagamentos** (`/api/pagamentos`): o checkout da compra individual (simulado sem gateway configurado) e o
   webhook assinado (`X-Gateway-Assinatura: t=..,v1=hmac`, `RegrasDoGateway`), que cria a empresa individual
-  ou marca a assinatura cancelada.
+  ou marca a assinatura cancelada. Com o Asaas, a compra é uma assinatura (`IAssinaturas`, `/api/conta/assinatura`;
+  assinaturas-e-leads, item 3): o cartão é cobrado pelo Asaas, e o Pix, renovado por e-mail pelo `WorkerDeAssinaturas`. Quem
+  escreve na assinatura tranca antes a linha do usuário. A troca da forma de pagamento (`/api/conta/assinatura/troca`, item 11) não
+  cobra na hora e mantém uma forma só: o que falta encerrar no Asaas fica no banco, e a rotina repete. Ver [pagamentos-asaas.md](pagamentos-asaas.md).
 
 Tabelas novas: migration `Us425CatalogoContaELicenca` e `api/scripts/sqlserver/Us425.sql`.
+
+**Leads e o caminho até a compra (assinaturas-e-leads, item 5).** A tabela `Leads` tem um lead por e-mail normalizado, com a data de
+cada etapa. É uma cópia para o acompanhamento, sem chave estrangeira: excluí-lo não toca na conta, na compra nem no pedido de demonstração.
+- **O registro** (`IRegistroDeLeads`) roda depois de a operação ser gravada, num escopo próprio, com no máximo 5 s, e nunca lança: o log
+  leva a etapa e o tipo do erro, sem o e-mail. Só os pedidos da pessoa (teste, demonstração e checkout) **criam** o lead; as outras
+  etapas atualizam o que existe, e por isso um e-mail reenviado ou uma renovação não trazem de volta o excluído.
+- **As etapas** e de onde cada uma sai:
+
+  | Etapa | Quando |
+  |---|---|
+  | `pediu-demonstracao` · `pediu-teste` | `POST /api/demonstracoes` · `POST /api/conta/cadastro` |
+  | `email-enviado` · `email-falhou` | O resultado do e-mail do cadastro, também no reenvio; a falha some quando um sai |
+  | `abriu-link` · `baixou` | `/api/versoes/link/abrir` · o download completo pelo link ou por `/ultima/download` (a atualização do dev.kit não conta) |
+  | `entrou` | `POST /api/licencas/renovar`: só o dev.kit instalado apresenta a conta e a chave da máquina. O login do site não conta |
+  | `iniciou-compra` | O checkout que abriu, também o simulado; o recusado não conta |
+  | `comprou` · `cancelou` | O pagamento da compra nova (a renovação não) · o cancelamento pelo usuário, pelo estorno ou no Asaas |
+
+  Vale a primeira vez de cada uma, e a que não aconteceu fica nula. A compra depois de um cancelamento recomeça: a data nova, sem o cancelamento.
+- **A origem** vem no campo opcional `origem` (`utmSource`, `utmMedium`, `utmCampaign`, `site`) do cadastro, da demonstração e do checkout.
+  Vale a primeira informada. Do site que trouxe a visita só o domínio é guardado; o objeto vazio é `direto`, e o ausente, sem registro.
+- **O que nunca entra:** o CPF e o telefone do checkout não são copiados, e um CPF, CNPJ ou token escrito no nome, na empresa ou na
+  campanha vira `[removido]`; na anotação do admin, é recusado (400).
+- **As rotas** (`/api/admin/leads`, `Seguranca.PoliticaAdmin`): a lista paginada (`etapa`, `situacao`, `origem`, `de`, `ate`), `/totais`,
+  `/exportar` (CSV, na trilha `AcessosAosDados`), `/{id}` com `GET`, `PUT` (situação e anotação) e `DELETE`. A `etapa` do filtro é a mais
+  avançada, a que a lista mostra; os totais contam quem **chegou** a cada uma. O período é o do primeiro contato, nos dois.
+- **LGPD:** o lead mostra os aceites dados e o que cobrem; nenhum de hoje autoriza marketing (`autorizaMarketing` é falso), e o checkout
+  não pede nenhum. `Leads:RetencaoDias` (365) conta da última atividade. Do excluído e do vencido fica só o hash do e-mail em
+  `LeadsExcluidos`, para a carga, que pode rodar de novo, não os recriar.
+
+- **No site** (item 8), a página **Leads** (`/leads`, só do admin): os totais, a lista com os filtros, o detalhe com a linha do tempo, a
+  situação e a anotação, os aceites, o CSV do recorte e a exclusão. `?lead={id}` abre um lead direto. `GET /api/dashboard/demonstracoes`
+  traz o `leadId` de cada pedido, pelo e-mail normalizado, e o nome no Dashboard leva a ele; sem o lead, o pedido continua na lista.
+
+Tabelas novas: migration `Leads` (com a carga) e `api/scripts/sqlserver/Leads.sql`.
 
 **Catálogos nomeados: o site publica (US #461).** O site passa a ser a FONTE de publicação dos catálogos,
 inclusive do básico — é a única forma de "editar pelo site, gerar o manifesto e republicar" sem duas fontes de
@@ -690,7 +760,9 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
   admin)` e recusa a licença vencida ou revogada (403). A janela de renovação é a MESMA regra nos dois lados — `agora >=
   emitida + 7 dias` ou `agora >= validade − 7 dias`, e a alteração do admin depois da emissão abre a janela —,
   conferida pelo mesmo arquivo de casos (`ContratoDaRenovacao/casos.json`) nos testes da API e do dev.kit. Sem licença
-  definida pelo admin vale a da empresa (o contrato até) ou, sem ela, os 30 dias corridos de antes. O usuário SEM
+  definida pelo admin vale a da empresa (o contrato até), depois o fim do período pago com a tolerância do atraso
+  (`Usuarios.PagoAteUtc` e `Licencas:ToleranciaDoPagamentoDias`; [pagamentos-asaas.md](pagamentos-asaas.md)) ou, sem nenhum
+  deles, os 30 dias corridos de antes. O usuário SEM
   empresa e sem licença definida é o do TESTE grátis (bug de 26/10: antes ele levava 403 "não é de uma empresa" e nunca
   renovava): a validade dele é o fim do teste, `Licencas:TrialDias` (14) dias do cadastro, a renovação emite sem passar
   dela e, depois, recusa com `TesteEncerrado` (403, "assine em dev.kit.page").
@@ -774,8 +846,9 @@ Azure, por skills e fluxos do dev.kit.
   fica no Azure e continua visível ao admin. Com `removerFila=true` (`LiberacaoDeRecursoV1.RemoverFila`, a caixa marcada na
   confirmação do painel), a fila ativa vai para a remoção do worker (`IProvisao.RemoverAsync`, autor o admin). A fila ainda em
   criação recusa essa retirada com 409, antes de mudar qualquer coisa.
-- **No site.** A `/conta` (`FilaDoControleRemoto.tsx`, proposta `conta` v30) só mostra a SITUAÇÃO da fila — sem região, sem
-  "Criar a fila" e sem Remover; o Repetir fica no que falhou (devolve ao worker o pedido do admin, sem recurso novo). A
+- **No site.** A `/conta` (`FilaDoControleRemoto.tsx`, proposta `conta-assinatura` v2) só mostra a SITUAÇÃO da fila — pedida, em
+  provisão, pronta ou falhou —, sem "Criar a fila" e sem Remover, e só no Pro: no Básico a seção não aparece. Quem comprou o Pro lê que ela
+  foi pedida com a compra (assinaturas-e-leads, item 7); o Repetir fica no que falhou (devolve ao worker o pedido do admin, sem recurso novo). A
   `/usuarios` (proposta `admin-usuarios` v11) mostra a liberação na LISTA: o selo Provisão com a situação da fila
   (`UsuarioResumo.Fila`, `FilaDoUsuarioV1`) e o Liberar/Retirar a provisão no menu ⋯; a retirada abre a confirmação no painel
   do usuário.
@@ -784,6 +857,23 @@ Azure, por skills e fluxos do dev.kit.
   `POST /api/provisao/aplicativos`, `POST /api/provisao/recursos/{id}/remover`, o `DELETE` do recurso, o `ProvedorDoAzure` e o
   `ExecutorDaProvisao` com o App Service e o Static Web App, as regras de cota, custo e segundo fator, e os testes deles. A tela
   removida pode ser recuperada do histórico do Git (o item 12 do controle-remoto-v2).
+
+**Fila pela compra do Pro (assinaturas-e-leads, item 10).** Quem compra o Pro recebe a fila sem o admin liberar nada.
+- **Uma regra diz quem a recebe**: `RegrasDoPeriodoPago.ProCompradoEmVigor`, o Pro comprado que vale agora, com a mesma tolerância
+  das rotas do Pro. O Pro só dado pelo admin não entra (segue com a liberação manual), nem a conta bloqueada ou revogada. A
+  permissão, a compra e a conferência usam essa regra.
+- **Dois caminhos, um pedido** (`IFilasDoPro`): logo depois do pagamento gravado (`Pagamentos.RegistrarEventoAsync`, fora da
+  transação do evento) e a conferência a cada 5 minutos (`ConferenciaDasFilasDoPro`). Os dois chamam `IProvisao.PedirFilaAsync` com
+  `soSemNenhuma`: sob a trava do usuário, só cria quando não há nenhuma fila ativa, mesmo com a cota maior que 1. A que falhou no
+  worker continua ativa (não há laço), e a que o admin removeu de quem ainda tem o Pro em vigor é pedida de novo.
+- **A liberação pela compra é parcial** (`LiberacaoDaProvisao.SoAFila`): `GET /api/provisao/permissao` responde liberada, com a origem
+  `plano` e `aplicativos` vazio; abrem o `GET /recursos`, o `GET /recursos/{id}` e o repetir da FILA. `POST /filas`, `DELETE`,
+  `/remover`, `/cota`, `POST /aplicativos` e o repetir de um aplicativo continuam 403 `provisao-nao-liberada` sem o admin.
+- **O fim do Pro** fecha as rotas pelo plano e a permissão, e a fila fica. Em `/usuarios` o admin a vê ao lado do plano e a remove com
+  a ação de hoje: `PUT /api/usuarios/{id}/recursos/provisao` com `liberado=false` e `removerFila=true` (na tela, Liberar e depois
+  Retirar com a caixa marcada).
+- `Provisao:PlanosQueLiberam` continua liberando TUDO pelo plano da empresa, mas não vale para a empresa individual da compra: o
+  texto do plano dela não vence. Sem tabela nem coluna nova.
 
 **A conversa e os comandos remotos (controle remoto v2, item 5).** O site manda o comando a UMA máquina, e o dev.kit
 responde por HTTPS ([contrato](contrato-remoto-v1.md#4-conversa-e-comandos-remotos-fase-2), seção 4).

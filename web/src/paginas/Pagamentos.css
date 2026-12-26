@@ -2,12 +2,12 @@
 
 
 /* ----- /comprar: os campos e as formas ----- */
-.campos-lado-a-lado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.formulario-de-compra .campos-lado-a-lado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .campos-lado-a-lado label { min-width: 0; }
 .campos-lado-a-lado input { width: 100%; min-width: 0; }
 .formulario-de-compra input[aria-invalid='true'] { border-color: var(--erro); }
 
-.formas-de-pagamento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.formas-de-pagamento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .formas-de-pagamento legend { padding: 0; margin-bottom: 8px; font-size: 0.875rem; font-weight: 600; color: var(--texto); }
 label.forma-de-pagamento {
   position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 12px 38px; min-width: 0;
@@ -20,7 +20,14 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .forma-nome { font-weight: 800; color: var(--texto); }
 .forma-descricao { font-weight: 400; font-size: 0.76rem; line-height: 1.4; color: var(--texto-2); }
 
-/* ----- /comprar: a cobrança (Pix, boleto, cartão) e a situação ao vivo ----- */
+/* O valor, até quando vai o acesso e como renova, antes de pagar. */
+.resumo-da-compra {
+  margin: 0; padding: 13px 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); color: var(--texto-2);
+  font-size: 0.875rem; line-height: 1.6;
+}
+.resumo-da-compra strong { color: var(--texto); }
+
+/* ----- A cobrança (Pix e cartão) e a situação ao vivo: em /comprar e em /renovar ----- */
 .situacao-da-cobranca {
   display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: 10px;
   border: 1px solid var(--alerta-borda); background: var(--alerta-tinta); color: var(--alerta); font-size: 0.9rem; font-weight: 600;
@@ -29,7 +36,7 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 @keyframes pulso-da-cobranca { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulso { animation: none; } }
 
-.pix, .boleto, .cartao-hospedado, .fatura-hospedada { display: flex; flex-direction: column; gap: 14px; }
+.pix, .cartao-hospedado, .fatura-hospedada { display: flex; flex-direction: column; gap: 14px; }
 .pix { align-items: center; }
 .pix-qr {
   width: 220px; height: 220px; max-width: 100%; padding: 10px; border: 1px solid var(--borda); border-radius: 14px; background: #ffffff;
@@ -48,14 +55,13 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
   overflow-wrap: anywhere; word-break: break-all;
 }
 .codigo-da-cobranca .copiar { flex: none; flex-direction: column; align-items: flex-end; }
-.boleto .botao { align-self: flex-start; }
 .cobranca-encerrada { line-height: 1.55; }
 .aviso-do-polling { color: var(--alerta); }
 .acoes-da-cobranca { display: flex; flex-wrap: wrap; gap: 10px; }
 .acoes-da-cobranca .botao { flex: 1 1 auto; text-align: center; }
 
 @media (max-width: 520px) {
-  .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+  .formulario-de-compra .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
   .formas-de-pagamento { grid-template-columns: minmax(0, 1fr); }
   .pix-qr { width: 200px; height: 200px; }
 }
@@ -98,6 +104,14 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .tabela-das-compras .pagamentos-sem-quebra { white-space: nowrap; }
 .tabela-das-compras .nome-e-login small { overflow-wrap: break-word; }
 .situacao-e-acao { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+/* (assinaturas-e-leads, item 8) O que precisa do admin: a compra paga sem ativação, a assinatura parada e a compra sem validade. */
+.pagamentos-alerta { margin: 0; padding: 12px 22px; border-bottom: 1px solid var(--borda); background: var(--marca-tinta); font-size: 0.875rem; line-height: 1.55; }
+.cartao p.pagamentos-alerta { color: var(--texto); }
+.tabela-do-cartao tr.compra-sem-ativacao td:first-child { box-shadow: inset 3px 0 0 var(--marca); }
+.pagamentos-detalhe { color: var(--texto-2); font-size: 0.78rem; overflow-wrap: anywhere; }
+.falta-decidir { margin-top: 2px; font-size: 0.82rem; font-weight: 600; }
+.acoes-da-decisao { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; white-space: nowrap; }
 
 @media (max-width: 900px) {
   .pagamentos-cartoes { grid-template-columns: minmax(0, 1fr); }

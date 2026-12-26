@@ -189,6 +189,7 @@ public sealed class ContaApiTests : IDisposable
         var conta = (await ana.GetFromJsonAsync<ContaV1>("/api/conta"))!;
 
         Assert.Equal(("ana@a.com", "ana@a.com", Papeis.Dev, "Empresa A", false, true, (string?)null), (conta.Login, conta.Email, conta.Papel, conta.Empresa, conta.Individual, conta.AssinaturaAtiva, conta.UrlGerenciarAssinatura));
+        Assert.Null(conta.TesteAte); // o usuário de empresa não está em teste
         Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/conta")).StatusCode);
     }
 

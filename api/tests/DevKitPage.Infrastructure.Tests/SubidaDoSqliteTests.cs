@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -216,7 +215,7 @@ public sealed class SubidaDoSqliteTests
         await using var b = new BaseDeTeste();
         await b.InicializarAsync();
         await EscalarAsync(b, "DROP INDEX \"IX_FalasRemotas_UsuarioId_MaquinaId_Sessao_DitaEmUtc\"; ALTER TABLE \"FalasRemotas\" DROP COLUMN \"Sessao\"; SELECT 0");
-        SqliteConnection.ClearAllPools();
+        BaseDeTeste.LimparPool(b.Conexao);
 
         await InicializarComTetoAsync(b);
 

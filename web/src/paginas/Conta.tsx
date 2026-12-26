@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ConvencaoDaEmpresa, Conta as DadosDaConta } from '../api/tipos';
+import { visaoDaAssinatura } from '../assinatura';
+import { CartaoDaAssinatura, type VoltaDoAsaas } from '../componentes/Assinatura';
 import { EditorDeContexto, ehContexto, ehSugestao, temaDa } from '../componentes/EditorDeContexto';
 import { FilaDoControleRemoto } from '../componentes/FilaDoControleRemoto';
 import { CartaoDoPlano } from '../componentes/Plano';
 import { Topo } from '../componentes/Topo';
-import { planoDaSessao } from '../planos';
+import { NOME_DO_PLANO, planoDaSessao, sessaoComPlano } from '../planos';
 import { papelDa, useSessao } from '../sessao';
 
 /**
@@ -16,40 +18,78 @@ import { papelDa, useSessao } from '../sessao';
  * provisão liberada (controle remoto v2, item 4), a situação da fila do controle remoto no Azure, que o admin pede ao liberar.
  * Os sites e APIs (App Service e Static Web App, item 12) saíram daqui no remote-control-v3 (item 5): o usuário não os cria
  * pelo site — as rotas e o worker ficam, sem acesso pela tela.
+ *
+ * Desde assinaturas-e-leads (item 7), quem comprou vê a Assinatura ao lado dos dados: troca a forma de pagamento, renova o Pix e
+ * cancela aqui. A conta é relida quando a aba volta a ficar visível, para a compra feita em outra aba valer sem outro login.
  */
 export function Conta() {
   const { sessao, sair, entrar } = useSessao();
   const [conta, setConta] = useState<DadosDaConta | null>(null);
   const [erro, setErro] = useState('');
+  // A assinatura própria cancelada por quem está numa empresa: o cartão dela já saiu da tela, e o foco vem para cá.
+  const [encerrada, setEncerrada] = useState('');
+  const daEncerrada = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (encerrada) daEncerrada.current?.focus(); }, [encerrada]);
   const token = sessao!.token;
+  const [parametros, setParametros] = useSearchParams();
+  const [volta] = useState(() => voltaDoAsaas(parametros.get('troca')));
+
+  // A volta da página do cartão é lida uma vez: recarregar a página não a repete.
+  useEffect(() => {
+    if (!parametros.has('troca')) return;
+    const outros = new URLSearchParams(parametros);
+    outros.delete('troca');
+    setParametros(outros, { replace: true });
+  }, [parametros, setParametros]);
+
+  const carregar = useCallback(async () => {
+    const lida = await api.conta(token);
+    setConta(lida);
+    setErro('');
+    return lida;
+  }, [token]);
 
   useEffect(() => {
-    api.conta(token).then(setConta).catch((falha) => {
+    carregar().catch((falha) => {
       if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
       else setErro(falha instanceof Error ? falha.message : 'Falha ao consultar a API.');
     });
-  }, [token, sair]);
+  }, [carregar, sair]);
+
+  /** A releitura com a conta já na tela: sem resposta, fica o que está nela. */
+  const recarregar = useCallback(() => carregar().catch((falha) => {
+    if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
+    return null;
+  }), [carregar, sair]);
+
+  useEffect(() => {
+    const voltou = () => { if (document.visibilityState === 'visible') void recarregar(); };
+    document.addEventListener('visibilitychange', voltou);
+    return () => document.removeEventListener('visibilitychange', voltou);
+  }, [recarregar]);
 
   // (projeto sync) O plano da conta é o atual: se o admin o trocou depois do login, a sessão passa a valer o novo — o menu e
   // os recursos do Pro acompanham sem pedir outro login (a API confere o plano de novo a cada requisição).
   useEffect(() => {
-    if (!sessao || !conta?.plano) return;
-    const recursos = conta.recursos ?? undefined;
-    if (sessao.plano === conta.plano && (!recursos || JSON.stringify(sessao.recursos ?? null) === JSON.stringify(recursos))) return;
-    entrar({ ...sessao, plano: conta.plano, ...(recursos ? { recursos } : {}) });
+    if (!sessao || !conta) return;
+    const nova = sessaoComPlano(sessao, conta);
+    if (nova !== sessao) entrar(nova);
   }, [conta, sessao, entrar]);
 
   const daEmpresa = papelDa(sessao!) !== 'admin';
+  const plano = conta?.plano ?? planoDaSessao(sessao!);
+  const visao = conta && visaoDaAssinatura(conta);
   return (
     <div className="pagina">
       <Topo secao="conta" />
-      <main className="painel conta">
+      <main className={`painel conta${visao ? ' conta-com-assinatura' : ''}`}>
         <header className="cabecalho-da-conta">
           <p className="rotulo-da-pagina">Conta</p>
           <h1 id="titulo-conta">Sua conta</h1>
         </header>
         <section aria-labelledby="titulo-conta" className="cartao dados-da-conta">
           {erro && <p className="erro" role="alert">{erro}</p>}
+          {encerrada && <p ref={daEncerrada} tabIndex={-1} className="aviso sucesso" role="status">{encerrada}</p>}
           {!conta ? (
             !erro && <p className="carregando" role="status">Carregando…</p>
           ) : (
@@ -57,13 +97,16 @@ export function Conta() {
               <dt>Login</dt><dd>{conta.login}</dd>
               <dt>Nome</dt><dd>{conta.nome || '—'}</dd>
               <dt>E-mail</dt><dd>{conta.email || '—'}</dd>
-              <dt>Empresa</dt><dd>{conta.empresa ?? '—'}{conta.individual ? ' (individual)' : ''}</dd>
-              <dt>Assinatura</dt><dd>{conta.empresa ? (conta.assinaturaAtiva ? 'Ativa' : 'Cancelada: a licença não renova mais') : '—'}</dd>
-              <dt>Login no dev.kit</dt><dd>{conta.loginObrigatorio ? 'Obrigatório' : 'Opcional'}</dd>
+              {daEmpresa && <><dt>Plano</dt><dd>{NOME_DO_PLANO[plano]}</dd></>}
+              {!visao && <CamposDaLicenca conta={conta} />}
             </dl>
           )}
         </section>
-        {conta?.urlGerenciarAssinatura && (
+        {visao && (
+          <CartaoDaAssinatura visao={visao} conta={conta} volta={volta} token={token} sair={sair} recarregar={recarregar} aoEncerrar={setEncerrada}
+            aoMudar={(assinatura) => setConta((atual) => atual && { ...atual, assinatura })} />
+        )}
+        {!visao && conta?.urlGerenciarAssinatura && (
           <section aria-labelledby="titulo-assinatura" className="cartao">
             <h2 id="titulo-assinatura">Assinatura</h2>
             <p className="nota-da-secao">Troque o cartão, veja as faturas ou cancele no portal de pagamento.</p>
@@ -72,15 +115,37 @@ export function Conta() {
         )}
         <section aria-labelledby="titulo-baixar" className="cartao">
           <h2 id="titulo-baixar">O dev.kit</h2>
-          <p className="nota-da-secao">Entre no dev.kit com o mesmo login: a licença se renova sozinha enquanto a assinatura estiver ativa.</p>
+          <p className="nota-da-secao">Entre no dev.kit com o mesmo login: a licença se renova sozinha enquanto a assinatura valer.</p>
           <Link className="botao botao-fantasma" to="/">Baixar o dev.kit</Link>
         </section>
+        {/* A fila é do Pro: no Básico a seção não aparece. */}
+        {conta && (!daEmpresa || plano === 'pro') && <FilaDoControleRemoto token={token} sair={sair} comprouOPro={!!conta.proPagoAte} doAdmin={!daEmpresa} />}
         {/* (projeto sync) O plano do usuário; o admin acessa tudo, e o plano não se aplica a ele. */}
-        {daEmpresa && <CartaoDoPlano plano={conta?.plano ?? planoDaSessao(sessao!)} />}
-        {conta && daEmpresa && <MeuContexto token={sessao!.token} temEmpresa={!!conta.empresa} sair={sair} />}
-        <FilaDoControleRemoto token={sessao!.token} sair={sair} />
+        {daEmpresa && <CartaoDoPlano plano={plano} />}
+        {conta && daEmpresa && <MeuContexto token={token} temEmpresa={!!conta.empresa} sair={sair} />}
+        {visao && (
+          <section aria-labelledby="titulo-licenca" className="cartao dados-da-conta secao-da-licenca">
+            <h2 id="titulo-licenca">Empresa e licença</h2>
+            <dl><CamposDaLicenca conta={conta} /></dl>
+          </section>
+        )}
       </main>
     </div>
+  );
+}
+
+/** O `?troca=` com que o Asaas devolve a pessoa da página do cartão; nulo em qualquer outro valor. */
+const voltaDoAsaas = (valor: string | null): VoltaDoAsaas | null =>
+  valor === 'confirmando' || valor === 'cancelada' || valor === 'expirada' ? valor : null;
+
+/** A empresa, a licença e a política de login: junto dos dados ou, com o cartão Assinatura na tela, embaixo dele. */
+function CamposDaLicenca({ conta }: { conta: DadosDaConta }) {
+  return (
+    <>
+      <dt>Empresa</dt><dd>{conta.empresa ?? '—'}{conta.individual ? ' (individual)' : ''}</dd>
+      <dt>Licença do dev.kit</dt><dd>{conta.empresa ? (conta.assinaturaAtiva ? 'Ativa' : 'Não renova mais') : '—'}</dd>
+      <dt>Login no dev.kit</dt><dd>{conta.loginObrigatorio ? 'Obrigatório' : 'Opcional'}</dd>
+    </>
   );
 }
 

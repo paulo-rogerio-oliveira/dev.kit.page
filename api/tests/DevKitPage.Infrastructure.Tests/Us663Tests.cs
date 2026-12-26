@@ -68,7 +68,7 @@ public sealed class Us663Tests : IAsyncLifetime
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            BaseDeTeste.LimparPool($"Data Source={arquivo}");
             try { File.Delete(arquivo); } catch (IOException) { }
         }
     }

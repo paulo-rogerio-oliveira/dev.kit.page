@@ -12,17 +12,31 @@ public sealed class EmailsGuardados : IEnvioDeEmail
 {
     public List<MensagemDeEmail> Mensagens { get; } = [];
 
-    public Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
+    /// <summary>O que o "servidor" responde a cada mensagem; sem ele, tudo sai. Só o que saiu entra em <see cref="Mensagens"/>.</summary>
+    public Func<MensagemDeEmail, ResultadoDoEnvioDeEmail>? Responder { get; set; }
+
+    public Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
-        Mensagens.Add(mensagem);
-        return Task.CompletedTask;
+        var resultado = Responder?.Invoke(mensagem) ?? ResultadoDoEnvioDeEmail.Ok;
+        if (resultado.Enviado)
+        {
+            lock (Mensagens)
+                Mensagens.Add(mensagem);
+        }
+
+        return Task.FromResult(resultado);
     }
 
     /// <summary>O token do último link de definir a senha mandado ao e-mail.</summary>
-    public string TokenPara(string email)
+    public string TokenPara(string email) => Token(email, "/definir-senha?token=");
+
+    /// <summary>O token do último link de baixar o teste mandado ao e-mail.</summary>
+    public string TokenDoDownloadPara(string email) => Token(email, "/baixar?token=");
+
+    private string Token(string email, string marca)
     {
         var texto = Mensagens.Last(m => m.Para == email).Texto;
-        var inicio = texto.IndexOf("token=", StringComparison.Ordinal) + "token=".Length;
+        var inicio = texto.IndexOf(marca, StringComparison.Ordinal) + marca.Length;
         var fim = texto.IndexOfAny([' ', '\n', '\r'], inicio);
         return Uri.UnescapeDataString(texto[inicio..(fim < 0 ? texto.Length : fim)]);
     }
@@ -56,9 +70,13 @@ public sealed class BaseDeTeste : IAsyncDisposable
             ["ConnectionStrings:DevKitPage"] = $"Data Source={_arquivo}",
             ["Seed:AdminPassword"] = "senhaInicial2026",
             ["Telemetria:RetencaoDias"] = "30",
+            // Sem a URL do site o e-mail com link não sai (assinaturas-e-leads, item 1).
+            ["Conta:UrlDoSite"] = "https://site.test",
         };
         foreach (var (chave, valor) in configuracao ?? new())
             valores[chave] = valor;
+
+        Conexao = valores["ConnectionStrings:DevKitPage"]!;
 
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
         var servicos = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(cfg);
@@ -137,10 +155,23 @@ public sealed class BaseDeTeste : IAsyncDisposable
         throw new FileNotFoundException($"api/scripts/sqlserver/{nome} não encontrado.");
     }
 
+    /// <summary>
+    /// Solta o arquivo da base (as conexões guardadas no pool dela). Só o pool DESTA conexão: o ClearAllPools vale para o processo
+    /// inteiro e derruba a conexão em uso de um teste em paralelo.
+    /// </summary>
+    public static void LimparPool(string conexaoComABase)
+    {
+        using var conexao = new SqliteConnection(conexaoComABase);
+        SqliteConnection.ClearPool(conexao);
+    }
+
+    /// <summary>A conexão em uso: a da base própria ou a que o teste passou na configuração.</summary>
+    public string Conexao { get; }
+
     public async ValueTask DisposeAsync()
     {
         await Servicos.DisposeAsync();
-        SqliteConnection.ClearAllPools();
+        LimparPool(Conexao);
         try { File.Delete(_arquivo); } catch (IOException) { }
     }
 }
