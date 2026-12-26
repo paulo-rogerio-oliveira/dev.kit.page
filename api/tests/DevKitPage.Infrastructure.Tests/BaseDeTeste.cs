@@ -76,6 +76,8 @@ public sealed class BaseDeTeste : IAsyncDisposable
         foreach (var (chave, valor) in configuracao ?? new())
             valores[chave] = valor;
 
+        Conexao = valores["ConnectionStrings:DevKitPage"]!;
+
         var cfg = new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
         var servicos = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(cfg);
         servicos.AddSingleton<TimeProvider>(Relogio);
@@ -153,10 +155,23 @@ public sealed class BaseDeTeste : IAsyncDisposable
         throw new FileNotFoundException($"api/scripts/sqlserver/{nome} não encontrado.");
     }
 
+    /// <summary>
+    /// Solta o arquivo da base (as conexões guardadas no pool dela). Só o pool DESTA conexão: o ClearAllPools vale para o processo
+    /// inteiro e derruba a conexão em uso de um teste em paralelo.
+    /// </summary>
+    public static void LimparPool(string conexaoComABase)
+    {
+        using var conexao = new SqliteConnection(conexaoComABase);
+        SqliteConnection.ClearPool(conexao);
+    }
+
+    /// <summary>A conexão em uso: a da base própria ou a que o teste passou na configuração.</summary>
+    public string Conexao { get; }
+
     public async ValueTask DisposeAsync()
     {
         await Servicos.DisposeAsync();
-        SqliteConnection.ClearAllPools();
+        LimparPool(Conexao);
         try { File.Delete(_arquivo); } catch (IOException) { }
     }
 }

@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -121,7 +120,7 @@ public sealed class AssinaturasTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            BaseDeTeste.LimparPool($"Data Source={arquivo}");
             File.Delete(arquivo);
         }
     }

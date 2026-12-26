@@ -315,7 +315,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        SqliteConnection.ClearAllPools();
+        // Só o pool DESTA base: o ClearAllPools vale para o processo inteiro e derrubava a conexão em uso de um teste em paralelo
+        // (ObjectDisposedException em SQLitePCL.sqlite3, um 500 intermitente).
+        using (var conexao = new SqliteConnection($"Data Source={_arquivo}"))
+            SqliteConnection.ClearPool(conexao);
         try { File.Delete(_arquivo); } catch (IOException) { }
         try { if (Directory.Exists(PastaDoDesign)) Directory.Delete(PastaDoDesign, recursive: true); } catch (IOException) { }
         try { if (Directory.Exists(PastaDosArtefatos)) Directory.Delete(PastaDosArtefatos, recursive: true); } catch (IOException) { }
