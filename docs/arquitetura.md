@@ -466,6 +466,8 @@ As rotas ficam sob `/api/empresa`, no `EscopoDaEmpresa` do token, mas abertas ao
   descrição. O filtro (caminho ou descrição, sem caixa) é em memória. `DELETE /api/empresa/repositorios?origem=`
   tira um repositório do catálogo: do gestor, ou de quem o descreveu por último (os outros recebem 403; 404 se não
   existe).
+- O **CI de cada repositório** (a última leitura, o ajuste da equipe e o que vale) fica em `/api/repositorios/ci`, e não sob
+  `/api/empresa`, porque serve também a quem não tem empresa: [ci-dos-repositorios.md](ci-dos-repositorios.md).
 - `GET /api/empresa/convencoes?time=` e `PUT /api/empresa/convencoes` (`ConvencaoV1 {nivel, chave, valor, time}`): as
   convenções da EMPRESA, as do TIME e as do USUÁRIO — hoje o modelo do nome do branch, uma por TIPO DE BRANCH
   (`branch.feature`, `branch.bug`, `branch.hotfix` ou `branch.<tipo do work item>`, chave em minúsculas sem acento; quem

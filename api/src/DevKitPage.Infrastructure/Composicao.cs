@@ -81,6 +81,7 @@ public static class Composicao
         servicos.AddScoped<ICatalogoDaEmpresa, CatalogoDaEmpresa>();
         servicos.AddScoped<IConhecimentoDaEmpresa, ConhecimentoDaEmpresa>();
         servicos.AddScoped<IContextoDaEmpresa, ContextoDaEmpresa>();
+        servicos.AddScoped<ICiDosRepositorios, CiDosRepositorios>();
         // Os relatos dos usuários do dev.kit (US #602).
         servicos.Configure<OpcoesDosRelatos>(configuracao.GetSection(OpcoesDosRelatos.Secao));
         servicos.AddScoped<IRelatos, Relatos>();

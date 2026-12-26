@@ -38,6 +38,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<PacoteDoCatalogo> PacotesDoCatalogo => Set<PacoteDoCatalogo>();
     public DbSet<RepositorioDaEmpresa> RepositoriosDaEmpresa => Set<RepositorioDaEmpresa>();
     public DbSet<ConvencaoDaEmpresa> ConvencoesDaEmpresa => Set<ConvencaoDaEmpresa>();
+    public DbSet<CiDoRepositorio> CiDosRepositorios => Set<CiDoRepositorio>();
     public DbSet<Relato> Relatos => Set<Relato>();
     public DbSet<ProjetoDeDesign> ProjetosDeDesign => Set<ProjetoDeDesign>();
     public DbSet<TelaDeDesign> TelasDeDesign => Set<TelaDeDesign>();
@@ -173,6 +174,18 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.HasIndex(r => new { r.EmpresaId, r.Chave }).IsUnique();
             e.HasOne(r => r.Empresa).WithMany().HasForeignKey(r => r.EmpresaId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Autor).WithMany().HasForeignKey(r => r.AutorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // O CI dos repositórios (funcionamento-workflow, item 3). No Azure SQL vem de api/scripts/sqlserver/CiDosRepositorios.sql.
+        modelBuilder.Entity<CiDoRepositorio>(e =>
+        {
+            e.ToTable("CiDosRepositorios");
+            e.Property(c => c.Espaco).HasMaxLength(40);
+            e.Property(c => c.Chave).HasMaxLength(Contracts.V1.DesignV1.TamanhoMaximoDoRepositorio);
+            e.HasIndex(c => new { c.Espaco, c.Chave }).IsUnique();
+            e.HasOne(c => c.Empresa).WithMany().HasForeignKey(c => c.EmpresaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.LeituraAutor).WithMany().HasForeignKey(c => c.LeituraAutorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(c => c.AjusteAutor).WithMany().HasForeignKey(c => c.AjusteAutorId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ConvencaoDaEmpresa>(e =>

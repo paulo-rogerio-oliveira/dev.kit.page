@@ -350,12 +350,16 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
 
 | Tipo | Formulário (`texto`) | No dev.kit |
 |---|---|---|
-| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
+| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"?, "produtos"?, "modelo"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
 | `design` | `{ "repositorio": nome do catálogo }` | `devcli design --repo`: abre (ou cria) o projeto do repositório, sem gravar nem enviar versão |
 
 - Os repositórios são **nomes do catálogo** (`repositorios[].nome`): o dev.kit só aceita os que conhece e recusa o resto.
 - Tetos: nome e repositório até 200 caracteres; até 20 repositórios; definição até 3000; `nivel` é `usuario`, `time` ou
   `empresa` (vazio é o padrão do `devcli`). Contam no `Remoto:ComandosPorHora`, como a mensagem.
+- **Modelo do projeto (funcionamento-workflow, item 3):** `modelo` é opcional e só no formato `cli` ou `cli:modelo` (como
+  `claude:opus`), até 200 caracteres; outro formato é **400**, antes da fila. Vem dos `agentes` do catálogo da máquina, e quem
+  confere se ela o tem é o dev.kit. Sem o campo, o pedido é o de antes. O site só o manda à API que anuncia
+  `modelo-no-novo-projeto-v1` nos `recursos` do heartbeat (seção 1).
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
 - **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
   `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido

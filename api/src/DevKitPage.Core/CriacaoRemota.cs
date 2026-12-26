@@ -56,6 +56,10 @@ public static class RegrasDaCriacaoRemota
         var nivel = RegrasDoRemoto.Normalizar(projeto.Nivel);
         if (nivel.Length > 0 && !CriacaoRemotaV1.Niveis.Contains(nivel))
             return $"O nível é um de: {string.Join(", ", CriacaoRemotaV1.Niveis)}.";
+        // (funcionamento-workflow, item 3) A mesma forma dos agentes do catálogo da máquina, de onde o site tira a escolha; o "$"
+        // daquela regra aceita uma quebra de linha no fim, que aqui não passa.
+        if (projeto.Modelo is { } modelo && (!RegrasDoCatalogo.AgenteValido(modelo) || modelo.EndsWith('\n')))
+            return $"O modelo do projeto é cli ou cli:modelo (ex.: claude:opus), até {RemotoV1.TamanhoMaximoDoNome} caracteres.";
         // (new-direction, item 10) Os produtos passam pela lista branca do Produto da Rule (Rule 27).
         return EscolhasDosProjetos.ValidarProdutos(projeto.Produtos, CriacaoRemotaV1.MaximoDeProdutos);
     }
