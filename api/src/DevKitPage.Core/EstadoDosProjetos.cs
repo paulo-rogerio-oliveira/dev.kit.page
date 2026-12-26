@@ -12,13 +12,22 @@ public sealed class EstadoDoProjeto
     public long ProjetoId { get; set; }
     public ProjetoCompartilhado? Projeto { get; set; }
 
-    /// <summary>O conteúdo gravado, em JSON (<see cref="EnvioDoEstadoV1"/> sem a versão).</summary>
+    /// <summary>O conteúdo gravado, em JSON (<see cref="EstadoGravado"/>).</summary>
     public string Documento { get; set; } = string.Empty;
 
     public int Versao { get; set; }
     public int AtualizadoPorId { get; set; }
     public DateTime AtualizadoEmUtc { get; set; }
 }
+
+/// <summary>O que identifica um item do plano quando o número dele muda.</summary>
+public sealed record IdentidadeDoItem(int Numero, string Titulo, int WorkItemId);
+
+/// <summary>
+/// O documento do estado: o conteúdo (<see cref="EnvioDoEstadoV1"/> sem a versão) e os itens do plano no momento da gravação. Os números
+/// do conteúdo são os desse plano; <see cref="RegrasDoEstadoDoProjeto.NoPlanoAtual"/> os leva ao plano de agora.
+/// </summary>
+public sealed record EstadoGravado(EnvioDoEstadoV1 Conteudo, IReadOnlyList<IdentidadeDoItem> Plano);
 
 /// <summary>
 /// A máquina que abre os itens do projeto. Uma linha por projeto, separada do estado: assumir a execução não disputa a versão com
@@ -116,7 +125,43 @@ public static partial class RegrasDoEstadoDoProjeto
             itens.Values.OrderBy(i => i.Numero).ToArray());
     }
 
-    /// <summary>O texto tem um caminho de disco: a unidade do Windows, a pasta de rede, o <c>file:</c> ou uma raiz do Linux e do macOS.</summary>
+    /// <summary>
+    /// O conteúdo gravado com os números do plano de agora. O andamento acompanha o item que mudou de número (pelo work item e, sem ele,
+    /// pelo título) e é descartado quando o item não está mais no plano: o número reaproveitado não herda a nota nem os commits de outro.
+    /// </summary>
+    public static EnvioDoEstadoV1 NoPlanoAtual(EstadoGravado gravado, IReadOnlyList<IdentidadeDoItem> plano)
+    {
+        var itens = new Dictionary<int, EstadoDoItemV1>();
+        foreach (var item in gravado.Conteudo.Itens ?? [])
+        {
+            if (gravado.Plano.FirstOrDefault(i => i.Numero == item.Numero) is { } era && NumeroAtual(era, gravado.Plano, plano) is { } numero)
+                itens.TryAdd(numero, item with { Numero = numero });
+        }
+        return gravado.Conteudo with { Itens = itens.Values.OrderBy(i => i.Numero).ToArray() };
+    }
+
+    private static int? NumeroAtual(IdentidadeDoItem era, IReadOnlyList<IdentidadeDoItem> antes, IReadOnlyList<IdentidadeDoItem> agora)
+    {
+        return (era.WorkItemId > 0 ? Correspondente(i => i.WorkItemId == era.WorkItemId) : null)
+            ?? Correspondente(i => string.Equals(i.Titulo.Trim(), era.Titulo.Trim(), StringComparison.OrdinalIgnoreCase) && !TemOutroWorkItem(i));
+
+        // Work item diferente é outro item, mesmo com o título igual. O que o item ainda não tinha pode ter sido criado depois.
+        bool TemOutroWorkItem(IdentidadeDoItem i) => i.WorkItemId > 0 && i.WorkItemId != era.WorkItemId
+            && (era.WorkItemId > 0 || antes.Any(a => a.WorkItemId == i.WorkItemId));
+
+        // Repetido no plano, o work item ou o título só identifica enquanto os números dele forem os mesmos.
+        int? Correspondente(Func<IdentidadeDoItem, bool> igual)
+        {
+            var eram = antes.Where(igual).Select(i => i.Numero).Order().ToArray();
+            var sao = agora.Where(igual).Select(i => i.Numero).Order().ToArray();
+            return eram.Length == 1 && sao.Length == 1 ? sao[0] : eram.SequenceEqual(sao) ? era.Numero : null;
+        }
+    }
+
+    /// <summary>
+    /// O texto tem um caminho de disco: a unidade do Windows (também na forma do Git Bash, <c>/c/</c>), a pasta de rede, o <c>file:</c> ou
+    /// uma raiz do Linux e do macOS.
+    /// </summary>
     public static bool TemCaminhoDeDisco(string? texto) => !string.IsNullOrEmpty(texto) && CaminhoDeDisco().IsMatch(texto);
 
     private static string ValidarBases(IReadOnlyList<BaseDoRepositorioV1> bases)
@@ -251,8 +296,8 @@ public static partial class RegrasDoEstadoDoProjeto
     [GeneratedRegex(@"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\z", RegexOptions.CultureInvariant)]
     private static partial Regex ShaValido();
 
-    /// <summary>A letra antes dos dois-pontos não pode continuar uma palavra: <c>https://</c> não é unidade de disco.</summary>
-    [GeneratedRegex(@"(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\bfile:/|(?<![\w.~:/-])~[\\/]|%(?:USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH)%|\$(?:HOME|\{HOME\}|env:)|(?<![\w.~:/-])/(?:home|Users|root|tmp|var|etc|opt|mnt|usr|srv|private|Volumes)/",
+    /// <summary>A letra antes dos dois-pontos não pode continuar uma palavra: <c>https://</c> não é unidade de disco. A pasta de uma letra só é unidade no começo do caminho.</summary>
+    [GeneratedRegex(@"(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|(?<![\w.~/-])/(?:cygdrive/)?[A-Za-z]/|\bfile:/|(?<![\w.~:/-])~[\\/]|%(?:USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH)%|\$(?:HOME|\{HOME\}|env:)|(?<![\w.~:/-])/(?:home|Users|root|tmp|var|etc|opt|mnt|usr|srv|private|Volumes)/",
         RegexOptions.CultureInvariant)]
     private static partial Regex CaminhoDeDisco();
 

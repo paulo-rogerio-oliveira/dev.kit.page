@@ -27,6 +27,11 @@ public sealed class EstadoDosProjetosTests
     [InlineData("file:///tmp/x")]
     [InlineData("Está em /home/dev/projeto")]
     [InlineData("Está em ~/projeto")]
+    [InlineData("Está em /c/ProjetosGIT/t_403/dev.kit.page")]
+    [InlineData("Pasta:/d/projetos")]
+    [InlineData("cd '/C/Projetos' e rode")]
+    [InlineData("Está em /cygdrive/c/Projetos")]
+    [InlineData("Está em /mnt/c/Projetos")]
     [InlineData(@"Está em %LOCALAPPDATA%\devkit")]
     public void Caminho_de_disco_e_recusado_dizendo_o_campo_sem_repetir_o_texto(string resumo)
     {
@@ -39,6 +44,8 @@ public sealed class EstadoDosProjetosTests
     [InlineData("Nota 92/100 na rota /api/projetos/1/estado, ver https://github.com/acme/portal/pull/7")]
     [InlineData("Alterou src/var/Rotas.cs e docs/etc/leia.md")]
     [InlineData("Opção a: manter; opção b: trocar")]
+    [InlineData("GET /api/v1/c/itens, /api/produtos/{id} e /v1/x/y; ver https://exemplo.com/c/canal")]
+    [InlineData("Alterou src/c/Rotas.cs, ./c/leia.md e/ou s/n")]
     public void Texto_com_barra_que_nao_e_caminho_de_disco_passa(string resumo) => Assert.Empty(RegrasDoEstadoDoProjeto.Validar(Envio(resumo)));
 
     [Fact]
@@ -78,6 +85,32 @@ public sealed class EstadoDosProjetosTests
         Assert.Equal([1, 2], depois.Itens!.Select(i => i.Numero));
         Assert.Equal((92, "Rotas prontas; falta o teste.", true), (depois.Itens![0].Nota, depois.Itens[0].Resumo, depois.Itens[0].TrabalhoNaoEnviado));
         Assert.Equal(Sha, Assert.Single(depois.Itens[0].Commits!).ShaEnviado);
+    }
+
+    /// <summary>O plano antigo e o novo como "número:título:work item"; o esperado, como "número=nota".</summary>
+    [Theory]
+    [InlineData("1:Rotas:0,2:Testes:0", "1:Rotas:0,2:Testes:0", "1=91,2=92")]
+    [InlineData("1:Rotas:0", "1:Telas:0,2:rotas :0", "2=91")] // o item novo entrou antes
+    [InlineData("1:Rotas:0,2:Testes:0", "1:Testes:0,2:Rotas:0", "1=92,2=91")] // trocaram de lugar
+    [InlineData("1:Rotas:0,2:Testes:0", "1:Telas:0,2:Testes:0", "2=92")] // o número foi reaproveitado
+    [InlineData("1:Rotas:0", "1:Rotas:50", "1=91")] // o work item foi criado depois
+    [InlineData("1:Rotas:50", "3:Rotas da API:50", "3=91")] // renomeado e renumerado, com work item
+    [InlineData("1:Rotas:50", "1:Telas:50,2:Rotas:50", "2=91")] // o plano repetiu o work item no número reaproveitado
+    [InlineData("1:Rotas:50", "1:Rotas:60", "")] // outro work item é outro item
+    [InlineData("1:Rotas:0,2:Testes:60", "1:Rotas:60", "1=92")] // o work item vale mais que o título
+    [InlineData("1:Testes:0,2:Testes:0", "1:Testes:0,2:Testes:0,3:Telas:0", "1=91,2=92")] // título repetido, números iguais
+    [InlineData("1:Testes:0,2:Testes:0", "1:Telas:0,2:Testes:0,3:Testes:0", "")] // título repetido, números mudaram
+    public void O_andamento_acompanha_o_item_do_plano_e_nunca_passa_para_outro(string antes, string agora, string esperado)
+    {
+        static IdentidadeDoItem[] Plano(string texto) => texto.Split(',').Select(i => i.Split(':'))
+            .Select(p => new IdentidadeDoItem(int.Parse(p[0]), p[1], int.Parse(p[2]))).ToArray();
+        var plano = Plano(antes);
+        var gravado = new EstadoGravado(new EnvioDoEstadoV1(null, Fase: "fase", Itens: plano.Select(i => new EstadoDoItemV1(i.Numero, Nota: 90 + i.Numero)).ToArray()), plano);
+
+        var atual = RegrasDoEstadoDoProjeto.NoPlanoAtual(gravado, Plano(agora));
+
+        Assert.Equal(esperado, string.Join(',', atual.Itens!.Select(i => $"{i.Numero}={i.Nota}")));
+        Assert.Equal("fase", atual.Fase);
     }
 
     [Fact]

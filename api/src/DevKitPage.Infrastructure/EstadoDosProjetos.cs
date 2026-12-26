@@ -23,9 +23,8 @@ public sealed class EstadoDosProjetos(DevKitPageDb db, TimeProvider relogio) : I
     {
         if (await RecusaAsync<EstadoDoProjetoV1>(escopo, projeto, ct) is { } recusa)
             return recusa;
-        var numeros = (envio.Itens ?? []).Select(i => i.Numero).ToArray();
-        var doPlano = await db.ItensDeProjetoCompartilhado.Where(i => i.ProjetoId == projeto && numeros.Contains(i.Numero)).Select(i => i.Numero).ToListAsync(ct);
-        if (numeros.Except(doPlano).ToArray() is { Length: > 0 } fora)
+        var plano = await PlanoAsync(projeto, ct);
+        if ((envio.Itens ?? []).Select(i => i.Numero).Except(plano.Select(i => i.Numero)).ToArray() is { Length: > 0 } fora)
             return ResultadoVersionado<EstadoDoProjetoV1>.Falhou(FalhaNaGestao.Recusada,
                 $"itens: o plano gravado não tem o item {string.Join(", ", fora)}. Envie o plano antes do estado.");
 
@@ -34,7 +33,7 @@ public sealed class EstadoDosProjetos(DevKitPageDb db, TimeProvider relogio) : I
             return await ConflitoDoEstadoAsync(projeto, ct);
         if (gravado is null)
             db.EstadosDosProjetos.Add(gravado = new EstadoDoProjeto { ProjetoId = projeto });
-        gravado.Documento = JsonSerializer.Serialize(RegrasDoEstadoDoProjeto.Mesclar(Conteudo(gravado), envio));
+        gravado.Documento = JsonSerializer.Serialize(new EstadoGravado(RegrasDoEstadoDoProjeto.Mesclar(Conteudo(gravado, plano), envio), plano));
         gravado.Versao++;
         gravado.AtualizadoPorId = escopo.UsuarioId;
         gravado.AtualizadoEmUtc = relogio.GetUtcNow().UtcDateTime;
@@ -137,7 +136,7 @@ public sealed class EstadoDosProjetos(DevKitPageDb db, TimeProvider relogio) : I
     private async Task<EstadoDoProjetoV1> EstadoAsync(long projeto, CancellationToken ct)
     {
         var gravado = await db.EstadosDosProjetos.AsNoTracking().SingleOrDefaultAsync(e => e.ProjetoId == projeto, ct);
-        var conteudo = gravado is null ? null : Conteudo(gravado);
+        var conteudo = gravado is null ? null : Conteudo(gravado, await PlanoAsync(projeto, ct));
         return new(projeto, gravado?.Versao ?? 0, conteudo?.Bases ?? [], conteudo?.Priorizado ?? false, conteudo?.Fase ?? string.Empty,
             conteudo?.PullRequests ?? [], conteudo?.Itens ?? [], await ExecucaoAsync(projeto, ct),
             gravado is null ? null : DevKitPageDb.Utc(gravado.AtualizadoEmUtc));
@@ -153,6 +152,11 @@ public sealed class EstadoDosProjetos(DevKitPageDb db, TimeProvider relogio) : I
             quem is null ? string.Empty : quem.Nome.Length > 0 ? quem.Nome : quem.Login);
     }
 
-    private static EnvioDoEstadoV1? Conteudo(EstadoDoProjeto gravado)
-        => gravado.Documento.Length == 0 ? null : JsonSerializer.Deserialize<EnvioDoEstadoV1>(gravado.Documento);
+    private async Task<IReadOnlyList<IdentidadeDoItem>> PlanoAsync(long projeto, CancellationToken ct)
+        => await db.ItensDeProjetoCompartilhado.AsNoTracking().Where(i => i.ProjetoId == projeto).OrderBy(i => i.Numero)
+            .Select(i => new IdentidadeDoItem(i.Numero, i.Titulo, i.WorkItemId)).ToListAsync(ct);
+
+    private static EnvioDoEstadoV1? Conteudo(EstadoDoProjeto gravado, IReadOnlyList<IdentidadeDoItem> plano)
+        => gravado.Documento.Length == 0 ? null
+            : RegrasDoEstadoDoProjeto.NoPlanoAtual(JsonSerializer.Deserialize<EstadoGravado>(gravado.Documento)!, plano);
 }

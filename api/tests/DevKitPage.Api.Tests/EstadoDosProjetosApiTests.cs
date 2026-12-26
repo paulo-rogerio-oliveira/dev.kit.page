@@ -191,6 +191,29 @@ public sealed class EstadoDosProjetosApiTests : IDisposable
         Assert.Equal(3, juntos.Count(r => r.StatusCode == HttpStatusCode.Conflict));
     }
 
+    [Fact]
+    public async Task No_plano_renumerado_o_andamento_segue_o_item_e_o_numero_reaproveitado_comeca_sem_nota()
+    {
+        var admin = await _api.AdminAsync();
+        var projeto = await ProjetoAsync(admin);
+        var rota = $"/api/projetos/{projeto.Id}";
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(rota + "/estado", Estado())).StatusCode);
+
+        // O replanejamento pôs "Telas" no número 1 e levou o "Item 1", avaliado com 92, para o 2.
+        var replanejado = EnvioAntigo("Descrição", projeto.Versao).Replace("\"Item 1\"", "\"Telas\"").Replace("\"Item 2\"", "\"Item 1\"");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(rota, Json(replanejado))).StatusCode);
+        var lido = (await admin.GetFromJsonAsync<EstadoDoProjetoV1>(rota + "/estado"))!;
+        var movido = Assert.Single(lido.Itens);
+        Assert.Equal((2, 92, "Rotas prontas.", "feature/dev/projeto-portal-item-1", Sha),
+            (movido.Numero, movido.Nota, movido.Resumo, movido.Branch, Assert.Single(movido.Commits!).ShaEnviado));
+
+        // O item novo grava o andamento dele sem herdar nada, e o campo nulo segue preservando o do item que mudou de número.
+        var gravado = await admin.PutAsJsonAsync(rota + "/estado", new EnvioDoEstadoV1(lido.Versao, Itens: [new(1, "feature/dev/telas"), new(2, Resumo: "Integrado.")]));
+        Assert.Equal(HttpStatusCode.OK, gravado.StatusCode);
+        Assert.Equal([(1, "feature/dev/telas", (int?)null, null), (2, "feature/dev/projeto-portal-item-1", 92, "Integrado.")],
+            (await admin.GetFromJsonAsync<EstadoDoProjetoV1>(rota + "/estado"))!.Itens.Select(i => (i.Numero, i.Branch, i.Nota, i.Resumo)));
+    }
+
     [Theory]
     [InlineData("""{"versao":0,"sessao":"abc"}""", "sessao")]
     [InlineData("""{"versao":0,"itens":[{"numero":1,"log":"saída do build"}]}""", "log")]
@@ -198,6 +221,7 @@ public sealed class EstadoDosProjetosApiTests : IDisposable
     [InlineData("""{"versao":0,"bases":[{"repositorio":"r","branch":"main","sha":"x","pasta":"d"}]}""", "pasta")]
     [InlineData("""{"versao":0,"itens":[{"numero":1,"resumo":"Está em C:\\Projetos\\t_403"}]}""", "caminho de disco")]
     [InlineData("""{"versao":0,"itens":[{"numero":1,"branch":"/home/dev/portal"}]}""", "caminho de disco")]
+    [InlineData("""{"versao":0,"itens":[{"numero":1,"resumo":"Está em /c/ProjetosGIT/t_403"}]}""", "caminho de disco")]
     [InlineData("""{"versao":0,"itens":[{"numero":1,"resumo":"Sessão 2656ba0475b1482b8a02c50c8f41592b"}]}""", "id de sessão")]
     [InlineData("""{"versao":0,"itens":[{"numero":1,"resumo":"token ghp_abcdefghijklmnopqrstuvwxyz0123456789"}]}""", "senha, token ou chave")]
     public async Task O_que_e_so_da_maquina_e_recusado_e_nada_e_gravado(string corpo, string motivo)

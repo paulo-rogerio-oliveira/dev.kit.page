@@ -11,7 +11,8 @@ public sealed record CommitsDoItemV1(string Repositorio, string? ShaEnviado = nu
 
 /// <summary>
 /// O andamento de um item do plano, pelo número dele. Só o que vale em outra máquina: sem caminho de disco, id de sessão, log,
-/// conversa nem credencial. No envio, o campo nulo preserva o gravado.
+/// conversa nem credencial. No envio, o campo nulo preserva o gravado. Replanejado o projeto, o andamento acompanha o item que mudou de
+/// número e sai com o que deixou o plano.
 /// </summary>
 /// <param name="Nota">A última nota do avaliador, de 0 a 100.</param>
 /// <param name="TrabalhoNaoEnviado">A máquina tem commit ou alteração do item que não está no servidor.</param>

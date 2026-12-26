@@ -36,12 +36,16 @@ plano Pro, como os projetos: 401 sem login, 403 com `codigo` `plano-basico` no B
 - **Versão própria.** Não é a do plano: gravar o estado não invalida quem está editando o plano, e o contrário também não. Envie a versão
   lida (0 na primeira vez); outra versão é 409, com o gravado em `atual`.
 - **O que não veio fica.** Campo nulo ou ausente e item fora da lista preservam o gravado. A lista enviada substitui a gravada, e a vazia
-  remove. Uma nota gravada só muda para outra nota.
-- **Item do plano.** O item do estado precisa existir no plano já enviado (400 se não existir).
+  remove. Uma nota gravada só muda para outra nota, ou sai com o item (abaixo).
+- **Item do plano.** O item do estado precisa existir no plano já enviado (400 se não existir). Os números são os do plano gravado: depois de
+  replanejar, envie o plano e só então o estado.
+- **Plano renumerado.** O andamento acompanha o item que mudou de número, pelo work item e, sem ele, pelo título. O item que saiu do plano,
+  ou que mudou de título sem ter work item, perde o andamento (branch, commits, nota, resumo): o número reaproveitado nunca mostra a nota de
+  outro. Depois de renomear um item sem work item, envie o andamento dele de novo. Títulos repetidos só valem enquanto os números não mudam.
 - **Situação da PR:** `criada`, `conflito`, `ajustando`, `mesclada` ou `fechada`. **Fase:** o nome é do dev.kit, em minúsculas, dígitos e
   hífen; vazia é fora do encerramento.
 - **O que não sai da máquina é recusado.** O corpo é fechado: campo fora do contrato (sessão, log, conversa, pasta) é 400, e não é ignorado.
-  Nos textos, caminho de disco, id de sessão (um GUID) e credencial também são 400. A mensagem diz o campo e não repete o texto.
+  Nos textos, caminho de disco (`C:\`, `/c/`, `/home/`, `\\servidor\`), id de sessão (um GUID) e credencial também são 400. A mensagem diz o campo e não repete o texto.
 
 | Campo | Limite |
 |---|---|
