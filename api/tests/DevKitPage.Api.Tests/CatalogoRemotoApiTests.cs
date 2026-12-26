@@ -156,6 +156,34 @@ public sealed class CatalogoRemotoApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)))).StatusCode);
     }
 
+    /// <summary>
+    /// (funcionamento-workflow, item 7) A máquina diz o que sabe executar, e o site lê: é assim que ele não pede o modelo ao dev.kit
+    /// que o ignoraria. O dev.kit de hoje, sem o campo, segue aceito e volta sem ele; o recurso que a API não conhece também passa.
+    /// </summary>
+    [Fact]
+    public async Task Os_recursos_da_maquina_vao_e_voltam_o_dev_kit_antigo_segue_sem_eles_e_o_nome_invalido_e_recusado()
+    {
+        var ana = await DevAsync("ana");
+        (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat())).EnsureSuccessStatusCode();
+        async Task<CatalogoRemotoV1> LerAsync() => (await ana.GetFromJsonAsync<CatalogoDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/catalogo"))!.Catalogo;
+
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo() with { Agentes = ["claude:opus"] })).EnsureSuccessStatusCode();
+        Assert.Null((await LerAsync()).Recursos);
+
+        string[] recursos = [CriacaoRemotaV1.RecursoModelo, "capacidade-futura-v1"];
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(1)) with { Recursos = recursos })).EnsureSuccessStatusCode();
+        Assert.Equal(recursos, (await LerAsync()).Recursos);
+
+        foreach (var errado in new[] { "", "com espaço", "<script>", new string('a', RemotoV1.TamanhoMaximoDoId + 1) })
+        {
+            var recusa = await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Recursos = [errado] });
+            Assert.Equal((errado, HttpStatusCode.BadRequest), (errado, recusa.StatusCode));
+        }
+        var cheia = Enumerable.Range(0, RemotoV1.MaximoNoCatalogo + 1).Select(i => $"r-{i}").ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Recursos = cheia })).StatusCode);
+        Assert.Equal(recursos, (await LerAsync()).Recursos);
+    }
+
     [Fact]
     public async Task O_fluxo_leva_id_parametros_e_agente_padrao_e_as_listas_de_agentes_membros_e_a_miniatura_voltam()
     {

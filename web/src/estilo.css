@@ -691,6 +691,7 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .ci-ao-encerrar strong { font-weight: 700; overflow-wrap: anywhere; }
 /* (funcionamento-workflow, item 7) O catálogo com o CI: o selo, a data e as ações numa linha só, e quem cede é a descrição. */
 .tabela-do-ci td { vertical-align: top; }
+.ci-ao-encerrar { min-width: 136px; }
 .tabela-do-ci .codigo { align-self: flex-start; }
 .tabela-do-ci .insignia, .tabela-do-ci td:nth-child(3) small { white-space: nowrap; }
 .tabela-do-ci .acoes { flex-wrap: nowrap; }

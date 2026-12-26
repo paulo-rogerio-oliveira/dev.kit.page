@@ -966,12 +966,13 @@ describe('Board remoto', () => {
     }, 15_000);
 
     /** (funcionamento-workflow, item 7) A API que aceita o modelo, a máquina com os agentes dados e o formulário aberto e preenchido. */
-    async function novoProjeto(agentes: string[] | undefined, recursos: string[] | null = ['ciclo-humano-item-v1', 'modelo-no-novo-projeto-v1']) {
+    async function novoProjeto(agentes: string[] | undefined, recursos: string[] | null = ['ciclo-humano-item-v1', 'modelo-no-novo-projeto-v1'],
+      daMaquina: string[] | undefined = ['modelo-no-novo-projeto-v1']) {
       responder();
       const enviados = comFila(() => ({ estado: 'concluido', texto: "Projeto 'Fiscal' criado (fiscal)." }));
       servidor.use(http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => {
         const base = catalogo();
-        return HttpResponse.json({ ...base, catalogo: { ...base.catalogo, ...(agentes ? { agentes } : {}) } });
+        return HttpResponse.json({ ...base, catalogo: { ...base.catalogo, ...(agentes ? { agentes } : {}), ...(daMaquina?.length ? { recursos: daMaquina } : {}) } });
       }));
       if (recursos) servidor.use(http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ recursos })));
       renderizar('/board', tokenDoDev());
@@ -1008,6 +1009,16 @@ describe('Board remoto', () => {
       'a máquina que %s cria como antes, com o aviso de que o modelo será escolhido no dev.kit', async (_, agentes) => {
         const { enviados, dialogo, criar } = await novoProjeto(agentes);
         expect(await dialogo.findByText('Esta máquina não enviou modelos: o modelo do projeto será escolhido no dev.kit.')).toBeInTheDocument();
+        expect(dialogo.queryByLabelText('Modelo do projeto')).not.toBeInTheDocument();
+        await waitFor(() => expect(criar).toBeEnabled());
+        await userEvent.click(criar);
+        expect(JSON.parse(unico(enviados).texto)).toEqual(semModelo);
+      }, 15_000);
+
+    it.each([['não manda recursos', []], ['manda outros recursos', ['capacidade-futura-v1']]])(
+      'a máquina que envia modelos mas não conhece o campo (%s) tem o formulário de antes, com o aviso, e o pedido vai sem o modelo', async (_, daMaquina) => {
+        const { enviados, dialogo, criar } = await novoProjeto(['claude:opus', 'codex:gpt-6.1-sol'], undefined, daMaquina);
+        expect(await dialogo.findByText('O dev.kit desta máquina ainda não recebe o modelo pelo site: o modelo do projeto será escolhido no dev.kit.')).toBeInTheDocument();
         expect(dialogo.queryByLabelText('Modelo do projeto')).not.toBeInTheDocument();
         await waitFor(() => expect(criar).toBeEnabled());
         await userEvent.click(criar);

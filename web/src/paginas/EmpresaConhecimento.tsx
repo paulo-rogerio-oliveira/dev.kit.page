@@ -55,6 +55,7 @@ export function EmpresaConhecimento() {
   // (funcionamento-workflow, item 7) O CI de cada repositório, só leitura; nulo na API sem ele: a aba fica como antes.
   const [cis, setCis] = useState<CiDoRepositorio[] | null>(null);
   const [falhaDoCi, setFalhaDoCi] = useState('');
+  const [lendoCi, setLendoCi] = useState(true);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
 
@@ -68,14 +69,7 @@ export function EmpresaConhecimento() {
 
   const carregar = useCallback(async () => {
     try {
-      // A falha do CI não derruba o catálogo: vira aviso na aba, e o CI lido antes sai, para não passar por atual.
-      const lerCi = api.ciDosRepositorios(token).then(lista => ({ lista, falha: '' }), (falha: unknown) => {
-        if (falha instanceof ErroDaApi && falha.status === 401) throw falha;
-        return { lista: null, falha: mensagemDaFalha(falha) };
-      });
-      const [repos, convs, ci] = await Promise.all([api.repositoriosDaEmpresa(token), api.convencoesDaEmpresa(token), lerCi]);
-      setCis(ci.lista);
-      setFalhaDoCi(ci.falha);
+      const [repos, convs] = await Promise.all([api.repositoriosDaEmpresa(token), api.convencoesDaEmpresa(token)]);
       setRepositorios(repos);
       setConvencoes(convs);
     } catch (falha) {
@@ -83,9 +77,24 @@ export function EmpresaConhecimento() {
     }
   }, [token, tratar]);
 
+  /** O CI vem à parte: lento, não segura o catálogo nem as convenções; com falha, vira aviso na aba, e o catálogo segue. */
+  const lerCi = useCallback(async () => {
+    setLendoCi(true);
+    setFalhaDoCi('');
+    try {
+      setCis(await api.ciDosRepositorios(token));
+    } catch (falha) {
+      if (falha instanceof ErroDaApi && falha.status === 401) tratar(falha);
+      else setFalhaDoCi(mensagemDaFalha(falha));
+    } finally {
+      setLendoCi(false);
+    }
+  }, [token, tratar]);
+
   useEffect(() => {
     void carregar();
-  }, [carregar]);
+    void lerCi();
+  }, [carregar, lerCi]);
 
   /** Roda uma escrita: limpa as mensagens, grava, avisa e recarrega. */
   async function escrever(acao: () => Promise<unknown>, mensagem: string) {
@@ -109,7 +118,7 @@ export function EmpresaConhecimento() {
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="aviso" role="status">{aviso}</p>}
         <Abas rotulo="Conhecimento da empresa" abas={ABAS} ativa={aba} aoMudar={(id) => { setAviso(''); setErro(''); const q = new URLSearchParams(busca); q.set('aba', id); setBusca(q); }} prefixo="conhecimento">
-          {aba === 'repositorios' && <AbaRepositorios repositorios={repositorios} cis={cis} falhaDoCi={falhaDoCi} reler={carregar} ehGestor={ehGestor} token={token} escrever={escrever} />}
+          {aba === 'repositorios' && <AbaRepositorios repositorios={repositorios} cis={cis} falhaDoCi={falhaDoCi} lendoCi={lendoCi} lerCi={lerCi} ehGestor={ehGestor} token={token} escrever={escrever} />}
           {aba === 'convencoes' && <AbaConvencoes convencoes={convencoes} ehGestor={ehGestor} token={token} escrever={escrever} />}
           {aba === 'contexto' && <AbaContexto convencoes={convencoes} ehGestor={ehGestor} token={token} escrever={escrever} tratar={tratar} />}
           {aba === 'design' && <DesignCompartilhado token={token} comEmpresa={Boolean(sessao!.empresa)} tratar={tratar} />}
@@ -140,8 +149,8 @@ function NotaDoCi({ ci }: { ci: CiDoRepositorio | undefined }) {
  * O catálogo de repositórios: a lista com o autor e a data, e o formulário que grava (ou corrige) uma descrição. Com o CI
  * servido pela API, a coluna "CI ao encerrar" entra, e a descrição e a data vão para baixo do caminho e do autor.
  */
-function AbaRepositorios({ repositorios, cis, falhaDoCi, reler, ehGestor, token, escrever }: {
-  repositorios: RepositorioDaEmpresa[] | null; cis: CiDoRepositorio[] | null; falhaDoCi: string; reler: () => Promise<void>;
+function AbaRepositorios({ repositorios, cis, falhaDoCi, lendoCi, lerCi, ehGestor, token, escrever }: {
+  repositorios: RepositorioDaEmpresa[] | null; cis: CiDoRepositorio[] | null; falhaDoCi: string; lendoCi: boolean; lerCi: () => Promise<void>;
   ehGestor: boolean; token: string; escrever: Escrever;
 }) {
   const [origem, setOrigem] = useState('');
@@ -168,9 +177,10 @@ function AbaRepositorios({ repositorios, cis, falhaDoCi, reler, ehGestor, token,
         {falhaDoCi && (
           <p className="erro" role="alert">
             Não foi possível consultar o CI dos repositórios. {falhaDoCi}{' '}
-            <button className="botao botao-fantasma botao-pequeno" type="button" onClick={() => void reler()}>Tentar novamente</button>
+            <button className="botao botao-fantasma botao-pequeno" type="button" onClick={() => void lerCi()}>Tentar novamente</button>
           </p>
         )}
+        {lendoCi && !!repositorios?.length && <p className="carregando" role="status">Consultando o CI dos repositórios…</p>}
         {!repositorios ? (
           <p className="carregando" role="status">Carregando…</p>
         ) : repositorios.length === 0 ? (

@@ -74,6 +74,23 @@ describe('CI ao encerrar em Repositórios (funcionamento-workflow, item 7)', () 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('o CI lento não segura o catálogo nem as convenções; quando chega, a coluna entra', async () => {
+    let liberar = () => {};
+    const espera = new Promise<void>((r) => { liberar = r; });
+    servir();
+    servidor.use(http.get(`${API}/api/repositorios/ci`, async () => { await espera; return HttpResponse.json(cis); }));
+    renderizar('/empresa/conhecimento', tokenDoGestor());
+    expect(await screen.findByText('https://github.com/acme/portal-web')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Consultando o CI dos repositórios…');
+    expect(screen.queryByRole('columnheader', { name: 'CI ao encerrar' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Convenções' }));
+    expect(await screen.findByText('feature/{equipe}/{id}')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Repositórios' }));
+    liberar();
+    expect(await screen.findByRole('columnheader', { name: 'CI ao encerrar' })).toBeInTheDocument();
+    expect(screen.queryByText('Consultando o CI dos repositórios…')).not.toBeInTheDocument();
+  });
+
   it('a falha do CI é dita sem derrubar o catálogo, e tentar novamente traz a coluna', async () => {
     let falhar = true;
     servir();

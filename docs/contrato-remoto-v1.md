@@ -361,8 +361,9 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
   confere se ela o tem é o dev.kit. Sem o campo, o pedido é o de antes. O site só o manda à API que anuncia
   `modelo-no-novo-projeto-v1` em `GET /api/projetos/recursos` (o dev.kit lê o mesmo sinal no heartbeat, seção 1), e então
   exige a escolha entre os `cli:modelo` dos `agentes`: só o `cli`, sem o modelo, é escolha pendente no dev.kit e não é
-  oferecido. Máquina que não enviou nenhum: o formulário vai sem o campo e avisa que o modelo será escolhido no dev.kit. O
-  dev.kit que envia os `agentes` mas é anterior ao campo o ignora: cria o rascunho sem modelo, e a resposta diz o que falta.
+  oferecido. A máquina também precisa dizer que aplica o modelo, com o mesmo nome em `recursos` do catálogo dela (5.2): o
+  dev.kit anterior ao campo envia os `agentes` e o ignoraria. Sem esse sinal, ou sem nenhum modelo, o formulário vai sem o
+  campo e avisa que o modelo será escolhido no dev.kit.
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
 - **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
   `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido
@@ -396,6 +397,7 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
 | `ComandoNovoV1` e `MensagemDaFilaV1` | `fluxo` (id), `agente` (`cli` ou `cli:modelo`), `parametros` (`{ NOME: valor }`) | O fluxo escolhido no `/` do chat, com o chip de modelo e os de parâmetro. Só na `mensagem`; `agente` e `parametros` só com `fluxo`. O texto continua com o contexto escrito (`Modelo: …`, `Parâmetro NOME: …`). O dev.kit monta `devcli processo-iniciar --fluxo <id> --param NOME=valor --agente cli:modelo`, validado pelo próprio `processo-iniciar` (simulação). A mensagem sem fluxo sai sem esses campos. |
 | `CatalogoRemotoV1.fluxos[]` | `id`, `parametros` (`nome`, `rotulo`, `tipo` = `texto`/`lista`/`sim-nao`, `opcoes`, `usuario`, `obrigatorio`, `padrao`), `agentePadrao` | O que os chips do fluxo pedem. |
 | `CatalogoRemotoV1` | `agentes`, `membros` | Os `cli:modelo` da máquina e os membros do time (o parâmetro de usuário). Até 200 cada. |
+| `CatalogoRemotoV1` | `recursos` | (funcionamento-workflow, item 7) O que o dev.kit da máquina sabe executar nos pedidos do site, pelos nomes das capacidades da API: `modelo-no-novo-projeto-v1` diz que ele aplica o `modelo` do Novo projeto. Ausente é o dev.kit antigo. Letras, dígitos e hífen; até 200 entradas; nome desconhecido é aceito. |
 | `DesignNoCatalogoV1` | `miniatura` | O link da última versão enviada (`/api/design/...`): a miniatura do card de Design do painel. |
 | `FalaDoDevKitV1` / `FalaRemotaV1` | `anexos` (`titulo`, `url`?, `aviso`?) | As imagens da fala: o dev.kit traduz o `[GITKIT:DESIGN]`/`[GITKIT:IMAGEM]` no link estável da versão ANTES de sanitizar. Sem link (o teto do plano, o envio pendente), vai o `aviso`. Até 10. O site mostra a miniatura e abre o modal. |
 | `DecisaoPendenteV1` | `dispensada` | O card fechado no site. |

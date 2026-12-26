@@ -90,7 +90,7 @@ async function capturarEstados(pasta, so) {
 async function capturarNoDesign(branch) {
   const clone = resolve(aqui, '../..');
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: clone, encoding: 'utf8', windowsHide: true }).trim();
-  const alturas = { 'empresa-conhecimento': [960, 1500], 'projeto-ci': [1240, 1900], 'board-novo-projeto': [900, 1000] };
+  const alturas = { 'empresa-conhecimento': [960, 1980], 'projeto-ci': [1240, 1900], 'board-novo-projeto': [900, 1000] };
   for (const tela of Object.keys(telas)) for (const { largura, tema } of variacoes) {
     const altura = alturas[tela][largura === 390 ? 1 : 0];
     const alvo = `tela=${tela}&estado=com-dados`;

@@ -251,10 +251,12 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
   // (new-direction, item 10) Os produtos das Rules da máquina: as Rules dos marcados entram na execução dos itens.
   const produtos = catalogo?.produtos ?? [];
   const [produtosMarcados, setProdutosMarcados] = useState<string[]>([]);
-  // O modelo começa vazio e é exigido quando dá para escolher: a API o aceita, e a máquina enviou os dela.
+  // O modelo começa vazio e é exigido quando dá para escolher: a API o aceita, e a máquina enviou os dela e diz que o aplica. O
+  // dev.kit anterior ao campo também envia os agentes, mas ignoraria a escolha: para ele o formulário é o de antes, com o aviso.
   const suporte = useModeloNoNovoProjeto();
   const modelos = modelosDoCatalogo(catalogo);
-  const comModelo = suporte.estado === 'sim' && modelos.length > 0;
+  const aplicaModelo = !!catalogo?.recursos?.includes(recursoDoModelo);
+  const comModelo = suporte.estado === 'sim' && aplicaModelo && modelos.length > 0;
   const [marcado, setMarcado] = useState('');
   const modelo = modelos.some(m => m.valor === marcado) ? marcado : '';
   const pronto = nome.trim().length > 0 && escolhidos.length > 0 && suporte.estado !== 'conferindo' && (!comModelo || modelo !== '');
@@ -293,7 +295,8 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
         </label>
         <span className="br-dica" id="br-modelo-dica">Usado em todos os itens e na finalização.</span>
       </div>}
-      {suporte.estado === 'sim' && !comModelo && <p className="br-aviso-do-modelo" role="status">Esta máquina não enviou modelos: o modelo do projeto será escolhido no dev.kit.</p>}
+      {suporte.estado === 'sim' && !comModelo && <p className="br-aviso-do-modelo" role="status">
+        {aplicaModelo ? 'Esta máquina não enviou modelos' : 'O dev.kit desta máquina ainda não recebe o modelo pelo site'}: o modelo do projeto será escolhido no dev.kit.</p>}
       {suporte.estado === 'falhou' && <p className="br-aviso-do-modelo" role="alert">Não foi possível conferir os modelos. Sem a escolha, o modelo do projeto será escolhido no dev.kit.{' '}
         <button type="button" className="br-btn" onClick={suporte.conferir}>Tentar novamente</button></p>}
       <fieldset>

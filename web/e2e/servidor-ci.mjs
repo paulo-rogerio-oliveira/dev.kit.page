@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 export const telas = { 'empresa-conhecimento': '/empresa/conhecimento', 'projeto-ci': '/projetos?projeto=31&nivel=usuario', 'board-novo-projeto': '/board' };
-export const estados = ['com-dados', 'vazio', 'carregando', 'erro', 'sem-leitura', 'maquina-antiga', 'api-anterior'];
+export const estados = ['com-dados', 'vazio', 'carregando', 'erro', 'sem-leitura', 'maquina-antiga', 'maquina-sem-modelos', 'api-anterior'];
 
 const agora = () => new Date().toISOString();
 const lidaEm = '2026-12-25T19:40:00Z';
@@ -55,7 +55,7 @@ const FALHA = [{ title: 'Falha', detail: 'O serviço está fora do ar. Tente de 
 function responder(tela, estado, caminho) {
   const [aqui, carregando, erro, anterior] = [t => tela === t, estado === 'carregando', estado === 'erro', estado === 'api-anterior'];
   const naoTem = [{ title: 'Not Found' }, 404];
-  if (caminho === '/api/repositorios/ci') return anterior ? naoTem : erro ? FALHA : carregando ? PARADO : ['sem-leitura', 'maquina-antiga'].includes(estado) ? [] : cis;
+  if (caminho === '/api/repositorios/ci') return anterior ? naoTem : erro ? FALHA : carregando ? PARADO : ['sem-leitura', 'maquina-antiga', 'maquina-sem-modelos'].includes(estado) ? [] : cis;
   if (caminho === '/api/empresa/repositorios') return estado === 'vazio' ? [] : catalogo.slice(0, 4);
   if (caminho === '/api/projetos/recursos') return anterior ? naoTem : erro ? FALHA : carregando ? PARADO : { recursos: ['ciclo-humano-item-v1', 'modelo-no-novo-projeto-v1'] };
   if (caminho === '/api/projetos/resumos') return [resumo(estado)];
@@ -67,7 +67,9 @@ function responder(tela, estado, caminho) {
   if (caminho.endsWith('/catalogo')) return { maquinaId: 'pc-da-ana', recebidoEm: lidaEm, catalogo: { contrato: 1, maquinaId: 'pc-da-ana', geradoEm: lidaEm, comandoId: null,
     workItems: [], fluxos: [], projetos: [], designs: [], membros: [], repositorios: catalogo.map(r => ({ nome: r.origem.replace('https://', '') })),
     produtos: [{ nome: 'Portal', rules: 4 }],
-    ...(estado === 'maquina-antiga' ? {} : { agentes: ['claude', 'claude:opus', 'claude:sonnet', 'codex', 'codex:gpt-6.1-sol'] }) } };
+    // A antiga envia os modelos e não conhece o campo; a outra o conhece e não enviou nenhum.
+    ...(estado === 'maquina-antiga' ? {} : { recursos: ['modelo-no-novo-projeto-v1'] }),
+    ...(estado === 'maquina-sem-modelos' ? {} : { agentes: ['claude', 'claude:opus', 'claude:sonnet', 'codex', 'codex:gpt-6.1-sol'] }) } };
   if (caminho.endsWith('/conversa')) return { comandos: [], respostas: [], falas: [], ultimoEvento: 0 };
   if (caminho.endsWith('/push')) return { disponivel: false, chavePublica: null };
   return [];
