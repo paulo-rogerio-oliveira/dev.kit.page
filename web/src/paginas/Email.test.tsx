@@ -45,6 +45,21 @@ describe('Admin > E-mail (assinaturas-e-leads, item 8)', { timeout: 30_000 }, ()
     expect(document.body).not.toHaveTextContent('SEGREDO_DE_TESTE');
   });
 
+  it('o usuário sem senha e o remetente padrão aparecem como falta, no lugar que já existe', async () => {
+    const faltas = [
+      'Email:Senha não configurada (a app setting Email__Senha): há um usuário sem a senha dele.',
+      'Email:Remetente não configurado (a app setting Email__Remetente): informe um endereço que o servidor SMTP aceite.',
+    ];
+    responder(estadoDoEmail({ configuracao: { pronta: false, servidor: true, credenciais: false, remetente: false, site: true, faltas } }));
+    renderizar('/email', tokenValido());
+
+    expect(await cartao('Configuração').findByText('Não envia')).toBeInTheDocument();
+    const lista = within(cartao('Configuração').getByRole('list', { name: 'O que falta para enviar' }));
+    expect(lista.getAllByRole('listitem').map((item) => item.textContent)).toEqual(faltas);
+    expect(cartao('Configuração').getByText('não configurados')).toHaveClass('insignia-aviso');
+    expect(cartao('Configuração').getByText('não configurado')).toHaveClass('insignia-aviso');
+  });
+
   it('o e-mail de teste que falha mostra o motivo', async () => {
     const motivo = 'O servidor SMTP recusou o usuário ou a senha, ou exige conexão segura (535).';
     const teste = envioDeEmail({ id: 10, tipo: 'teste', para: 'admin@example.com', situacao: 'falhou', erro: motivo, enviadoEm: null });

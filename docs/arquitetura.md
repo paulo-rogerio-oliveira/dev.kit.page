@@ -435,6 +435,8 @@ nenhuma consulta a mais. A taxa de correção sem cobrança é nula. Na web, os 
   invalida os anteriores só quando SAI. A troca atômica da `Reserva` (5 min) decide quem envia: a API que cai no meio não
   perde o envio, duas instâncias não o repetem, e o enviado não volta à fila. Sobra um caso, próprio do SMTP: se o servidor
   aceitar e a conexão ou o processo morrer antes da resposta, a pessoa recebe um segundo e-mail, com o link que vale.
+  A entrega (`EnvioDeEmail`, MailKit) é por TLS direto ou STARTTLS (`RegrasDoEmail.Seguranca`) e só aceita certificado válido; a
+  configuração incompleta (`RegrasDoEmail.FaltasDoSmtp`) é acusada antes de conectar e segura a fila sem gastar tentativa.
   O admin vê o que está configurado (nunca os valores), os envios e as falhas em `GET /api/admin/email`, testa em
   `POST /api/admin/email/teste` e reenvia em `POST /api/admin/email/envios/{id}/reenviar`; no site, é a página
   **E-mail** (`/email`, só do admin). Um tipo novo entra em

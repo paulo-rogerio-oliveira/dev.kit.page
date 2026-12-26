@@ -219,6 +219,32 @@ public sealed class EnviosDeEmailTests : IAsyncLifetime
         Assert.Equal(Ana, Assert.Single(com.Emails.Mensagens).Para);
     }
 
+    /// <summary>O remetente padrão e o usuário sem senha também seguram a fila, sem gastar as tentativas.</summary>
+    [Theory]
+    [InlineData("Email:Remetente", OpcoesDeEmail.RemetentePadrao)]
+    [InlineData("Email:Usuario", "conta-sem-senha")]
+    public async Task Com_o_smtp_incompleto_o_envio_espera_sem_gastar_tentativa(string chave, string valor)
+    {
+        _base.Emails.Responder = _ => Fora;
+        await CadastrarAsync(_base);
+        _base.Relogio.Agora += TimeSpan.FromHours(1);
+        await using (var incompleta = new BaseDeTeste(new()
+        {
+            ["Email:Host"] = "smtp.test",
+            [chave] = valor,
+            ["ConnectionStrings:DevKitPage"] = _base.Conexao,
+        }))
+        {
+            incompleta.Relogio.Agora = _base.Relogio.Agora;
+            Assert.Equal(0, await VoltaAsync(incompleta));
+            Assert.Empty(incompleta.Emails.Mensagens);
+        }
+
+        Assert.Equal(1, (await EnviosAsync(_base)).Single().Tentativas);
+        _base.Emails.Responder = null;
+        Assert.Equal(1, await VoltaAsync(_base));
+    }
+
     [Fact]
     public async Task Sem_a_url_do_site_o_email_com_link_relativo_nao_sai()
     {
