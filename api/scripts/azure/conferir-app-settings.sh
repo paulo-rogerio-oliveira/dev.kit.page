@@ -209,6 +209,15 @@ for nome in Push__ChavePublica Push__ChavePrivada Push__Assunto; do
   tem "$nome" || aviso "$nome" "sem as três Push__*, o board não oferece o aviso (GET /api/remoto/push com disponivel: false)"
 done
 tem Email__Host || aviso Email__Host "sem ele nenhum e-mail sai (o link da senha, o da compra) e o /health fica Degraded (check email)"
+# O remetente e o login do SMTP (RegrasDoEmail.FaltasDoSmtp): sem o remetente próprio, ou com o usuário sem a senha, a API não envia.
+case "$(minusculo "$(valor Email__Remetente)")" in
+  "") aviso Email__Remetente "sem ele nenhum e-mail sai e o /health fica Degraded (check email): use um endereço que o servidor SMTP aceite" ;;
+  *nao-responda@devkit.app*) aviso Email__Remetente "está no valor padrão: nenhum e-mail sai e o /health fica Degraded (check email)" ;;
+esac
+if ! tem Email__Senha; then
+  if tem Email__Usuario; then aviso Email__Senha "há Email__Usuario sem a senha: nenhum e-mail sai e o /health fica Degraded (check email)"
+  else aviso Email__Senha "sem ela (e sem Email__Usuario) o envio vai sem login: só serve ao servidor SMTP que não o exige"; fi
+elif ! tem Email__Usuario; then aviso Email__Usuario "há Email__Senha sem o usuário: o envio vai sem login"; fi
 case "$(minusculo "$(valor Conta__UrlDoSite)")" in
   https://?*|http://?*) ;;
   *) do_cofre Conta__UrlDoSite || aviso Conta__UrlDoSite "sem a URL http(s) do site o e-mail com link não sai e o /health fica Degraded (check email)" ;;

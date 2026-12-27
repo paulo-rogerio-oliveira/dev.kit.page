@@ -445,12 +445,25 @@ public sealed class OpcoesDeEmail
 {
     public const string Secao = "Email";
 
+    public const string RemetentePadrao = "dev.kit <nao-responda@devkit.app>";
+
+    /// <summary>A porta do SMTP com TLS direto (RFC 8314).</summary>
+    public const int PortaDoTlsDireto = 465;
+
     public string Host { get; set; } = string.Empty;
     public int Porta { get; set; } = 587;
+
+    /// <summary>Exige o STARTTLS nas portas sem TLS direto; <c>false</c> manda sem cifrar (só um servidor local).</summary>
     public bool Ssl { get; set; } = true;
+
+    /// <summary>TLS desde o primeiro byte. Ausente, a porta decide: na <see cref="PortaDoTlsDireto"/>, sim; nas outras, não.</summary>
+    public bool? TlsDireto { get; set; }
+
     public string Usuario { get; set; } = string.Empty;
     public string Senha { get; set; } = string.Empty;
-    public string Remetente { get; set; } = "dev.kit <nao-responda@devkit.app>";
+
+    /// <summary>O padrão só mostra o formato: com ele o envio não está configurado (<see cref="RegrasDoEmail.FaltasDoSmtp"/>).</summary>
+    public string Remetente { get; set; } = RemetentePadrao;
 
     /// <summary>Quanto esperar pelo servidor SMTP em cada tentativa (de 1 a 60 s): quem pediu o e-mail espera a primeira.</summary>
     public int TempoLimiteSegundos { get; set; } = 20;
