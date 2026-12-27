@@ -58,7 +58,8 @@ test('o produto do site chega à máquina, o da máquina aparece no site, e o co
   await page.getByRole('button', { name: 'Editar a Rule Contrato da API' }).click();
   await page.getByRole('checkbox', { name: 'Ativa', exact: true }).check();
   await page.getByRole('button', { name: 'Salvar Rule' }).click();
-  await expect(page.getByText('Ativa', { exact: true })).toBeVisible();
+  // O selo da lista, e não a caixa do editor, que tem o mesmo texto antes de gravar.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Contrato da API' }).getByText('Ativa', { exact: true })).toBeVisible();
   const ativa = (await daMaquina.obter(cobranca.id)).rules[0];
   expect(ativa).toMatchObject({ excluidaEm: null, conteudo: TEXTO });
 
