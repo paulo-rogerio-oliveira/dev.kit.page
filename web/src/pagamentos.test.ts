@@ -1,4 +1,4 @@
-import { diaDoVencimento, documentoValido, limparDocumento, mascararDocumento, mascararTelefone, quandoExpira, telefoneValido } from './pagamentos';
+import { acessoAte, comoRenova, diaPorExtenso, documentoValido, limparDocumento, mascararDocumento, mascararTelefone, quandoExpira, telefoneValido } from './pagamentos';
 
 // (pagamento-asaas, item 2) As regras do checkout no site: as mesmas da API (RegrasDosPagamentos), para o comprador corrigir antes.
 describe('Regras do checkout (pagamento-asaas)', () => {
@@ -46,7 +46,26 @@ describe('Regras do checkout (pagamento-asaas)', () => {
     expect(quandoExpira('2026-12-21T23:59:59-03:00')).toBe('21/12/2026 às 23:59');
     expect(quandoExpira(null)).toBeNull();
     expect(quandoExpira('não é data')).toBeNull();
-    expect(diaDoVencimento('2026-12-21')).toBe('21/12/2026');
-    expect(diaDoVencimento(null)).toBeNull();
+    expect(diaPorExtenso('2026-12-21')).toBe('21/12/2026');
+    expect(diaPorExtenso(null)).toBeNull();
+  });
+});
+
+describe('O que a compra diz antes de pagar (assinaturas-e-leads, item 6)', () => {
+  it.each([
+    ['mensal', '2026-12-23T12:00:00Z', '23/01/2027'],
+    ['anual', '2026-12-23T12:00:00Z', '23/12/2027'],
+    // Como o AddMonths da API: o dia que não existe no mês de destino vira o último dele.
+    ['mensal', '2027-01-31T12:00:00Z', '28/02/2027'],
+    ['anual', '2028-02-29T12:00:00Z', '28/02/2029'],
+    // O dia é o UTC, o mesmo com que a API grava o fim do período.
+    ['mensal', '2026-12-24T01:00:00Z', '24/01/2027'],
+  ] as const)('o acesso %s pago em %s vai até %s', (periodicidade, inicio, fim) => {
+    expect(acessoAte(periodicidade, new Date(inicio))).toBe(fim);
+  });
+
+  it('no Pix nada é debitado sozinho; no cartão a cobrança se repete', () => {
+    expect(comoRenova('pix', 'anual')).toBe('Cinco dias antes, enviamos o Pix do próximo ano por e-mail. Nada é debitado sozinho.');
+    expect(comoRenova('cartao', 'mensal')).toBe('Nesse dia, a renovação é cobrada sozinha no cartão, e assim a cada mês, até você cancelar.');
   });
 });

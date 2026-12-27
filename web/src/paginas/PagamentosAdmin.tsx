@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
-import type { AmbienteDoGateway, ChavePix, CompraDoAdmin, SituacaoDaCompra } from '../api/tipos';
+import type { AmbienteDoGateway, AssinaturaDoAdmin, ChavePix, CompraDoAdmin, CompradorSemPeriodo, SituacaoDaCompra } from '../api/tipos';
 import { BotaoCopiar } from '../componentes/BotaoCopiar';
 import { Pagina } from '../componentes/Pagina';
 import { Selo, type VarianteDoSelo } from '../componentes/Selo';
 import { Topo } from '../componentes/Topo';
 import { formatar } from '../formatar';
+import { comRetorno } from '../navegacao';
 import { NOME_DA_FORMA, NOME_DA_SITUACAO } from '../pagamentos';
-import { NOME_DO_PLANO, precoCompleto } from '../planos';
+import { NOME_DO_PLANO, precoCompleto, proEsperaDecisao } from '../planos';
 import { useSessao } from '../sessao';
 import './Pagamentos.css';
 
@@ -22,11 +24,33 @@ const SITUACAO_DA_CHAVE: Record<string, string> = {
   AWAITING_DELETION: 'Em exclusão', DELETED: 'Excluída', ERROR: 'Erro',
 };
 
+/** A `ativa` da lista do admin já venceu e está na tolerância: o acesso continua por enquanto. */
+const SITUACAO_DA_ASSINATURA: Record<AssinaturaDoAdmin['situacao'], { rotulo: string; variante: VarianteDoSelo }> = {
+  ativa: { rotulo: 'Em atraso, na tolerância', variante: 'aviso' },
+  vencida: { rotulo: 'Em atraso, sem acesso', variante: 'marca' },
+  cancelada: { rotulo: 'Cancelada', variante: 'neutro' },
+};
+
+/** A validade se decide na licença do usuário, e o plano, na aba Planos: o voltar de lá traz a Pagamentos. */
+const licencaDe = (usuarioId: number) => comRetorno(`/usuarios?licenca=${usuarioId}`, '/pagamentos');
+
+/**
+ * O que ainda falta para a compra anterior sair da lista: no Básico, só a validade; no Pro, a validade e o plano. Quem já tem o
+ * plano decidido só está na lista pela validade. `comValidade` nulo: a leitura dos usuários falhou, e a validade do Pro não é sabida.
+ */
+function faltaDecidir({ usuario }: CompradorSemPeriodo, comValidade: ReadonlySet<number> | null): string {
+  if (!proEsperaDecisao(usuario)) return 'Falta a validade';
+  if (usuario.pagoAte || comValidade?.has(usuario.id)) return 'Falta o plano';
+  return comValidade ? 'Faltam a validade e o plano' : 'Falta o plano; confira também a validade';
+}
+
 /**
  * (pagamento-asaas, item 2) A aba Pagamentos do admin (/pagamentos): o ambiente do gateway — o modo (simulado, sandbox ou
  * produção), a URL em uso e se a chave de API e o token do webhook estão configurados, NUNCA os valores —, as chaves Pix
  * da conta Asaas (listar e criar a aleatória, EVP, de que o Pix depende) e as compras recentes; no sandbox, cada compra
  * pendente tem o "Simular pagamento", que confirma a cobrança no Asaas — o efeito na conta chega pelo webhook.
+ * (assinaturas-e-leads, item 8) A compra paga que não ativou a conta fica destacada; as assinaturas em atraso ou canceladas e as
+ * compras de antes de a validade ser gravada, que esperam a decisão do admin, têm cada uma a sua tabela.
  */
 export function PagamentosAdmin() {
   const { sessao, sair } = useSessao();
@@ -35,6 +59,10 @@ export function PagamentosAdmin() {
   const [chaves, setChaves] = useState<ChavePix[] | null>(null);
   const [erroDasChaves, setErroDasChaves] = useState('');
   const [compras, setCompras] = useState<CompraDoAdmin[] | null>(null);
+  const [assinaturas, setAssinaturas] = useState<AssinaturaDoAdmin[] | null>(null);
+  const [semPeriodo, setSemPeriodo] = useState<CompradorSemPeriodo[] | null>(null);
+  /** Os usuários com a validade já definida pelo admin; nulo sem a leitura. */
+  const [comValidade, setComValidade] = useState<ReadonlySet<number> | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -44,7 +72,16 @@ export function PagamentosAdmin() {
     else setErro(mensagemDaFalha(falha));
   }, [sair]);
 
-  const lerCompras = useCallback(() => api.comprasDoAdmin(token).then(setCompras).catch(tratar), [token, tratar]);
+  const lerCompras = useCallback(() => Promise.all([
+    api.comprasDoAdmin(token).then(setCompras).catch(tratar),
+    api.assinaturasDoAdmin(token).then(setAssinaturas).catch(tratar),
+    api.compradoresSemPeriodo(token).then(async (lista) => {
+      // Só o Pro à espera do plano pode já ter a validade: sem nenhum, a lista de usuários nem é pedida.
+      const usuarios = lista.some((c) => proEsperaDecisao(c.usuario)) ? await api.usuarios(token).catch((falha) => { tratar(falha); return null; }) : null;
+      setComValidade(usuarios && new Set(usuarios.filter((u) => u.licenca?.definidaPeloAdmin).map((u) => u.id)));
+      setSemPeriodo(lista);
+    }).catch(tratar),
+  ]), [token, tratar]);
 
   useEffect(() => {
     api.ambienteDoGateway(token).then((a) => {
@@ -89,6 +126,7 @@ export function PagamentosAdmin() {
   }
 
   const sandbox = ambiente?.modo === 'sandbox';
+  const semAtivacao = compras?.filter((c) => c.situacao === 'paga' && c.ativacao === 'sem-ativacao').length ?? 0;
   const subtitulo = ambiente ? `Asaas · ${NOME_DO_MODO[ambiente.modo]}${compras ? ` · ${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}` : ''}` : undefined;
 
   return (
@@ -174,6 +212,12 @@ export function PagamentosAdmin() {
             </div>
             <button className="botao botao-fantasma" type="button" onClick={() => { setAviso(''); void lerCompras(); }} disabled={ocupado !== null}>Atualizar</button>
           </header>
+          {semAtivacao > 0 && (
+            <p className="pagamentos-alerta" role="status">
+              <strong>{semAtivacao === 1 ? '1 compra paga não ativou a conta.' : `${semAtivacao} compras pagas não ativaram a conta.`}</strong>{' '}
+              Acontece com a conta de empresa ou de admin, a bloqueada e a de licença revogada. Confira a conta em Usuários e acerte o acesso ou o estorno com quem comprou.
+            </p>
+          )}
           {!compras ? (
             !erro && <p className="carregando" role="status">Carregando…</p>
           ) : compras.length === 0 ? (
@@ -184,7 +228,7 @@ export function PagamentosAdmin() {
                 <thead><tr><th>Criada</th><th>Comprador</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Cobrança</th></tr></thead>
                 <tbody>
                   {compras.map((c) => (
-                    <tr key={c.codigo}>
+                    <tr key={c.codigo} className={c.situacao === 'paga' && c.ativacao === 'sem-ativacao' ? 'compra-sem-ativacao' : undefined}>
                       <td className="pagamentos-data">{formatar.dataHora(c.criadaEm)}</td>
                       <td><span className="nome-e-login"><strong>{c.nome || '—'}</strong><small>{c.email}</small></span></td>
                       <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[c.plano] ?? c.plano} {c.periodicidade}</td>
@@ -195,6 +239,7 @@ export function PagamentosAdmin() {
                       <td>
                         <span className="situacao-e-acao">
                           <Selo variante={VARIANTE_DA_SITUACAO[c.situacao] ?? 'neutro'} ponto>{NOME_DA_SITUACAO[c.situacao] ?? c.situacao}</Selo>
+                          {c.situacao === 'paga' && c.ativacao === 'sem-ativacao' && <Selo variante="marca">Sem ativação</Selo>}
                           {sandbox && c.situacao === 'pendente' && (
                             <button className="botao botao-fantasma botao-pequeno" type="button" disabled={ocupado !== null}
                               aria-label={`Simular pagamento da compra de ${c.email}`} onClick={() => void simular(c)}>
@@ -206,6 +251,95 @@ export function PagamentosAdmin() {
                       <td><code className="pagamentos-cobranca">{c.cobranca}</code></td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="cartao cartao-de-tabela" aria-labelledby="titulo-assinaturas">
+          <header className="pagamentos-tabela-topo">
+            <div>
+              <h2 id="titulo-assinaturas">Assinaturas em atraso ou canceladas</h2>
+              <p className="pagamentos-nota">As que estão em dia não aparecem. Na tolerância o acesso continua, e na cancelada ele vai até a data paga.</p>
+            </div>
+          </header>
+          {!assinaturas ? (
+            !erro && <p className="carregando" role="status">Carregando…</p>
+          ) : assinaturas.length === 0 ? (
+            <p className="vazio">Nenhuma assinatura em atraso ou cancelada.</p>
+          ) : (
+            <div className="tabela-rolavel-simples" role="region" aria-label="Tabela das assinaturas em atraso ou canceladas" tabIndex={0}>
+              <table className="tabela tabela-do-cartao tabela-das-compras">
+                <thead><tr><th>Assinante</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Situação</th><th>Pago até</th></tr></thead>
+                <tbody>
+                  {assinaturas.map((a) => (
+                    <tr key={a.usuarioId}>
+                      <td><span className="nome-e-login"><strong>{a.nome || '—'}</strong><small>{a.email}</small></span></td>
+                      <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[a.plano] ?? a.plano} {a.periodicidade}</td>
+                      <td className="pagamentos-sem-quebra">{precoCompleto(a.valor)}</td>
+                      <td>{a.forma ? NOME_DA_FORMA[a.forma] ?? a.forma : '—'}</td>
+                      <td>
+                        <span className="situacao-e-acao">
+                          <Selo variante={SITUACAO_DA_ASSINATURA[a.situacao]?.variante ?? 'neutro'} ponto>{SITUACAO_DA_ASSINATURA[a.situacao]?.rotulo ?? a.situacao}</Selo>
+                          {a.canceladaEm && <small className="pagamentos-detalhe">em {formatar.dataLocal(a.canceladaEm)}{a.canceladaPor ? `, por ${a.canceladaPor}` : ''}</small>}
+                        </span>
+                      </td>
+                      <td className="pagamentos-data">{formatar.data(a.acessoAte)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="cartao cartao-de-tabela" aria-labelledby="titulo-sem-validade">
+          <header className="pagamentos-tabela-topo">
+            <div>
+              <h2 id="titulo-sem-validade">Compras anteriores, sem validade definida</h2>
+              <p className="pagamentos-nota">Pagas antes de a validade ser gravada: o acesso continua como estava até você decidir. No Básico, decida a validade; no Pro, a validade e o plano.</p>
+            </div>
+          </header>
+          {!semPeriodo ? (
+            !erro && <p className="carregando" role="status">Carregando…</p>
+          ) : semPeriodo.length === 0 ? (
+            <p className="vazio">Nenhuma compra anterior espera a sua decisão.</p>
+          ) : (
+            <div className="tabela-rolavel-simples" role="region" aria-label="Tabela das compras sem validade definida" tabIndex={0}>
+              <table className="tabela tabela-do-cartao tabela-das-compras">
+                <thead><tr><th>Comprador</th><th>Plano atual</th><th>Última compra</th><th>Período das compras iria até</th><th>Decidir</th></tr></thead>
+                <tbody>
+                  {semPeriodo.map((comprador) => {
+                    const { usuario, compras: pagas, periodoEstimadoAte } = comprador;
+                    const verbo = proEsperaDecisao(usuario) ? 'Decidir' : 'Mudar';
+                    return (
+                      <tr key={usuario.id}>
+                        <td>
+                          <span className="nome-e-login">
+                            <strong>{usuario.nome || usuario.login}</strong><small>{usuario.login}</small>
+                            <span className="falta-decidir">{faltaDecidir(comprador, comValidade)}</span>
+                          </span>
+                        </td>
+                        <td className="pagamentos-sem-quebra">{NOME_DO_PLANO[usuario.plano] ?? usuario.plano}</td>
+                        <td>
+                          {pagas.length === 0 ? 'sem registro no Asaas' : (
+                            <span className="nome-e-login">
+                              <span>{NOME_DO_PLANO[pagas[0].plano] ?? pagas[0].plano} {pagas[0].periodicidade} · {precoCompleto(pagas[0].valor)}</span>
+                              <small>paga em {formatar.data(pagas[0].pagaEm)}{pagas.length > 1 ? ` · ${pagas.length} compras` : ''}</small>
+                            </span>
+                          )}
+                        </td>
+                        <td className="pagamentos-data">{formatar.data(periodoEstimadoAte)}</td>
+                        <td>
+                          <span className="acoes-da-decisao">
+                            <Link className="botao botao-fantasma botao-pequeno" to={licencaDe(usuario.id)} aria-label={`Definir a validade de ${usuario.login}`}>Definir validade</Link>
+                            <Link className="link" to={comRetorno('/planos', '/pagamentos')} aria-label={`${verbo} o plano de ${usuario.login}`}>{verbo} o plano</Link>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

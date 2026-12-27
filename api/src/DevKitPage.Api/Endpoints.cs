@@ -365,7 +365,8 @@ public static class Endpoints
     /// As versões do dev.kit (US #405), lidas das GitHub Releases pelo <see cref="IReleasesDoDevKit"/>. A
     /// última é anônima (a landing e o app a mostram antes do login, e os clientes antigos leem o campo). O download
     /// EXIGE o login desde o new-direction (item 8), que reverte a decisão da US #425 (o download anônimo): quem não tem
-    /// conta se cadastra (<c>POST /api/conta/cadastro</c>) e recebe o link por e-mail. Basta estar autenticado
+    /// conta se cadastra (<c>POST /api/conta/cadastro</c>) e recebe o link por e-mail. A conta de teste baixa pelo site SÓ por
+    /// esse link (<see cref="EndpointsDoLinkDeDownload"/>; assinaturas-e-leads, item 4). Basta estar autenticado
     /// (<see cref="Seguranca.PoliticaAutenticado"/>: a troca de senha pendente não impede baixar), e o limite por IP
     /// (<see cref="LimiteDeTaxa.PoliticaDoDownload"/>) continua. Continua um PROXY em streaming do zip: o app e a landing
     /// nunca veem o token do GitHub, nem o endereço do asset.
@@ -388,16 +389,31 @@ public static class Endpoints
         // A versão pedida é o inteiro (/136/download, /9/download — a mais nova da linha) ou a completa (/9.1/download —
         // a exata): a rota inteira de sempre continua respondendo. O que não é versão (RegrasDeVersao.Pedida) é 404, como
         // era quando a rota só casava com o inteiro; o literal /ultima/download tem precedência sobre o parâmetro.
-        // Com LOGIN desde o new-direction (item 8), como o alias /ultima/download.
+        // Com LOGIN desde o new-direction (item 8). É a rota do dev.kit INSTALADO (o PacoteDaVersao do git.kit) e aceita
+        // também a conta de teste (assinaturas-e-leads): a atualização dela usa o token do login, e a senha só existe
+        // porque um link do e-mail já foi usado.
         grupo.MapGet("/{versao}/download", (string versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
             => BaixarVersaoAsync(versao, http, releases, ct))
             .RequireAuthorization(Seguranca.PoliticaAutenticado).RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
 
         // O ALIAS PERMANENTE da última versão (US #467 · task #471): o endereço que continua valendo quando sair a próxima
         // versão, o que o /{N}/download não faz. Mesmo handler, mesmo streaming, o MESMO login e a MESMA cota por IP: é o
-        // mesmo download (a landing o baixa com o token da sessão).
-        grupo.MapGet("/ultima/download", (HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
-            => BaixarVersaoAsync(null, http, releases, ct))
+        // mesmo download (a landing o baixa com o token da sessão) — menos para a conta de teste, que recebe o 403 próprio.
+        grupo.MapGet("/ultima/download", async (HttpContext http, ClaimsPrincipal quem, IDownloadsDoTeste downloads, IReleasesDoDevKit releases, IRegistroDeLeads leads, CancellationToken ct) =>
+            {
+                if (Seguranca.UsuarioId(quem) is not { } id || await downloads.SoPeloLinkAsync(id, ct))
+                    return EndpointsDoLinkDeDownload.SoPeloLink();
+                var transmitiu = false;
+                var resposta = await BaixarVersaoAsync(null, http, releases, ct, () =>
+                {
+                    transmitiu = true;
+                    return Task.FromResult<IResult?>(null);
+                });
+                // Chegou ao fim: o interrompido lança antes daqui. A atualização do dev.kit (/{versao}/download) não é uma etapa do lead.
+                if (transmitiu)
+                    await leads.RegistrarDaContaAsync(id, EtapasDoLeadV1.Baixou);
+                return resposta;
+            })
             .RequireAuthorization(Seguranca.PoliticaAutenticado).RequireRateLimiting(LimiteDeTaxa.PoliticaDoDownload);
     }
 
@@ -407,7 +423,9 @@ public static class Endpoints
     /// maior.menor); pela completa, a exata (<see cref="RegrasDeVersao.Pedida"/>). 503 sem versão estável ou sem o
     /// pacote; 404 para a versão que não existe (inclusive o maior.menor antes da 9).
     /// </summary>
-    private static async Task<IResult> BaixarVersaoAsync(string? versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)
+    /// <param name="antesDeTransmitir">Roda com o pacote já aberto, antes do primeiro byte: a recusa que devolver vira a resposta.</param>
+    internal static async Task<IResult> BaixarVersaoAsync(
+        string? versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct, Func<Task<IResult?>>? antesDeTransmitir = null)
     {
         if (await releases.EstaveisAsync(ct) is not { Count: > 0 } estaveis)
             return Indisponivel();
@@ -424,6 +442,8 @@ public static class Endpoints
         await using var pacote = await releases.AbrirPacoteAsync(release, ct);
         if (pacote is null)
             return Indisponivel();
+        if (antesDeTransmitir is not null && await antesDeTransmitir() is { } recusa)
+            return recusa;
 
         // Os cabeçalhos são NOSSOS (nada do GitHub passa adiante) e o corpo é copiado em streaming:
         // o zip nunca é bufferizado na API.
@@ -487,6 +507,18 @@ public static class Endpoints
             var criado = await pedidos.RegistrarAsync(pedido!, ct);
             return Results.Created($"/api/dashboard/demonstracoes/{criado.Id}", criado);
         }).AllowAnonymous().RequireRateLimiting(LimiteDeTaxa.PoliticaDoFormulario).WithTags("Demonstrações");
+    }
+
+    /// <summary>
+    /// O estado da prévia (projeto previa-completa, item 1): com o modo demonstração, <c>demonstracao: true</c> e as contas
+    /// da semente — o login as mostra; sem ele, <c>false</c> e nenhuma conta. Anônima: é lida antes do login.
+    /// </summary>
+    public static void MapearPrevia(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/previa", (IOptions<OpcoesDoModoDeDemonstracao> demo) => demo.Value.Ativo
+                ? new PreviaV1(true, RegrasDoModoDeDemonstracao.Contas)
+                : new PreviaV1(false, []))
+            .AllowAnonymous().WithTags("Prévia");
     }
 
     private static DateOnly Hoje(TimeProvider relogio) => DateOnly.FromDateTime(relogio.GetUtcNow().UtcDateTime);

@@ -25,7 +25,12 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), urlDoSite(env.VITE_SITE_URL ?? '')],
     server: { port: 5173 },
-    preview: { port: 4173 },
+    // A prévia com a API do mesmo commit (projeto previa-completa): o front com VITE_API_URL vazia fala com a MESMA origem, e
+    // o vite preview encaminha /api para a API em modo demonstração (DEVKIT_PREVIA_API) — como o servidor da prévia do dev.kit.
+    preview: {
+      port: 4173,
+      proxy: process.env.DEVKIT_PREVIA_API ? { '/api': { target: process.env.DEVKIT_PREVIA_API, changeOrigin: false } } : undefined,
+    },
     test: {
       globals: true,
       environment: 'jsdom',

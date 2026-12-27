@@ -1,0 +1,33 @@
+{
+  "versao": 1,
+  "descricao": "Prévia local com a API do mesmo commit, em modo demonstração. Contrato: docs/previa-local.md.",
+  "api": {
+    "projeto": "api/src/DevKitPage.Api/DevKitPage.Api.csproj",
+    "dll": "DevKitPage.Api.dll",
+    "prefixo": "/api",
+    "saude": "/health",
+    "estado": "/api/previa",
+    "ambiente": {
+      "ASPNETCORE_ENVIRONMENT": "Development",
+      "ASPNETCORE_URLS": "http://127.0.0.1:{porta}",
+      "Demo__Ativo": "true",
+      "Banco__Provider": "Sqlite",
+      "ConnectionStrings__DevKitPage": "Data Source={pasta}/demo.db",
+      "Design__Pasta": "{pasta}/design",
+      "Artefatos__Pasta": "{pasta}/artefatos",
+      "ProtecaoDeDados__Pasta": "{pasta}/keyring"
+    }
+  },
+  "front": {
+    "ambiente": {
+      "VITE_API_URL": ""
+    }
+  },
+  "contas": [
+    { "login": "admin", "senha": "demo-admin-2026", "perfil": "Admin", "papel": "admin", "rotaInicial": "/dashboard" },
+    { "login": "gestora.demo", "senha": "demo-gestor-2026", "perfil": "Gestor", "papel": "gestor", "rotaInicial": "/dashboard" },
+    { "login": "dev.demo", "senha": "demo-dev-2026", "perfil": "Usuário da empresa", "papel": "dev", "rotaInicial": "/board" },
+    { "login": "pro.demo", "senha": "demo-pro-2026", "perfil": "Usuário Pro", "papel": "dev", "rotaInicial": "/board" },
+    { "login": "gratis.demo", "senha": "demo-gratis-2026", "perfil": "Usuário gratuito", "papel": "dev", "rotaInicial": "/board" }
+  ]
+}

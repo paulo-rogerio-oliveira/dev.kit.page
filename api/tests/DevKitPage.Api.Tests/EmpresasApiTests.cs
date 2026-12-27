@@ -19,7 +19,11 @@ public sealed class EmpresasApiTests : IDisposable
 
     public void Dispose() => _api.Dispose();
 
-    private static readonly DateTimeOffset Hoje = DateTimeOffset.UtcNow;
+    /// <summary>
+    /// Lido a cada uso: guardado na carga da classe, a suíte que passava da meia-noite UTC mandava o uso de ONTEM para a empresa que
+    /// aderiu hoje, e o painel, que parte do dia do consentimento, vinha vazio.
+    /// </summary>
+    private static DateTimeOffset Hoje => DateTimeOffset.UtcNow;
 
     private static TelemetryBatchV1 Lote(string maquina, params TelemetryEventV1[] eventos) => new("v1", maquina, "1.4.0", eventos);
 

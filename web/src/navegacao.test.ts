@@ -50,7 +50,7 @@ describe('Destinos e retorno seguro', () => {
     [tokenDoDev(), [['Trabalho', ['Projetos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]]],
     [tokenDoGestor(), [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
       ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
-    [tokenValido(), [['Administração', ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'Relatos']],
+    [tokenValido(), [['Administração', ['Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos']],
       ['Trabalho', ['Remote control', 'Projetos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
   ] as const)('agrupa o menu na ordem do perfil (%#), só com o que podeAbrir autoriza', (sessao, esperado) => {
     const menu = menuDaSessao(sessao);

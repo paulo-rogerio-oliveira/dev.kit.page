@@ -160,6 +160,62 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/Matrix.sql
 
+      # Os planos do usuário e as compras do Asaas: o PeriodoPago.sql acrescenta colunas às duas tabelas. Aditivos.
+      - name: PlanosDoUsuario.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/PlanosDoUsuario.sql
+
+      # As compras pelo gateway Asaas (pagamento-asaas, item 1).
+      - name: ComprasDePagamento.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ComprasDePagamento.sql
+
+      # Os envios de e-mail (assinaturas-e-leads, item 1): a tabela EnviosDeEmail, aditiva; a API nova não envia sem ela.
+      - name: EnviosDeEmail.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/EnviosDeEmail.sql
+
+      # O link de baixar o teste (assinaturas-e-leads, item 4): a tabela LinksDeDownload, aditiva; sem ela o e-mail do cadastro não sai.
+      - name: LinksDeDownload.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/LinksDeDownload.sql
+
+      # O período pago (assinaturas-e-leads, item 2): colunas em Usuarios e ComprasDePagamento, aditivas; vem depois das duas tabelas.
+      - name: PeriodoPago.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/PeriodoPago.sql
+
+      # A assinatura (assinaturas-e-leads, item 3): quatro tabelas e colunas em Usuarios e ComprasDePagamento, aditivas; vem depois das duas.
+      - name: Assinaturas.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Assinaturas.sql
+
+      # Os leads (assinaturas-e-leads, item 5): duas tabelas e a carga do que já existe; vem depois das tabelas que a carga lê.
+      - name: Leads.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Leads.sql
+
+      # A troca da forma de pagamento (assinaturas-e-leads, item 11): uma tabela e colunas em FormasDaAssinatura e ComprasDePagamento, aditivas; vem depois da assinatura.
+      - name: TrocasDeForma.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/TrocasDeForma.sql
+
   deploy:
     runs-on: ubuntu-latest
     needs: [build, worker, configuracao, sql]

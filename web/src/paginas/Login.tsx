@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api, ErroDaApi } from '../api/cliente';
+import { AvisoDePrevia } from '../componentes/AvisoDePrevia';
 import { TelaDeAcesso } from '../componentes/TelaDeAcesso';
 import { destinoDa, useSessao } from '../sessao';
 
@@ -78,6 +79,10 @@ export function Login() {
         <p className="divisor"><span>primeira vez no time?</span></p>
         <Link className="botao botao-fantasma botao-grande" to="/aderir">Tenho um código de adesão</Link>
       </form>
+      <AvisoDePrevia aoEntrar={(resposta) => {
+        entrar(resposta);
+        navegar(destinoDa(resposta, de), { replace: true, state: { de } });
+      }} />
     </TelaDeAcesso>
   );
 }

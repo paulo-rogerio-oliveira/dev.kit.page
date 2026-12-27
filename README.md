@@ -91,16 +91,20 @@ publica os resultados.
 | `Telemetria:RetencaoDias` | 180 | Por quanto tempo o evento bruto é guardado (os totais diários ficam). |
 | `Telemetria:MaxEventosPorLote` · `MaxBytesPorLote` | 1000 · 1 MB | Acima disto, 413. |
 | `Demonstracoes:RetencaoDias` | 365 | Por quanto tempo o pedido de demonstração é guardado (LGPD); o expurgo diário apaga os vencidos. |
+| `Leads:RetencaoDias` | 365 | Por quantos dias sem atividade o lead é guardado (LGPD); o expurgo diário o apaga, e a conta e a compra ficam. |
 | `Demonstracoes:LimitePorMinuto` | 5 | Pedidos por minuto por IP de cliente no formulário; acima disto, 429. |
 | `Proxy:RedesConfiaveis` | — (só loopback) | As redes (CIDR) dos proxies cujo `X-Forwarded-For` vale — no Azure, a do Container Apps. |
 | `Cors:Origens` | (Development: Vite) | As origens da web. |
-| `Provisao:Regioes` · `RegiaoPadrao` · `MaximoDeFilasPorUsuario` · `PlanosQueLiberam` · `PedidosPorHora` | `brazilsouth`, `eastus2` · `brazilsouth` · 1 · — · 20 | A provisão no Azure na API: as regiões, a cota de filas, os planos que liberam sem a permissão do admin (o tier de assinatura) e o limite de pedidos. |
+| `Provisao:Regioes` · `RegiaoPadrao` · `MaximoDeFilasPorUsuario` · `PlanosQueLiberam` · `PedidosPorHora` | `brazilsouth`, `eastus2` · `brazilsouth` · 1 · — · 20 | A provisão no Azure na API: as regiões, a cota de filas, os planos da empresa que liberam tudo sem a permissão do admin e o limite de pedidos. A compra do Pro libera só a fila, sem configuração ([arquitetura](docs/arquitetura.md)). |
 | `Provisao:Provedor` · `AssinaturaId` · `IdentidadeClientId` (worker) | `azure` · — · — | O worker da provisão: o provedor (`simulado` só fora de Production), a assinatura e o client id da identidade gerenciada — **nenhum segredo**. |
 | `Provisao:Grupo` (worker e API) | — | O grupo de recursos FIXO da provisão, já criado (ex.: `devkit-clients`): a fila e os aplicativos de todos os usuários ficam nele, com as tags de dono. Obrigatório com o provedor `azure` (o worker não sobe sem ele e não cria grupos); vazio só no desenvolvimento (`rg-devkit-u{id}`). |
 | `Remoto:Fila` · `IdentidadeClientId` | `azure` · — | A fila da conversa remota na API: `azure` lê a chave da conta pela identidade gerenciada da API (só `listKeys`); `simulado` só fora de Production — **nenhum segredo** na configuração. |
 | `Remoto:TtlPadraoSegundos` · `TtlMinimoSegundos` · `TtlMaximoSegundos` · `SasMinutos` | 900 · 60 · 86400 · 15 | O TTL do comando (vencido antes da entrega, volta `expirado`) e a validade da SAS de consumo do serviço. |
 | `Remoto:ComandosPorHora` · `EnviosDaConversaPorMinuto` · `RetencaoDaConversaDias` | 30 · 60 · 30 | O limite de comandos por usuário (no SQL, 429 com `Retry-After`), o de escritas por minuto e a retenção do histórico da conversa. |
 | `Remoto:FalasPorMinuto` | 60 | O limite das falas do chat do dev.kit (`POST /api/remoto/conversa/falas`) por usuário, separado das escritas da conversa. |
+| `Conta:UrlDoSite` · `ValidadeDoLinkHoras` · `DownloadsPorLink` | — · 24 · 5 | A URL pública do site, de onde sai o link dos e-mails (**obrigatória para o e-mail sair** fora de Development), a validade dos links (a senha e o download do teste) e quantos downloads cada link do teste começa. |
+| `Email:Host` · `Porta` · `Ssl` · `Usuario` · `Senha` · `Remetente` | — · 587 · `true` · — · — · `dev.kit <nao-responda@devkit.app>` | O SMTP (a senha é **segredo**). Sem `Host`: em Development o e-mail vai para o log; em Production o `/health` fica `Degraded` e o envio, registrado como falha. |
+| `Email:TempoLimiteSegundos` · `RetencaoDias` | 20 · 90 | O tempo limite de cada tentativa (1 a 60 s) e por quantos dias o registro dos envios fica guardado. |
 | `ProtecaoDeDados:Blob` · `ChaveDoCofre` · `Pasta` · `IdentidadeClientId` | — | O key ring do DataProtection (push e segundo fator): o blob com a identidade da API, protegido pela chave do Key Vault quando houver, ou uma pasta compartilhada. **Obrigatório em Production** (a API não sobe sem o `Blob` ou a `Pasta`). |
 | `Push:ChavePublica` · `ChavePrivada` · `Assunto` | — | O par VAPID do push do board (`dotnet run --project api/src/DevKitPage.Api -- --gerar-chaves-vapid`) e o contato; a privada é **segredo**. |
 | `Jwt:RenovacaoDaMaquinaDias` | 30 | A validade da renovação do login pela máquina (o serviço do dev.kit renova sem o app aberto). |

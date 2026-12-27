@@ -70,6 +70,7 @@ public sealed class Usuarios(DevKitPageDb db, IPasswordHasher<Usuario> hasher, I
 
         usuario.SenhaHash = hasher.HashPassword(usuario, novaSenha);
         usuario.DeveTrocarSenha = false;
+        usuario.SenhaDefinidaEmUtc = relogio.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
         return string.Empty;
     }
@@ -201,12 +202,12 @@ public sealed class GestaoDeUsuarios(
 
     /// <summary>
     /// A licença do usuário como o contrato v1 a leva (US #687): a regra do Core, a situação e o último uso. Os
-    /// <paramref name="diasDoTeste"/> são os de <see cref="OpcoesDeLicenca.TrialDias"/>, os mesmos que a renovação usa:
-    /// o admin vê a validade do teste que o dev.kit vai respeitar.
+    /// <paramref name="opcoes"/> são as mesmas que a renovação usa: o admin vê a validade do teste, ou a do período pago com a
+    /// tolerância, que o dev.kit vai respeitar.
     /// </summary>
-    internal static LicencaDoUsuarioV1 Licenca(Usuario u, DateTimeOffset agora, DateTime? ultimoUso, int diasDoTeste)
+    internal static LicencaDoUsuarioV1 Licenca(Usuario u, DateTimeOffset agora, DateTime? ultimoUso, OpcoesDeLicenca opcoes)
     {
-        var licenca = RegrasDeLicenca.Licenca(u, u.Empresa, diasDoTeste);
+        var licenca = RegrasDeLicenca.Licenca(u, u.Empresa, opcoes.TrialDias, opcoes.ToleranciaDoPagamentoDias);
         var (situacao, dias) = RegrasDeLicenca.Situacao(licenca, agora);
         return new LicencaDoUsuarioV1(licenca.Tipo, situacao, licenca.ValidaAte, dias, DevKitPageDb.Utc(u.CriadoEmUtc), licenca.DefinidaPeloAdmin,
             ultimoUso is { } uso ? DevKitPageDb.Utc(uso) : null);
@@ -320,10 +321,13 @@ public sealed class GestaoDeUsuarios(
             (await FilasAsync(id, ct)).GetValueOrDefault(id));
 
     private UsuarioResumo Resumo(Usuario u, DateTimeOffset agora, DateTime? ultimoUso, string[]? liberados, FilaDoUsuarioV1? fila)
-        => new(u.Id, u.Login, u.Nome, PapelDe(u), u.EmpresaId, u.Empresa?.Nome, u.BloqueadoPeloAdmin,
+    {
+        var plano = RegrasDoPeriodoPago.DoUsuario(u, agora, licencas.Value.ToleranciaDoPagamentoDias);
+        return new(u.Id, u.Login, u.Nome, PapelDe(u), u.EmpresaId, u.Empresa?.Nome, u.BloqueadoPeloAdmin,
             u.BloqueadoAteUtc is { } ate && ate > agora.UtcDateTime ? DevKitPageDb.Utc(ate) : null, u.DeveTrocarSenha, DevKitPageDb.Utc(u.CriadoEmUtc),
-            Licenca(u, agora, ultimoUso, licencas.Value.TrialDias), u.UltimoLoginEmUtc is { } login ? DevKitPageDb.Utc(login) : null,
-            liberados ?? [], fila, u.Plano, PlanosV1.Recursos(u.Plano, u.EhAdmin));
+            Licenca(u, agora, ultimoUso, licencas.Value), u.UltimoLoginEmUtc is { } login ? DevKitPageDb.Utc(login) : null,
+            liberados ?? [], fila, plano.Plano, plano.Recursos);
+    }
 }
 
 /// <summary>

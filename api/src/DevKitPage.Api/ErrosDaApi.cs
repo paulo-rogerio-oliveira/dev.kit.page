@@ -5,6 +5,7 @@ using DevKitPage.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace DevKitPage.Api;
 
@@ -78,4 +79,19 @@ public sealed class LicencasCheck(ILicencas licencas) : IHealthCheck
         => Task.FromResult(licencas.Disponivel
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Degraded("Licencas:ChavePrivada ausente ou inválida (a app setting Licencas__ChavePrivada do App Service): a renovação da licença responde 503."));
+}
+
+/// <summary>
+/// O <c>/health</c> com o envio de e-mail (assinaturas-e-leads, item 1): em Production, sem o SMTP ou sem a URL do site, ninguém
+/// recebe o link da senha — fica "Degraded", com o que falta (os nomes das settings, nunca os valores). A API sobe assim mesmo.
+/// </summary>
+public sealed class EmailCheck(IOptions<OpcoesDeEmail> email, IOptions<OpcoesDaConta> conta, IHostEnvironment ambiente) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        var configuracao = RegrasDoEmail.Configuracao(email.Value, conta.Value);
+        return Task.FromResult(configuracao.Pronta || !ambiente.IsProduction()
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Degraded(string.Join(" ", configuracao.Faltas)));
+    }
 }

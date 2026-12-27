@@ -208,6 +208,11 @@ tem Licencas__ChavePrivada || aviso Licencas__ChavePrivada "sem ela o /health fi
 for nome in Push__ChavePublica Push__ChavePrivada Push__Assunto; do
   tem "$nome" || aviso "$nome" "sem as três Push__*, o board não oferece o aviso (GET /api/remoto/push com disponivel: false)"
 done
+tem Email__Host || aviso Email__Host "sem ele nenhum e-mail sai (o link da senha, o da compra) e o /health fica Degraded (check email)"
+case "$(minusculo "$(valor Conta__UrlDoSite)")" in
+  https://?*|http://?*) ;;
+  *) do_cofre Conta__UrlDoSite || aviso Conta__UrlDoSite "sem a URL http(s) do site o e-mail com link não sai e o /health fica Degraded (check email)" ;;
+esac
 tem REPO_KEY || aviso REPO_KEY "sem ele o download do dev.kit responde 503"
 
 if [ "$FALTAS" -gt 0 ]; then

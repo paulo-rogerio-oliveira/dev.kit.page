@@ -9,7 +9,7 @@ namespace DevKitPage.Infrastructure;
 /// Os pedidos de demonstração da landing. Grava só o que o visitante informou (já validado pela
 /// API) e o instante do consentimento; a leitura e a exclusão são do dashboard autenticado.
 /// </summary>
-public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio) : IPedidosDeDemonstracao
+public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio, IRegistroDeLeads leads) : IPedidosDeDemonstracao
 {
     public async Task<PedidoDeDemonstracaoCriadoV1> RegistrarAsync(PedidoDeDemonstracaoV1 pedido, CancellationToken ct)
     {
@@ -25,6 +25,7 @@ public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio)
         };
         db.PedidosDeDemonstracao.Add(novo);
         await db.SaveChangesAsync(ct);
+        await leads.RegistrarAsync(new AtoDoLead(novo.Email, EtapasDoLeadV1.PediuDemonstracao, novo.Nome, novo.Empresa, pedido.Origem, pedido.Consentimento));
         return new PedidoDeDemonstracaoCriadoV1(novo.Id, DevKitPageDb.Utc(novo.RecebidoEmUtc));
     }
 
@@ -40,9 +41,14 @@ public sealed class PedidosDeDemonstracao(DevKitPageDb db, TimeProvider relogio)
             .Skip((pagina - 1) * tamanho).Take(tamanho)
             .ToListAsync(ct);
 
+        // O lead é a mesma pessoa pelo e-mail normalizado: não há chave entre os dois, e excluir um não toca no outro.
+        var emails = linhas.Select(p => RegrasDaConta.Email(p.Email)).Distinct().ToArray();
+        var leadPorEmail = await db.Leads.AsNoTracking().Where(l => emails.Contains(l.Email)).ToDictionaryAsync(l => l.Email, l => l.Id, ct);
+
         var itens = linhas
             .Select(p => new DemonstracaoResumo(
-                p.Id, p.Nome, p.Email, p.Empresa, p.Mensagem, DevKitPageDb.Utc(p.RecebidoEmUtc), DevKitPageDb.Utc(p.ConsentimentoEmUtc)))
+                p.Id, p.Nome, p.Email, p.Empresa, p.Mensagem, DevKitPageDb.Utc(p.RecebidoEmUtc), DevKitPageDb.Utc(p.ConsentimentoEmUtc),
+                leadPorEmail.TryGetValue(RegrasDaConta.Email(p.Email), out var lead) ? lead : null))
             .ToArray();
         return new Pagina<DemonstracaoResumo>(itens, total, pagina, tamanho);
     }

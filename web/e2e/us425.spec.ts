@@ -88,7 +88,7 @@ test('catálogo e planos → vitrine → adesão → definir senha → compra �
   await expect(page.getByRole('option', { name: 'Pro mensal · R$ 79,00/mês' })).toHaveCount(1);
   await page.getByLabel('Plano').selectOption('pro-mensal');
   await page.screenshot({ path: 'test-results/capturas/45-comprar.png', fullPage: true });
-  await page.getByLabel('E-mail').fill(`individual.${Date.now()}@exemplo.com`);
+  await page.getByRole('textbox', { name: 'E-mail' }).fill(`individual.${Date.now()}@exemplo.com`);
   await page.getByLabel('Nome').fill('Pessoa Individual');
   await page.getByRole('button', { name: 'Ir para o pagamento' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Compra concluída');
