@@ -376,6 +376,26 @@ describe('Produtos: o conflito com a versão de uma máquina', () => {
     expect(contrato.conteudo).toMatch(/ Mais\.$/);
   });
 
+  it('NEGATIVO: o produto mudado de novo durante o conflito da Rule, e recusado, não aparece como salvo', async () => {
+    const produto = portal();
+    comApi([produto]);
+    renderizar('/produtos', tokenDoDev());
+    await abrirRule('Contrato da API');
+    const cadastro = await detalhe('Portal');
+    await userEvent.type(cadastro.getByLabelText('Descrição'), ' novos');
+    await userEvent.type(cadastro.getByLabelText('Texto'), ' Mais.');
+    produto.rules.find((r) => r.descricao === 'Contrato da API')!.versao += 1;
+    await userEvent.click(cadastro.getByRole('button', { name: 'Salvar' }));
+    await cadastro.findByText(/O produto foi salvo; a sua Rule, ainda não: escolha/);
+
+    await userEvent.type(cadastro.getByLabelText('Descrição'), ' e usados');
+    servidor.use(http.put(`${API}/api/produtos/3`, () => HttpResponse.json({ detail: 'O banco não respondeu.' }, { status: 503 }), { once: true }));
+    await userEvent.click(cadastro.getByRole('button', { name: 'Ficar com a minha' }));
+    expect(await cadastro.findByRole('alert')).toHaveTextContent(/^Não foi salvo\. O banco não respondeu\.$/);
+    expect(produto.descricao).toBe('Site de pedidos novos');
+    expect(cadastro.getByLabelText('Descrição')).toHaveValue('Site de pedidos novos e usados');
+  });
+
   it('no produto, mostra a descrição das duas e deixa escolher', async () => {
     const { produtos } = comApi([portal()]);
     renderizar('/produtos', tokenDoDev());
@@ -497,7 +517,8 @@ describe('Produtos: sair com alteração não salva', () => {
     expect(fechar()).toBe(true);
     await userEvent.click(cadastro.getByRole('button', { name: 'Salvar' }));
     await cadastro.findByText(/^Salvo às/);
-    expect(fechar()).toBe(false);
+    // O selo aparece antes de o efeito retirar o aviso do navegador.
+    await waitFor(() => expect(fechar()).toBe(false));
   });
 
   it('cancelar a Rule alterada pergunta e conserva o que mudou no produto', async () => {

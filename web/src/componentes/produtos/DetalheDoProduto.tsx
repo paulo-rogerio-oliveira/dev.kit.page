@@ -140,7 +140,8 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
     }
 
     let passo: Alvo = 'produto';
-    let produtoSalvo = sobre?.produtoSalvo ?? false;
+    // Mudado de novo durante o conflito, o produto volta a depender desta gravação.
+    let produtoSalvo = !vaiProduto && (sobre?.produtoSalvo ?? false);
     setConflito(null);
     setOcupado(true);
     try {
