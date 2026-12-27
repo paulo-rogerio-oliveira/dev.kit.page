@@ -1,0 +1,80 @@
+/* (new-sync, item 11) A página Produtos, pela proposta produtos v001 (1440) e produtos-mobile v002 (390). */
+.produtos-lado-a-lado { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+.pagina-produtos .painel { gap: 20px; }
+.pagina-produtos .produtos-lista, .pagina-produtos .produto-detalhe { padding: 20px 22px; }
+.painel .produtos-lista h2, .painel .produto-detalhe h2 { margin: 0; font-size: 1.2rem; font-weight: 800; overflow-wrap: anywhere; }
+.produtos-lista ul, .produto-rules ul { list-style: none; margin: 0; padding: 0; }
+.produtos-lista ul { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.pagina-produtos .produtos-lista .vazio { margin-top: 10px; }
+.produtos-lista button {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 11px 14px; border: 1px solid var(--borda); border-radius: 10px;
+  background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.produtos-lista button:hover { border-color: var(--borda-controle); }
+.produtos-lista button[aria-current] { border-color: var(--primaria); background: var(--primaria-tinta); }
+.produtos-lista button span { color: var(--texto-2); font-size: 0.85rem; }
+.produtos-lista button:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
+
+.produto-detalhe { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.produto-detalhe h2:focus, .produto-conflito h3:focus, .aviso-de-exclusao:focus { outline: none; }
+.produto-cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.produto-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.produto-acoes { display: flex; gap: 10px; margin-left: auto; }
+.produto-detalhe > .botao { align-self: flex-start; }
+.produto-detalhe .nota-da-secao { margin: 0; }
+.produto-detalhe .lista-de-erros { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.produto-campos { gap: 16px; }
+.produto-campos label { gap: 7px; }
+.produto-campos input:not([type='checkbox']), .produto-campos textarea {
+  min-height: 48px; padding: 12px 14px; border-color: var(--borda); border-radius: 10px; background: var(--superficie-2); font-size: 0.95rem; line-height: 1.45;
+}
+/* A descrição cresce com o texto; onde o navegador não faz isso, a pessoa puxa a caixa. */
+.produto-campos textarea { field-sizing: content; resize: none; font-family: inherit; }
+@supports not (field-sizing: content) { .produto-campos textarea { resize: vertical; } }
+
+.produto-rules-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.painel .produto-detalhe h3 { margin: 0; font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
+.produto-rules li { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--grade); }
+.produto-rule-textos { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.produto-rule-textos span { color: var(--texto-2); font-size: 0.875rem; }
+.produto-rule-situacao { flex: none; }
+
+.produto-editor-da-rule { padding-top: 18px; border-top: 1px solid var(--grade); }
+.produto-editor-da-rule textarea { resize: vertical; }
+.quando-vale { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--borda); border-radius: 10px; }
+.quando-vale legend { padding: 0 6px; font-size: 0.875rem; font-weight: 600; }
+.produto-situacao-da-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.produto-excluir-rule { margin-left: auto; }
+
+.produto-conflito { display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--alerta-borda); border-radius: 12px; background: var(--alerta-tinta); }
+.cartao .produto-conflito p { color: var(--texto); }
+.produto-conflito dl { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.produto-conflito-campo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.produto-conflito dt { grid-column: 1 / -1; font-size: 0.875rem; font-weight: 700; }
+.produto-conflito dd { margin: 0; min-width: 0; }
+.produto-conflito dd span { color: var(--texto-2); font-size: 0.8rem; }
+.produto-conflito pre {
+  max-height: 260px; margin: 4px 0 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie);
+  font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.produto-conflito pre:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
+
+/* Os diálogos abrem dentro do cartão e da página: os respiros deles vencem os do cartão. */
+.pagina-produtos .dialogo-baixar h2 { margin: 0 44px 10px 0; font-size: 1.4rem; overflow-wrap: anywhere; }
+.pagina-produtos .dialogo-baixar .dialogo-baixar-texto { margin: 0 0 16px; }
+.pagina-produtos .produto-uso { margin: 0 0 20px; overflow-wrap: anywhere; }
+.pagina-produtos .produto-uso p { margin: 0 0 8px; color: var(--texto); }
+.produto-uso ul { max-height: 180px; margin: 0; padding-left: 20px; overflow: auto; }
+.aviso-de-exclusao { margin: 0; color: var(--sucesso); font-weight: 600; }
+
+@media (max-width: 1000px) {
+  .produtos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .pagina-produtos .cabecalho-acao, .pagina-produtos .cabecalho-acao .botao { width: 100%; }
+  .pagina-produtos .cabecalho-acao .botao { text-align: left; }
+  .produto-conflito-campo, .quando-vale .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+  /* Na proposta do celular a linha da Rule só diz a situação de quem está fora: a inativa. */
+  .produto-rule-situacao:not(.inativa) { display: none; }
+  .produto-excluir-rule { margin-left: 0; }
+}

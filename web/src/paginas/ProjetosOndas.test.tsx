@@ -126,6 +126,28 @@ it('409 conserva rascunho; reler não substitui campos nem troca versão silenci
   expect(pedidos[0].versaoEsperada).toBe(7);
 });
 
+it('a descrição longa do item, até os 20.000 da API, abre inteira e salva sem corte (new-sync, item 11)', async () => {
+  const longa = `Critérios:\n${'á'.repeat(19_980)}`;
+  const pedidos: EdicaoDoItem[] = [];
+  servidor.use(
+    http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...p, itens: [{ ...p.itens[0], descricao: longa }] })),
+    http.put(`${API}/api/projetos/5/itens/1`, async ({ request }) => {
+      pedidos.push(await request.json() as EdicaoDoItem);
+      return HttpResponse.json({ ...p, versao: 8 });
+    }),
+  );
+  renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+  await userEvent.click(await screen.findByRole('button', { name: 'Editar item 1' }));
+  const campo = screen.getByLabelText<HTMLTextAreaElement>('Descrição');
+  expect(campo).toHaveValue(longa);
+  expect(campo.maxLength).toBe(20_000);
+  // Digitar no fim passa dos 2.000 de antes: o campo aceita, e o que vai é o texto inteiro.
+  await userEvent.type(campo, ' fim');
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar item' }));
+  await waitFor(() => expect(pedidos).toHaveLength(1));
+  expect(pedidos[0].descricao).toBe(`${longa} fim`);
+});
+
 it('salvar atualiza detalhe e versão com contrato mínimo sem aprovar nem disparar', async () => {
   const comando = vi.spyOn(api, 'enviarComandoRemoto');
   let pedido: EdicaoDoItem | null = null;

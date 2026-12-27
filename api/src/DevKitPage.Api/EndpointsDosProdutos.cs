@@ -8,9 +8,9 @@ namespace DevKitPage.Api;
 /// Os produtos do usuário e as Rules deles (new-sync, item 8), com o mesmo plano dos projetos. Cada um só alcança os seus: o de outra
 /// pessoa é 404, também para o admin e o gestor. O catálogo da empresa é outro cadastro, e nada aqui o muda.
 /// <list type="bullet">
-/// <item><c>GET /?desde=&amp;excluidos=</c>: a lista, com as Rules sem o conteúdo; <c>GET /{id}</c>: um, com o conteúdo;</item>
+/// <item><c>GET /?desde=&amp;excluidos=&amp;inativas=</c>: a lista, com as Rules sem o conteúdo; <c>GET /{id}?inativas=</c>: um, com o conteúdo;</item>
 /// <item><c>POST /</c> e <c>PUT /{id}</c>: cria e altera com a versão lida;</item>
-/// <item><c>GET /{id}/projetos</c>: os projetos que usam o produto;</item>
+/// <item><c>GET /{id}/projetos</c>: os projetos que usam o produto; <c>GET /projetos</c>: os de cada produto;</item>
 /// <item><c>DELETE /{id}?versao=&amp;confirmar=</c>: em uso e sem <c>confirmar=true</c>, 409 com os projetos;</item>
 /// <item><c>POST /{id}/rules</c>, <c>PUT</c> e <c>DELETE /{id}/rules/{rule}</c>: as Rules do produto.</item>
 /// </list>
@@ -28,11 +28,14 @@ public static class EndpointsDosProdutos
     {
         var grupo = app.MapGroup("/api/produtos").WithTags("Produtos").ExigirPlanoPro(PlanosV1.RecursoProjetos).ExigirTabelas(ProdutosV1.Recurso);
 
-        grupo.MapGet("", (DateTimeOffset? desde, bool? excluidos, ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
-            => ComUsuario(quem, async usuario => Results.Ok(await produtos.ListarAsync(usuario, desde, excluidos ?? false, ct))));
+        grupo.MapGet("", (DateTimeOffset? desde, bool? excluidos, bool? inativas, ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
+            => ComUsuario(quem, async usuario => Results.Ok(await produtos.ListarAsync(usuario, desde, excluidos ?? false, ct, inativas ?? false))));
 
-        grupo.MapGet("/{id:long}", (long id, ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
-            => ComUsuario(quem, async usuario => await produtos.ObterAsync(usuario, id, ct) is { } produto ? Results.Ok(produto) : NaoEncontrado()));
+        grupo.MapGet("/projetos", (ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
+            => ComEscopo(quem, async escopo => Results.Ok(await produtos.UsosAsync(escopo, ct))));
+
+        grupo.MapGet("/{id:long}", (long id, bool? inativas, ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
+            => ComUsuario(quem, async usuario => await produtos.ObterAsync(usuario, id, ct, inativas ?? false) is { } produto ? Results.Ok(produto) : NaoEncontrado()));
 
         grupo.MapPost("", (HttpRequest pedido, ClaimsPrincipal quem, IProdutosDosUsuarios produtos, CancellationToken ct)
             => ComUsuario(quem, async usuario =>

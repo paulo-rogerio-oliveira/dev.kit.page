@@ -128,6 +128,63 @@ public sealed class ProdutosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync($"/api/projetos/{usa.Id}", Projeto("usa", "Outro", Fiscal) with { Versao = usa.Versao })).StatusCode);
     }
 
+    [Fact]
+    public async Task Os_projetos_de_todos_os_produtos_vem_numa_leitura_so_e_so_os_que_a_pessoa_ve()
+    {
+        var admin = await _api.AdminAsync();
+        var (ana, _) = await _api.UsuarioAsync(admin, "ana.dev", Papeis.Dev);
+        Assert.Empty((await ana.GetFromJsonAsync<UsoDoProdutoV1[]>("/api/produtos/projetos"))!);
+        var (fiscal, portal) = (await CriarAsync(ana, Fiscal), await CriarAsync(ana, "Portal"));
+        var excluido = await CriarAsync(ana, "Antigo");
+        await LerAsync<ExclusaoDoProdutoV1>(ana.DeleteAsync($"/api/produtos/{excluido.Id}?versao=1"));
+        static EnvioDeProjetoV1 Projeto(string slug, params string[] produtos) => new(slug, $"Projeto {slug}", "usuario", "", ["https://github.com/acme/portal"],
+            $"feature/dev/projeto-{slug}", false, "O que fazer", [], true, 1, "main", "rascunho", null, [], Produtos: produtos);
+        await LerAsync<ProjetoV1>(ana.PutAsJsonAsync("/api/projetos", Projeto("b-usa", Fiscal.ToUpperInvariant(), "Antigo")), HttpStatusCode.Created);
+        await LerAsync<ProjetoV1>(ana.PutAsJsonAsync("/api/projetos", Projeto("a-usa", Fiscal)), HttpStatusCode.Created);
+        await LerAsync<ProjetoV1>(admin.PutAsJsonAsync("/api/projetos", Projeto("alheio", Fiscal, "Portal")), HttpStatusCode.Created);
+
+        var usos = (await ana.GetFromJsonAsync<UsoDoProdutoV1[]>("/api/produtos/projetos"))!;
+        Assert.Equal([fiscal.Id, portal.Id], usos.Select(u => u.Produto));
+        Assert.Equal(["a-usa", "b-usa"], usos[0].Projetos.Select(p => p.Slug));
+        Assert.Empty(usos[1].Projetos);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/produtos/projetos")).StatusCode);
+    }
+
+    /// <summary>A Rule inativa (new-sync, item 11) fica no site com o texto; para a máquina, que não pede as inativas, ela foi excluída.</summary>
+    [Fact]
+    public async Task A_rule_inativa_fica_no_site_e_sai_das_maquinas_ate_ser_ativada()
+    {
+        var admin = await _api.AdminAsync();
+        var produto = await CriarAsync(admin, "Portal");
+        var rule = await CriarRuleAsync(admin, produto.Id);
+        Assert.True(rule.Ativa);
+        var rota = $"/api/produtos/{produto.Id}/rules/{rule.Id}";
+        async Task<RuleDoProdutoV1?> NaListaAsync(string consulta) => Assert.Single((await admin.GetFromJsonAsync<ProdutoDoUsuarioV1[]>("/api/produtos" + consulta))!).Rules.SingleOrDefault();
+        async Task<RuleDoProdutoV1> NoDetalheAsync(string consulta) => Assert.Single((await admin.GetFromJsonAsync<ProdutoDoUsuarioV1>($"/api/produtos/{produto.Id}{consulta}"))!.Rules);
+
+        var marco = Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"));
+        var inativa = await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, null, 1, Ativa: false)));
+        Assert.Equal((2, false, "Use minúsculas.", null), (inativa.Versao, inativa.Ativa, inativa.Conteudo, inativa.ExcluidaEm));
+
+        // Para a máquina: fora da lista e, com as excluídas, marcada e sem o texto; também para quem só pede o que mudou.
+        Assert.Null(await NaListaAsync(""));
+        Assert.Equal((inativa.AlteradaEm, null), ((await NaListaAsync($"?excluidos=true&desde={marco}"))!.ExcluidaEm, (await NoDetalheAsync("")).Conteudo));
+        Assert.NotNull((await NoDetalheAsync("")).ExcluidaEm);
+        // Para o site: inativa, viva e com o texto.
+        Assert.Equal((false, null), ((await NaListaAsync("?inativas=true"))!.Ativa, (await NaListaAsync("?inativas=true"))!.ExcluidaEm));
+        Assert.Equal((false, "Use minúsculas.", null), ((await NoDetalheAsync("?inativas=true")).Ativa, (await NoDetalheAsync("?inativas=true")).Conteudo, (await NoDetalheAsync("?inativas=true")).ExcluidaEm));
+
+        // A mesma chave vinda de uma máquina não cria outra, e a mensagem diz onde ativar.
+        var repetida = await admin.PostAsJsonAsync($"/api/produtos/{produto.Id}/rules", new EnvioDaRuleDoProdutoV1("Nomes das rotas", "Outra."));
+        Assert.Equal(HttpStatusCode.Conflict, repetida.StatusCode);
+        Assert.Contains("inativa", JsonNode.Parse(await repetida.Content.ReadAsStringAsync())!["detail"]!.GetValue<string>());
+
+        // O envio que não fala de ativa (o dev.kit de hoje) preserva; ativada, ela volta às máquinas com o texto.
+        Assert.False((await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, "Novo texto.", 2)))).Ativa);
+        await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, null, 3, Ativa: true)));
+        Assert.Equal(("Novo texto.", null), ((await NoDetalheAsync("")).Conteudo, (await NaListaAsync("?excluidos=true"))!.ExcluidaEm));
+    }
+
     /// <summary>Visitante, teste, individual no Básico, assinante, usuário de empresa, gestor e admin: ninguém alcança o produto do outro.</summary>
     [Fact]
     public async Task Cada_papel_so_ve_e_altera_o_proprio_cadastro()

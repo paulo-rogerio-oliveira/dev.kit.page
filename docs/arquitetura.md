@@ -753,6 +753,11 @@ branch próprio (`branch.projeto`) ou na semana convertida — sai da máquina d
   catálogo da empresa. A API publicada antes do script do banco segue atendendo as rotas antigas; as novas respondem 503 e o
   heartbeat não as anuncia (`TabelasDoRecurso`). Rotas, limites e recusas em
   [contrato-projeto-em-outra-maquina.md](contrato-projeto-em-outra-maquina.md).
+- **Página Produtos (new-sync, item 11):** `/produtos`, no grupo Trabalho, para todo perfil, com o recurso `projetos` do plano (no Básico, o
+  cartão do Pro). Cada um vê os próprios produtos. A Rule usa os campos do editor do catálogo (`CamposDaRule`), mais a stack e a situação: a
+  inativa (`RuleDoProduto.Ativa`) fica só no site, e a máquina a recebe como excluída. "Salvo" só aparece com a resposta da API; o 409 com
+  o mesmo id mostra as duas versões e deixa escolher. `useAvisoDeSaida` segura a saída com alteração pendente: o fechar, os links, o Sair e o
+  voltar do navegador. O Novo projeto do site junta estes produtos aos da máquina, um por nome.
 
 ### O admin útil: painel de utilidade, licença, empresa e editor de artefato (US #687)
 

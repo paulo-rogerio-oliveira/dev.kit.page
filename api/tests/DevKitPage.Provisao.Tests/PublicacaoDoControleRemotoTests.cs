@@ -505,8 +505,8 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     }
 
     /// <summary>
-    /// O projeto em outra máquina (new-sync, item 8) vai por último no job sql dos DOIS workflows. Cria quatro tabelas e só aumenta a
-    /// descrição do item; cada comando confere antes o que já existe: rodar de novo não muda nada.
+    /// O projeto em outra máquina (new-sync, item 8) vai por último no job sql dos DOIS workflows. Cria quatro tabelas, aumenta a
+    /// descrição do item e acrescenta a Rule inativa (item 11); cada comando confere antes o que já existe: rodar de novo não muda nada.
     /// </summary>
     [Theory]
     [InlineData("main_devkit.yml")]
@@ -520,7 +520,8 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         Assert.DoesNotMatch(@"(?i)\b(DROP|TRUNCATE|UPDATE|INSERT|MERGE)\b|(?<!ON )\bDELETE\b", comandos);
         Assert.Equal(4, Regex.Matches(comandos, @"IF OBJECT_ID\([^)]*\) IS NULL\s+CREATE TABLE").Count);
         Assert.Equal(4, Regex.Matches(comandos, "CREATE TABLE").Count);
-        Assert.Single(Regex.Matches(comandos, "ALTER TABLE"));
+        Assert.Equal(2, Regex.Matches(comandos, "ALTER TABLE").Count);
+        Assert.Matches(@"IF COL_LENGTH\([^)]*\) IS NULL\s+ALTER TABLE \[dbo\]\.\[RulesDosProdutos\] ADD \[Ativa\] bit NOT NULL CONSTRAINT \S+ DEFAULT CAST\(1 AS bit\);", comandos);
         Assert.Matches(@"IF COL_LENGTH\([^)]*\) <> -1\s+ALTER TABLE \[dbo\]\.\[ItensDeProjetoCompartilhado\] ALTER COLUMN \[Descricao\] nvarchar\(max\) NOT NULL;", comandos);
         Assert.Equal(2, Regex.Matches(comandos, @"IF INDEXPROPERTY\([^\r\n]*IS NULL\s+CREATE UNIQUE INDEX").Count);
     }

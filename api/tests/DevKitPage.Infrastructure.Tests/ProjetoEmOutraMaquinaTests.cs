@@ -20,7 +20,7 @@ public sealed class ProjetoEmOutraMaquinaTests
         {
             var bloco = script[script.IndexOf($"CREATE TABLE [dbo].[{tabela}]", StringComparison.Ordinal)..];
             bloco = bloco[..bloco.IndexOf(");", StringComparison.Ordinal)];
-            Assert.Equal(BaseDeTeste.ColunasNoSqlServer(tabela), bloco.Split('\n').Select(l => l.Trim().TrimEnd(',')).Where(l => l.StartsWith('[')));
+            Assert.Equal(BaseDeTeste.ColunasNoSqlServer(tabela), bloco.Split('\n').Select(l => SemDefault(l.Trim().TrimEnd(','))).Where(l => l.StartsWith('[')));
             Assert.Equal(["ProjetoEmOutraMaquina.sql"], EsquemaDoBanco.ScriptsQueTrazem(tabela, null)); // o que o /health indica
         }
 
@@ -30,6 +30,32 @@ public sealed class ProjetoEmOutraMaquinaTests
         Assert.Equal(2, doModelo.Length);
         var semEsquema = script.Replace("[dbo].", string.Empty, StringComparison.Ordinal);
         Assert.All(doModelo, indice => Assert.Contains(indice, semEsquema));
+        // A base que rodou o script antes da Rule inativa (item 11) ganha a coluna, com as Rules que já existem ativas.
+        Assert.Contains("COL_LENGTH(N'[RulesDosProdutos]', N'Ativa') IS NULL", semEsquema);
+        Assert.Contains("ADD [Ativa] bit NOT NULL CONSTRAINT [DF_RulesDosProdutos_Ativa] DEFAULT CAST(1 AS bit)", semEsquema);
+        // Na base nova também há o default: a API anterior grava a Rule sem conhecer a coluna.
+        Assert.Equal(2, Regex.Count(semEsquema, @"\[Ativa\] bit NOT NULL CONSTRAINT \[DF_RulesDosProdutos_Ativa\] DEFAULT CAST\(1 AS bit\)"));
+    }
+
+    private static string SemDefault(string coluna) => Regex.Replace(coluna, @" CONSTRAINT \[DF_\w+\] DEFAULT .+$", string.Empty);
+
+    [Fact]
+    public async Task A_rule_que_ja_existia_continua_ativa_depois_da_migration_da_inativa()
+    {
+        await using var b = new BaseDeTeste();
+        await b.ComAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<DevKitPageDb>();
+            await db.GetService<IMigrator>().MigrateAsync("20261226120000_ProjetoEmOutraMaquina");
+            var dono = await UsuarioDaBaseAntiga.InserirAsync(db, "ana@solo.com");
+            await db.Database.ExecuteSqlAsync($"INSERT INTO ProdutosDosUsuarios (Id, UsuarioId, Nome, NomeNormalizado, Descricao, Versao, CriadoEmUtc, AlteradoEmUtc) VALUES (1, {dono}, 'Portal', 'portal', '', 1, '2026-12-26', '2026-12-26')");
+            return await db.Database.ExecuteSqlRawAsync("INSERT INTO RulesDosProdutos (ProdutoId, Chave, Descricao, Conteudo, Stack, Repositorio, Obrigatoria, SomenteComWorkItem, InstrucaoDoAgente, Versao, AlteradaEmUtc) VALUES (1, 'rotas', 'Rotas', 'Use minúsculas.', '', '', 0, 0, 0, 1, '2026-12-26')");
+        });
+
+        await b.InicializarAsync();
+
+        var rule = await b.ComAsync(sp => sp.GetRequiredService<DevKitPageDb>().RulesDosProdutos.AsNoTracking().SingleAsync());
+        Assert.Equal((true, "Use minúsculas.", 1), (rule.Ativa, rule.Conteudo, rule.Versao));
     }
 
     [Fact]

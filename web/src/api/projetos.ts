@@ -16,6 +16,8 @@ export interface ResumoDoProjeto {
 export interface EstadosDoWorkItem { inicial?: string | null; execucao?: string | null; finalizacao?: string | null }
 /** (boards-estados) Os estados configurados no dev.kit para o work item pai e para os itens. O site só os mostra. */
 export interface EstadosNoBoard { pai?: EstadosDoWorkItem | null; itens?: EstadosDoWorkItem | null }
+/** O limite da API (`ProjetosV1.TamanhoMaximoDaDescricaoDoItem`): o plano sobe com a descrição inteira do item. */
+export const TAMANHO_MAXIMO_DA_DESCRICAO_DO_ITEM = 20_000;
 export interface EdicaoDoItem {
   versaoEsperada: number; titulo: string; descricao: string; fluxo: string; agente: string; modelo: string;
   dependencias: number[]; componentes: string[]; prioridade: number;

@@ -75,13 +75,14 @@ catálogo dela, e nada aqui o muda.
 
 | Rota | O que faz |
 |---|---|
-| `GET /api/produtos?desde=&excluidos=` | os produtos com as Rules, sem o `conteudo`; `desde` traz só o que mudou; `excluidos=true` inclui as marcas de exclusão |
-| `GET /api/produtos/{id}` | um produto, com o `conteudo` das Rules |
+| `GET /api/produtos?desde=&excluidos=&inativas=` | os produtos com as Rules, sem o `conteudo`; `desde` traz só o que mudou; `excluidos=true` inclui as marcas de exclusão; `inativas=true` traz a Rule inativa como inativa |
+| `GET /api/produtos/{id}?inativas=` | um produto, com o `conteudo` das Rules |
+| `GET /api/produtos/projetos` | os projetos que a pessoa vê e que citam cada produto dela: `[{ "produto", "projetos" }]` |
 | `POST /api/produtos` | cria: `{ "nome", "descricao" }` |
 | `PUT /api/produtos/{id}` | altera: `{ "nome", "descricao", "versao" }` |
 | `GET /api/produtos/{id}/projetos` | os projetos que a pessoa vê e que citam o produto |
 | `DELETE /api/produtos/{id}?versao=N&confirmar=true` | exclui o produto e as Rules dele |
-| `POST /api/produtos/{id}/rules` | cria uma Rule: `descricao`, `conteudo` e, se quiser, `chave`, `stack`, `repositorio`, `obrigatoria`, `somenteComWorkItem`, `instrucaoDoAgente` |
+| `POST /api/produtos/{id}/rules` | cria uma Rule: `descricao`, `conteudo` e, se quiser, `chave`, `stack`, `repositorio`, `obrigatoria`, `somenteComWorkItem`, `instrucaoDoAgente`, `ativa` |
 | `PUT` e `DELETE /api/produtos/{id}/rules/{rule}` | altera (com `versao`) e exclui (`?versao=N`) uma Rule |
 
 - **Versão.** O produto e cada Rule têm a sua. Mudar uma Rule não muda a versão do produto. Outra versão é 409, com o gravado em `atual`.
@@ -89,6 +90,9 @@ catálogo dela, e nada aqui o muda.
 - **Nome e chave únicos** entre os vigentes, sem diferença de caixa no nome. O repetido é 409, com o existente em `atual`.
 - **Exclusão com marca.** O excluído sai da lista e aparece com `excluidoEm` (o produto) ou `excluidaEm` (a Rule) em `excluidos=true`,
   para a outra máquina apagar o dela. O texto da Rule excluída sai do banco, e o nome volta a ficar livre.
+- **Rule inativa** (item 11). `ativa: false` guarda a Rule só no site: ela não vale para execução nenhuma. Quem não pede `inativas=true` a
+  recebe como excluída, com `excluidaEm` e sem o texto, e a máquina que a tinha a retira ao sincronizar, também a do dev.kit que não
+  conhece o campo. Ativada de novo, volta a ser entregue. A `chave` dela continua ocupada: criar outra igual é 409.
 - **Produto em uso.** Sem `confirmar=true`, excluir um produto citado por projetos é 409 com `codigo` `produto-em-uso` e os `projetos`.
   Confirmado, a resposta traz o produto e os projetos, que continuam como estavam.
 - **Limites:** 100 produtos por pessoa e 100 Rules por produto; nome 80, descrição 500, descrição da Rule 200, `chave` 200, `stack` 200,
@@ -101,5 +105,5 @@ catálogo dela, e nada aqui o muda.
 
 ## Banco
 
-Migration `ProjetoEmOutraMaquina` no SQLite e `api/scripts/sqlserver/ProjetoEmOutraMaquina.sql` no Azure SQL
+Migrations `ProjetoEmOutraMaquina` e `RuleInativa` no SQLite e `api/scripts/sqlserver/ProjetoEmOutraMaquina.sql` no Azure SQL
 ([publicação](publicacao-azure.md#scripts-sql-do-controle-remoto-na-ordem), passo 22).

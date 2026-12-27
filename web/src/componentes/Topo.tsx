@@ -80,7 +80,7 @@ export function Topo({ secao, children }: { secao: string; children?: ReactNode 
         {!logado && children && <div className="topo-menu">{children}</div>}
         {sessao && perfil ? <>
           <QuemEsta className="usuario" login={sessao.login} empresa={sessao.empresa} papel={perfil.papel} rotulo={perfil.rotulo} plano={<SeloDoPlano sessao={sessao} />} />
-          <button className="botao botao-fantasma sair-da-sessao" type="button" onClick={() => sair()}>Sair</button>
+          <button className="botao botao-fantasma sair-da-sessao" type="button" data-sai-da-pagina onClick={() => sair()}>Sair</button>
         </> : <Link className="botao botao-fantasma" to="/login">Entrar</Link>}
         {logado && <button ref={botao} className="botao botao-fantasma navegacao-menu-botao" type="button" aria-expanded={aberto}
           aria-controls="navegacao-principal" onClick={() => setAberto(a => !a)}>
@@ -101,7 +101,7 @@ export function Topo({ secao, children }: { secao: string; children?: ReactNode 
                 <span className="navegacao-link-nome">{d.nome}{d.caminho === inicio && <small className="navegacao-link-inicio" aria-hidden="true">início</small>}</span>
                 {d.pro && <span className="selo-pro" title="Do plano Pro"><span aria-hidden="true">PRO</span><span className="visualmente-oculto"> (plano Pro)</span></span>}
               </NavLink>)}
-              {g.grupo === 'conta' && <button className="botao botao-fantasma navegacao-sair" type="button" onClick={() => sair()}>Sair</button>}
+              {g.grupo === 'conta' && <button className="botao botao-fantasma navegacao-sair" type="button" data-sai-da-pagina onClick={() => sair()}>Sair</button>}
             </div>
           </div>)}
         </nav>
