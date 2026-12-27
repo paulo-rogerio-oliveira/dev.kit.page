@@ -1,6 +1,8 @@
 /* (new-sync, item 11) A página Produtos, pela proposta produtos v001 (1440) e produtos-mobile v002 (390). */
 .produtos-lado-a-lado { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
 .pagina-produtos .painel { gap: 20px; }
+/* O título tem o mesmo tamanho nas duas larguras da proposta. */
+.pagina-produtos .painel h1 { font-size: 37px; letter-spacing: -0.025em; }
 .pagina-produtos .produtos-lista, .pagina-produtos .produto-detalhe { padding: 20px 22px; }
 .painel .produtos-lista h2, .painel .produto-detalhe h2 { margin: 0; font-size: 1.2rem; font-weight: 800; overflow-wrap: anywhere; }
 .produtos-lista ul, .produto-rules ul { list-style: none; margin: 0; padding: 0; }
@@ -11,7 +13,7 @@
   background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
 }
 .produtos-lista button:hover { border-color: var(--borda-controle); }
-.produtos-lista button[aria-current] { border-color: var(--primaria); background: var(--primaria-tinta); }
+.produtos-lista button[aria-current] { border-color: var(--marca); background: #fdefef; }
 .produtos-lista button span { color: var(--texto-2); font-size: 0.85rem; }
 .produtos-lista button:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
 
