@@ -544,7 +544,8 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
 16. `CiDosRepositorios.sql` — o CI dos repositórios (funcionamento-workflow, item 3): a tabela `CiDosRepositorios` (a última
     leitura do CI e o ajuste da equipe, por empresa ou por usuário). Vai também no job `sql` do `develop_devkit.yml`. Aplique
     antes da API com `/api/repositorios/ci`; é aditivo e não muda nada existente. Sem ele, só essas rotas respondem 503 e o
-    heartbeat não as anuncia; aplicado depois, reinicie a API. O contrato está em
+    heartbeat não as anuncia; aplicado depois, reinicie a API. A ordem é este script, a API com o site, o dev.kit e, junto com
+    ele, o catálogo 37. O contrato, os recursos anunciados e o que acontece fora de ordem estão em
     [ci-dos-repositorios.md](ci-dos-repositorios.md).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,

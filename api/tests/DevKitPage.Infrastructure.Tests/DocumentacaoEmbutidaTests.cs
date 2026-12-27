@@ -33,6 +33,32 @@ public sealed class DocumentacaoEmbutidaTests
             Assert.Contains(id, indice.Topicos.Select(t => t.Id));
     }
 
+    /// <summary>
+    /// (funcionamento-workflow, item 9) O que o `devcli docs` responde sobre projetos: um modelo só, o CI descoberto na ordem do serviço e o
+    /// arquivo opcional. Os textos ainda não estão no dev.kit.docs: atualizar a cópia sem levá-los para lá os perderia, e este teste acusa.
+    /// </summary>
+    [Fact]
+    public void Os_topicos_do_projeto_explicam_a_configuracao_minima()
+    {
+        var documentacao = new DocumentacaoEmbutida();
+        var projetos = documentacao.Topico("projetos-e-ondas")!.Markdown;
+        var fechamento = documentacao.Topico("fluxo-fechamento-do-projeto")!.Markdown;
+
+        Assert.Contains("**O modelo é uma escolha só**", projetos, StringComparison.Ordinal);
+        Assert.Contains("Não há nada a confirmar nem a configurar.", projetos, StringComparison.Ordinal);
+        var ordem = new[] { "| 1 | Arquivo do repositório |", "| 2 | Ajustado |", "| 3 | Automático |", "| 4 | Sem CI |" }
+            .Select(linha => projetos.IndexOf(linha, StringComparison.Ordinal)).ToArray();
+        Assert.All(ordem, p => Assert.True(p > 0));
+        Assert.Equal(ordem.Order(), ordem);
+        Assert.Contains("O `.devkit/ci-final.json` é **opcional**", projetos, StringComparison.Ordinal);
+        foreach (var opcao in new[] { "--ci", "--workflow <nome>", "--sem-ci", "--automatico" })
+            Assert.Contains($"devcli repositorios --url <url> {opcao}", projetos, StringComparison.Ordinal);
+
+        Assert.Contains("ninguém os confirma", fechamento, StringComparison.Ordinal);
+        Assert.Contains("Sem execução no SHA, vale a regressão completa local.", fechamento, StringComparison.Ordinal);
+        Assert.DoesNotContain("ou ausente **impede**", fechamento, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, string> Arquivos(string indice, params (string Caminho, string Texto)[] markdowns)
     {
         var arquivos = new Dictionary<string, string>(StringComparer.Ordinal)

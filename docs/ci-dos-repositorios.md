@@ -47,6 +47,22 @@ mesma linha. Pasta de disco e URL com senha ou token são 400.
 
 Sem leitura e sem ajuste é `sem-leitura`, que não é o mesmo que `sem-ci`.
 
+A ordem e os nomes são os do dev.kit (`docs/fluxos-tipados-finalizacao.md` do git.kit, Configuração mínima):
+
+| Código na API e no `--json` do devcli | App e site | devcli |
+|---|---|---|
+| `arquivo` | Arquivo do repositório | arquivo do repositório |
+| `ajuste` | Ajustado | ajustado |
+| `automatico` | Automático | automático |
+| `sem-ci` | Automático, com "Sem CI" | automático, com "sem CI" |
+| `sem-leitura` | Ainda sem leitura | ainda sem leitura |
+
+O arquivo é o `.devkit/ci-final.json`, **opcional**: serve para quem quer o CI versionado junto do código. Ninguém precisa criá-lo,
+confirmar o CI nem configurá-lo para começar um projeto.
+
+O workflow que muda no meio do projeto não pede decisão. O dev.kit cobra o CI atual, roda a suíte inteira na máquina que encerra e
+manda para cá a mudança (`mudancas`), que a página do projeto mostra.
+
 `PUT /api/repositorios/ci/leitura`: `{ repositorio, origem, workflows, lidaEm, regressaoCompleta?, mudancas? }`.
 
 - `origem` é `arquivo`, `automatico` ou `sem-ci`. A leitura que falhou não é enviada: ela apagaria a última boa.
@@ -86,6 +102,27 @@ Repositórios.
   (404, a API anterior) ou sem a tabela (503): a página fica como antes, sem a coluna. Outra falha vira aviso, e o catálogo segue.
 - **Página do projeto**: o cartão **CI dos repositórios**, do `ciDosRepositorios` do projeto, com a hora da leitura e o que
   mudou. Projeto sem o campo não mostra o cartão.
+
+## O modelo do projeto
+
+O desenvolvedor escolhe **um** modelo por projeto, também no Novo projeto do Board: `modelo`, no formato `cli:modelo`, entre os que a
+máquina informa ([contrato remoto](contrato-remoto-v1.md)). Vale para os itens, o encerramento e as etapas sem modelo próprio.
+A escolha só aparece quando a API e a máquina anunciam `modelo-no-novo-projeto-v1`.
+
+## Ordem de publicação
+
+1. **O script** `CiDosRepositorios.sql` ([publicacao-azure.md](publicacao-azure.md), passo 16).
+2. **A API**, com o site. Publicada depois do script, já sobe anunciando os três recursos. Se ela subiu antes, reinicie-a.
+3. **O dev.kit** que envia o CI e aplica o modelo do Novo projeto.
+4. **O catálogo 37**, com as skills e a Rule desta regra: pede o dev.kit 9 e sai junto com ele, nunca antes.
+
+Fora de ordem, nada quebra:
+
+| Situação | O que acontece |
+|---|---|
+| API nova sem o script | `/api/repositorios/ci` responde 503, o heartbeat não anuncia `ci-dos-repositorios-v1`, e o site fica sem a coluna |
+| dev.kit novo com a API anterior | não envia o CI nem recebe ajuste; encerra pelo que lê do GitHub |
+| dev.kit anterior com a API nova | não envia os campos, a API preserva o gravado, e o Novo projeto não mostra a escolha do modelo |
 
 ## Banco
 
