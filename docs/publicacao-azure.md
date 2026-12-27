@@ -62,7 +62,7 @@ No App Service, além das variáveis da tabela abaixo:
 | `Licencas__ChavePrivada` | **Segredo** (US #425): a semente Ed25519 (32 bytes em base64) que assina as licenças, gravada DIRETO na app setting do App Service `devkit` (o dev.kit.page não usa Key Vault; uma referência `@Microsoft.KeyVault(...)` também funciona, se um dia houver cofre). Confira o valor antes de gravar: a pública derivada dele tem de ser a do git.kit (comando abaixo). A PÚBLICA correspondente está embutida no git.kit (`LicencaAssinada.ChavePublicaDeProducao`): trocar a chave exige um dev.kit novo. Sem ela, a renovação responde 503 (dizendo que falta a chave), o `/health` fica `Degraded` (check `licencas`) e o registro da máquina sai sem o trial assinado (o app conta o trial local) |
 | `Conta__UrlDoSite` | A URL da web (`https://…`), para o link de definir a senha (US #425). Sem ela o e-mail com link **não sai** (fica registrado como falha) e o `/health` fica `Degraded` |
 | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Remetente` | O SMTP dos e-mails da conta (US #425). Sem `Email__Host` nenhum e-mail sai: o envio fica registrado como falha, o `/health` fica `Degraded` e o admin vê o motivo em `GET /api/admin/email`. Configurado depois, o que tem menos de 72 h sai sozinho |
-| `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` | Opcionais: `true`, 20 (de 1 a 60, por tentativa) e 90 (por quantos dias o registro de cada envio fica guardado) |
+| `Email__Ssl`, `Email__TlsImplicito`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` | Opcionais: `true` (conexão segura exigida), vazio (TLS implícito só na porta 465; STARTTLS nas outras), 20 (de 1 a 60, por tentativa) e 90 (por quantos dias o registro de cada envio fica guardado) |
 | `Email__Senha` | **Segredo**: a senha do SMTP. Referência ao Key Vault (`Email--Senha`) |
 | `Pagamentos__SegredoDoWebhook` | **Segredo** (US #425): o segredo HMAC do webhook do gateway. Referência ao Key Vault (`Pagamentos--SegredoDoWebhook`) |
 | `Pagamentos__UrlDoCheckout`, `Pagamentos__UrlDoPortal` | O checkout e o portal do gateway. Sem o checkout, a compra é SIMULADA (o fluxo conclui na própria página) |
@@ -899,7 +899,7 @@ antes, numa entrega própria.
 
 | Grupo | Settings |
 |---|---|
-| E-mail | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Senha` (segredo), `Email__Remetente`, `Conta__UrlDoSite`; opcionais: `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` |
+| E-mail | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Senha` (segredo), `Email__Remetente`, `Conta__UrlDoSite`; opcionais: `Email__Ssl`, `Email__TlsImplicito`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` |
 | Asaas | `Pagamentos__Asaas__ApiKey` (segredo), `Pagamentos__Asaas__TokenDoWebhook` (segredo), `Pagamentos__Asaas__BaseUrl`; opcionais: `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento`, `Pagamentos__Asaas__MinutosDoCheckout` |
 | Renovação e licença | `Licencas__ChavePrivada` (segredo); opcionais: `Licencas__ToleranciaDoPagamentoDias`, `Renovacao__DiasDoAviso`, `Renovacao__DiasDoLink`, `Renovacao__IntervaloMinutos` |
 | Provisão | `Provisao__AssinaturaId`, `Provisao__Grupo`, `Provisao__IdentidadeClientId`; `Provisao__Provedor` ausente ou `azure` |

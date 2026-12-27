@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -27,6 +31,19 @@ public enum ModoDoSmtp
     Lento,
 }
 
+/// <summary>Como a conexão do servidor falso se protege.</summary>
+public enum TlsDoSmtp
+{
+    /// <summary>Texto puro, sem STARTTLS anunciado.</summary>
+    Nenhum,
+
+    /// <summary>Começa em texto, anuncia STARTTLS e sobe o TLS quando o cliente pede (a porta 587).</summary>
+    StartTls,
+
+    /// <summary>O TLS começa na conexão, antes do cumprimento (a porta 465).</summary>
+    Implicito,
+}
+
 /// <summary>Uma mensagem que chegou ao servidor falso, já decodificada.</summary>
 public sealed record CartaRecebida(string De, string Para, string Assunto, string Texto)
 {
@@ -36,7 +53,7 @@ public sealed record CartaRecebida(string De, string Para, string Assunto, strin
 }
 
 /// <summary>
-/// Um servidor SMTP de verdade (TCP, em loopback) para os testes das rotas: a mensagem passa pelo <c>SmtpClient</c> e pela rede,
+/// Um servidor SMTP de verdade (TCP, em loopback) para os testes das rotas: a mensagem passa pelo cliente SMTP (MailKit) e pela rede, com TLS de verdade quando pedido,
 /// e o teste lê o que CHEGOU. O modo muda no meio do teste, como um servidor que cai e volta.
 /// </summary>
 public sealed partial class ServidorSmtpDeMentira : IDisposable
@@ -45,13 +62,37 @@ public sealed partial class ServidorSmtpDeMentira : IDisposable
     private readonly CancellationTokenSource _fim = new();
     private readonly ConcurrentQueue<CartaRecebida> _cartas = new();
 
-    public ServidorSmtpDeMentira()
+    public ServidorSmtpDeMentira(TlsDoSmtp tls = TlsDoSmtp.Nenhum)
     {
+        Tls = tls;
+        if (tls != TlsDoSmtp.Nenhum)
+        {
+            using var chave = RSA.Create(2048);
+            var pedido = new CertificateRequest("CN=smtp.de.mentira", chave, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var temporario = pedido.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+            // O SslStream do Windows precisa da chave num certificado exportado e reimportado.
+            Certificado = X509CertificateLoader.LoadPkcs12(temporario.Export(X509ContentType.Pfx), null);
+        }
+
         _escuta.Start();
         _ = AceitarAsync();
     }
 
     public volatile ModoDoSmtp Modo = ModoDoSmtp.Aceita;
+
+    public TlsDoSmtp Tls { get; }
+
+    /// <summary>O certificado autoassinado do servidor (nulo sem TLS).</summary>
+    public X509Certificate2? Certificado { get; }
+
+    /// <summary>Quantas conexões subiram o TLS (no início ou pelo STARTTLS).</summary>
+    public int ConexoesProtegidas => _protegidas;
+
+    private int _protegidas;
+
+    /// <summary>A validação que só aceita o certificado deste servidor: o cliente de teste não confia em mais nada.</summary>
+    public bool SoEsteCertificado(object _, X509Certificate? certificado, X509Chain? __, SslPolicyErrors ___)
+        => certificado is not null && Certificado is not null && certificado.GetCertHashString() == Certificado.GetCertHashString();
 
     public int Porta => ((IPEndPoint)_escuta.LocalEndpoint).Port;
 
@@ -95,8 +136,11 @@ public sealed partial class ServidorSmtpDeMentira : IDisposable
         {
             using (cliente)
             {
-                using var leitor = new StreamReader(cliente.GetStream(), Encoding.Latin1);
-                await using var escritor = new StreamWriter(cliente.GetStream(), Encoding.Latin1) { NewLine = "\r\n", AutoFlush = true };
+                Stream canal = cliente.GetStream();
+                if (Tls == TlsDoSmtp.Implicito)
+                    canal = await ProtegerAsync(canal);
+                var leitor = new StreamReader(canal, Encoding.Latin1, false, 1024, leaveOpen: true);
+                var escritor = new StreamWriter(canal, Encoding.Latin1, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
                 if (Modo == ModoDoSmtp.Mudo)
                 {
                     await Task.Delay(Timeout.Infinite, _fim.Token);
@@ -113,11 +157,26 @@ public sealed partial class ServidorSmtpDeMentira : IDisposable
                     if (comando.StartsWith("EHLO", StringComparison.Ordinal))
                     {
                         await escritor.WriteLineAsync("250-smtp.de.mentira");
+                        if (Tls == TlsDoSmtp.StartTls && canal is not SslStream)
+                            await escritor.WriteLineAsync("250-STARTTLS");
                         await escritor.WriteLineAsync("250 AUTH LOGIN");
+                    }
+                    else if (comando == "STARTTLS" && Tls == TlsDoSmtp.StartTls && canal is not SslStream)
+                    {
+                        await escritor.WriteLineAsync("220 2.0.0 pode comecar o TLS");
+                        canal = await ProtegerAsync(canal);
+                        leitor = new StreamReader(canal, Encoding.Latin1, false, 1024, leaveOpen: true);
+                        escritor = new StreamWriter(canal, Encoding.Latin1, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
                     }
                     else if (comando.StartsWith("AUTH", StringComparison.Ordinal))
                     {
-                        // "AUTH LOGIN <usuário em base64>": falta só a senha.
+                        // "AUTH LOGIN <usuário em base64>" falta só a senha; "AUTH LOGIN" sozinho pede antes o usuário.
+                        if (comando.Trim() == "AUTH LOGIN")
+                        {
+                            await escritor.WriteLineAsync("334 VXNlcm5hbWU6");
+                            await leitor.ReadLineAsync(_fim.Token);
+                        }
+
                         await escritor.WriteLineAsync("334 UGFzc3dvcmQ6");
                         await leitor.ReadLineAsync(_fim.Token);
                         await escritor.WriteLineAsync(Modo == ModoDoSmtp.RecusaSenha ? "535 5.7.8 Usuario ou senha invalidos" : "235 2.7.0 ok");
@@ -158,9 +217,17 @@ public sealed partial class ServidorSmtpDeMentira : IDisposable
                 }
             }
         }
-        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException or AuthenticationException)
         {
         }
+    }
+
+    private async Task<SslStream> ProtegerAsync(Stream canal)
+    {
+        var tls = new SslStream(canal, leaveInnerStreamOpen: false);
+        await tls.AuthenticateAsServerAsync(Certificado!, clientCertificateRequired: false, checkCertificateRevocation: false);
+        Interlocked.Increment(ref _protegidas);
+        return tls;
     }
 
     private static string Endereco(string linha) => linha[(linha.IndexOf('<') + 1)..linha.IndexOf('>')];
