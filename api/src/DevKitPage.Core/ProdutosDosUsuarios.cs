@@ -42,6 +42,10 @@ public sealed class RuleDoProduto
     public bool Obrigatoria { get; set; }
     public bool SomenteComWorkItem { get; set; }
     public bool InstrucaoDoAgente { get; set; }
+
+    /// <summary>Falso na Rule que o dono guardou só no site (new-sync, item 11): ela sai das máquinas e volta quando for ativada.</summary>
+    public bool Ativa { get; set; } = true;
+
     public int Versao { get; set; }
     public DateTime AlteradaEmUtc { get; set; }
     public DateTime? ExcluidaEmUtc { get; set; }
@@ -56,10 +60,12 @@ public interface IProdutosDosUsuarios
     /// <summary>Os produtos do usuário, com as Rules sem o conteúdo.</summary>
     /// <param name="desde">Só os alterados depois, ou com Rule alterada depois.</param>
     /// <param name="excluidos">Traz também os produtos e as Rules excluídos, com a marca.</param>
-    Task<IReadOnlyList<ProdutoDoUsuarioV1>> ListarAsync(int usuario, DateTimeOffset? desde, bool excluidos, CancellationToken ct);
+    /// <param name="inativas">Traz a Rule inativa como inativa; sem isto ela conta como excluída, que é como a máquina a trata.</param>
+    Task<IReadOnlyList<ProdutoDoUsuarioV1>> ListarAsync(int usuario, DateTimeOffset? desde, bool excluidos, CancellationToken ct, bool inativas = false);
 
     /// <summary>Um produto com o conteúdo das Rules, também o excluído (com a marca); nulo quando não é do usuário.</summary>
-    Task<ProdutoDoUsuarioV1?> ObterAsync(int usuario, long id, CancellationToken ct);
+    /// <param name="inativas">Como em <see cref="ListarAsync"/>.</param>
+    Task<ProdutoDoUsuarioV1?> ObterAsync(int usuario, long id, CancellationToken ct, bool inativas = false);
 
     Task<ResultadoVersionado<ProdutoDoUsuarioV1>> CriarAsync(int usuario, EnvioDoProdutoV1 envio, CancellationToken ct);
     Task<ResultadoVersionado<ProdutoDoUsuarioV1>> AlterarAsync(int usuario, long id, EnvioDoProdutoV1 envio, CancellationToken ct);
@@ -69,6 +75,9 @@ public interface IProdutosDosUsuarios
 
     /// <summary>Os projetos que o usuário vê e que citam o produto; nulo quando o produto não é dele.</summary>
     Task<IReadOnlyList<ProjetoComProdutoV1>?> ProjetosAsync(EscopoDoDesign escopo, long id, CancellationToken ct);
+
+    /// <summary>Os projetos de cada produto vigente do usuário, numa leitura só; o produto sem projeto vem com a lista vazia.</summary>
+    Task<IReadOnlyList<UsoDoProdutoV1>> UsosAsync(EscopoDoDesign escopo, CancellationToken ct);
 
     Task<ResultadoVersionado<RuleDoProdutoV1>> CriarRuleAsync(int usuario, long produto, EnvioDaRuleDoProdutoV1 envio, CancellationToken ct);
     Task<ResultadoVersionado<RuleDoProdutoV1>> AlterarRuleAsync(int usuario, long produto, long rule, EnvioDaRuleDoProdutoV1 envio, CancellationToken ct);
@@ -129,6 +138,7 @@ public static class RegrasDosProdutos
         rule.Obrigatoria = lida.IsRequired;
         rule.SomenteComWorkItem = lida.OnlyWithWorkItem;
         rule.InstrucaoDoAgente = lida.IsAgentInstruction;
+        rule.Ativa = envio.Ativa ?? rule.Ativa;
     }
 
     private static string Versao(int? versao, bool novo)

@@ -1164,6 +1164,8 @@ export const handlersPadrao = [
   http.get(`${API}/api/remoto/maquinas`, () => HttpResponse.json([])),
   // (controle-v4, item 2) Os últimos artefatos dos projetos do card: nenhum, por padrão; o cenário dos links responde os seus.
   http.get(`${API}/api/projetos/artefatos`, () => HttpResponse.json([])),
+  // (new-sync, item 11) Os produtos do usuário: nenhum, por padrão; a página Produtos e o Novo projeto respondem os seus.
+  http.get(`${API}/api/produtos`, () => HttpResponse.json([])),
   http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
     const pedido = await request.json() as { id: string; maquinaId: string; tipo: string; texto: string; dispositivo: string };
     return HttpResponse.json({ ...pedido, estado: 'na-fila', criadoEm: new Date().toISOString(),

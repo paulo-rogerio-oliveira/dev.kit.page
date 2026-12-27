@@ -583,7 +583,8 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     idempotente, a API anterior convive com ele, e vai nos **dois** workflows.
 22. `ProjetoEmOutraMaquina.sql` — o projeto em outra máquina e os produtos do usuário (new-sync, item 8): aumenta a coluna
     `ItensDeProjetoCompartilhado.Descricao` (de 2.000 caracteres para `nvarchar(max)`; a API aceita até 20.000) e cria as tabelas
-    `EstadosDosProjetos`, `ExecucoesDosProjetos`, `ProdutosDosUsuarios` e `RulesDosProdutos`. Rode-o depois do `Us693.sql` (já aplicado) e
+    `EstadosDosProjetos`, `ExecucoesDosProjetos`, `ProdutosDosUsuarios` e `RulesDosProdutos`. O item 11 acrescentou a coluna
+    `RulesDosProdutos.Ativa`: na base que já o recebeu sem ela, rode-o de novo. Rode-o depois do `Us693.sql` (já aplicado) e
     **antes** da API nova: sem ele, as rotas que já existem seguem funcionando, `/api/projetos/{id}/estado`, `/api/projetos/{id}/execucao` e
     `/api/produtos` respondem 503 (ao admin, com o nome deste script), o heartbeat não anuncia os dois recursos, e o plano com descrição acima
     de 2.000 caracteres é recusado com o motivo. É idempotente, não apaga nada, a API anterior convive com ele, e vai nos **dois** workflows.

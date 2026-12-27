@@ -5,6 +5,7 @@ import type { UsoDoDesign } from '../api/tipos';
 import type { AcaoNoProjetoRemoto, OrigemDoArtefato, OrigensDoPacote } from '../api/projetos';
 import type { OperacaoDoPreviewRemoto } from '../api/artefatosLocais';
 import type { ConversaDaMaquina } from './useConversaRemota';
+import { produtosOferecidos, type ProdutoDoUsuario } from '../api/produtos';
 import { tiposDeCriacao } from './useCatalogoRemoto';
 import { useSessao } from '../sessao';
 
@@ -202,7 +203,7 @@ function Rodape({ criacao, pronto }: { criacao: CriacaoDoBoard; pronto: boolean 
  * handshake do item 1), a definição e o compartilhamento. Nasce em rascunho no dev.kit — o plano, a aprovação e o disparo continuam lá.
  */
 export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao: CriacaoDoBoard; catalogo: CatalogoRemoto | null; recebidoEm: string | null }) {
-  const { sessao } = useSessao();
+  const { sessao, sair } = useSessao();
   const comEmpresa = Boolean(sessao?.empresa);
   const repositorios = catalogo?.repositorios ?? [];
   const [nome, setNome] = useState('');
@@ -210,7 +211,21 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
   const [definicao, setDefinicao] = useState('');
   const [nivel, setNivel] = useState<'usuario' | 'time' | 'empresa'>(comEmpresa ? 'empresa' : 'usuario');
   // (new-direction, item 10) Os produtos das Rules da máquina: as Rules dos marcados entram na execução dos itens.
-  const produtos = catalogo?.produtos ?? [];
+  // (new-sync, item 11) Com eles, os produtos da página Produtos que ainda não chegaram à máquina.
+  const [doSite, setDoSite] = useState<ProdutoDoUsuario[] | null>(null);
+  const [falhaDoSite, setFalhaDoSite] = useState('');
+  const token = sessao?.token;
+  useEffect(() => {
+    if (!token) return;
+    const c = new AbortController();
+    api.produtos(token, c.signal).then(lidos => { if (!c.signal.aborted) setDoSite(lidos); }).catch(falha => {
+      if (c.signal.aborted) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
+      else setFalhaDoSite(mensagemDaFalha(falha));
+    });
+    return () => c.abort();
+  }, [token, sair]);
+  const produtos = produtosOferecidos(catalogo?.produtos ?? [], doSite ?? []);
   const [produtosMarcados, setProdutosMarcados] = useState<string[]>([]);
   const pronto = nome.trim().length > 0 && escolhidos.length > 0;
   function alternar(repositorio: string) {
@@ -239,14 +254,15 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
           : 'O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).'}</span>
       </fieldset>
       <fieldset>
-        <legend>Produtos (catálogo da máquina)</legend>
+        <legend>Produtos (da máquina e do site)</legend>
         {produtos.map(p => <label key={p.nome} className="br-opcao">
           <input type="checkbox" checked={produtosMarcados.includes(p.nome)} onChange={() => alternarProduto(p.nome)} />
-          {`${p.nome} · ${p.rules ?? 0} ${(p.rules ?? 0) === 1 ? 'Rule' : 'Rules'}`}
+          {`${p.nome} · ${p.rules} ${p.rules === 1 ? 'Rule' : 'Rules'}${p.soNoSite ? ' · do site' : ''}`}
         </label>)}
         <span className="br-dica">{produtos.length
-          ? 'As Rules dos produtos marcados entram na execução dos itens; nenhum marcado, só as Rules gerais.'
-          : 'O catálogo da máquina ainda não trouxe produtos: as Rules de produto são criadas no dev.kit (tela Rules).'}</span>
+          ? `As Rules dos produtos marcados entram na execução dos itens; nenhum marcado, só as Rules gerais.${produtos.some(p => p.soNoSite) ? ' Os do site chegam à máquina ao sincronizar.' : ''}`
+          : doSite ? 'Nenhum produto cadastrado: crie na página Produtos do site ou no dev.kit (tela Rules).' : falhaDoSite ? '' : 'Lendo os produtos do site…'}</span>
+        {falhaDoSite && <span className="br-dica" role="status">Não foi possível ler os produtos do site. {falhaDoSite}</span>}
       </fieldset>
       <label>Definição (opcional)<textarea value={definicao} maxLength={3000} onChange={e => setDefinicao(e.target.value)} /></label>
       <label>Compartilhamento

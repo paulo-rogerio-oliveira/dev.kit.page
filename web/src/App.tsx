@@ -21,12 +21,13 @@ import { EmpresaConhecimento } from './paginas/EmpresaConhecimento';
 import { Relatos } from './paginas/Relatos';
 import { Design, VersaoDoDesign } from './paginas/Design';
 import { Projetos } from './paginas/Projetos';
+import { Produtos } from './paginas/Produtos';
 import { Board } from './paginas/Board';
 import { Planos } from './paginas/Planos';
 import { PagamentosAdmin } from './paginas/PagamentosAdmin';
 import { Leads } from './paginas/Leads';
 import { Email } from './paginas/Email';
-import { RecursoDoPro } from './componentes/Plano';
+import { PRODUTOS_NO_PRO, RecursoDoPro } from './componentes/Plano';
 import { Documentacao } from './paginas/Documentacao';
 import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
 
@@ -148,6 +149,8 @@ export function App() {
           (projeto sync) Os três são do plano Pro: no Básico, o cartão do recurso Pro, sem chamar a API do recurso. */}
       <Route path="/design" element={<RotaProtegida><RecursoDoPro recurso="design"><Design /></RecursoDoPro></RotaProtegida>} />
       <Route path="/projetos" element={<RotaProtegida><RecursoDoPro recurso="projetos"><Projetos /></RecursoDoPro></RotaProtegida>} />
+      {/* (new-sync, item 11) Os produtos do usuário vão com os Projetos no plano. */}
+      <Route path="/produtos" element={<RotaProtegida><RecursoDoPro recurso="projetos" pagina={PRODUTOS_NO_PRO}><Produtos /></RecursoDoPro></RotaProtegida>} />
       <Route path={ROTA_DO_REMOTE_CONTROL} element={<RotaProtegida><RecursoDoPro recurso="controle-remoto"><Board /></RecursoDoPro></RotaProtegida>} />
       <Route path="/board" element={<BoardAntigo />} />
       {/* (new-direction, item 6) A documentação por tópico: todo perfil e plano, só com login (GET /api/docs também exige). */}

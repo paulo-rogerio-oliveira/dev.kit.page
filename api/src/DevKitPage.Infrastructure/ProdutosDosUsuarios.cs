@@ -16,7 +16,7 @@ public sealed class ProdutosDosUsuarios(DevKitPageDb db, TimeProvider relogio) :
 
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
-    public async Task<IReadOnlyList<ProdutoDoUsuarioV1>> ListarAsync(int usuario, DateTimeOffset? desde, bool excluidos, CancellationToken ct)
+    public async Task<IReadOnlyList<ProdutoDoUsuarioV1>> ListarAsync(int usuario, DateTimeOffset? desde, bool excluidos, CancellationToken ct, bool inativas = false)
     {
         var consulta = db.ProdutosDosUsuarios.AsNoTracking().Where(p => p.UsuarioId == usuario && (excluidos || p.ExcluidoEmUtc == null));
         if (desde is { } marco)
@@ -29,19 +29,19 @@ public sealed class ProdutosDosUsuarios(DevKitPageDb db, TimeProvider relogio) :
         var produtos = await consulta.OrderBy(p => p.NomeNormalizado).ThenBy(p => p.Id).Select(p => new
         {
             Produto = p,
-            Rules = p.Rules.Where(r => excluidos || r.ExcluidaEmUtc == null).OrderBy(r => r.Chave).ThenBy(r => r.Id).Select(r => new RuleDoProduto
+            Rules = p.Rules.Where(r => excluidos || (r.ExcluidaEmUtc == null && (inativas || r.Ativa))).OrderBy(r => r.Chave).ThenBy(r => r.Id).Select(r => new RuleDoProduto
             {
                 Id = r.Id, Chave = r.Chave, Descricao = r.Descricao, Stack = r.Stack, Repositorio = r.Repositorio, Obrigatoria = r.Obrigatoria,
-                SomenteComWorkItem = r.SomenteComWorkItem, InstrucaoDoAgente = r.InstrucaoDoAgente, Versao = r.Versao,
+                SomenteComWorkItem = r.SomenteComWorkItem, InstrucaoDoAgente = r.InstrucaoDoAgente, Ativa = r.Ativa, Versao = r.Versao,
                 AlteradaEmUtc = r.AlteradaEmUtc, ExcluidaEmUtc = r.ExcluidaEmUtc,
             }).ToList(),
         }).ToListAsync(ct);
-        return produtos.Select(p => Leitura(p.Produto, p.Rules, comConteudo: false)).ToArray();
+        return produtos.Select(p => Leitura(p.Produto, p.Rules, comConteudo: false, inativas)).ToArray();
     }
 
-    public async Task<ProdutoDoUsuarioV1?> ObterAsync(int usuario, long id, CancellationToken ct)
+    public async Task<ProdutoDoUsuarioV1?> ObterAsync(int usuario, long id, CancellationToken ct, bool inativas = false)
         => await db.ProdutosDosUsuarios.AsNoTracking().Include(p => p.Rules).FirstOrDefaultAsync(p => p.Id == id && p.UsuarioId == usuario, ct) is { } p
-            ? Leitura(p, p.Rules.OrderBy(r => r.Chave, StringComparer.Ordinal).ThenBy(r => r.Id), comConteudo: true)
+            ? Leitura(p, p.Rules.OrderBy(r => r.Chave, StringComparer.Ordinal).ThenBy(r => r.Id), comConteudo: true, inativas)
             : null;
 
     public async Task<ResultadoVersionado<ProdutoDoUsuarioV1>> CriarAsync(int usuario, EnvioDoProdutoV1 envio, CancellationToken ct)
@@ -103,13 +103,31 @@ public sealed class ProdutosDosUsuarios(DevKitPageDb db, TimeProvider relogio) :
         var nome = await db.ProdutosDosUsuarios.Where(p => p.Id == id && p.UsuarioId == escopo.UsuarioId).Select(p => p.NomeNormalizado).FirstOrDefaultAsync(ct);
         if (nome is null)
             return null;
-        // Os produtos do projeto ficam no documento dele (EnvioDeProjetoV1.Produtos): o banco descarta quem não tem nenhum, e o nome se
-        // compara aqui, porque o JSON grava o acento como escape.
+        return (await ProjetosPorProdutoAsync(escopo, ct))[nome].ToArray();
+    }
+
+    public async Task<IReadOnlyList<UsoDoProdutoV1>> UsosAsync(EscopoDoDesign escopo, CancellationToken ct)
+    {
+        var produtos = await db.ProdutosDosUsuarios.Where(p => p.UsuarioId == escopo.UsuarioId && p.ExcluidoEmUtc == null).OrderBy(p => p.Id)
+            .Select(p => new { p.Id, p.NomeNormalizado }).ToListAsync(ct);
+        if (produtos.Count == 0)
+            return [];
+        var projetos = await ProjetosPorProdutoAsync(escopo, ct);
+        return produtos.Select(p => new UsoDoProdutoV1(p.Id, projetos[p.NomeNormalizado].ToArray())).ToArray();
+    }
+
+    /// <summary>
+    /// Os projetos que o usuário vê, pelo nome normalizado de cada produto que citam. Os produtos do projeto ficam no documento dele
+    /// (EnvioDeProjetoV1.Produtos): o banco descarta quem não tem nenhum, e o nome se compara aqui, porque o JSON grava o acento como escape.
+    /// </summary>
+    private async Task<ILookup<string, ProjetoComProdutoV1>> ProjetosPorProdutoAsync(EscopoDoDesign escopo, CancellationToken ct)
+    {
         var candidatos = await db.ProjetosCompartilhados.AsNoTracking().Visiveis(escopo).Where(p => p.Documento.Contains("\"Produtos\":[\""))
             .OrderBy(p => p.Slug).Select(p => new { p.Id, p.Slug, p.Nome, p.Documento }).ToListAsync(ct);
         return candidatos
-            .Where(p => (JsonSerializer.Deserialize<EnvioDeProjetoV1>(p.Documento)?.Produtos ?? []).Any(n => RegrasDosProdutos.NomeNormalizado(n) == nome))
-            .Select(p => new ProjetoComProdutoV1(p.Id, p.Slug, p.Nome)).ToArray();
+            .SelectMany(p => (JsonSerializer.Deserialize<EnvioDeProjetoV1>(p.Documento)?.Produtos ?? []).Select(RegrasDosProdutos.NomeNormalizado).Distinct()
+                .Select(nome => (Nome: nome, Projeto: new ProjetoComProdutoV1(p.Id, p.Slug, p.Nome))))
+            .ToLookup(x => x.Nome, x => x.Projeto);
     }
 
     public async Task<ResultadoVersionado<RuleDoProdutoV1>> CriarRuleAsync(int usuario, long produto, EnvioDaRuleDoProdutoV1 envio, CancellationToken ct)
@@ -174,7 +192,8 @@ public sealed class ProdutosDosUsuarios(DevKitPageDb db, TimeProvider relogio) :
 
     private async Task<ResultadoVersionado<RuleDoProdutoV1>?> MesmaChaveAsync(long produto, string chave, CancellationToken ct)
         => await db.RulesDosProdutos.AsNoTracking().FirstOrDefaultAsync(r => r.ProdutoId == produto && r.Chave == chave && r.ExcluidaEmUtc == null, ct) is { } atual
-            ? FalhaDaRule(FalhaNaGestao.Conflito, $"O produto já tem a Rule {chave}: altere a que existe.", Leitura(atual, comConteudo: true))
+            ? FalhaDaRule(FalhaNaGestao.Conflito, atual.Ativa ? $"O produto já tem a Rule {chave}: altere a que existe."
+                : $"O produto já tem a Rule {chave}, inativa no dev.kit.page: ative-a na página Produtos.", Leitura(atual, comConteudo: true))
             : null;
 
     private async Task<ResultadoVersionado<ProdutoDoUsuarioV1>> ConflitoAsync(int usuario, long id, CancellationToken ct)
@@ -204,14 +223,15 @@ public sealed class ProdutosDosUsuarios(DevKitPageDb db, TimeProvider relogio) :
         => ResultadoVersionado<RuleDoProdutoV1>.Falhou(falha, mensagem, atual);
 
     /// <summary>A Rule que entrou enquanto o produto saía aparece excluída com ele.</summary>
-    private static ProdutoDoUsuarioV1 Leitura(ProdutoDoUsuario p, IEnumerable<RuleDoProduto> rules, bool comConteudo)
+    private static ProdutoDoUsuarioV1 Leitura(ProdutoDoUsuario p, IEnumerable<RuleDoProduto> rules, bool comConteudo, bool inativas)
         => new(p.Id, p.Nome, p.Descricao, p.Versao, DevKitPageDb.Utc(p.AlteradoEmUtc), p.ExcluidoEmUtc is { } excluido ? DevKitPageDb.Utc(excluido) : null,
-            rules.Select(r => Leitura(r, comConteudo, p.ExcluidoEmUtc)).ToArray());
+            rules.Select(r => Leitura(r, comConteudo, p.ExcluidoEmUtc ?? (r.Ativa || inativas ? null : r.AlteradaEmUtc))).ToArray());
 
-    private static RuleDoProdutoV1 Leitura(RuleDoProduto r, bool comConteudo, DateTime? produtoExcluidoEm = null)
+    /// <param name="foraDesde">Quando ela deixou de valer para quem lê, sem ter sido excluída: com o produto, ou ao ser desativada.</param>
+    private static RuleDoProdutoV1 Leitura(RuleDoProduto r, bool comConteudo, DateTime? foraDesde = null)
     {
-        var excluida = r.ExcluidaEmUtc ?? produtoExcluidoEm;
+        var excluida = r.ExcluidaEmUtc ?? foraDesde;
         return new(r.Id, r.Chave, r.Descricao, comConteudo && excluida is null ? r.Conteudo : null, r.Stack, r.Repositorio, r.Obrigatoria,
-            r.SomenteComWorkItem, r.InstrucaoDoAgente, r.Versao, DevKitPageDb.Utc(r.AlteradaEmUtc), excluida is { } em ? DevKitPageDb.Utc(em) : null);
+            r.SomenteComWorkItem, r.InstrucaoDoAgente, r.Versao, DevKitPageDb.Utc(r.AlteradaEmUtc), excluida is { } em ? DevKitPageDb.Utc(em) : null, r.Ativa);
     }
 }

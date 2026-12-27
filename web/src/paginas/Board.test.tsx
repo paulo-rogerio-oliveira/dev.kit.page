@@ -917,8 +917,8 @@ describe('Board remoto', () => {
       await userEvent.type(dialogo.getByLabelText('Nome'), 'Portal de pedidos');
       await userEvent.click(await dialogo.findByRole('checkbox', { name: 'github.com/acme/api' }));
       await userEvent.type(dialogo.getByLabelText('Definição (opcional)'), 'Pedidos no portal');
-      // (new-direction, item 10) O catálogo sem produtos: a dica e nenhum checkbox de produto; o envio não leva `produtos`.
-      expect(dialogo.getByText('O catálogo da máquina ainda não trouxe produtos: as Rules de produto são criadas no dev.kit (tela Rules).')).toBeInTheDocument();
+      // (new-direction, item 10) Sem produtos na máquina nem no site: a dica e nenhum checkbox; o envio não leva `produtos`.
+      expect(await dialogo.findByText('Nenhum produto cadastrado: crie na página Produtos do site ou no dev.kit (tela Rules).')).toBeInTheDocument();
       expect(dialogo.getAllByRole('checkbox')).toHaveLength(2);
       expect(criar).toBeEnabled();
       await userEvent.click(criar);
@@ -963,6 +963,45 @@ describe('Board remoto', () => {
         nome: 'Fiscal', repositorios: ['github.com/acme/api'], nivel: 'usuario',
         produtos: ['UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', 'dev.kit'],
       });
+    }, 15_000);
+
+    it('o Novo projeto junta os produtos do site aos da máquina, sem repetir o nome (new-sync, item 11)', async () => {
+      responder();
+      const enviados = comFila(() => ({ estado: 'concluido', texto: "Projeto 'Pedidos' criado (pedidos)." }));
+      const doSite = (id: number, nome: string, ativas: boolean[]) => ({ id, nome, descricao: '', versao: 1, alteradoEm: '2026-12-27T10:00:00Z',
+        rules: ativas.map((ativa, i) => ({ id: id * 10 + i, chave: `r${i}`, descricao: `R${i}`, conteudo: null, stack: '', repositorio: '', obrigatoria: false,
+          somenteComWorkItem: false, instrucaoDoAgente: false, versao: 1, alteradaEm: '2026-12-27T10:00:00Z', ativa })) });
+      servidor.use(
+        http.get(`${API}/api/remoto/maquinas/:id/catalogo`, () => {
+          const base = catalogo();
+          return HttpResponse.json({ ...base, catalogo: { ...base.catalogo, produtos: [{ nome: 'dev.kit', rules: 4 }] } });
+        }),
+        http.get(`${API}/api/produtos`, () => HttpResponse.json([doSite(1, 'DEV.KIT', [true]), doSite(2, 'Portal', [true, false])])),
+      );
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      await userEvent.click(await painel.findByRole('button', { name: '+ Novo projeto' }));
+      const dialogo = within(screen.getByRole('dialog', { name: 'Novo projeto no dev.kit' }));
+      // A Rule inativa não vai à máquina: não conta.
+      await userEvent.click(await dialogo.findByRole('checkbox', { name: 'Portal · 1 Rule · do site' }));
+      const produtos = within(dialogo.getByRole('group', { name: 'Produtos (da máquina e do site)' }));
+      expect(produtos.getAllByRole('checkbox').map(c => c.closest('label')!.textContent)).toEqual(['dev.kit · 4 Rules', 'Portal · 1 Rule · do site']);
+      expect(produtos.getByText(/Os do site chegam à máquina ao sincronizar\./)).toBeInTheDocument();
+      await userEvent.type(dialogo.getByLabelText('Nome'), 'Pedidos');
+      await userEvent.click(await dialogo.findByRole('checkbox', { name: 'github.com/acme/api' }));
+      await userEvent.click(dialogo.getByRole('button', { name: 'Criar no dev.kit' }));
+      expect(JSON.parse(unico(enviados).texto).produtos).toEqual(['Portal']);
+    }, 15_000);
+
+    it('NEGATIVO: sem ler os produtos do site, o Novo projeto diz a falha e não afirma que não há produto', async () => {
+      responder();
+      servidor.use(http.get(`${API}/api/produtos`, () => HttpResponse.json({ detail: 'Banco fora do ar.' }, { status: 503 })));
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      await userEvent.click(await painel.findByRole('button', { name: '+ Novo projeto' }));
+      const dialogo = within(screen.getByRole('dialog', { name: 'Novo projeto no dev.kit' }));
+      expect(await dialogo.findByText('Não foi possível ler os produtos do site. Banco fora do ar.')).toBeInTheDocument();
+      expect(dialogo.queryByText(/Nenhum produto cadastrado/)).not.toBeInTheDocument();
     }, 15_000);
 
     it('o design mostra o teto de versões cheio e a recusa do dev.kit antigo volta com o motivo', async () => {

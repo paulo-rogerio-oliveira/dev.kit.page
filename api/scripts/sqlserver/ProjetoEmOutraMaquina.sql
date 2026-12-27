@@ -2,10 +2,11 @@
 --   * ItensDeProjetoCompartilhado.Descricao deixa de ter 2.000 caracteres: a API aceita até 20.000 e confere o limite;
 --   * EstadosDosProjetos guarda o andamento do projeto (bases, prioridade, fase, PRs e o que há de cada item), com versão própria;
 --   * ExecucoesDosProjetos guarda qual máquina abre os itens do projeto, uma por vez;
---   * ProdutosDosUsuarios e RulesDosProdutos guardam os produtos de cada usuário e as Rules deles, com a marca de exclusão.
+--   * ProdutosDosUsuarios e RulesDosProdutos guardam os produtos de cada usuário e as Rules deles, com a marca de exclusão e a
+--     Rule inativa (RulesDosProdutos.Ativa, item 11), que fica só no site.
 --
 -- Por que um script: com Banco:Provider=SqlServer a API sobe com EnsureCreated, que cria o esquema só numa base VAZIA. Este
--- script é idempotente (pode rodar de novo sem efeito), espelha a migration ProjetoEmOutraMaquina do SQLite, não apaga nada e
+-- script é idempotente (pode rodar de novo sem efeito), espelha as migrations ProjetoEmOutraMaquina e RuleInativa do SQLite, não apaga nada e
 -- convive com a API anterior. Rode-o DEPOIS do Us693.sql e ANTES da API com /api/produtos, pelo job sql dos workflows
 -- (aplicar_sql); sem ele, só as rotas novas ficam fora (503), e a verificação do esquema na subida aponta as tabelas e este script.
 
@@ -75,12 +76,18 @@ IF OBJECT_ID(N'[dbo].[RulesDosProdutos]', N'U') IS NULL
         [Obrigatoria] bit NOT NULL,
         [SomenteComWorkItem] bit NOT NULL,
         [InstrucaoDoAgente] bit NOT NULL,
+        [Ativa] bit NOT NULL CONSTRAINT [DF_RulesDosProdutos_Ativa] DEFAULT CAST(1 AS bit),
         [Versao] int NOT NULL,
         [AlteradaEmUtc] datetime2 NOT NULL,
         [ExcluidaEmUtc] datetime2 NULL,
         CONSTRAINT [PK_RulesDosProdutos] PRIMARY KEY ([Id]),
         CONSTRAINT [FK_RulesDosProdutos_ProdutosDosUsuarios_ProdutoId] FOREIGN KEY ([ProdutoId]) REFERENCES [dbo].[ProdutosDosUsuarios] ([Id]) ON DELETE CASCADE
     );
+GO
+
+-- Para a base que rodou este script antes do item 11: as Rules que já existem ficam ativas.
+IF COL_LENGTH(N'[dbo].[RulesDosProdutos]', N'Ativa') IS NULL
+    ALTER TABLE [dbo].[RulesDosProdutos] ADD [Ativa] bit NOT NULL CONSTRAINT [DF_RulesDosProdutos_Ativa] DEFAULT CAST(1 AS bit);
 GO
 
 -- O nome do produto e a chave da Rule são únicos entre os vigentes: o excluído libera o nome.

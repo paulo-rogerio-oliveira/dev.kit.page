@@ -11,7 +11,7 @@ function gravarRequisicoes() {
   servidor.events.on('request:start', ouvir);
   return { caminhos, parar: () => servidor.events.removeListener('request:start', ouvir) };
 }
-const DO_PRO = /^\/api\/(remoto|projetos|design)(\/|$)/;
+const DO_PRO = /^\/api\/(remoto|projetos|produtos|design)(\/|$)/;
 
 describe('Recursos do Pro no Básico (projeto sync, item 2)', () => {
   it.each([
@@ -19,9 +19,10 @@ describe('Recursos do Pro no Básico (projeto sync, item 2)', () => {
     ['/board?aba=chat', 'Remote control', 'O Remote control é do plano Pro'],
     ['/projetos', 'Projetos', 'Os Projetos são do plano Pro'],
     ['/projetos?projeto=7&visao=propostas', 'Projetos', 'Os Projetos são do plano Pro'],
+    ['/produtos?produto=3', 'Produtos', 'Os Produtos são do plano Pro'],
     ['/design', 'Design', 'O Design é do plano Pro'],
     ['/design/7/checkout/v2?hash=abc', 'Design', 'O Design é do plano Pro'],
-  ])('NEGATIVO: %s no Básico mostra o cartão do recurso Pro sem chamar /api/remoto, /api/projetos nem /api/design', async (rota, nome, titulo) => {
+  ])('NEGATIVO: %s no Básico mostra o cartão do recurso Pro sem chamar /api/remoto, /api/projetos, /api/produtos nem /api/design', async (rota, nome, titulo) => {
     const rede = gravarRequisicoes();
     try {
       renderizar(rota, tokenDoDevBasico());

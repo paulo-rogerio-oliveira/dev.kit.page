@@ -3582,6 +3582,7 @@ namespace DevKitPage.Infrastructure.Migrations
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
                     b.Property<DateTime>("AlteradaEmUtc").HasColumnType("TEXT");
+                    b.Property<bool>("Ativa").HasColumnType("INTEGER");
                     b.Property<string>("Chave").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
                     b.Property<string>("Conteudo").IsRequired().HasColumnType("TEXT");
                     b.Property<string>("Descricao").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
