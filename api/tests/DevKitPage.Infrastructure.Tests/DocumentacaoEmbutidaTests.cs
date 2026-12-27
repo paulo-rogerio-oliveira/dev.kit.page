@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
 
@@ -57,6 +58,33 @@ public sealed class DocumentacaoEmbutidaTests
         Assert.Contains("ninguém os confirma", fechamento, StringComparison.Ordinal);
         Assert.Contains("Sem execução no SHA, vale a regressão completa local.", fechamento, StringComparison.Ordinal);
         Assert.DoesNotContain("ou ausente **impede**", fechamento, StringComparison.Ordinal);
+    }
+
+    /// <summary>A forma do link entre tópicos que o site abre: a mesma de destinoDoLink (web/src/paginas/Documentacao.tsx). Fora dela, vira texto.</summary>
+    private static readonly Regex LinkQueOSiteAbre =
+        new(@"^(?:\.\./)?(?:(recursos|fluxos)/)?([a-z0-9]+(?:-[a-z0-9]+)*)\.md(?:#[A-Za-z0-9_-]*)?$", RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Todo_link_entre_topicos_abre_no_site()
+    {
+        Assert.DoesNotMatch(LinkQueOSiteAbre, "../recursos/projetos-e-ondas.md#o-ci-de-cada-repositório"); // o acento na âncora
+
+        var documentacao = new DocumentacaoEmbutida();
+        var topicos = documentacao.Indice().Topicos;
+        var ids = topicos.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var conferidos = 0;
+        foreach (var topico in topicos)
+            foreach (Match link in Regex.Matches(documentacao.Topico(topico.Id)!.Markdown, @"\]\(([^)\s]+\.md[^)\s]*)\)"))
+            {
+                var href = link.Groups[1].Value;
+                if (href.StartsWith("https://", StringComparison.Ordinal)) continue;
+                var partes = LinkQueOSiteAbre.Match(href);
+                Assert.True(partes.Success, $"{topico.Id}: o site mostra '{href}' como texto.");
+                var arquivo = partes.Groups[2].Value;
+                Assert.True(ids.Contains(arquivo) || ids.Contains("fluxo-" + arquivo), $"{topico.Id}: '{href}' não leva a um tópico do índice.");
+                conferidos++;
+            }
+        Assert.True(conferidos > 0);
     }
 
     private static Dictionary<string, string> Arquivos(string indice, params (string Caminho, string Texto)[] markdowns)
