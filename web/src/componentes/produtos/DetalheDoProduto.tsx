@@ -10,7 +10,8 @@ import { ConflitoDeVersao, type CampoEmConflito } from './ConflitoDeVersao';
 import { EditorDaRule, editarRule, envioDaRule, ruleMudou, type RuleEmEdicao } from './EditorDaRule';
 
 type Alvo = 'produto' | 'rule';
-type Conflito = { alvo: 'produto'; atual: ProdutoDoUsuario; pedido: Alvo | 'tudo' } | { alvo: 'rule'; atual: RuleDoProduto; pedido: Alvo | 'tudo' };
+/** `produtoSalvo`: o Salvar do topo já gravou o produto, e o que falta é a Rule. */
+type Conflito = { pedido: Alvo | 'tudo'; produtoSalvo: boolean } & ({ alvo: 'produto'; atual: ProdutoDoUsuario } | { alvo: 'rule'; atual: RuleDoProduto });
 
 /** O nome do campo na tela, no lugar do nome do contrato com que a API começa a recusa ("conteudo: tem senha…"). */
 const CAMPO_DA_API: Record<Alvo, Record<string, string>> = {
@@ -120,8 +121,8 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
     setEdicao(editarRule(rule));
   }
 
-  /** Grava o que foi pedido. `versao` é a que a pessoa escolheu sobrepor ao resolver o conflito daquele alvo. */
-  async function salvar(pedido: Alvo | 'tudo', sobre?: { alvo: Alvo; versao: number }) {
+  /** Grava o que foi pedido. `sobre` é o conflito que a pessoa resolveu com a própria versão, por cima da gravada. */
+  async function salvar(pedido: Alvo | 'tudo', sobre?: Conflito) {
     const vaiProduto = pedido !== 'rule' && (id === null || produtoMudou);
     const vaiRule = pedido !== 'produto' && edicao !== null && (ruleSuja || (pedido === 'rule' && edicao.rule === null));
     const problemas = [
@@ -139,18 +140,20 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
     }
 
     let passo: Alvo = 'produto';
+    let produtoSalvo = sobre?.produtoSalvo ?? false;
     setConflito(null);
     setOcupado(true);
     try {
       let atual = gravado;
       if (vaiProduto) {
         const lido = await api.gravarProduto(token, id, {
-          nome, descricao, ...(atual ? { versao: sobre?.alvo === 'produto' ? sobre.versao : atual.versao } : {}),
+          nome, descricao, ...(atual ? { versao: sobre?.alvo === 'produto' ? sobre.atual.versao : atual.versao } : {}),
         });
         if (!atual) { aoCriar(semAsExcluidas(lido)); return; }
         // A resposta da gravação traz as Rules como a máquina as vê (a inativa, como excluída): as da tela continuam.
         atual = { ...atual, nome: lido.nome, descricao: lido.descricao, versao: lido.versao, alteradoEm: lido.alteradoEm };
         guardar(atual);
+        produtoSalvo = true;
         setNome((n) => (n === nome ? lido.nome : n));
         setDescricao((d) => (d === descricao ? lido.descricao : d));
       }
@@ -158,7 +161,7 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
       if (vaiRule && atual) {
         const base = edicao.rule;
         const salva = await api.gravarRule(token, atual.id, base?.id ?? null, {
-          ...envioDaRule(edicao), ...(base ? { versao: sobre?.alvo === 'rule' ? sobre.versao : base.versao } : {}),
+          ...envioDaRule(edicao), ...(base ? { versao: sobre?.alvo === 'rule' ? sobre.atual.versao : base.versao } : {}),
         });
         guardar({ ...atual, rules: base ? atual.rules.map((r) => (r.id === salva.id ? salva : r)) : [...atual.rules, salva] });
         voltarAo.current = `editar-rule-${salva.id}`;
@@ -168,11 +171,11 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
     } catch (falha) {
       const corpo = falha instanceof ErroDaApi && falha.status === 409 ? falha.corpo as { atual?: ProdutoDoUsuario | RuleDoProduto } | null : null;
       // O 409 com outro id é nome ou chave repetidos, e a mensagem da API já diz qual.
-      if (corpo?.atual && passo === 'produto' && corpo.atual.id === id) setConflito({ alvo: passo, atual: corpo.atual as ProdutoDoUsuario, pedido });
-      else if (corpo?.atual && passo === 'rule' && corpo.atual.id === edicao?.rule?.id) setConflito({ alvo: passo, atual: corpo.atual as RuleDoProduto, pedido });
+      if (corpo?.atual && passo === 'produto' && corpo.atual.id === id) setConflito({ alvo: passo, atual: corpo.atual as ProdutoDoUsuario, pedido, produtoSalvo });
+      else if (corpo?.atual && passo === 'rule' && corpo.atual.id === edicao?.rule?.id) setConflito({ alvo: passo, atual: corpo.atual as RuleDoProduto, pedido, produtoSalvo });
       else {
         const sumiu = falha instanceof ErroDaApi && falha.status === 404 ? ' Pode ter sido excluído em outra máquina. O que você escreveu continua aqui.' : '';
-        setErros([`Não foi salvo. ${comOCampoDaTela(passo, tratar(falha))}${sumiu}`]);
+        setErros([`${produtoSalvo ? 'O produto foi salvo, mas a Rule não.' : 'Não foi salvo.'} ${comOCampoDaTela(passo, tratar(falha))}${sumiu}`]);
       }
     } finally {
       setOcupado(false);
@@ -230,12 +233,12 @@ export function DetalheDoProduto({ token, id, projetos, focar, pedir, tratar, ao
       {aviso && <p className="nota-da-secao" role="status">{aviso}</p>}
       {erros.length > 0 && <ul className="erro lista-de-erros" role="alert">{erros.map((e) => <li key={e}>{e}</li>)}</ul>}
       {conflito && (
-        <ConflitoDeVersao oQue={conflito.alvo === 'produto' ? 'Este produto' : 'Esta Rule'} ocupado={ocupado}
+        <ConflitoDeVersao oQue={conflito.alvo === 'produto' ? 'Este produto' : 'Esta Rule'} produtoSalvo={conflito.produtoSalvo} ocupado={ocupado}
           campos={conflito.alvo === 'rule' ? (edicao ? diferencasDaRule(edicao, conflito.atual) : []) : diferencas([
             { nome: 'Nome', minha: nome, gravada: conflito.atual.nome },
             { nome: 'Descrição', minha: descricao, gravada: conflito.atual.descricao },
           ])}
-          aoFicarComAMinha={() => void salvar(conflito.pedido, { alvo: conflito.alvo, versao: conflito.atual.versao })}
+          aoFicarComAMinha={() => void salvar(conflito.pedido, conflito)}
           aoFicarComAGravada={ficarComAGravada} />
       )}
 

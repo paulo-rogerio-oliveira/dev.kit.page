@@ -29,6 +29,9 @@ export function Produtos() {
   const [descartes, setDescartes] = useState(0);
   const [aviso, setAviso] = useState('');
   const avisoNaTela = useRef<HTMLParagraphElement>(null);
+  const novoNaTela = useRef<HTMLButtonElement>(null);
+  /** Cancelado o cadastro novo, o foco volta ao botão que o abriu. */
+  const voltarAoNovo = useRef(false);
   const { pedir, dialogo } = useAvisoDeSaida(sujo, 'Há alterações neste produto que ainda não foram salvas. Se você sair, elas se perdem.',
     useCallback(() => setDescartes((n) => n + 1), []));
 
@@ -53,6 +56,11 @@ export function Produtos() {
     return () => c.abort();
   }, [ler]);
   useEffect(() => { if (aviso) avisoNaTela.current?.focus(); }, [aviso]);
+  useEffect(() => {
+    if (novo || !voltarAoNovo.current) return;
+    voltarAoNovo.current = false;
+    novoNaTela.current?.focus();
+  }, [novo]);
 
   const escolhido = novo ? null : produtos?.find((p) => String(p.id) === consulta.get('produto')) ?? produtos?.[0] ?? null;
 
@@ -62,6 +70,12 @@ export function Produtos() {
     setAviso('');
     // A troca não entra no histórico: o voltar do navegador sai da página, e é um aviso só.
     if (id !== null) setConsulta({ produto: String(id) }, { replace: true });
+  }
+  /** Volta ao que estava na tela: o produto do endereço ou, sem nenhum, o estado vazio. */
+  function cancelarNovo() {
+    voltarAoNovo.current = true;
+    setNovo(false);
+    setFocar(false);
   }
   function aoGravar(gravado: ProdutoDoUsuario) {
     const antes = produtos?.find((p) => p.id === gravado.id);
@@ -83,7 +97,7 @@ export function Produtos() {
 
   const vazio = produtos?.length === 0 && !novo;
   const botaoNovo = (
-    <button type="button" className="botao botao-primario" disabled={!produtos || novo} onClick={() => pedir(() => abrir(null, true))}>+ Novo produto</button>
+    <button type="button" ref={novoNaTela} className="botao botao-primario" disabled={!produtos || novo} onClick={() => pedir(() => abrir(null, true))}>+ Novo produto</button>
   );
   return (
     <div className="pagina pagina-produtos">
@@ -129,7 +143,7 @@ export function Produtos() {
               </section>
               <DetalheDoProduto key={`${escolhido?.id ?? 'novo'}-${descartes}`} token={token} id={escolhido?.id ?? null} focar={focar} pedir={pedir} tratar={tratar}
                 projetos={(escolhido && usos?.get(escolhido.id)) ?? null} aoSujar={setSujo} aoGravar={aoGravar} aoCriar={aoCriar} aoExcluir={aoExcluir}
-                aoCancelar={() => abrir(produtos[0]?.id ?? null, false)} />
+                aoCancelar={cancelarNovo} />
             </div>
           )}
         {dialogo}

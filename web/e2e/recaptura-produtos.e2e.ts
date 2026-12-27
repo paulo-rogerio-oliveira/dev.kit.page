@@ -42,6 +42,8 @@ test('recaptura da aba Produtos', async ({ browser, request }) => {
   await capturar(page, 'vazio');
   await page.getByRole('button', { name: '+ Novo produto' }).click();
   await capturar(page, 'novo-produto');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.getByRole('heading', { name: 'Nenhum produto ainda' })).toBeVisible();
 
   // Os dados da proposta.
   const portal = await daMaquina.criarProduto('Portal', 'Site de pedidos dos clientes, em Angular, com a API em .NET.');
@@ -49,7 +51,7 @@ test('recaptura da aba Produtos', async ({ browser, request }) => {
   await daMaquina.criarProduto('API de cobrança', 'Boletos e Pix.');
   await daMaquina.criarRule(portal.id, 'Padrão das telas', '# Padrão das telas\n\n- Use os componentes do portal.\n- Botão de ação: `<app-botao tipo="primario">`.\n- Todo texto vem do arquivo de tradução.', { stack: 'angular' });
   const contrato = await daMaquina.criarRule(portal.id, 'Contrato da API', 'Toda rota nova entra no OpenAPI, com exemplo de sucesso e de erro.', { stack: 'dotnet' });
-  await daMaquina.criarRule(portal.id, 'Mensagens ao cliente', 'Frases curtas, sem jargão.');
+  const mensagens = await daMaquina.criarRule(portal.id, 'Mensagens ao cliente', 'Frases curtas, sem jargão.');
   await daMaquina.criarRule(portal.id, 'Migração antiga', 'Só para o banco legado.', { repositorio: 'https://github.com/acme/portal-legado', ativa: false });
   await daMaquina.criarRule(movel.id, 'Padrão das telas', 'Material 3.');
   await daMaquina.criarRule(movel.id, 'Versões aceitas', 'Android 10 em diante.');
@@ -89,6 +91,22 @@ test('recaptura da aba Produtos', async ({ browser, request }) => {
   await expect(portalNaTela.getByRole('alert')).toContainText('Não foi salvo.');
   await expect(portalNaTela.getByText(/^Salvo/)).toHaveCount(0);
   await capturar(page, 'erro-ao-salvar');
+  await page.unroute(`**/api/produtos/${portal.id}`);
+
+  // O Salvar do topo grava o produto e a Rule é recusada: a tela diz o que entrou e o que não.
+  await page.getByRole('button', { name: 'Editar a Rule Mensagens ao cliente' }).click();
+  await page.getByRole('textbox', { name: 'Texto', exact: true }).fill('Frases curtas, sem jargão e sem sigla.');
+  await page.route(`**/api/produtos/${portal.id}/rules/*`, (rota) => rota.request().method() === 'PUT'
+    ? rota.fulfill({ status: 503, contentType: 'application/problem+json', headers: { 'Access-Control-Allow-Origin': '*' }, json: { detail: 'O banco da API não respondeu. Tente de novo em instantes.' } }) : rota.fallback());
+  await portalNaTela.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(portalNaTela.getByRole('alert')).toContainText('O produto foi salvo, mas a Rule não.');
+  await capturar(page, 'erro-com-produto-salvo');
+  await page.unroute(`**/api/produtos/${portal.id}/rules/*`);
+  await daMaquina.alterarRule(portal.id, mensagens, 'Frases curtas, com o nome do cliente.');
+  await page.getByLabel('Descrição').fill('Site de pedidos dos clientes, dos vendedores e dos parceiros.');
+  await portalNaTela.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(portalNaTela.getByText(/O produto foi salvo; a sua Rule, ainda não/)).toBeVisible();
+  await capturar(page, 'conflito-com-produto-salvo');
   page.once('dialog', (d) => void d.accept());
 
   let liberar = () => {};

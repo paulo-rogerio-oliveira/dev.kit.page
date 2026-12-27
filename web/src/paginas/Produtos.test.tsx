@@ -182,6 +182,51 @@ describe('Produtos: gravar', () => {
     expect((await lista()).getByRole('button', { name: /Aplicativo móvel/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('cancelar o primeiro produto volta ao estado vazio, também depois de descartar o que foi escrito', async () => {
+    const { gravacoes } = comApi([]);
+    renderizar('/produtos', tokenDoDev());
+    await screen.findByRole('heading', { name: 'Nenhum produto ainda' });
+    await userEvent.click(screen.getByRole('button', { name: '+ Novo produto' }));
+    await userEvent.click((await detalhe('Novo produto')).getByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { name: 'Nenhum produto ainda' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Novo produto' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Novo produto' })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Novo produto' }));
+    const cadastro = await detalhe('Novo produto');
+    await userEvent.type(cadastro.getByLabelText('Nome'), 'Portal');
+    await userEvent.click(cadastro.getByRole('button', { name: 'Cancelar' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Sair sem salvar?' })).getByRole('button', { name: 'Descartar e sair' }));
+    expect(await screen.findByRole('heading', { name: 'Nenhum produto ainda' })).toBeInTheDocument();
+    expect(gravacoes).toEqual([]);
+  });
+
+  it('cancelar com outros produtos volta ao que estava aberto', async () => {
+    comApi([cobranca(), portal()]);
+    renderizar('/produtos?produto=3', tokenDoDev());
+    await detalhe('Portal');
+    await userEvent.click(screen.getByRole('button', { name: '+ Novo produto' }));
+    await userEvent.click((await detalhe('Novo produto')).getByRole('button', { name: 'Cancelar' }));
+    expect((await detalhe('Portal')).getByLabelText('Nome')).toHaveValue('Portal');
+  });
+
+  it('o Salvar do topo com a Rule recusada diz que o produto foi salvo e a Rule não', async () => {
+    const { gravacoes } = comApi([portal()]);
+    renderizar('/produtos', tokenDoDev());
+    await abrirRule('Contrato da API');
+    const cadastro = await detalhe('Portal');
+    await userEvent.type(cadastro.getByLabelText('Descrição'), ' novos');
+    await userEvent.type(cadastro.getByLabelText('Texto'), ' Mais.');
+    servidor.use(http.put(`${API}/api/produtos/3/rules/:rule`, () => HttpResponse.json({ detail: 'O banco não respondeu.' }, { status: 503 }), { once: true }));
+    await userEvent.click(cadastro.getByRole('button', { name: 'Salvar' }));
+    expect(await cadastro.findByRole('alert')).toHaveTextContent('O produto foi salvo, mas a Rule não. O banco não respondeu.');
+    expect(cadastro.getByText('Alteração não salva')).toBeInTheDocument();
+    // De novo, só a Rule vai.
+    await userEvent.click(cadastro.getByRole('button', { name: 'Salvar' }));
+    expect(await cadastro.findByText(/^Salvo às/)).toBeInTheDocument();
+    expect(gravacoes.map((g) => g.caminho.split('/').length)).toEqual([4, 6]);
+  });
+
   it('"Salvo" só aparece depois da resposta, e a falha conserva o que foi escrito', async () => {
     comApi([portal()]);
     renderizar('/produtos', tokenDoDev());
@@ -305,6 +350,30 @@ describe('Produtos: o conflito com a versão de uma máquina', () => {
     expect(produtos[0].rules[0].versao).toBe(7);
     await abrirRule('Contrato da API');
     expect(cadastro.getByLabelText('Texto')).toHaveValue('Texto da máquina');
+  });
+
+  it('com o produto já salvo pelo Salvar do topo, o conflito da Rule diz isso, também quando se repete', async () => {
+    const produto = portal();
+    const contrato = produto.rules.find((r) => r.descricao === 'Contrato da API')!;
+    comApi([produto]);
+    renderizar('/produtos', tokenDoDev());
+    await abrirRule('Contrato da API');
+    const cadastro = await detalhe('Portal');
+    await userEvent.type(cadastro.getByLabelText('Descrição'), ' novos');
+    await userEvent.type(cadastro.getByLabelText('Texto'), ' Mais.');
+    contrato.versao += 1;
+    await userEvent.click(cadastro.getByRole('button', { name: 'Salvar' }));
+    expect(await cadastro.findByText(/O produto foi salvo; a sua Rule, ainda não: escolha/)).toBeInTheDocument();
+    expect(cadastro.queryByText(/Nada seu foi salvo/)).not.toBeInTheDocument();
+    expect(produto.descricao).toBe('Site de pedidos novos');
+
+    contrato.versao += 1;
+    await userEvent.click(cadastro.getByRole('button', { name: 'Ficar com a minha' }));
+    await waitFor(() => expect(cadastro.getByRole('button', { name: 'Ficar com a minha' })).toBeEnabled());
+    expect(cadastro.getByText(/O produto foi salvo; a sua Rule, ainda não: escolha/)).toBeInTheDocument();
+    await userEvent.click(cadastro.getByRole('button', { name: 'Ficar com a minha' }));
+    expect(await cadastro.findByText(/^Salvo às/)).toBeInTheDocument();
+    expect(contrato.conteudo).toMatch(/ Mais\.$/);
   });
 
   it('no produto, mostra a descrição das duas e deixa escolher', async () => {
