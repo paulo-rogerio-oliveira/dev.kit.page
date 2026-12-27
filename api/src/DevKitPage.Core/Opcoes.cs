@@ -448,6 +448,13 @@ public sealed class OpcoesDeEmail
     public string Host { get; set; } = string.Empty;
     public int Porta { get; set; } = 587;
     public bool Ssl { get; set; } = true;
+
+    /// <summary>
+    /// Com <see cref="Ssl"/>, se a conexão já nasce em TLS (TLS implícito) em vez de subir por STARTTLS. Vazio: TLS implícito
+    /// só na porta 465.
+    /// </summary>
+    public bool? TlsImplicito { get; set; }
+
     public string Usuario { get; set; } = string.Empty;
     public string Senha { get; set; } = string.Empty;
     public string Remetente { get; set; } = "dev.kit <nao-responda@devkit.app>";

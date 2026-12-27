@@ -26,6 +26,8 @@
     <!-- O key ring do DataProtection (KeyRing.cs): a chave do Key Vault que o protege, quando houver cofre. -->
     <PackageReference Include="Azure.Security.KeyVault.Keys" />
     <PackageReference Include="Lib.Net.Http.WebPush" />
+    <!-- O envio por SMTP com STARTTLS e com TLS implícito (porta 465). -->
+    <PackageReference Include="MailKit" />
   </ItemGroup>
 
   <!--

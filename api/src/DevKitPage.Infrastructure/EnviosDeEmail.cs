@@ -1,9 +1,10 @@
-using System.Net.Mail;
+using System.Net.Security;
 using System.Net.Sockets;
-using System.Security.Authentication;
 using System.Text.RegularExpressions;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -334,10 +335,15 @@ public sealed class ExpurgoDeEmails(DevKitPageDb db, IOptions<OpcoesDeEmail> opc
 }
 
 /// <summary>
-/// A entrega por SMTP (US #425). Sem <see cref="OpcoesDeEmail.Host"/> nada sai: em Development a mensagem inteira vai para o log
-/// — o ambiente local vê o link sem um servidor de e-mail —, e fora dele o log não leva o link, o token nem o destinatário.
+/// A entrega por SMTP (US #425), com o MailKit: STARTTLS e TLS implícito (a porta 465, que o System.Net.Mail.SmtpClient não
+/// sabia fazer — a conexão ficava muda até o tempo limite; projeto doc-user-2, item 3). Sem <see cref="OpcoesDeEmail.Host"/>
+/// nada sai: em Development a mensagem inteira vai para o log — o ambiente local vê o link sem um servidor de e-mail —, e fora
+/// dele o log não leva o link, o token nem o destinatário. <paramref name="validacaoDoCertificado"/> só existe para os testes
+/// (o certificado do servidor falso); sem ela, vale a validação do sistema.
 /// </summary>
-public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger<EnvioDeEmail> log, IHostEnvironment? ambiente = null) : IEnvioDeEmail
+public sealed partial class EnvioDeEmail(
+    IOptions<OpcoesDeEmail> opcoes, ILogger<EnvioDeEmail> log, IHostEnvironment? ambiente = null,
+    RemoteCertificateValidationCallback? validacaoDoCertificado = null) : IEnvioDeEmail
 {
     public async Task<ResultadoDoEnvioDeEmail> EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
     {
@@ -351,9 +357,9 @@ public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger
             return ResultadoDoEnvioDeEmail.Falhou("Email:Host não configurado: nenhum e-mail sai.");
         }
 
-        if (!MailAddress.TryCreate(cfg.Remetente, out var remetente))
+        if (!System.Net.Mail.MailAddress.TryCreate(cfg.Remetente, out var remetente))
             return ResultadoDoEnvioDeEmail.Falhou("Email:Remetente não é um endereço válido.");
-        if (!MailAddress.TryCreate(mensagem.Para, out var para))
+        if (!System.Net.Mail.MailAddress.TryCreate(mensagem.Para, out var para))
             return ResultadoDoEnvioDeEmail.Falhou("O endereço do destinatário não é válido.", definitiva: true);
 
         var limite = RegrasDoEmail.TempoLimite(cfg);
@@ -361,13 +367,22 @@ public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger
         prazo.CancelAfter(limite);
         try
         {
-            using var smtp = new SmtpClient(cfg.Host, cfg.Porta) { EnableSsl = cfg.Ssl };
+            using var carta = new MimeKit.MimeMessage();
+            carta.From.Add(new MimeKit.MailboxAddress(remetente.DisplayName, remetente.Address));
+            carta.To.Add(new MimeKit.MailboxAddress(para.DisplayName, para.Address));
+            carta.Subject = mensagem.Assunto;
+            carta.Body = new MimeKit.TextPart(MimeKit.Text.TextFormat.Plain) { Text = mensagem.Texto };
+
+            using var smtp = new SmtpClient { Timeout = (int)limite.TotalMilliseconds };
+            if (validacaoDoCertificado is not null)
+                smtp.ServerCertificateValidationCallback = validacaoDoCertificado;
+            // O cancelamento interrompe a conexão em qualquer fase; o WaitAsync garante o limite mesmo se uma fase o ignorar. O
+            // envio abandonado não sai depois: a conexão é derrubada no Dispose, antes do fim do DATA.
+            await smtp.ConnectAsync(cfg.Host, cfg.Porta, Seguranca(cfg), prazo.Token).WaitAsync(prazo.Token);
             if (cfg.Usuario.Length > 0)
-                smtp.Credentials = new System.Net.NetworkCredential(cfg.Usuario, cfg.Senha);
-            using var carta = new MailMessage(remetente, para) { Subject = mensagem.Assunto, Body = mensagem.Texto };
-            // O SmtpClient só olha o cancelamento depois de conectar: o WaitAsync faz o limite valer também na conexão. O envio
-            // abandonado não sai depois — ele já está cancelado quando a conexão abre, e o Dispose a derruba.
-            await smtp.SendMailAsync(carta, prazo.Token).WaitAsync(prazo.Token);
+                await smtp.AuthenticateAsync(cfg.Usuario, cfg.Senha, prazo.Token).WaitAsync(prazo.Token);
+            await smtp.SendAsync(carta, prazo.Token).WaitAsync(prazo.Token);
+            await smtp.DisconnectAsync(true, prazo.Token).WaitAsync(prazo.Token);
             return ResultadoDoEnvioDeEmail.Ok;
         }
         catch (Exception) when (prazo.IsCancellationRequested && !ct.IsCancellationRequested)
@@ -380,9 +395,15 @@ public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger
         }
     }
 
+    /// <summary>Sem SSL, texto puro; com SSL, TLS implícito na 465 (ou com <see cref="OpcoesDeEmail.TlsImplicito"/>) e STARTTLS exigido nas outras.</summary>
+    public static SecureSocketOptions Seguranca(OpcoesDeEmail cfg)
+        => !cfg.Ssl ? SecureSocketOptions.None
+            : cfg.TlsImplicito ?? cfg.Porta == 465 ? SecureSocketOptions.SslOnConnect
+            : SecureSocketOptions.StartTls;
+
     /// <summary>
     /// O motivo da falha numa frase nossa, com o código do SMTP. A mensagem da exceção não passa adiante: ela traz a resposta
-    /// do servidor e o nome do host, e pode trazer o usuário.
+    /// do servidor e o nome do host, e pode trazer o usuário — só o código estendido (5.7.8) é tirado dela.
     /// </summary>
     private static ResultadoDoEnvioDeEmail Falha(Exception ex)
     {
@@ -390,17 +411,26 @@ public sealed partial class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger
         {
             if (causa is SocketException rede)
                 return ResultadoDoEnvioDeEmail.Falhou($"Não foi possível conectar ao servidor SMTP ({rede.SocketErrorCode}).");
-            if (causa is AuthenticationException)
+            if (causa is SslHandshakeException or System.Security.Authentication.AuthenticationException)
                 return ResultadoDoEnvioDeEmail.Falhou("A conexão segura (TLS) com o servidor SMTP falhou.");
         }
 
-        if (ex is not SmtpException smtp)
+        if (ex is MailKit.Security.AuthenticationException)
+        {
+            var estendido = CodigoEstendido().Match(ex.Message);
+            return ResultadoDoEnvioDeEmail.Falhou(
+                $"O servidor SMTP recusou o usuário ou a senha, ou exige conexão segura ({(estendido.Success ? $"535 {estendido.Value}" : "535")}).");
+        }
+
+        if (ex is NotSupportedException)
+            return ResultadoDoEnvioDeEmail.Falhou("O servidor SMTP não oferece a conexão segura (STARTTLS) exigida por Email:Ssl.");
+        if (ex is not SmtpCommandException smtp)
             return ResultadoDoEnvioDeEmail.Falhou($"O envio pelo servidor SMTP falhou ({ex.GetType().Name}).");
         var codigo = (int)smtp.StatusCode;
-        var estendido = CodigoEstendido().Match(smtp.Message);
-        var detalhe = codigo <= 0 ? "sem código" : estendido.Success ? $"{codigo} {estendido.Value}" : $"{codigo}";
+        var codigoEstendido = CodigoEstendido().Match(smtp.Message);
+        var detalhe = codigo <= 0 ? "sem código" : codigoEstendido.Success ? $"{codigo} {codigoEstendido.Value}" : $"{codigo}";
         // Só a recusa DO DESTINATÁRIO com 5xx é definitiva: as outras (senha, remetente, cota) o admin ou o tempo resolvem.
-        if (smtp is SmtpFailedRecipientException)
+        if (smtp.ErrorCode == SmtpErrorCode.RecipientNotAccepted)
             return codigo >= 500
                 ? ResultadoDoEnvioDeEmail.Falhou($"O servidor SMTP recusou o destinatário ({detalhe}): a caixa não existe ou não recebe.", definitiva: true)
                 : ResultadoDoEnvioDeEmail.Falhou($"O servidor SMTP não aceitou o destinatário agora ({detalhe}).");
