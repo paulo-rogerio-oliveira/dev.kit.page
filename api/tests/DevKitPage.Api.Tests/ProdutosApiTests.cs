@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json.Nodes;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
@@ -179,9 +180,14 @@ public sealed class ProdutosApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, repetida.StatusCode);
         Assert.Contains("inativa", JsonNode.Parse(await repetida.Content.ReadAsStringAsync())!["detail"]!.GetValue<string>());
 
-        // O envio que não fala de ativa (o dev.kit de hoje) preserva; ativada, ela volta às máquinas com o texto.
-        Assert.False((await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, "Novo texto.", 2)))).Ativa);
-        await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, null, 3, Ativa: true)));
+        // O corpo do dev.kit de hoje (EnvioDaRuleDoProduto do git.kit), literal: sem o campo ativa, a Rule continua inativa.
+        const string doCliente = """{"descricao":"Nomes das rotas","conteudo":"Texto da máquina.","versao":2,"chave":null,"stack":"","repositorio":"","obrigatoria":true,"somenteComWorkItem":false,"instrucaoDoAgente":false}""";
+        var daMaquina = await LerAsync<RuleDoProdutoV1>(admin.PutAsync(rota, new StringContent(doCliente, Encoding.UTF8, "application/json")));
+        Assert.Equal((3, false, "Texto da máquina."), (daMaquina.Versao, daMaquina.Ativa, daMaquina.Conteudo));
+        Assert.Null(await NaListaAsync(""));
+        // O campo nulo também preserva; ativada, ela volta às máquinas com o texto.
+        Assert.False((await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, "Novo texto.", 3)))).Ativa);
+        await LerAsync<RuleDoProdutoV1>(admin.PutAsJsonAsync(rota, new EnvioDaRuleDoProdutoV1(null, null, 4, Ativa: true)));
         Assert.Equal(("Novo texto.", null), ((await NoDetalheAsync("")).Conteudo, (await NaListaAsync("?excluidos=true"))!.ExcluidaEm));
     }
 
