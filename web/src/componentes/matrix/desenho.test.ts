@@ -4,6 +4,7 @@ import {
   desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
   lerDesenho, levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
   posicoesEfetivas, relacionar, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, textoDaEvidencia, alturaEstimada,
+  ALTURA_DA_CONFIRMACAO, caminhoDaLigacao, jaImpacta, LARGURA_DA_CONFIRMACAO, passoDaRoda, posicaoDaConfirmacao, relacaoDoGesto, rolagemDoArraste, zoomNoPonteiro,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
 import { celulasAlteradas, obrigacoesAlteradas, registroVigente, validarCelula } from './modelo';
@@ -288,5 +289,94 @@ describe('o cadastro e o rótulo não derrubam avaliações (comparação só po
     const rotulado = editarImpacto(v1, 'editor', { rotulo: 'ganha o editor no celular' });
     expect(rotulado.matriz!.componentes[0]).toEqual({ id: 'editor', nome: 'Editor', orientacao: 'Interface', rotulo: 'ganha o editor no celular', papel: 'componente' });
     expect(rotulado.contrato).toBe(1);
+  });
+});
+
+describe('navegação com o mouse (repo-e-matriz · item 5): as contas do desktop', () => {
+  it('a roda amplia no ponteiro: o ponto do desenho sob ele fica no mesmo lugar da área visível', () => {
+    // O ponteiro em (200, 100) da área, sem rolagem, a 100%: o ponto do desenho (200, 100) fica sob ele a 110%.
+    expect(zoomNoPonteiro(1, 1.1, { x: 200, y: 100 }, { x: 0, y: 0 })).toEqual({ zoom: 1.1, rolagem: { x: 20, y: 10 } });
+    // Com a área rolada: o ponto (500, 260) do desenho a 120% está em (300, 120) da área; a 80%, continua ali.
+    const r = zoomNoPonteiro(1.2, 0.8, { x: 300, y: 120 }, { x: 300, y: 192 });
+    expect(r.zoom).toBe(0.8);
+    expect({ x: (r.rolagem.x + 300) / 0.8, y: (r.rolagem.y + 120) / 0.8 }).toEqual({ x: 500, y: 260 });
+    // A rolagem nunca fica negativa (o ponto perto da origem reduzindo).
+    expect(zoomNoPonteiro(1, 0.5, { x: 400, y: 300 }, { x: 0, y: 0 }).rolagem).toEqual({ x: 0, y: 0 });
+  });
+
+  it('no limite do zoom (50% e 150%) a roda não muda a escala nem a rolagem', () => {
+    expect(zoomNoPonteiro(1.5, 1.6, { x: 200, y: 100 }, { x: 33, y: 44 })).toEqual({ zoom: 1.5, rolagem: { x: 33, y: 44 } });
+    expect(zoomNoPonteiro(0.5, 0.4, { x: 200, y: 100 }, { x: 33, y: 44 })).toEqual({ zoom: 0.5, rolagem: { x: 33, y: 44 } });
+  });
+
+  it('a roda para cima amplia e para baixo reduz, um passo por evento; sem movimento vertical, nada', () => {
+    expect([passoDaRoda(-120), passoDaRoda(3), passoDaRoda(0)]).toEqual([0.1, -0.1, 0]);
+  });
+
+  it('arrastar o fundo: a área acompanha o ponteiro e a rolagem nunca fica negativa', () => {
+    expect(rolagemDoArraste({ x: 100, y: 80 }, { x: 500, y: 400 }, { x: 420, y: 340 })).toEqual({ x: 180, y: 140 });
+    expect(rolagemDoArraste({ x: 10, y: 5 }, { x: 500, y: 400 }, { x: 600, y: 480 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('o vínculo visual pela porta de impacto (repo-e-matriz · item 5): a regra do desktop (TracarSeta)', () => {
+  const mapa = () => cenarioDoDesenho().mapa.mapa!;
+
+  it('a relação do gesto: as layers ligadas da origem, o gatilho pelo rótulo dela, a orientação pelo do destino e a verificação', () => {
+    expect(relacaoDoGesto(ler(), mapa(), 'campos', 'mensagens', '  a fila leva o anexo lido ')).toEqual({ origem: 'campos', destino: 'mensagens', layers: ['servico', 'devcli'],
+      gatilho: 'lê o anexo sem mudar o estado', motivo: 'a fila leva o anexo lido', propagacao: 'entrega o work item ao agente',
+      verificacao: 'Conferir Mensagens do Orquestrador às tasks quando Campos e transição do work item muda.' });
+  });
+
+  it('sem motivo, o motivo é a frase da seta; sem rótulo, o gatilho e a orientação vêm do nome e do motivo', () => {
+    const doc = editarImpacto(editarImpacto(cenarioDoDesenho().matriz(1), 'campos', { rotulo: '' }), 'mensagens', { rotulo: '' });
+    const r = relacaoDoGesto(ler(doc), mapa(), 'campos', 'mensagens', '   ');
+    expect(r.motivo).toBe('Campos e transição do work item impacta Mensagens do Orquestrador às tasks.');
+    expect(r.gatilho).toBe('alteração em Campos e transição do work item');
+    expect(r.propagacao).toBe(r.motivo);
+    // A relação passa pelas regras do Relacionar (todos os campos preenchidos).
+    expect(relacionar(cenarioDoDesenho().mapa, r).relacao.id).toBe('campos-mensagens');
+  });
+
+  it('recusa a origem sem layer ligada, o mesmo cartão e o cartão fora do desenho', () => {
+    const doc = cenarioDoDesenho().matriz(1);
+    const semLayer = { ...doc, matriz: { ...doc.matriz!, celulas: doc.matriz!.celulas.filter(c => c.componente !== 'campos' || !c.aplicavel) } };
+    expect(() => relacaoDoGesto(ler(semLayer), mapa(), 'campos', 'mensagens', ''))
+      .toThrow('Ligue uma layer em Campos e transição do work item antes de relacioná-lo: a relação vale nas layers ligadas da origem.');
+    expect(() => relacaoDoGesto(ler(), mapa(), 'campos', 'campos', '')).toThrow('A relação liga dois componentes diferentes.');
+    expect(() => relacaoDoGesto(ler(), mapa(), 'campos', 'prontidao', '')).toThrow('Ligue dois impactos do desenho.');
+  });
+
+  it('o desenho já impacta: a seta do mapa fixado entre os dois, na direção dela', () => {
+    expect(jaImpacta(ler(), 'chat-da-task', 'contratos')).toBe(true);
+    expect(jaImpacta(ler(), 'contratos', 'chat-da-task')).toBe(false);
+    expect(jaImpacta(ler(), 'campos', 'mensagens')).toBe(false);
+  });
+
+  it('a seta tracejada sai do meio da lateral direita da origem e segue o ponteiro; sobre o alvo, chega no meio da lateral esquerda dele', () => {
+    const origem = { x: 301, y: 430, altura: 200 }, alvo = { x: 590, y: 300, altura: 180 };
+    const solta = caminhoDaLigacao(origem, { x: 700, y: 520 });
+    expect(solta.inicio).toEqual({ x: 301 + LARGURA_DO_CARTAO, y: 530 });
+    expect(solta.fim).toEqual({ x: 700, y: 520 });
+    const noAlvo = caminhoDaLigacao(origem, { x: 700, y: 520 }, alvo);
+    expect(noAlvo.fim).toEqual({ x: 590, y: 390 });
+    expect(noAlvo.d.startsWith('M 551 530 C ')).toBe(true);
+    expect(noAlvo.d.endsWith(' 590 390')).toBe(true);
+  });
+
+  it('a confirmação abre à direita do alvo; sem lugar, à esquerda, acima ou abaixo, sem cobrir o alvo nem a origem da seta', () => {
+    const alvo = { x: 590, y: 300, altura: 180 }, campos = { x: 301, y: 430, altura: 200 }, chat = { x: 16, y: 150, altura: 200 };
+    const area = (largura: number, altura = 696) => ({ x: 0, y: 0, largura, altura });
+    expect(posicaoDaConfirmacao(alvo, campos, 1, area(1400))).toEqual({ x: 590 + 250 + 18, y: 300 });
+    // Sem lugar à direita e a origem longe: à esquerda do alvo.
+    expect(posicaoDaConfirmacao(alvo, chat, 1, area(900))).toEqual({ x: 590 - 18 - LARGURA_DA_CONFIRMACAO, y: 300 });
+    // A esquerda cobriria a origem (Campos, embaixo à esquerda): acima do alvo, trazida para dentro da parte visível.
+    const acima = posicaoDaConfirmacao(alvo, campos, 1, area(880));
+    expect(acima).toEqual({ x: 880 - LARGURA_DA_CONFIRMACAO, y: 300 - 18 - ALTURA_DA_CONFIRMACAO });
+    // Sem lugar acima (o alvo no topo): embaixo dele.
+    expect(posicaoDaConfirmacao({ x: 590, y: 30, altura: 180 }, { x: 301, y: 30, altura: 200 }, 1, area(880))).toEqual({ x: 580, y: 228 });
+    // Com zoom, a posição acompanha a escala do desenho; sem a medida da área (antes do layout), à direita.
+    expect(posicaoDaConfirmacao(alvo, campos, 0.5, area(1400))).toEqual({ x: 420 + 18, y: 150 });
+    expect(posicaoDaConfirmacao(alvo, campos, 1, area(0, 0))).toEqual({ x: 858, y: 300 });
   });
 });
