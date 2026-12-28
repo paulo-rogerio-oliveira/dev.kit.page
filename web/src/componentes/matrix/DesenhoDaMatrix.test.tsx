@@ -579,6 +579,9 @@ describe('navegação e vínculo visual no desenho (repo-e-matriz · item 5, pro
     const gravar = simulacao();
     montar();
     const campos = await cartao('Campos e transição do work item'), mensagens = await cartao('Mensagens do Orquestrador às tasks');
+    // A origem estava selecionada: o arraste da porta tira a seleção (a proposta não a mostra durante o vínculo).
+    fireEvent.click(campos);
+    expect(campos).toHaveClass('mx-selecionado');
     arrastarLigacao(campos, 'Campos e transição do work item', mensagens, false);
     // Durante o arraste: a seta tracejada com a pílula "impacta", a porta acesa e o alvo destacado; nada gravado.
     expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).not.toBeNull();
@@ -586,7 +589,10 @@ describe('navegação e vínculo visual no desenho (repo-e-matriz · item 5, pro
     expect(portaDeImpacto(campos, 'Campos e transição do work item')).toHaveClass('mx-ligando');
     expect(mensagens).toHaveClass('mx-alvo-da-ligacao');
     expect(campos).not.toHaveClass('mx-alvo-da-ligacao');
+    expect(campos).not.toHaveClass('mx-selecionado');
+    expect(mensagens).not.toHaveClass('mx-selecionado');
     fireEvent.pointerUp(window, { clientX: 600, clientY: 400, pointerId: 1 });
+    expect(campos).not.toHaveClass('mx-selecionado');
     const dialogo = screen.getByRole('dialog', { name: 'Ligar impacto' }), d = within(dialogo);
     expect(dialogo).toHaveTextContent('Campos e transição do work item impacta Mensagens do Orquestrador às tasks. A seta grava a relação no mapa.');
     expect(d.getByLabelText('Motivo (opcional)')).toHaveAttribute('placeholder', 'Motivo (opcional): Mensagens do Orquestrador às tasks depende de Campos e transição do work item');

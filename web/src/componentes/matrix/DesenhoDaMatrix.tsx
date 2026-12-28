@@ -3,9 +3,9 @@ import { api, ErroDaApi, mensagemDaFalha } from '../../api/cliente';
 import type { DocumentoMatrix, EixoMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
-  adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaLigacao, caminhoDaSeta,
+  acumularRoda, adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaLigacao, caminhoDaSeta,
   chipsDeEvidencia, descricaoDoAutor, DICA_DE_NAVEGACAO, EVIDENCIAS_PADRAO, evidenciasConhecidas, jaImpacta, LARGURA_DA_CONFIRMACAO, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho,
-  levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, marcaDoAutor, ordemDoOrganizar, organizar, PASSO_DO_ZOOM, passoDaRoda, pendenciasDoDesenho, posicaoDaConfirmacao,
+  levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, proximoZoom, posicaoDaConfirmacao,
   posicaoLivre, posicoesEfetivas, relacaoDoGesto, relacionar, rolagemDoArraste, rotuloDaAvaliacao, rotuloSemDecisao, ZOOM_MAXIMO, ZOOM_MINIMO, zoomNoPonteiro,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
@@ -221,12 +221,16 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   useEffect(() => {
     const el = area.current;
     if (!el) return;
+    // O movimento vertical da roda se acumula até um passo (o trackpad manda eventos pequenos); a página nunca rola por baixo do quadro.
+    let acumulado = 0;
     const roda = (ev: WheelEvent) => {
-      const passo = passoDaRoda(ev.deltaY);
-      if (!passo) return;
+      if (!ev.deltaY) return;
       ev.preventDefault();
+      const a = acumularRoda(acumulado, ev.deltaY, ev.deltaMode);
+      acumulado = a.acumulado;
+      if (!a.passo) return;
       const r = el.getBoundingClientRect();
-      aplicarZoomPelaRoda.current(zoomAtual.current + passo, { x: ev.clientX - r.left, y: ev.clientY - r.top });
+      aplicarZoomPelaRoda.current(proximoZoom(zoomAtual.current, a.passo), { x: ev.clientX - r.left, y: ev.clientY - r.top });
     };
     el.addEventListener('wheel', roda, { passive: false });
     return () => el.removeEventListener('wheel', roda);
@@ -274,7 +278,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     if (!podeEditar || modo !== 'editar' || ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
-    selecionar(origem);
+    // Como na proposta, o vínculo em curso não seleciona a origem: só a porta acesa e o alvo destacado marcam o gesto.
+    setSelecionado('');
     setErros([]);
     setLigacao({ origem, ponteiro: noDesenho(ev.clientX, ev.clientY), alvo: '', confirmando: false });
   }
@@ -427,9 +432,9 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
       <ul className="mx-sr" aria-label="Setas do desenho">{lido.setas.map(s => <li key={s.relacao}>{cartaoDe(s.origem)?.nome} impacta {cartaoDe(s.destino)?.nome}</li>)}</ul>
       <div className="mx-desenho-rodape">
         <div className="mx-desenho-zoom" role="group" aria-label="Zoom do desenho">
-          <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= ZOOM_MINIMO} onClick={() => aplicarZoom(zoomAtual.current - PASSO_DO_ZOOM)}>−</button>
+          <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= ZOOM_MINIMO} onClick={() => aplicarZoom(proximoZoom(zoomAtual.current, -1))}>−</button>
           <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
-          <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= ZOOM_MAXIMO} onClick={() => aplicarZoom(zoomAtual.current + PASSO_DO_ZOOM)}>+</button>
+          <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= ZOOM_MAXIMO} onClick={() => aplicarZoom(proximoZoom(zoomAtual.current, 1))}>+</button>
           <span className="mx-desenho-zoom-divisa" aria-hidden="true" />
           <button type="button" onClick={ajustarAoQuadro}>⛶ Ajustar</button>
           <button type="button" onClick={() => { d.substituir(organizar(lido.cartoes, lido.setas, alturas)); setAviso(podeEditar ? 'Cartões organizados pela direção dos impactos. Revisar e salvar grava as posições.' : 'Cartões organizados só nesta aba.'); }}>☰ Organizar</button>

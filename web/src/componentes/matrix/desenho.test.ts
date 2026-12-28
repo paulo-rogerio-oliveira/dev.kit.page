@@ -4,7 +4,7 @@ import {
   desligarLayerNova, documentoDoDesenho, editarImpacto, evidenciasDoCartao, impactosAlterados, impactosComCadastroAlterado, LARGURA_DO_CARTAO, layersSemDecisao,
   lerDesenho, levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, MARCA_MAXIMA, marcaDoAutor, naoSeAplica, nomeDoArtefato, ordemDoOrganizar, organizar, pendenciasDoDesenho,
   posicoesEfetivas, relacionar, removerAvaliacaoNova, responsaveisDoCartao, rotuloDaAvaliacao, rotuloSemDecisao, textoDaAvaliacao, textoDaEvidencia, alturaEstimada,
-  ALTURA_DA_CONFIRMACAO, caminhoDaLigacao, jaImpacta, LARGURA_DA_CONFIRMACAO, passoDaRoda, posicaoDaConfirmacao, relacaoDoGesto, rolagemDoArraste, zoomNoPonteiro,
+  acumularRoda, ALTURA_DA_CONFIRMACAO, caminhoDaLigacao, jaImpacta, LARGURA_DA_CONFIRMACAO, posicaoDaConfirmacao, proximoZoom, relacaoDoGesto, rolagemDoArraste, zoomNoPonteiro,
 } from './desenho';
 import { cenarioDoDesenho, documentoDeTeste, documentoDeTesteV2 } from './fixtures';
 import { celulasAlteradas, obrigacoesAlteradas, registroVigente, validarCelula } from './modelo';
@@ -309,8 +309,25 @@ describe('navegação com o mouse (repo-e-matriz · item 5): as contas do deskto
     expect(zoomNoPonteiro(0.5, 0.4, { x: 200, y: 100 }, { x: 33, y: 44 })).toEqual({ zoom: 0.5, rolagem: { x: 33, y: 44 } });
   });
 
-  it('a roda para cima amplia e para baixo reduz, um passo por evento; sem movimento vertical, nada', () => {
-    expect([passoDaRoda(-120), passoDaRoda(3), passoDaRoda(0)]).toEqual([0.1, -0.1, 0]);
+  it('a roda: um clique do mouse é um passo (para cima amplia); o trackpad acumula até o limiar; trocar de sentido recomeça', () => {
+    expect(acumularRoda(0, -100)).toEqual({ passo: 1, acumulado: 0 });
+    expect(acumularRoda(0, 120)).toEqual({ passo: -1, acumulado: 0 });
+    expect(acumularRoda(0, 0)).toEqual({ passo: 0, acumulado: 0 });
+    // Trackpad: eventos de 4 px não mudam o zoom um a um; passam a um passo só ao somar 50 px.
+    let a = { passo: 0, acumulado: 0 };
+    const passos: number[] = [];
+    for (let i = 0; i < 13; i++) { a = acumularRoda(a.acumulado, -4); passos.push(a.passo); }
+    expect(passos.filter(Boolean)).toEqual([1]);
+    expect(passos.indexOf(1)).toBe(12);
+    // A soma de um sentido não vale para o outro; linhas (deltaMode 1) contam 40 px.
+    expect(acumularRoda(-40, 30)).toEqual({ passo: 0, acumulado: 30 });
+    expect(acumularRoda(0, 2, 1)).toEqual({ passo: -1, acumulado: 0 });
+  });
+
+  it('o zoom anda na grade de 10%: depois do Ajustar (103%), + vai a 110% e − a 100%; sempre entre 50% e 150%', () => {
+    expect([proximoZoom(1.03, 1), proximoZoom(1.03, -1)]).toEqual([1.1, 1]);
+    expect([proximoZoom(1, 1), proximoZoom(1, -1), proximoZoom(1.1, 1), proximoZoom(0.7, -1)]).toEqual([1.1, 0.9, 1.2, 0.6]);
+    expect([proximoZoom(1.5, 1), proximoZoom(0.5, -1), proximoZoom(0.53, -1)]).toEqual([1.5, 0.5, 0.5]);
   });
 
   it('arrastar o fundo: a área acompanha o ponteiro e a rolagem nunca fica negativa', () => {

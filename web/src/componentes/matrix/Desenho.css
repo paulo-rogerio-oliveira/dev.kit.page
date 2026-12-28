@@ -72,10 +72,13 @@
 .mx-ligar { position:absolute; z-index:6; box-sizing:border-box; padding:16px 16px 14px; border:1px solid var(--borda); border-radius:10px; background:#fff;
   box-shadow:0 12px 32px rgb(16 24 40 / .18); color:var(--mx-ink); font-size:13px; cursor:default; }
 .mx-ligar h4 { margin:0 0 8px!important; font-size:14px!important; }
-.mx .mx-ligar p { margin:0 0 12px!important; color:var(--dz-impacto-texto); line-height:1.45; }
-.mx-ligar p strong { font-weight:650; }
+/* Como na proposta: a frase em cinza, com os nomes dos dois impactos em negrito escuro. */
+.mx .mx-ligar p { margin:0 0 12px!important; color:var(--mx-muted); line-height:1.45; }
+.mx-ligar p strong { font-weight:650; color:var(--mx-ink); }
 .mx .mx-ligar input { width:100%; box-sizing:border-box; background:#fff; font-size:12.5px; }
+/* Cancelar e Ligar juntos à direita (a base da Matrix empurra o primário com margin-left:auto). */
 .mx .mx-ligar .mx-actions { justify-content:flex-end; gap:8px; margin:12px 0 0; }
+.mx .mx-ligar .mx-actions .mx-primary { margin-left:0; }
 .mx .mx-ligar .mx-actions button { min-height:34px; padding:6px 14px; }
 .mx .mx-ligar .mx-actions button:not(.mx-primary) { background:#fff; }
 

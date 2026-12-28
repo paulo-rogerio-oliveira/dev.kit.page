@@ -243,8 +243,23 @@ export function zoomNoPonteiro(zoom: number, novo: number, ponteiro: Posicao, ro
   const n = (v: number) => Math.max(0, Math.round(v));
   return { zoom: z, rolagem: { x: n(noDesenho.x * z - ponteiro.x), y: n(noDesenho.y * z - ponteiro.y) } };
 }
-/** A roda: para cima amplia, para baixo reduz, um passo por evento; sem movimento vertical, nada (a rolagem lateral continua do navegador). */
-export const passoDaRoda = (deltaY: number) => deltaY < 0 ? PASSO_DO_ZOOM : deltaY > 0 ? -PASSO_DO_ZOOM : 0;
+/** Quanto da roda (em pixels) faz um passo do zoom: um "clique" do mouse (100 px) é um passo; o trackpad, com eventos pequenos, acumula. */
+export const LIMIAR_DA_RODA = 50;
+/**
+ * A roda acumulada: soma o movimento vertical (linhas e páginas convertidas em pixels) até o limiar e então dá um passo — para cima
+ * amplia (+1), para baixo reduz (−1) —, zerando a soma; trocar de sentido recomeça a soma. Sem movimento vertical, nada.
+ */
+export function acumularRoda(acumulado: number, deltaY: number, modo = 0): { passo: number; acumulado: number } {
+  const px = deltaY * (modo === 1 ? 40 : modo === 2 ? 800 : 1);
+  const total = acumulado && Math.sign(px) !== Math.sign(acumulado) ? px : acumulado + px;
+  if (Math.abs(total) < LIMIAR_DA_RODA) return { passo: 0, acumulado: total };
+  return { passo: total < 0 ? 1 : -1, acumulado: 0 };
+}
+/** O zoom seguinte na grade de 10% (o − e o + e a roda): de 103% (depois do Ajustar), + vai a 110% e − a 100%; sempre entre 50% e 150%. */
+export function proximoZoom(zoom: number, direcao: number): number {
+  const grade = direcao > 0 ? Math.floor(zoom * 10 + 1e-6) / 10 + PASSO_DO_ZOOM : Math.ceil(zoom * 10 - 1e-6) / 10 - PASSO_DO_ZOOM;
+  return limitarZoom(grade);
+}
 /** Arrastar o fundo: a área acompanha o ponteiro (a rolagem anda ao contrário dele), nunca negativa. */
 export function rolagemDoArraste(rolagemNoInicio: Posicao, ponteiroNoInicio: Posicao, ponteiro: Posicao): Posicao {
   return { x: Math.max(0, rolagemNoInicio.x - (ponteiro.x - ponteiroNoInicio.x)), y: Math.max(0, rolagemNoInicio.y - (ponteiro.y - ponteiroNoInicio.y)) };

@@ -32,7 +32,8 @@ async function abrir(page: Page, request: Parameters<typeof prepararDesenho>[0])
   await entrar(page, c.sessao);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(DESENHO);
-  await expect(cartao(page, 'Chat da task')).toHaveCSS('left', '16px');
+  // O primeiro cenário depois da subida da API e da web pode demorar a montar o desenho na máquina carregada: a espera inicial é maior.
+  await expect(cartao(page, 'Chat da task')).toHaveCSS('left', '16px', { timeout: 30_000 });
   await expect(page.locator('.mx-desenho-setas path[data-relacao]')).toHaveCount(3);
   await page.locator('.mx-desenho-barra').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 12));
   return c;
@@ -95,6 +96,11 @@ test('depois: roda com zoom no ponteiro, arraste do fundo e a porta de impacto c
   const caixaDoLigar = (await ligar.boundingBox())!;
   expect(sobrepoe(caixaDoLigar, (await campos.boundingBox())!)).toBe(false);
   expect(sobrepoe(caixaDoLigar, (await mensagens.boundingBox())!)).toBe(false);
+  // Cancelar e Ligar juntos à direita, como na proposta; a origem não fica selecionada durante o vínculo.
+  const cancelar = (await ligar.getByRole('button', { name: 'Cancelar' }).boundingBox())!, botaoLigar = (await ligar.getByRole('button', { name: 'Ligar', exact: true }).boundingBox())!;
+  expect(botaoLigar.x - (cancelar.x + cancelar.width)).toBeLessThan(16);
+  expect(cancelar.x - caixaDoLigar.x).toBeGreaterThan(caixaDoLigar.width / 3);
+  await expect(campos).not.toHaveClass(/mx-selecionado/);
   await ligar.getByLabel('Motivo (opcional)').fill('a fila leva o anexo lido');
   await capturar(page, info.outputPath('depois-5-confirmacao-ligar.png'));
   await ligar.getByRole('button', { name: 'Ligar', exact: true }).click();
