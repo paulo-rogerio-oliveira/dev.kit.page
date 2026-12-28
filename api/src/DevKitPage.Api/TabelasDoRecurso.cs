@@ -17,6 +17,7 @@ public static class TabelasDoRecurso
     {
         [EstadoDoProjetoContratoV1.Recurso] = ["EstadosDosProjetos", "ExecucoesDosProjetos"],
         [ProdutosV1.Recurso] = ["ProdutosDosUsuarios", "RulesDosProdutos"],
+        [CiDosRepositoriosV1.Recurso] = [CiDosRepositorios.Tabela],
     };
 
     /// <summary>A base tem o que o recurso usa; o recurso sem tabela registrada aqui está sempre disponível.</summary>

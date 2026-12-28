@@ -491,6 +491,53 @@ public sealed partial class ConversaApiTests : IDisposable
     }
 
     /// <summary>
+    /// (funcionamento-workflow, item 3) O MODELO do Novo projeto vai na fila como o site mandou; o pedido do site antigo, sem o
+    /// campo, segue aceito e chega igual; o formato errado é 400 antes da fila.
+    /// </summary>
+    [Fact]
+    public async Task A_criacao_de_projeto_leva_o_modelo_o_pedido_antigo_segue_aceito_e_o_formato_errado_e_400()
+    {
+        var (_, ana) = await DevComFilaAsync();
+        var projeto = new NovoProjetoRemotoV1("Projeto com modelo", ["github.com/org/dev.kit.page"], Modelo: "claude:opus[1m]");
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("pm-1", ConversaV1.ComandoProjeto, projeto))).StatusCode);
+        var antigo = new { nome = "Projeto antigo", repositorios = new[] { "github.com/org/dev.kit.page" }, definicao = "Como antes.", nivel = "usuario" };
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("pm-2", ConversaV1.ComandoProjeto, antigo))).StatusCode);
+
+        var textos = _api.Fila.Enviadas.Select(e => JsonSerializer.Deserialize<MensagemDaFilaV1>(e.Mensagem, Json)!.Texto).ToArray();
+        Assert.Equal("claude:opus[1m]", JsonSerializer.Deserialize<NovoProjetoRemotoV1>(textos[0], Json)!.Modelo);
+        Assert.Equal(JsonSerializer.Serialize(antigo, Json), textos[1]);
+        Assert.Null(JsonSerializer.Deserialize<NovoProjetoRemotoV1>(textos[1], Json)!.Modelo);
+
+        foreach (var (modelo, i) in new[] { "", "claude:", "claude opus", "claude:opus\n", "claude:opus;rm -rf", new string('a', RemotoV1.TamanhoMaximoDoNome + 1) }.Select((m, i) => (m, i)))
+        {
+            var recusa = await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao($"pm-x{i}", ConversaV1.ComandoProjeto, projeto with { Modelo = modelo }));
+            Assert.Equal((modelo, HttpStatusCode.BadRequest), (modelo, recusa.StatusCode));
+        }
+        Assert.Equal(2, _api.Fila.Enviadas.Count);
+    }
+
+    /// <summary>
+    /// (funcionamento-workflow, item 7) O SITE confere na rota, e não no heartbeat, se pode mandar o modelo: quem abre o Board lê os
+    /// dois sinais, e o pedido com o modelo escolhido, no corpo que o navegador monta, chega à fila igual.
+    /// </summary>
+    [Fact]
+    public async Task O_site_le_na_rota_a_capacidade_do_modelo_e_o_pedido_leva_o_escolhido()
+    {
+        var (_, ana) = await DevComFilaAsync();
+        using var recursos = JsonDocument.Parse(await ana.GetStringAsync("/api/projetos/recursos"));
+        Assert.Equal(["ciclo-humano-item-v1", "modelo-no-novo-projeto-v1"],
+            recursos.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()!));
+
+        var doSite = new { nome = "Projeto do Board", repositorios = new[] { "github.com/org/dev.kit.page" }, nivel = "usuario", modelo = "claude:opus" };
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("pm-site", ConversaV1.ComandoProjeto, doSite))).StatusCode);
+        var texto = JsonSerializer.Deserialize<MensagemDaFilaV1>(Assert.Single(_api.Fila.Enviadas).Mensagem, Json)!.Texto;
+        Assert.Equal(JsonSerializer.Serialize(doSite, Json), texto);
+        Assert.Equal("claude:opus", JsonSerializer.Deserialize<NovoProjetoRemotoV1>(texto, Json)!.Modelo);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/projetos/recursos")).StatusCode);
+    }
+
+    /// <summary>
     /// (new-direction, item 10) Os PRODUTOS do Novo projeto vão na fila como o site mandou; o produto fora da lista branca, longo
     /// ou a lista acima do teto é recusado antes da fila (Rule 27: negativo HTTP).
     /// </summary>
@@ -607,7 +654,7 @@ public sealed partial class ConversaApiTests : IDisposable
         {
             Assert.Equal(60, json.RootElement.GetProperty("intervaloSegundos").GetInt32());
             // Recursos são aditivos: preserva o prefixo publicado e anuncia o novo contrato no fim.
-            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados, "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1", "retrato-artefatos-locais-v1", "preview-local-v1", RemotoV1.RecursoCancelarTurno, "estado-do-projeto-v1", "produtos-do-usuario-v1", PlanosV1.RecursoControleRemoto],
+            Assert.Equal([RemotoV1.RecursoFalasDoDesktop, "decisoes-com-snapshot", "catalogo-remoto", RemotoV1.RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RemotoV1.RecursoConversaDaTask, RemotoV1.RecursoFluxosTipados, "ciclo-humano-item-v1", "matrix-v2", "matrix-desenho-v1", "retrato-artefatos-locais-v1", "preview-local-v1", RemotoV1.RecursoCancelarTurno, "ci-dos-repositorios-v1", "ci-do-projeto-v1", "modelo-no-novo-projeto-v1", "estado-do-projeto-v1", "produtos-do-usuario-v1", PlanosV1.RecursoControleRemoto],
                  json.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()));
         }
 

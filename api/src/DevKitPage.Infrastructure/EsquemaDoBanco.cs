@@ -38,6 +38,9 @@ public sealed class EsquemaDoBanco
     /// <summary>O que o banco não tem do modelo; vazio quando está completo (ou ainda não foi verificado).</summary>
     public IReadOnlyList<FaltaNoEsquema> Faltas { get; private set; } = [];
 
+    /// <summary>A tabela existia na verificação da subida? O recurso novo pergunta antes de se anunciar.</summary>
+    public bool TemATabela(string tabela) => !Faltas.Any(f => f.Coluna is null && f.Tabela == tabela);
+
     /// <summary>A frase do que falta, para o log, o <c>/health</c> e a mensagem do erro; vazia quando nada falta.</summary>
     public string Descrever()
         => Faltas.Count == 0

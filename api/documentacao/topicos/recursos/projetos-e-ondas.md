@@ -8,6 +8,38 @@ Um **projeto** é um trabalho grande que o Orquestrador quebra em **itens** e **
 
 Aprovado e disparado, o projeto abre as ondas sozinho (com autonomia), em paralelo até o limite do projeto: o padrão é 3, de 1 a 8. Sem autonomia (`--manual`), cada onda espera um novo Disparar.
 
+## Para começar
+
+Você informa o **nome**, os **repositórios** e **um modelo**. O resto o dev.kit resolve.
+
+- **O modelo é uma escolha só**, a do projeto. Vale para os itens, para o encerramento e para as etapas sem modelo próprio. Trocar o do projeto troca o dos itens que ainda não começaram. Dar um modelo próprio a um item ou ao encerramento é exceção.
+- **O CI é descoberto sozinho.** O dev.kit lê os workflows de cada repositório no GitHub e decide o que cobrar ao encerrar. Não há nada a confirmar nem a configurar.
+- **Projeto sem modelo** não aprova nem dispara. O aviso traz um passo e um comando, os mesmos na tela, no devcli e no site.
+
+## O CI de cada repositório
+
+Vale o primeiro que existir:
+
+| Ordem | Origem | O que é |
+|---|---|---|
+| 1 | Arquivo do repositório | o `.devkit/ci-final.json` |
+| 2 | Ajustado | a exceção que a equipe gravou |
+| 3 | Automático | os workflows ativos que rodam em push ou em pull request para o destino, menos os que só publicam, só rodam por agenda ou só à mão |
+| 4 | Sem CI | não há nenhum: a suíte inteira roda na máquina |
+
+"Ainda sem leitura" quer dizer que o GitHub não respondeu: o dev.kit tenta de novo. Não é o mesmo que "Sem CI".
+
+O `.devkit/ci-final.json` é **opcional**: serve para quem quer o CI versionado junto do código. O repositório que o tem não aceita ajuste.
+
+**O workflow mudou no meio do projeto?** Não há nada a fazer. Vale o CI atual, a suíte inteira roda na máquina, e o que mudou aparece no histórico, na conversa e na PR.
+
+**Exceções.** Em **Configurações › Repositórios**, o botão Ajustar oferece Automático, Escolher e Sem CI. Pelo devcli, sem `--aplicar` só simula:
+
+- `devcli repositorios --url <url> --ci`: mostra o CI, a origem e a hora da leitura.
+- `devcli repositorios --url <url> --workflow <nome> --aplicar`: cobra só esse workflow (repita a opção para mais de um).
+- `devcli repositorios --url <url> --sem-ci --aplicar`: não cobra CI.
+- `devcli repositorios --url <url> --automatico --aplicar`: desfaz o ajuste.
+
 ## Branches e integração
 
 - **Branch do projeto:** o padrão é `feature/<equipe>/projeto-<slug>`. `--branch` usa um branch existente, e `--base-branch` fixa de onde ele deriva. A base é congelada por SHA na criação, e o branch existente nunca sofre rebase, reset nem force.
@@ -17,7 +49,7 @@ Aprovado e disparado, o projeto abre as ondas sozinho (com autonomia), em parale
 
 ## Finalização única
 
-O projeto novo nasce na política `finalizacao-unica` quando o fluxo [Fechamento do projeto](../fluxos/fechamento-do-projeto.md) está instalado e o projeto tem agente. Sem isso, fica no `legado`, e a saída diz por quê. A finalização é **uma** execução, fora das ondas, com uma PR por repositório. Com autonomia, o host a abre sozinho quando a última onda integra. Sem autonomia, use `devcli projeto --finalizar`; repetir o comando recupera a mesma execução. A evidência completa é a regressão local completa ou o CI verde do mesmo SHA.
+O projeto novo nasce na política `finalizacao-unica` quando o fluxo [Fechamento do projeto](../fluxos/fechamento-do-projeto.md) está instalado e o projeto tem modelo. Sem isso, fica no `legado`, e a saída diz por quê. O encerramento usa o modelo do projeto. A finalização é **uma** execução, fora das ondas, com uma PR por repositório. Com autonomia, o host a abre sozinho quando a última onda integra. Sem autonomia, use `devcli projeto --finalizar`; repetir o comando recupera a mesma execução. A evidência completa é a regressão local completa ou o CI verde do mesmo SHA, com o job final que conta todas as suítes (a linha `ci-completo:` do log).
 
 ## Onde fica
 
@@ -30,8 +62,9 @@ O projeto novo nasce na política `finalizacao-unica` quando o fluxo [Fechamento
 `devcli projeto` (apelido `projetos`):
 
 - **Consulta:** `--listar`, `--resumos`, `--id <slug> --mostrar [--json]`, `--historico`.
-- **Criação:** `--criar --nome <nome> --repo <url> [--definicao <texto>] [--branch] [--base-branch] [--manual] [--paralelismo N] [--agente cli:modelo] --aplicar`.
-- **Plano:** `--plano <json>`, ou item a item com `--item novo|N --titulo --descricao --fluxo --agente --onda --depende --componente`.
+- **Criação:** `--criar --nome <nome> --repo <url> --agente cli:modelo [--definicao <texto>] [--branch] [--base-branch] [--manual] [--paralelismo N] --aplicar`.
+- **Modelo:** `--id <slug> --agente cli:modelo` troca o do projeto. Exceções: `--item N --agente cli:modelo` dá um próprio ao item, e `--item N --agente projeto` o devolve ao do projeto.
+- **Plano:** `--plano <json>`, ou item a item com `--item novo|N --titulo --descricao --fluxo --onda --depende --componente`.
 - **Ciclo:** `--aprovar` (não dispara), `--disparar [--item N | --onda N]`, `--pausar`, `--retomar`, `--cancelar --confirmar --motivo`, `--concluir`, `--arquivar`, `--reabrir`.
 - **Fechamento:** `--finalizar`, `--fechar [--pasta]`, `--regressao`, `--politica legado|finalizacao-unica`.
 - **Sincronia com o site:** `--enviar`, `--sincronizar`, `--baixar`.
