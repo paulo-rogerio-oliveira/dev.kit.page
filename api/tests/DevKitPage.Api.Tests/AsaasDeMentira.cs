@@ -23,6 +23,18 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     /// <summary>Os clientes que já existem na conta: (id, cpfCnpj, e-mail).</summary>
     public List<(string Id, string CpfCnpj, string Email)> Clientes { get; } = [];
 
+    /// <summary>O endereço de cobrança de cada cliente, pelo id: o do POST e o do PUT <c>customers</c> (bugs-v9).</summary>
+    public Dictionary<string, (string Cep, string Numero)> Enderecos { get; } = [];
+
+    /// <summary>Os clientes com o <c>mobilePhone</c> (do POST ou do PUT <c>customers</c>), pelo id (bugs-v9).</summary>
+    public HashSet<string> ComCelular { get; } = [];
+
+    /// <summary>
+    /// Quando ligado, o <c>POST /v3/checkouts</c> recusa (400) o cliente sem <c>postalCode</c> e <c>addressNumber</c> ou sem
+    /// <c>mobilePhone</c>, com as descrições que o sandbox devolveu no diagnóstico do bugs-v9 (28/12/2026).
+    /// </summary>
+    public bool ExigeEnderecoNoCheckout { get; set; }
+
     /// <summary>As cobranças criadas aqui, pelo id: o corpo que o Asaas devolveu. A removida sai.</summary>
     public Dictionary<string, JsonObject> Cobrancas { get; } = [];
 
@@ -108,7 +120,7 @@ public sealed class AsaasDeMentira : HttpMessageHandler
         {
             ("GET", ["customers"]) => ListarClientes(request.RequestUri),
             ("POST", ["customers"]) => CriarCliente(pedido.Json!),
-            ("PUT", ["customers", var id]) => Ok(new JsonObject { ["object"] = "customer", ["id"] = id, ["notificationDisabled"] = pedido.Json!["notificationDisabled"]!.GetValue<bool>() }),
+            ("PUT", ["customers", var id]) => AlterarCliente(id, pedido.Json!),
             ("POST", ["payments"]) => CriarCobranca(pedido.Json!),
             ("GET", ["payments"]) => ListarCobrancas(request.RequestUri),
             ("DELETE", ["payments", var id]) => Remover(Cobrancas, id),
@@ -148,7 +160,29 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     {
         var id = $"cus_{Interlocked.Increment(ref _sequencia):D6}";
         Clientes.Add((id, corpo["cpfCnpj"]!.GetValue<string>(), corpo["email"]?.GetValue<string>() ?? string.Empty));
+        GuardarEndereco(id, corpo);
         return Ok(new JsonObject { ["object"] = "customer", ["id"] = id, ["name"] = corpo["name"]?.GetValue<string>(), ["cpfCnpj"] = corpo["cpfCnpj"]?.GetValue<string>() });
+    }
+
+    /// <summary>O PUT só muda o que vem no corpo (docs.asaas.com/reference/update-existing-customer) e devolve o cliente.</summary>
+    private HttpResponseMessage AlterarCliente(string id, JsonNode corpo)
+    {
+        GuardarEndereco(id, corpo);
+        var alterado = new JsonObject { ["object"] = "customer", ["id"] = id };
+        foreach (var campo in corpo.AsObject())
+            alterado[campo.Key] = campo.Value?.DeepClone();
+        return Ok(alterado);
+    }
+
+    private void GuardarEndereco(string id, JsonNode corpo)
+    {
+        lock (_pedidos)
+        {
+            if (corpo["postalCode"]?.GetValue<string>() is { Length: > 0 } cep && corpo["addressNumber"]?.GetValue<string>() is { Length: > 0 } numero)
+                Enderecos[id] = (cep, numero);
+            if (corpo["mobilePhone"]?.GetValue<string>() is { Length: > 0 })
+                ComCelular.Add(id);
+        }
     }
 
     private HttpResponseMessage CriarCobranca(JsonNode corpo)
@@ -183,7 +217,21 @@ public sealed class AsaasDeMentira : HttpMessageHandler
     /// <summary>A página do cartão, no formato de docs.asaas.com/reference/create-new-checkout.</summary>
     private HttpResponseMessage CriarCheckout(JsonNode corpo)
     {
-        var id = $"5bfa8bd6-0000-4000-8000-{Interlocked.Increment(ref _sequencia):D12}";
+        var cliente = corpo["customer"]?.GetValue<string>() ?? string.Empty;
+        var erros = new JsonArray();
+        lock (_pedidos)
+        {
+            if (ExigeEnderecoNoCheckout && !ComCelular.Contains(cliente))
+                erros.Add(new JsonObject { ["code"] = "invalid_object", ["description"] = "O campo phone deve existir para o customer informado." });
+            if (ExigeEnderecoNoCheckout && !Enderecos.ContainsKey(cliente))
+            {
+                erros.Add(new JsonObject { ["code"] = "invalid_object", ["description"] = "O campo addressNumber deve existir para o customer informado." });
+                erros.Add(new JsonObject { ["code"] = "invalid_object", ["description"] = "O campo postalCode deve existir para o customer informado." });
+            }
+        }
+        if (erros.Count > 0)
+            return Resposta(HttpStatusCode.BadRequest, new JsonObject { ["errors"] = erros }.ToJsonString());
+        var id =$"5bfa8bd6-0000-4000-8000-{Interlocked.Increment(ref _sequencia):D12}";
         lock (_pedidos)
             Paginas[id] = "ACTIVE";
         return Ok(new JsonObject

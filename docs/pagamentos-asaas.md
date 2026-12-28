@@ -98,8 +98,11 @@ sem `id` e `event`, recebe **400**.
      ignorado), o `dueDate`, a `description` e o `externalReference` igual ao **código da compra**, e busca o QR em
      `GET /v3/payments/{id}/pixQrCode` (`encodedImage`, `payload`, `expirationDate`). Se o QR falhar (por exemplo, a conta sem
      chave Pix ativa), a compra segue com a `invoiceUrl`, que também mostra o Pix;
-   - **cartão**: cria a página (`POST /v3/checkouts`) com `billingTypes: ["CREDIT_CARD"]`, `chargeTypes: ["RECURRENT"]`, o `cycle` da
-     periodicidade, o `nextDueDate` de hoje e o código da compra no `externalReference`. O comprador digita o cartão lá;
+   - **cartão**: exige o CEP e o número do endereço de cobrança e o celular (bugs-v9): o cliente novo nasce com `postalCode` e
+     `addressNumber`, e o que já existia os recebe por `PUT /v3/customers/{id}` (com o `mobilePhone`, quando vem) antes da
+     página. Depois cria a página (`POST /v3/checkouts`) com `billingTypes: ["CREDIT_CARD"]`, `chargeTypes: ["RECURRENT"]`, o `cycle` da
+     periodicidade, o `nextDueDate` de hoje e o código da compra no `externalReference`. O comprador digita o cartão lá. O Pix
+     continua sem endereço;
    - grava a compra **pendente** em `ComprasDePagamento`.
 2. **Acompanhamento** (`GET /api/pagamentos/compras/{codigo}`): a situação da compra para a tela consultar a cada
    intervalo. A situação é atualizada pelo webhook.
@@ -319,8 +322,12 @@ No simulado, `simulado` é `true`, `formas` traz as duas (a tela é a mesma) e `
 ```
 
 - `documento` é o CPF ou CNPJ, com ou sem pontuação. É obrigatório com o Asaas e conferido no simulado quando vem.
-- `telefone` é opcional, com 10 ou 11 dígitos.
+- `telefone` tem 10 ou 11 dígitos. É opcional no Pix e no simulado, e obrigatório no **cartão** com o Asaas (bugs-v9), porque o
+  Asaas Checkout recusa o cliente sem telefone.
 - `forma` é `pix` ou `cartao`. É obrigatória com o Asaas e ignorada no simulado, menos o `boleto`, que é recusado nos dois.
+- `cep` e `numeroDoEndereco` (campos novos, bugs-v9) são o endereço de cobrança: obrigatórios no **cartão** com o Asaas (o CEP
+  com 8 dígitos, com ou sem hífen; o número com até 10 caracteres, `S/N` vale), ignorados no Pix e no simulado. Opcionais no
+  contrato: o cliente antigo que não os manda continua comprando no Pix.
 
 Resposta **200**:
 
@@ -343,6 +350,8 @@ Recusas:
 |---|---|---|
 | 400 | — | E-mail, plano, periodicidade, nome ou telefone inválidos |
 | 400 | `documento-invalido` | CPF/CNPJ ausente (com o Asaas) ou com dígito errado |
+| 400 | `endereco-invalido` | Cartão sem o CEP de 8 dígitos ou sem o número do endereço: "Informe o CEP e o número do endereço de cobrança." |
+| 400 | `telefone-obrigatorio` | Cartão sem o celular: "Informe o celular com DDD: o Asaas o exige no cartão." |
 | 400 | `forma-desabilitada` | Forma ausente, desconhecida ou fora de `Pagamentos:Asaas:Formas`; o `boleto`, sempre |
 | 409 | `preco-indefinido` | O admin ainda não gravou o preço do plano e da periodicidade |
 | 429 | — | Limite por IP |
@@ -618,6 +627,14 @@ cartão é manual, por causa do reCAPTCHA.
 5. **Trocar para o Pix e cancelar.** Se o `DELETE /v3/subscriptions/{id}` remove também as cobranças pendentes.
 6. **Avisos do Asaas.** Se o `notificationDisabled` cala todos os e-mails dele, inclusive os da assinatura.
 
+### O endereço do cliente no cartão (bugs-v9, confirmado no sandbox em 28/12/2026)
+
+O `POST /v3/checkouts` do cartão recusa (400 `invalid_object`) o cliente criado só com nome, documento e e-mail: "O campo
+phone / address / addressNumber / postalCode / province / city deve existir para o customer informado." O erro é na criação da
+página, não na do cliente. Com o `postalCode` e o `addressNumber` o Asaas completa sozinho o `address`, a `province` e a `city`
+pelo CEP, e com o `mobilePhone` a página é criada (200, com o `link`). Por isso o cartão exige o CEP, o número e o celular
+(decisão do Orquestrador sobre o diagnóstico: o telefone só é obrigatório no cartão; no Pix continua opcional).
+
 Faça estas confirmações **antes de vender no cartão com a chave de produção**. As de 1 a 3 mexem com dinheiro: uma compra paga sem
 ligação com a conta, ou uma cobrança na hora da troca.
 
@@ -631,6 +648,9 @@ ligação com a conta, ou uma cobrança na hora da troca.
   validade e fica com o **Pro sem prazo**. A tela usa `proEsperaDecisao` (`web/src/planos.ts`), e a API, `ProDoAdmin`
   (`PeriodoPago.cs`), que trata o Pro sem prazo em empresa comum como dado pelo admin. Até a correção, decida o **plano primeiro**, em
   **Planos**, e a validade depois. Responsáveis: item 2 (a regra) e item 8 (a tela).
+- **(bugs-v9) Troca para o cartão** (`POST /api/conta/assinatura/troca`, a tela Assinatura): abre a página do cartão para o cliente
+  da compra anterior sem pedir o endereço. O cliente que comprou no Pix não tem `postalCode` nem `addressNumber`, e o Asaas
+  recusa a página como na compra. Fora do item 2 do bugs-v9 (a tela de compra); levado ao Orquestrador como impacto novo.
 
 ## Banco
 

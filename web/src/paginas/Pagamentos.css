@@ -20,6 +20,11 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 .forma-nome { font-weight: 800; color: var(--texto); }
 .forma-descricao { font-weight: 400; font-size: 0.76rem; line-height: 1.4; color: var(--texto-2); }
 
+/* (bugs-v9, proposta comprar v3) O endereço de cobrança do cartão: o CEP estreito e o número, com a nota logo abaixo. */
+.endereco-de-cobranca { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-bottom: -6px; }
+.formulario-de-compra .campos-lado-a-lado.campos-do-endereco { grid-template-columns: minmax(0, 0.56fr) minmax(0, 1fr); gap: 12px; }
+.endereco-de-cobranca .nota-do-formulario { margin: 0; }
+
 /* O valor, até quando vai o acesso e como renova, antes de pagar. */
 .resumo-da-compra {
   margin: 0; padding: 13px 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); color: var(--texto-2);
@@ -62,6 +67,8 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 
 @media (max-width: 520px) {
   .formulario-de-compra .campos-lado-a-lado { grid-template-columns: minmax(0, 1fr); }
+  /* O CEP e o número são curtos: ficam lado a lado também no celular. */
+  .formulario-de-compra .campos-lado-a-lado.campos-do-endereco { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); }
   .formas-de-pagamento { grid-template-columns: minmax(0, 1fr); }
   .pix-qr { width: 200px; height: 200px; }
 }

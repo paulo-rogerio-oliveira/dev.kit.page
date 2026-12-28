@@ -797,6 +797,10 @@ export interface DadosDeCobranca {
   /** O celular com DDD (10 ou 11 dígitos), opcional. */
   telefone?: string;
   forma?: FormaDePagamento;
+  /** (bugs-v9) O CEP do endereço de cobrança, só no cartão: o Asaas Checkout recusa o cliente sem ele. */
+  cep?: string;
+  /** (bugs-v9) O número do endereço de cobrança, com o CEP. */
+  numero?: string;
 }
 
 /** O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração. */
