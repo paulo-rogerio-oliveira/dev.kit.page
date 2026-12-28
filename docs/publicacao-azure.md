@@ -61,8 +61,9 @@ No App Service, além das variáveis da tabela abaixo:
 | `DEVKIT_LOGIN_OBRIGATORIO` | `true` (ou `1`) liga a política de login do app (US #405), devolvida em `GET /api/auth/politica` e no `loginObrigatorio` da última versão; ausente, desligada |
 | `Licencas__ChavePrivada` | **Segredo** (US #425): a semente Ed25519 (32 bytes em base64) que assina as licenças, gravada DIRETO na app setting do App Service `devkit` (o dev.kit.page não usa Key Vault; uma referência `@Microsoft.KeyVault(...)` também funciona, se um dia houver cofre). Confira o valor antes de gravar: a pública derivada dele tem de ser a do git.kit (comando abaixo). A PÚBLICA correspondente está embutida no git.kit (`LicencaAssinada.ChavePublicaDeProducao`): trocar a chave exige um dev.kit novo. Sem ela, a renovação responde 503 (dizendo que falta a chave), o `/health` fica `Degraded` (check `licencas`) e o registro da máquina sai sem o trial assinado (o app conta o trial local) |
 | `Conta__UrlDoSite` | A URL da web (`https://…`), para o link de definir a senha (US #425). Sem ela o e-mail com link **não sai** (fica registrado como falha) e o `/health` fica `Degraded` |
-| `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Remetente` | O SMTP dos e-mails da conta (US #425). Sem `Email__Host` nenhum e-mail sai: o envio fica registrado como falha, o `/health` fica `Degraded` e o admin vê o motivo em `GET /api/admin/email`. Configurado depois, o que tem menos de 72 h sai sozinho |
-| `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` | Opcionais: `true`, 20 (de 1 a 60, por tentativa) e 90 (por quantos dias o registro de cada envio fica guardado) |
+| `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Remetente` | O SMTP dos e-mails da conta (US #425). Sem `Email__Host` nenhum e-mail sai: o envio fica registrado como falha, o `/health` fica `Degraded` e o admin vê o motivo em `GET /api/admin/email`. O mesmo vale sem o `Email__Remetente` (ou com o padrão, `nao-responda@devkit.app`) e com o `Email__Usuario` sem a `Email__Senha`. Configurado depois, o que tem menos de 72 h sai sozinho |
+| `Email__TlsDireto`, `Email__Ssl` | Opcionais: como a conexão é cifrada. Na porta 465 ela é por **TLS direto**; nas outras (587, 25), por **STARTTLS**, e o servidor que não o oferece não recebe a mensagem. `Email__TlsDireto` (`true` ou `false`) só é preciso quando o provedor foge disso, como o TLS direto na 2465. `Email__Ssl=false` tira o STARTTLS e manda **sem cifrar**: só para um servidor local. O certificado do servidor tem de ser válido e do nome em `Email__Host` |
+| `Email__TempoLimiteSegundos`, `Email__RetencaoDias` | Opcionais: 20 (de 1 a 60, por tentativa) e 90 (por quantos dias o registro de cada envio fica guardado) |
 | `Email__Senha` | **Segredo**: a senha do SMTP. Referência ao Key Vault (`Email--Senha`) |
 | `Pagamentos__SegredoDoWebhook` | **Segredo** (US #425): o segredo HMAC do webhook do gateway. Referência ao Key Vault (`Pagamentos--SegredoDoWebhook`) |
 | `Pagamentos__UrlDoCheckout`, `Pagamentos__UrlDoPortal` | O checkout e o portal do gateway. Sem o checkout, a compra é SIMULADA (o fluxo conclui na própria página) |
@@ -650,7 +651,8 @@ O que **segura** o deploy (a API ou o WebJob da provisão recusam subir em Produ
 | `Artefatos__TamanhoMaximoMb` · `RetencaoDias` · `LinkHoras` · `MaximoPorProjeto` | Presentes e não inteiros: as rotas dos artefatos respondem 500 ao ler a configuração. |
 
 O que só **avisa** (o deploy segue; o recurso fica degradado): `Licencas__ChavePrivada`, o
-`Email__Host` e o `Conta__UrlDoSite` (sem eles o `/health` fica `Degraded`),
+`Email__Host`, o `Email__Remetente` (ausente ou no valor padrão), a `Email__Senha` e o `Conta__UrlDoSite` (sem eles o `/health` fica `Degraded`; a
+senha só é dispensável no servidor SMTP que não pede login, sem `Email__Usuario`), o `Email__Usuario` ausente com a senha gravada,
 as três `Push__*`, o `REPO_KEY`, o `Provisao__IdentidadeClientId` vazio (o worker usa a identidade do sistema), o
 `ASPNETCORE_ENVIRONMENT` diferente de `Production`, o armazém dos artefatos em **disco** sem um `Artefatos__Pasta`
 absoluto (a pasta padrão cai em `wwwroot`, somente leitura no deploy por pacote) e os números `Artefatos__*` abaixo de 1
@@ -907,17 +909,18 @@ antes, numa entrega própria.
 
 | Grupo | Settings |
 |---|---|
-| E-mail | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Senha` (segredo), `Email__Remetente`, `Conta__UrlDoSite`; opcionais: `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` |
+| E-mail | `Email__Host`, `Email__Porta`, `Email__Usuario`, `Email__Senha` (segredo), `Email__Remetente`, `Conta__UrlDoSite`; opcionais: `Email__TlsDireto`, `Email__Ssl`, `Email__TempoLimiteSegundos`, `Email__RetencaoDias` |
 | Asaas | `Pagamentos__Asaas__ApiKey` (segredo), `Pagamentos__Asaas__TokenDoWebhook` (segredo), `Pagamentos__Asaas__BaseUrl`; opcionais: `Pagamentos__Asaas__Formas`, `Pagamentos__Asaas__DiasDeVencimento`, `Pagamentos__Asaas__MinutosDoCheckout` |
 | Renovação e licença | `Licencas__ChavePrivada` (segredo); opcionais: `Licencas__ToleranciaDoPagamentoDias`, `Renovacao__DiasDoAviso`, `Renovacao__DiasDoLink`, `Renovacao__IntervaloMinutos` |
 | Provisão | `Provisao__AssinaturaId`, `Provisao__Grupo`, `Provisao__IdentidadeClientId`; `Provisao__Provedor` ausente ou `azure` |
 | Download e leads | `REPO_KEY` (segredo); opcional: `Leads__RetencaoDias` |
 
-- Sem o `Email__Remetente`, o remetente é `dev.kit <nao-responda@devkit.app>`. Muitos servidores SMTP recusam um remetente que não é da
-  conta: grave um que o seu aceite.
+- Sem o `Email__Remetente`, ou com o padrão (`nao-responda@devkit.app`), nenhum e-mail sai: os servidores SMTP recusam um remetente que
+  não é da conta. Grave um que o seu aceite. **Antes desta versão o padrão era usado**: confira a setting antes do deploy.
 - O `Conta__UrlDoSite` entra nos links dos e-mails e na volta da página do cartão. Sem ele, o checkout do cartão responde 503.
-- O `conferir-app-settings.sh` só **avisa** da falta do `Email__Host` e do `Conta__UrlDoSite`, e **não confere** os `Pagamentos__Asaas__*`,
-  o `Email__Remetente` nem o `Email__Senha`. Confira esses à mão.
+- O `conferir-app-settings.sh` só **avisa** da falta do `Email__Host`, do `Email__Remetente`, da `Email__Senha` e do `Conta__UrlDoSite`, e **não
+  confere** os `Pagamentos__Asaas__*`. Confira esses à mão. Se o servidor aceita o login e o remetente, só o e-mail de teste da página
+  **E-mail** diz.
 
 **4. WebJob e webhook.**
 

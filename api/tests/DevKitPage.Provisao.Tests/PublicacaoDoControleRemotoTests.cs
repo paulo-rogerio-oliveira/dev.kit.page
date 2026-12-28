@@ -246,8 +246,32 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         var (saida, texto) = await ConferirAsync(Completas);
 
         Assert.True(saida == 0, texto);
-        foreach (var nome in new[] { "Licencas__ChavePrivada", "Push__ChavePublica", "REPO_KEY", "Provisao__IdentidadeClientId", "Email__Host", "Conta__UrlDoSite" })
+        foreach (var nome in new[] { "Licencas__ChavePrivada", "Push__ChavePublica", "REPO_KEY", "Provisao__IdentidadeClientId", "Email__Host", "Email__Remetente", "Email__Senha", "Conta__UrlDoSite" })
             Assert.Contains($"aviso  {nome}:", texto, StringComparison.Ordinal);
+    }
+
+    /// <summary>O e-mail (doc-user, item 3): cada setting que falta pelo nome, nenhuma com a configuração completa, e nunca um valor.</summary>
+    [Theory]
+    [InlineData("conta-ficticia", "senha-ficticia", "dev.kit <a@site.example>")]
+    [InlineData("conta-ficticia", "", "a@site.example", "Email__Senha")]
+    [InlineData("", "senha-ficticia", "a@site.example", "Email__Usuario")]
+    [InlineData("", "", "", "Email__Remetente", "Email__Senha")]
+    [InlineData("conta-ficticia", "senha-ficticia", "dev.kit <nao-responda@devkit.app>", "Email__Remetente")]
+    public async Task O_email_incompleto_avisa_cada_setting_que_falta(string usuario, string senha, string remetente, params string[] faltam)
+    {
+        var (saida, texto) = await ConferirAsync(Com(s =>
+        {
+            s["Email__Host"] = "smtp.ficticio.example";
+            s["Email__Usuario"] = usuario;
+            s["Email__Senha"] = senha;
+            s["Email__Remetente"] = remetente;
+        }));
+
+        Assert.True(saida == 0, texto);
+        var avisos = texto.Split('\n').Where(l => l.StartsWith("aviso  Email__", StringComparison.Ordinal)).Select(l => l[7..l.IndexOf(':')]);
+        Assert.Equal(faltam, avisos);
+        foreach (var valor in new[] { "smtp.ficticio.example", "conta-ficticia", "senha-ficticia", "a@site.example" })
+            Assert.DoesNotContain(valor, texto, StringComparison.Ordinal);
     }
 
     [Fact]
