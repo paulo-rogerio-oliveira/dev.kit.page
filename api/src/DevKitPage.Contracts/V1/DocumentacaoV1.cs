@@ -20,6 +20,15 @@ public static class DocumentacaoV1
     /// <summary>A categoria do tópico de um fluxo básico do catálogo.</summary>
     public const string CategoriaFluxo = "fluxo";
 
+    /// <summary>
+    /// A categoria do tópico do Guia de uso (projeto doc-user-2, item 2): o texto de uso escrito no dev.kit.page
+    /// (<c>api/documentacao/guia</c>), separado da cópia do dev.kit.docs. O cliente que não a conhece a trata como texto livre.
+    /// </summary>
+    public const string CategoriaGuia = "guia";
+
+    /// <summary>O grupo do Guia de uso (o "Guia de uso" no topo da aba).</summary>
+    public const string GrupoGuia = "guia";
+
     /// <summary>O grupo do índice dos recursos (o "Recursos do dev.kit" da aba).</summary>
     public const string GrupoRecursos = "recursos";
 
@@ -34,10 +43,11 @@ public static class DocumentacaoV1
 /// <param name="Id">A chave estável do tópico, a que se envia a <c>GET /api/docs/{topico}</c>.</param>
 /// <param name="Titulo">O título para pessoas.</param>
 /// <param name="Descricao">A descrição breve.</param>
-/// <param name="Categoria"><see cref="DocumentacaoV1.CategoriaRecurso"/> ou <see cref="DocumentacaoV1.CategoriaFluxo"/>.</param>
-/// <param name="Grupo">O grupo de apresentação (<see cref="DocumentacaoV1.GrupoRecursos"/>, <see cref="DocumentacaoV1.GrupoFluxos"/> ou <see cref="DocumentacaoV1.GrupoFluxosDeProjeto"/>).</param>
+/// <param name="Categoria"><see cref="DocumentacaoV1.CategoriaRecurso"/>, <see cref="DocumentacaoV1.CategoriaFluxo"/> ou <see cref="DocumentacaoV1.CategoriaGuia"/>.</param>
+/// <param name="Grupo">O grupo de apresentação (<see cref="DocumentacaoV1.GrupoGuia"/>, <see cref="DocumentacaoV1.GrupoRecursos"/>, <see cref="DocumentacaoV1.GrupoFluxos"/> ou <see cref="DocumentacaoV1.GrupoFluxosDeProjeto"/>).</param>
 /// <param name="Identidade">Só nos fluxos: a identidade estável do fluxo básico (<c>basico:&lt;arquivo&gt;</c>).</param>
-public sealed record TopicoDaDocumentacaoV1(string Id, string Titulo, string Descricao, string Categoria, string Grupo, string? Identidade);
+/// <param name="PublicadoEm">Só no Guia de uso: a data de publicação do tópico (a aba mostra o selo NOVO nos primeiros 30 dias); nulo nos demais e sem data.</param>
+public sealed record TopicoDaDocumentacaoV1(string Id, string Titulo, string Descricao, string Categoria, string Grupo, string? Identidade, DateTimeOffset? PublicadoEm = null);
 
 /// <summary>O índice da documentação, na ordem de apresentação do dev.kit.docs.</summary>
 /// <param name="Versao">A versão do contrato do índice no dev.kit.docs (hoje 1).</param>

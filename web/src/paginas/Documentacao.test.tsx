@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { ConteudoDaDocumentacao, IndiceDaDocumentacao, TopicoDaDocumentacao } from '../api/documentacao';
+import { topicoNovo, type ConteudoDaDocumentacao, type IndiceDaDocumentacao, type TopicoDaDocumentacao } from '../api/documentacao';
 import { blocosDoMarkdown } from '../componentes/Markdown';
 import { renderizar } from '../testes/renderizar';
 import { API, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor } from '../testes/servidor';
@@ -168,5 +168,84 @@ describe('regras da aba Documentação', () => {
       .toEqual(['titulo', 'tabela', 'lista']);
     expect(blocosDoMarkdown('- a\n  continua\n- b')).toEqual([{ tipo: 'lista', ordenada: false, itens: ['a continua', 'b'] }]);
     expect(blocosDoMarkdown('```\nx\n```')).toEqual([{ tipo: 'codigo', texto: 'x' }]);
+  });
+});
+
+describe('Guia de uso na Documentação (doc-user-2, item 2, proposta v12)', { timeout: 30_000 }, () => {
+  const DIA = 24 * 60 * 60 * 1000;
+  const haDias = (dias: number) => new Date(Date.now() - dias * DIA).toISOString();
+  const guia: TopicoDaDocumentacao[] = [
+    { id: 'primeiros-passos', titulo: 'Primeiros passos', descricao: 'Instalar e entrar.', categoria: 'guia', grupo: 'guia', identidade: null, publicadoEm: haDias(2) },
+    { id: 'orquestrador-no-dia-a-dia', titulo: 'Conversando com o Orquestrador', descricao: 'O seu ponto de partida no chat.', categoria: 'guia', grupo: 'guia', identidade: null, publicadoEm: haDias(40) },
+    { id: 'escolher-o-fluxo', titulo: 'Escolhendo o fluxo da tarefa', descricao: 'Quando o agente segue sozinho.', categoria: 'guia', grupo: 'guia', identidade: null, publicadoEm: null },
+    { id: 'trabalhar-com-projetos', titulo: 'Trabalhando com projetos', descricao: 'Plano em ondas e matriz.', categoria: 'guia', grupo: 'guia', identidade: null },
+  ];
+  // O guia chega primeiro no índice da API, mas a ordem dos grupos é a da aba: o teste o põe no fim para provar isso.
+  const indiceComGuia: IndiceDaDocumentacao = { ...indice, topicos: [...topicos, ...guia] };
+
+  function servirComGuia() {
+    servidor.use(
+      http.get(`${API}/api/docs/indice`, () => HttpResponse.json(indiceComGuia)),
+      http.get(`${API}/api/docs/:topico`, ({ params }) => {
+        const topico = indiceComGuia.topicos.find(t => t.id === String(params.topico));
+        if (!topico) return HttpResponse.json({ title: 'Not Found' }, { status: 404 });
+        return HttpResponse.json({
+          topico, markdown: `# ${topico.titulo}\n\n## No dia a dia\n\nConteúdo de ${topico.titulo}.`, revisao: REVISAO, atualizadoEm: '2026-12-27T00:00:00Z',
+        } satisfies ConteudoDaDocumentacao);
+      }),
+    );
+  }
+
+  it('o grupo Guia de uso vem no topo do índice, antes dos recursos e dos fluxos, com o subtítulo novo', async () => {
+    servirComGuia();
+    renderizar('/documentacao', tokenDoDev());
+    await screen.findByRole('navigation', { name: 'Índice da documentação' });
+
+    const grupos = indiceNaTela().getAllByRole('group').map(g => g.getAttribute('aria-labelledby'));
+    expect(grupos).toEqual(['documentacao-grupo-guia', 'documentacao-grupo-recursos', 'documentacao-grupo-fluxos', 'documentacao-grupo-fluxos-de-projeto']);
+    expect(indiceNaTela().getByText('Guia de uso')).toBeInTheDocument();
+    const doGuia = within(indiceNaTela().getAllByRole('group')[0]).getAllByRole('link').map(l => l.textContent);
+    expect(doGuia).toEqual(['Primeiros passos NOVO', 'Conversando com o Orquestrador', 'Escolhendo o fluxo da tarefa', 'Trabalhando com projetos']);
+    expect(screen.getByText('Como usar o dev.kit no dia a dia, os recursos e cada fluxo, na versão que você usa')).toBeInTheDocument();
+    expect(screen.queryByText('Os recursos do dev.kit e cada fluxo, na versão que você usa')).not.toBeInTheDocument();
+  });
+
+  it('o selo NOVO só aparece no tópico publicado há menos de 30 dias; antigo ou sem data, sem selo', async () => {
+    servirComGuia();
+    renderizar('/documentacao', tokenDoDev());
+    await screen.findByRole('navigation', { name: 'Índice da documentação' });
+
+    const selos = indiceNaTela().getAllByText('NOVO');
+    expect(selos).toHaveLength(1);
+    expect(selos[0]).toHaveClass('documentacao-novo');
+    expect(selos[0].closest('a')).toHaveAttribute('href', '/documentacao?topico=primeiros-passos');
+    for (const nome of ['Conversando com o Orquestrador', 'Escolhendo o fluxo da tarefa', 'Trabalhando com projetos'])
+      expect(within(indiceNaTela().getByRole('link', { name: nome })).queryByText('NOVO')).not.toBeInTheDocument();
+  });
+
+  it('a busca acha o tópico do guia e abre com a origem Guia de uso, sem a revisão do dev.kit.docs', async () => {
+    servirComGuia();
+    renderizar('/documentacao', tokenDoDev());
+    const busca = await screen.findByRole('searchbox', { name: 'Procurar na documentação' });
+
+    await userEvent.type(busca, 'orquestrador');
+    expect(indiceNaTela().getAllByRole('link').map(l => l.textContent)).toEqual(['Conversando com o Orquestrador']);
+    await userEvent.click(indiceNaTela().getByRole('link', { name: 'Conversando com o Orquestrador' }));
+
+    const topico = await screen.findByRole('article');
+    expect(await within(topico).findByRole('heading', { level: 3, name: 'No dia a dia' })).toBeInTheDocument();
+    expect(within(topico).getByText(/^Guia de uso · atualizado em 27\/12\/2026/)).toBeInTheDocument();
+    expect(within(topico).queryByText(/dev\.kit\.docs/)).not.toBeInTheDocument();
+  });
+
+  it('regra do selo: 30 dias pela data de publicação, sem data ou data inválida sem selo', () => {
+    const agora = new Date('2026-12-27T12:00:00Z');
+    expect(topicoNovo({ publicadoEm: '2026-12-27T00:00:00Z' }, agora)).toBe(true);
+    expect(topicoNovo({ publicadoEm: '2026-11-28T12:00:01Z' }, agora)).toBe(true);
+    expect(topicoNovo({ publicadoEm: '2026-11-27T12:00:00Z' }, agora)).toBe(false);
+    expect(topicoNovo({ publicadoEm: '2027-01-10T00:00:00Z' }, agora)).toBe(false);
+    expect(topicoNovo({ publicadoEm: null }, agora)).toBe(false);
+    expect(topicoNovo({}, agora)).toBe(false);
+    expect(topicoNovo({ publicadoEm: 'ontem' }, agora)).toBe(false);
   });
 });

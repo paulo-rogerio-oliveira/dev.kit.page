@@ -71,7 +71,7 @@ public sealed class DocumentacaoApiTests : IDisposable
             Assert.Matches("^[a-z0-9]+(-[a-z0-9]+)*$", t.Id);
             Assert.False(string.IsNullOrWhiteSpace(t.Titulo));
             Assert.False(string.IsNullOrWhiteSpace(t.Descricao));
-            Assert.Contains(t.Categoria, new[] { DocumentacaoV1.CategoriaRecurso, DocumentacaoV1.CategoriaFluxo });
+            Assert.Contains(t.Categoria, new[] { DocumentacaoV1.CategoriaGuia, DocumentacaoV1.CategoriaRecurso, DocumentacaoV1.CategoriaFluxo });
             Assert.Equal(t.Categoria == DocumentacaoV1.CategoriaFluxo, t.Identidade is not null);
         });
 
@@ -104,6 +104,47 @@ public sealed class DocumentacaoApiTests : IDisposable
             Assert.DoesNotContain('\r', conteudo.Markdown);
             Assert.Equal(indice.Revisao, conteudo.Revisao);
         }
+    }
+
+    [Fact]
+    public async Task O_indice_traz_os_quatro_topicos_do_guia_no_topo_com_a_data_de_publicacao()
+    {
+        var dev = await DevAsync();
+
+        var resposta = await dev.GetAsync(DocumentacaoV1.RotaDoIndice);
+        var indice = (await resposta.Content.ReadFromJsonAsync<IndiceDaDocumentacaoV1>())!;
+
+        var guia = indice.Topicos.Where(t => t.Grupo == DocumentacaoV1.GrupoGuia).ToArray();
+        Assert.Equal(["primeiros-passos", "orquestrador-no-dia-a-dia", "escolher-o-fluxo", "trabalhar-com-projetos"], guia.Select(t => t.Id));
+        Assert.Equal(guia, indice.Topicos.Take(4));
+        Assert.Equal(["Primeiros passos", "Conversando com o Orquestrador", "Escolhendo o fluxo da tarefa", "Trabalhando com projetos"],
+            guia.Select(t => t.Titulo));
+        Assert.All(guia, t =>
+        {
+            Assert.Equal(DocumentacaoV1.CategoriaGuia, t.Categoria);
+            Assert.Null(t.Identidade);
+            Assert.NotNull(t.PublicadoEm);
+        });
+        // O campo novo vai no JSON com o nome do índice do guia; o cliente antigo (git.kit) o ignora.
+        Assert.Contains("\"publicadoEm\"", await resposta.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task O_topico_do_guia_responde_so_com_login()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/docs/primeiros-passos")).StatusCode);
+        var maquina = await _api.MaquinaAsync("maquina-guia");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await maquina.GetAsync("/api/docs/primeiros-passos")).StatusCode);
+
+        var dev = await DevAsync();
+        var resposta = await dev.GetAsync("/api/docs/primeiros-passos");
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var conteudo = (await resposta.Content.ReadFromJsonAsync<ConteudoDaDocumentacaoV1>())!;
+        Assert.Equal(DocumentacaoV1.GrupoGuia, conteudo.Topico.Grupo);
+        Assert.StartsWith("# Primeiros passos\n", conteudo.Markdown, StringComparison.Ordinal);
+        // O caminho do guia não é rota: o id é que é procurado no índice.
+        Assert.Equal(HttpStatusCode.NotFound, (await dev.GetAsync("/api/docs/primeiros-passos.md")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await dev.GetAsync("/api/docs/guia")).StatusCode);
     }
 
     [Theory]

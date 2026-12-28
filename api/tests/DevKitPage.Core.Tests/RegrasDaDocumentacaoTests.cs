@@ -57,6 +57,27 @@ public sealed class RegrasDaDocumentacaoTests
     [InlineData("recurso", "Lançamento das horas.", DocumentacaoV1.GrupoRecursos)]
     [InlineData("fluxo", "Você conduz a task.", DocumentacaoV1.GrupoFluxos)]
     [InlineData("fluxo", "Só em projeto: implementa e integra.", DocumentacaoV1.GrupoFluxosDeProjeto)]
+    [InlineData("guia", "Só em projeto: o texto não muda o grupo do guia.", DocumentacaoV1.GrupoGuia)]
     public void O_grupo_de_apresentacao(string categoria, string descricao, string grupo)
         => Assert.Equal(grupo, RegrasDaDocumentacao.Grupo(categoria, descricao));
+
+    [Fact]
+    public void O_topico_do_guia_vai_ao_contrato_na_categoria_guia_sem_identidade()
+    {
+        var publicado = DateTimeOffset.Parse("2026-12-27T00:00:00Z");
+        var topico = RegrasDaDocumentacao.ParaContrato(new TopicoDoGuia("primeiros-passos", "Primeiros passos", "Instalar.", "primeiros-passos.md", publicado));
+        Assert.Equal(new TopicoDaDocumentacaoV1("primeiros-passos", "Primeiros passos", "Instalar.", DocumentacaoV1.CategoriaGuia,
+            DocumentacaoV1.GrupoGuia, null, publicado), topico);
+    }
+
+    [Fact]
+    public void NEGATIVO_a_copia_do_dev_kit_docs_nao_aceita_a_categoria_guia()
+    {
+        // O guia mora no índice próprio do dev.kit.page: a cópia do dev.kit.docs com categoria guia é cópia errada.
+        const string json = """
+            { "versao": 1, "topicos": [
+              { "id": "primeiros-passos", "titulo": "P", "descricao": "D", "categoria": "guia", "caminho": "recursos/primeiros-passos.md" } ] }
+            """;
+        Assert.Throws<InvalidDataException>(() => RegrasDaDocumentacao.LerIndice(json));
+    }
 }
