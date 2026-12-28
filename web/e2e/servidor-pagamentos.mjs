@@ -1,5 +1,6 @@
 // Somente teste local (pagamento-asaas, item 2): serve o dist real e responde /api com uma API FALSA do checkout pelo Asaas —
-// o contrato de docs/pagamentos-asaas.md (configuração, checkout Pix/boleto/cartão, situação da compra e o admin Pagamentos).
+// o contrato de docs/pagamentos-asaas.md (configuração, checkout Pix/cartão, situação da compra, renovação pelo link do e-mail e o
+// admin Pagamentos) e o do download do teste pelo link (assinaturas-e-leads). O token do link diz o caso: ver LINKS.
 // Nenhuma chamada sai para o Asaas: a "fatura hospedada" do cartão é uma página daqui (/__asaas/fatura/{codigo}), e o
 // pagamento (o efeito do webhook) é o "Simular pagamento" do admin ou o controle /__asaas/situacao do roteiro.
 import { createServer } from 'node:http';
@@ -25,6 +26,25 @@ let modo = 'sandbox';
 let compras = [];
 let chaves = [{ id: 'chave-1', chave: '7f3c1a52-9d4e-4b8a-a1f0-3e2b6c9d8a11', tipo: 'EVP', situacao: 'ACTIVE', criadaEm: '2026-12-10T10:00:00Z' }];
 let escritas = [];
+
+// ----- Os links dos e-mails (assinaturas-e-leads, item 6): o token é o nome do caso; o desconhecido é o link inválido. -----
+const RECUSAS_DO_LINK = {
+  vencido: [410, 'link-vencido', 'Este link de renovação venceu. Entre na sua conta e use Renovar agora.'],
+  esgotado: [410, 'link-esgotado', 'O limite de downloads deste link acabou. Peça outro para o mesmo e-mail.'],
+  cancelado: [410, 'link-cancelado', 'Este link não vale mais: a assinatura foi cancelada ou renova por outra forma. Entre na sua conta para ver a situação.'],
+};
+const LINK_INVALIDO = [404, 'link-invalido', 'Link de renovação inválido. Abra o link do e-mail mais recente, ou entre na sua conta.'];
+const VERSAO = { versao: 5, tag: 'v5', nome: 'dev.kit 5', publicadaEm: '2026-12-18T18:00:00Z', destaques: [], tamanhoBytes: 52_428_800,
+  sha256: 'ab'.repeat(32), urlDownload: '/api/versoes/5/download', loginObrigatorio: false };
+// As compras de amostra, abertas pelo código no endereço: não entram na lista do admin nem no estado do roteiro.
+const AMOSTRAS = Object.fromEntries([['a', 'pix', 'paga', 'ativada', 'tentando'], ['b', 'cartao', 'pendente'], ['c', 'pix', 'vencida'], ['d', 'cartao', 'paga', 'ativada', 'enviado'],
+  ['e', 'pix', 'paga', 'ativada', 'falhou'], ['0', 'pix', 'paga', 'sem-ativacao', 'enviado']].map(([letra, forma, situacao, ativacao = null, envio = null]) => [letra.repeat(32), {
+  codigo: letra.repeat(32), situacao, forma, plano: 'pro', periodicidade: 'mensal', valor: 79, criadaEm: '2026-12-23T13:00:00Z',
+  pagaEm: situacao === 'paga' ? '2026-12-23T13:05:00Z' : null, url: null, pix: null, boleto: null,
+  ativacao, envio, acessoAte: ativacao === 'ativada' ? '2027-01-23' : null,
+}]));
+// O que o envio do link pela conta de teste responde: o roteiro o troca para ver a tela sem o envio.
+let emailSaiu = true;
 
 // ----- Um PNG de QR "de mentira" (módulos pretos e brancos), feito aqui: o e2e não depende de pacote de QR. -----
 const tabelaCrc = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -62,7 +82,7 @@ const vencimento = () => new Date(Date.now() + 3 * 86_400_000).toISOString().sli
 function ambiente() {
   return {
     gateway: 'asaas', modo, baseUrl: URLS[modo], chaveConfigurada: modo !== 'simulado', webhookConfigurado: modo !== 'simulado',
-    formas: ['pix', 'boleto', 'cartao'], diasDeVencimento: 3, rotaDoWebhook: '/api/pagamentos/asaas/webhook',
+    formas: ['pix', 'cartao'], diasDeVencimento: 3, rotaDoWebhook: '/api/pagamentos/asaas/webhook',
   };
 }
 
@@ -74,7 +94,7 @@ async function checkout(req, res, origem) {
   if (modo === 'simulado')
     return json(res, 200, { url: `/compra-concluida?simulado=1&plano=${preco.plano}&periodicidade=${preco.periodicidade}`, simulado: true, plano: preco.plano, periodicidade: preco.periodicidade, valor: preco.valor });
   if (!corpo.documento) return problema(res, 400, 'Informe o CPF ou o CNPJ.', 'documento-invalido');
-  if (!['pix', 'boleto', 'cartao'].includes(corpo.forma)) return problema(res, 400, 'Escolha a forma de pagamento.', 'forma-desabilitada');
+  if (!['pix', 'cartao'].includes(corpo.forma)) return problema(res, 400, 'Escolha a forma de pagamento.', 'forma-desabilitada');
   const codigo = randomBytes(16).toString('hex');
   // (item 3) O formato do id que o sandbox do Asaas devolve de verdade: pay_0_ e 14 caracteres (ex.: pay_0_wrc4s9d5b9iv12).
   const cobranca = `pay_0_${randomBytes(7).toString('hex')}`;
@@ -82,37 +102,85 @@ async function checkout(req, res, origem) {
   const pix = corpo.forma === 'pix'
     ? { qrCodeBase64: qrDeMentira(codigo), copiaECola: `00020101021226820014br.gov.bcb.pix2560qrpix-h.asaas.com/${codigo}5204000053039865406${preco.valor.toFixed(2)}5802BR5905ASAAS6009JOINVILLE6304E2E0`, expiraEm: `${vencimento()}T23:59:59-03:00` }
     : null;
-  const boleto = corpo.forma === 'boleto'
-    ? { linhaDigitavel: `0019000009${codigo.replace(/\D/g, '').padEnd(37, '7').slice(0, 37)}`, url: `${origem}/__asaas/boleto/${codigo}.pdf`, vencimento: vencimento() }
-    : null;
   compras.unshift({
     codigo, cobranca, email: corpo.email, nome: corpo.nome ?? '', plano: preco.plano, periodicidade: preco.periodicidade, valor: preco.valor,
-    forma: corpo.forma, situacao: 'pendente', criadaEm: new Date().toISOString(), pagaEm: null, url, pix, boleto,
+    forma: corpo.forma, situacao: 'pendente', criadaEm: new Date().toISOString(), pagaEm: null, url, pix, boleto: null,
   });
-  return json(res, 200, { url, simulado: false, plano: preco.plano, periodicidade: preco.periodicidade, valor: preco.valor, compra: codigo, forma: corpo.forma, pix, boleto });
+  return json(res, 200, { url, simulado: false, plano: preco.plano, periodicidade: preco.periodicidade, valor: preco.valor, compra: codigo, forma: corpo.forma, pix, boleto: null });
 }
 
 const daTela = (c) => ({
   codigo: c.codigo, situacao: c.situacao, forma: c.forma, plano: c.plano, periodicidade: c.periodicidade, valor: c.valor, criadaEm: c.criadaEm,
-  pagaEm: c.pagaEm, vencimento: c.boleto?.vencimento ?? null, urlDaFatura: c.url, pixCopiaECola: c.pix?.copiaECola ?? null, boleto: c.boleto,
+  pagaEm: c.pagaEm, vencimento: vencimento(), urlDaFatura: c.url, pixCopiaECola: c.pix?.copiaECola ?? null, boleto: c.boleto,
+  acessoAte: c.acessoAte ?? null, ativacao: c.ativacao ?? null, email: c.envio ?? null, // `envio` é a situação do e-mail; `email`, na compra, é o do comprador
 });
 const doAdmin = (c) => ({
   codigo: c.codigo, email: c.email, nome: c.nome, plano: c.plano, periodicidade: c.periodicidade, valor: c.valor, forma: c.forma,
-  situacao: c.situacao, cobranca: c.cobranca, criadaEm: c.criadaEm, pagaEm: c.pagaEm,
+  situacao: c.situacao, cobranca: c.cobranca, criadaEm: c.criadaEm, pagaEm: c.pagaEm, ativacao: c.situacao === 'paga' ? 'ativada' : null,
 });
-const pagar = (c) => { c.situacao = 'paga'; c.pagaEm = new Date().toISOString(); };
+const pagar = (c) => {
+  const fim = new Date();
+  if (c.periodicidade === 'anual') fim.setUTCFullYear(fim.getUTCFullYear() + 1); else fim.setUTCMonth(fim.getUTCMonth() + 1);
+  Object.assign(c, { situacao: 'paga', pagaEm: new Date().toISOString(), ativacao: 'ativada', envio: 'enviado', acessoAte: fim.toISOString().slice(0, 10) });
+};
+
+/** A renovação pelo link do e-mail: cada abertura com a cobrança anterior vencida gera outra, como na API. */
+async function renovacao(req, res) {
+  const { token } = await lerCorpo(req);
+  escritas.push({ caminho: '/api/pagamentos/renovacao/abrir', corpo: { token } });
+  const base = { plano: 'pro', periodicidade: 'mensal', valor: 79, acessoAte: '2027-01-23' };
+  if (token === 'paga') return json(res, 200, { ...base, situacao: 'paga', acessoAte: '2027-02-23', novoAcessoAte: null, compra: null, vencimento: null, pix: null });
+  if (token !== 'renovar') { const [status, codigo, detalhe] = RECUSAS_DO_LINK[token] ?? LINK_INVALIDO; return problema(res, status, detalhe, codigo); }
+  let compra = compras.find((c) => c.renovacao && c.situacao === 'pendente');
+  if (!compra) {
+    const codigo = randomBytes(16).toString('hex');
+    compra = { codigo, cobranca: `pay_0_${randomBytes(7).toString('hex')}`, email: 'ana.souza@example.com', nome: 'Ana Souza', ...base, forma: 'pix', situacao: 'pendente',
+      criadaEm: new Date().toISOString(), pagaEm: null, url: null, boleto: null, renovacao: true,
+      pix: { qrCodeBase64: qrDeMentira(codigo), copiaECola: `00020101021226EXEMPLO${codigo}5204000053039865802BR6304ABCD`, expiraEm: null } };
+    compras.unshift(compra);
+  }
+  return json(res, 200, { ...base, situacao: 'aberta', novoAcessoAte: '2027-02-23', compra: compra.codigo, vencimento: '2027-01-23', pix: compra.pix });
+}
+
+/** O download do teste: só pelo link do e-mail (o direto recusa a conta de teste). */
+async function download(req, res, caminho) {
+  if (caminho === '/api/versoes/ultima') return json(res, 200, VERSAO);
+  if (caminho === '/api/versoes/ultima/download') return problema(res, 403, 'O teste do dev.kit é baixado pelo link enviado ao seu e-mail.', 'teste-pelo-email');
+  const corpo = await lerCorpo(req);
+  escritas.push({ caminho, corpo });
+  if (caminho === '/api/versoes/link')
+    return json(res, 202, emailSaiu ? { mensagem: 'Enviamos o link de download para bia@example.com. Ele vale 24 horas.', enviado: true }
+      : { mensagem: 'O e-mail para bia@example.com não saiu agora. Vamos tentar de novo em instantes.', enviado: false });
+  if (caminho === '/api/versoes/link/reenviar') return json(res, 202, { mensagem: 'Se o link for do dev.kit, outro chega em instantes ao mesmo e-mail.' });
+  if (corpo.token !== 'baixar') { const [status, codigo, detalhe] = RECUSAS_DO_LINK[corpo.token] ?? LINK_INVALIDO; return problema(res, status, detalhe, codigo); }
+  if (caminho === '/api/versoes/link/abrir') return json(res, 200, { valeAte: '2026-12-25T03:36:00Z', downloadsRestantes: 5 });
+  res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-5.zip' });
+  return res.end(Buffer.from([80, 75, 5, 6, ...new Array(18).fill(0)]));
+}
 
 async function api(req, res, url, origem) {
   const caminho = url.pathname;
+  if (caminho.startsWith('/api/versoes/')) return download(req, res, caminho);
+  // O cadastro do teste: a resposta é a mesma quando o envio falha.
+  if (req.method === 'POST' && caminho === '/api/conta/cadastro') {
+    escritas.push({ caminho, corpo: await lerCorpo(req) });
+    return json(res, 202, { mensagem: 'Pedido recebido. O link de download vai para o e-mail informado.' });
+  }
+  if (req.method === 'POST' && caminho === '/api/pagamentos/renovacao/abrir') return renovacao(req, res);
+  if (req.method === 'POST' && /^\/api\/pagamentos\/compras\/[^/]+\/reenviar-email$/.test(caminho)) {
+    escritas.push({ caminho, corpo: null });
+    return json(res, 202, { mensagem: 'Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até 5 reenvios. Se ele não chegar, fale com o suporte.' });
+  }
   if (req.method === 'GET' && caminho === '/api/planos/precos') return json(res, 200, { precos: PRECOS });
   if (req.method === 'GET' && caminho === '/api/pagamentos/configuracao')
-    return json(res, 200, { simulado: modo === 'simulado', formas: ['pix', 'boleto', 'cartao'], exigeDocumento: modo !== 'simulado' });
+    return json(res, 200, { simulado: modo === 'simulado', formas: ['pix', 'cartao'], exigeDocumento: modo !== 'simulado' });
   if (req.method === 'POST' && caminho === '/api/pagamentos/checkout') return checkout(req, res, origem);
   const daCompra = /^\/api\/pagamentos\/compras\/([0-9a-f]{32})$/.exec(caminho);
   if (req.method === 'GET' && daCompra) {
-    const compra = compras.find((c) => c.codigo === daCompra[1]);
+    const compra = compras.find((c) => c.codigo === daCompra[1]) ?? AMOSTRAS[daCompra[1]];
     return compra ? json(res, 200, daTela(compra)) : problema(res, 404, 'Compra não encontrada.');
   }
+  if (req.method === 'GET' && caminho === '/api/planos/sem-periodo') return json(res, 200, []);
   if (caminho.startsWith('/api/admin/pagamentos')) {
     if (!admin(req)) return problema(res, 401, 'Sem sessão de admin.');
     if (req.method === 'GET' && caminho === '/api/admin/pagamentos') return json(res, 200, ambiente());
@@ -127,6 +195,7 @@ async function api(req, res, url, origem) {
       }
     }
     if (req.method === 'GET' && caminho === '/api/admin/pagamentos/compras') return json(res, 200, compras.map(doAdmin));
+    if (req.method === 'GET' && caminho === '/api/admin/pagamentos/assinaturas') return json(res, 200, []);
     const simular = /^\/api\/admin\/pagamentos\/compras\/([0-9a-f]{32})\/simular$/.exec(caminho);
     if (req.method === 'POST' && simular) {
       escritas.push({ caminho, corpo: null });
@@ -144,7 +213,8 @@ async function api(req, res, url, origem) {
 /** O controle do roteiro: o modo do gateway, a situação de uma compra (o efeito do webhook) e o que chegou. */
 async function controle(req, res, url) {
   if (url.pathname === '/__asaas/modo' && req.method === 'POST') { modo = (await lerCorpo(req)).modo; return json(res, 200, { modo }); }
-  if (url.pathname === '/__asaas/reiniciar' && req.method === 'POST') { compras = []; escritas = []; chaves = chaves.slice(-1); modo = 'sandbox'; return json(res, 200, {}); }
+  if (url.pathname === '/__asaas/reiniciar' && req.method === 'POST') { compras = []; escritas = []; chaves = chaves.slice(-1); modo = 'sandbox'; emailSaiu = true; return json(res, 200, {}); }
+  if (url.pathname === '/__asaas/email' && req.method === 'POST') { emailSaiu = (await lerCorpo(req)).saiu; return json(res, 200, { emailSaiu }); }
   if (url.pathname === '/__asaas/situacao' && req.method === 'POST') {
     const { codigo, situacao } = await lerCorpo(req);
     const compra = compras.find((c) => c.codigo === codigo);
@@ -162,7 +232,6 @@ async function controle(req, res, url) {
     return res.end(`<!doctype html><title>Asaas (falso) · fatura</title><h1>Fatura ${compra ? compra.cobranca : 'desconhecida'}</h1>
       <form method="post"><label>Número do cartão <input name="numero" value="4444 4444 4444 4444"></label><button type="submit">Pagar com cartão</button></form>`);
   }
-  if (/^\/__asaas\/boleto\/[0-9a-f]{32}\.pdf$/.test(url.pathname)) { res.writeHead(200, { 'Content-Type': 'application/pdf' }); return res.end('%PDF-1.4\n% boleto falso\n'); }
   return problema(res, 404, 'Controle desconhecido.');
 }
 

@@ -888,7 +888,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   },
   {
     pergunta: 'Como cancelo a assinatura?',
-    resposta: 'Na sua conta, em "Gerenciar assinatura". O dev.kit segue funcionando até o fim da licença atual, e ela não renova mais.',
+    resposta: 'Na sua conta, em "Cancelar assinatura". Não há novas cobranças, e o dev.kit segue funcionando até o fim do período pago.',
   },
   {
     pergunta: 'O que é o catálogo do dev.kit?',

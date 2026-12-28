@@ -111,7 +111,7 @@ A escolha só aparece quando a API e a máquina anunciam `modelo-no-novo-projeto
 
 ## Ordem de publicação
 
-1. **O script** `CiDosRepositorios.sql` ([publicacao-azure.md](publicacao-azure.md), passo 16).
+1. **O script** `CiDosRepositorios.sql` ([publicacao-azure.md](publicacao-azure.md), passo 22).
 2. **A API**, com o site. Publicada depois do script, já sobe anunciando os três recursos. Se ela subiu antes, reinicie-a.
 3. **O dev.kit** que envia o CI e aplica o modelo do Novo projeto.
 4. **O catálogo 37**, com as skills e a Rule desta regra: pede o dev.kit 9 e sai junto com ele, nunca antes.

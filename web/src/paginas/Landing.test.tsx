@@ -8,7 +8,7 @@ import {
 import { podeAbrir } from '../navegacao';
 import { entregues, navegador, observadores } from '../testes/navegador';
 import { renderizar } from '../testes/renderizar';
-import { API, downloads, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
+import { API, downloads, escritas, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
 const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar'];
@@ -446,9 +446,11 @@ describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, ite
     await userEvent.click(within(dialogo()).getByRole('checkbox'));
     await userEvent.click(within(dialogo()).getByRole('button', { name: 'Enviar o link de download' }));
 
-    const confirmacao = await screen.findByRole('dialog', { name: 'Enviamos o link' });
-    expect(escritas).toContainEqual({ metodo: 'POST', caminho: '/api/conta/cadastro', corpo: { nome: 'Maria Fernanda Albuquerque de Souza', email: longo, aceite: true } });
-    expect(within(confirmacao).getByRole('status')).toHaveTextContent(`Enviamos o link de download para ${longo}`);
+    const confirmacao = await screen.findByRole('dialog', { name: 'Confira o seu e-mail' });
+    expect(escritas).toContainEqual({ metodo: 'POST', caminho: '/api/conta/cadastro', corpo: { nome: 'Maria Fernanda Albuquerque de Souza', email: longo, aceite: true, origem: {} } });
+    expect(within(confirmacao).getByRole('status')).toHaveTextContent(`O link de download vai para ${longo}`);
+    // NEGATIVO: a resposta do cadastro é a mesma quando o envio falha, então a tela não afirma que o e-mail já saiu.
+    expect(confirmacao).not.toHaveTextContent(/enviamos/i);
     expect(confirmacao).toHaveTextContent('Abra o e-mail no computador em que vai usar o dev.kit: o link baixa o app de teste e vale por 24 h. Não chegou? Confira o spam.');
     expect(within(confirmacao).getByRole('button', { name: /^Reenviar em 1:00|^Reenviar em 0:5\d/ })).toBeDisabled();
 
@@ -468,7 +470,7 @@ describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, ite
     await userEvent.click(within(dialogo()).getByRole('button', { name: 'Enviar o link de download' }));
 
     expect(await within(dialogo()).findByRole('alert')).toHaveTextContent('Muitos pedidos deste endereço. Tente de novo em um minuto.');
-    expect(screen.queryByRole('dialog', { name: 'Enviamos o link' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Confira o seu e-mail' })).toBeNull();
   });
 
   it('o Já tenho conta · Entrar faz o login de sempre e baixa com o token da sessão', async () => {
@@ -509,6 +511,105 @@ describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, ite
     expect(downloads).toEqual([`Bearer ${tokenDoDev().token}`]);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(nosPlanos()).not.toHaveTextContent('cadastro curto');
+  });
+
+  it('conta de teste logada: os quatro botões enviam o link para o e-mail dela, e nenhum baixa direto', async () => {
+    renderizar('/', tokenDoDevBasico());
+
+    const botoes = await screen.findAllByRole('button', { name: /^Enviar o link/ });
+    expect(botoes).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /^Testar grátis/ })).toBeNull();
+    expect(screen.getByRole('group', { name: /^Download do dev\.kit/ })).toHaveTextContent('o link vai para o e-mail da sua conta');
+    await waitFor(() => expect(botoes[1]).toBeEnabled());
+    await userEvent.click(botoes[1]);
+
+    const confirmacao = await screen.findByRole('dialog', { name: 'Enviamos o link' });
+    expect(within(confirmacao).getByRole('status')).toHaveTextContent('Enviamos o link de download para bia@demo.com. Ele vale 24 horas.');
+    expect(within(confirmacao).getByRole('button', { name: /^Reenviar em (1:00|0:5\d)/ })).toBeDisabled();
+    expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/versoes/link', corpo: `Bearer ${tokenDoDevBasico().token}` }]);
+    expect(downloads).toEqual([]);
+
+    // O foco volta ao botão que pediu.
+    await userEvent.click(within(confirmacao).getAllByRole('button', { name: 'Fechar' })[1]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(botoes[1]).toHaveFocus();
+  });
+
+  it('conta de teste com o envio que falhou: a tela diz que o e-mail não saiu, e não afirma o envio', async () => {
+    const mensagem = 'O e-mail para bia@demo.com não saiu agora. Vamos tentar de novo em instantes.';
+    servidor.use(http.post(`${API}/api/versoes/link`, () => HttpResponse.json({ mensagem, enviado: false }, { status: 202 })));
+    renderizar('/', tokenDoDevBasico());
+
+    await userEvent.click(await pronto('Enviar o link para o meu e-mail'));
+
+    const confirmacao = await screen.findByRole('dialog', { name: 'O e-mail ainda não saiu' });
+    expect(within(confirmacao).getByRole('status')).toHaveTextContent(mensagem);
+    expect(confirmacao).not.toHaveTextContent(/enviamos/i);
+  });
+
+  it('conta de teste sem e-mail (409): a recusa da API aparece, sem confirmação', async () => {
+    servidor.use(http.post(`${API}/api/versoes/link`, () => HttpResponse.json({ detail: 'A sua conta não tem e-mail para receber o link.' }, { status: 409 })));
+    renderizar('/', tokenDoDevBasico());
+
+    await userEvent.click(await pronto('Enviar o link para o meu e-mail'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível enviar o link de download: A sua conta não tem e-mail para receber o link.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('o Entrar com a conta de teste também envia o link, sem tentar o zip', async () => {
+    renderizar('/?baixar=1');
+    await userEvent.type(await within(dialogo()).findByLabelText('E-mail ou login'), 'bia.demo');
+    await userEvent.type(within(dialogo()).getByLabelText('Senha'), 'certa');
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Entrar e baixar' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Enviamos o link' })).toBeInTheDocument();
+    expect(downloads).toEqual([]);
+  });
+
+  it('assinante do Básico e usuário de empresa (os dois com empresa no login) baixam direto', async () => {
+    renderizar('/', { ...tokenDoDevBasico(), empresa: 'Bia' });
+
+    await userEvent.click(await pronto());
+
+    await waitFor(() => expect(entregues.arquivos.map((a) => a.nome)).toEqual(['devkit-136.zip']));
+    expect(escritas).toEqual([]);
+  });
+
+  it('a API recusou o download direto (403 teste-pelo-email): vale a regra dela, e o botão passa a enviar o link', async () => {
+    servidor.use(http.get(`${API}/api/versoes/:versao/download`, () => HttpResponse.json({ detail: 'O teste é baixado pelo link.', codigo: 'teste-pelo-email' }, { status: 403 })));
+    renderizar('/', tokenDoDev());
+
+    await userEvent.click(await pronto());
+
+    expect(await screen.findByRole('dialog', { name: 'Enviamos o link' })).toBeInTheDocument();
+    expect(within(hero()).getByRole('button', { name: /^Enviar o link para o meu e-mail/ })).toBeInTheDocument();
+    expect(entregues.arquivos).toEqual([]);
+  });
+
+  it('teclado: o Tab circula dentro do diálogo, o Shift+Tab volta, e o Esc devolve o foco ao botão que o abriu', async () => {
+    renderizar('/');
+    const botao = await pronto();
+    botao.focus();
+    await userEvent.keyboard('{Enter}');
+
+    const fechar = within(dialogo()).getByRole('button', { name: 'Fechar' });
+    const enviar = within(dialogo()).getByRole('button', { name: 'Enviar o link de download' });
+    expect(within(dialogo()).getByLabelText('Nome')).toHaveFocus();
+    enviar.focus();
+    await userEvent.tab();
+    expect(fechar).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(enviar).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(botao).toHaveFocus();
+  });
+
+  it('a página do link inválido (/?baixar=cadastro) abre o diálogo no Criar cadastro', () => {
+    renderizar('/?baixar=cadastro');
+    expect(within(dialogo()).getByRole('tab', { name: 'Criar cadastro' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('a sessão vencida no download (401) encerra a sessão e abre o Entrar com o aviso', async () => {

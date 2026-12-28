@@ -130,6 +130,12 @@ public sealed class LicencasApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await trial.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1(licenca.Conteudo))).StatusCode);
         // O admin vê o usuário do teste com a validade do teste, e não "automática".
         Assert.Equal((TiposDaLicencaDoUsuario.Trial, fimDoTeste, false), (resumo.Licenca.Tipo, resumo.Licenca.ValidaAte!.Value, resumo.Licenca.DefinidaPeloAdmin));
+        // A própria conta diz até quando vai o teste (assinaturas-e-leads, item 7); com o Pro dado pelo admin ela não é de teste, e
+        // a do admin não tem um.
+        Assert.Null((await trial.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
+        await _api.DefinirPlanoAsync("teste@solo.com", PlanosV1.Basico);
+        Assert.Equal(fimDoTeste, (await trial.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
+        Assert.Null((await admin.GetFromJsonAsync<ContaV1>("/api/conta"))!.TesteAte);
     }
 
     [Fact]
@@ -237,8 +243,41 @@ public sealed class LicencasApiTests : IDisposable
 
         (await AvisarAsync(new AvisoDoGatewayV1("evt_2", TiposDeAviso.AssinaturaCancelada, new DadosDoAvisoV1(null, null, "sub_1", null)))).EnsureSuccessStatusCode();
 
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await rui.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).StatusCode);
+        // Cancelada, a licença ainda renova até o fim do período pago (assinaturas-e-leads, item 3).
+        Assert.Equal(HttpStatusCode.OK, (await rui.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).StatusCode);
         Assert.False((await rui.GetFromJsonAsync<ContaV1>("/api/conta"))!.AssinaturaAtiva);
+    }
+
+    /// <summary>
+    /// (assinaturas-e-leads, item 2) A conta de teste que paga vira assinante na hora: o plano comprado, a licença além do fim do
+    /// teste e a confirmação por e-mail, sem outro link de senha (ela já tem a dela). O aviso repetido não soma período nem escreve.
+    /// </summary>
+    [Fact]
+    public async Task Conta_de_teste_que_paga_recebe_o_plano_e_a_licenca_do_periodo_uma_vez()
+    {
+        const string email = "teste@solo.com";
+        (await _api.CreateClient().PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Teste", email, true))).EnsureSuccessStatusCode();
+        (await _api.CreateClient().PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(_api.Emails.TokenPara(email), ApiDeTeste.NovaSenha))).EnsureSuccessStatusCode();
+        var teste = _api.CreateClient();
+        var login = (await (await teste.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, ApiDeTeste.NovaSenha))).Content.ReadFromJsonAsync<LoginResponse>())!;
+        teste.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        await _api.MaquinaAsync("maquina-do-teste");
+        teste.DefaultRequestHeaders.Add(ContratoV1.CabecalhoDaChave, _api.Chaves["maquina-do-teste"]);
+        var doTeste = Ler(await (await teste.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).Content.ReadFromJsonAsync<LicencaV1>())!;
+        var aviso = new AvisoDoGatewayV1("evt_pago", TiposDeAviso.PagamentoAprovado, new DadosDoAvisoV1(email, "Teste", "sub_9", PlanosV1.Pro, PlanosV1.Mensal));
+
+        Assert.Contains("true", await (await AvisarAsync(aviso)).Content.ReadAsStringAsync());
+        Assert.Contains("false", await (await AvisarAsync(aviso)).Content.ReadAsStringAsync());
+
+        var conta = (await teste.GetFromJsonAsync<ContaV1>("/api/conta"))!;
+        Assert.Equal((true, true, PlanosV1.Pro), (conta.Individual, conta.AssinaturaAtiva, conta.Plano));
+        Assert.Null(conta.TesteAte); // quem paga deixa de estar em teste
+        Assert.Equal([PlanosV1.RecursoControleRemoto, PlanosV1.RecursoProjetos, PlanosV1.RecursoDesign], conta.Recursos!);
+        Assert.Contains(conta.PagoAte!.Value.UtcDateTime.Date, new[] { DateTime.UtcNow.Date.AddMonths(1), DateTime.UtcNow.AddMinutes(-5).Date.AddMonths(1) });
+        var paga = Ler(await (await teste.PostAsJsonAsync("/api/licencas/renovar", new RenovacaoV1())).Content.ReadFromJsonAsync<LicencaV1>())!;
+        Assert.True(paga.ValidaAte > doTeste.ValidaAte);
+        Assert.Equal(2, _api.Emails.Mensagens.Count); // o link do cadastro e a confirmação da compra
+        Assert.DoesNotContain("token=", _api.Emails.Mensagens[^1].Texto);
     }
 
     [Fact]

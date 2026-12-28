@@ -13,6 +13,8 @@ import { DefinirSenha } from './paginas/DefinirSenha';
 import { Conta } from './paginas/Conta';
 import { Comprar } from './paginas/Comprar';
 import { CompraConcluida } from './paginas/CompraConcluida';
+import { Baixar } from './paginas/Baixar';
+import { Renovar } from './paginas/Renovar';
 import { EmpresaUsuarios } from './paginas/EmpresaUsuarios';
 import { EmpresaCatalogo } from './paginas/EmpresaCatalogo';
 import { EmpresaConhecimento } from './paginas/EmpresaConhecimento';
@@ -22,6 +24,8 @@ import { Projetos } from './paginas/Projetos';
 import { Board } from './paginas/Board';
 import { Planos } from './paginas/Planos';
 import { PagamentosAdmin } from './paginas/PagamentosAdmin';
+import { Leads } from './paginas/Leads';
+import { Email } from './paginas/Email';
 import { RecursoDoPro } from './componentes/Plano';
 import { Documentacao } from './paginas/Documentacao';
 import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
@@ -118,6 +122,9 @@ export function App() {
       <Route path="/definir-senha" element={<DefinirSenha />} />
       <Route path="/comprar" element={<Comprar />} />
       <Route path="/compra-concluida" element={<CompraConcluida />} />
+      {/* (assinaturas-e-leads, item 6) As páginas dos links dos e-mails: o download do teste e a renovação pelo Pix. */}
+      <Route path="/baixar" element={<Baixar />} />
+      <Route path="/renovar" element={<Renovar />} />
       <Route path="/trocar-senha" element={<RotaProtegida permiteTrocaPendente><TrocarSenha /></RotaProtegida>} />
       <Route path="/conta" element={<RotaProtegida><Conta /></RotaProtegida>} />
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />
@@ -127,6 +134,9 @@ export function App() {
       <Route path="/planos" element={<RotaProtegida soAdmin><Planos /></RotaProtegida>} />
       {/* (pagamento-asaas) A aba Pagamentos: o ambiente do Asaas (sem a chave), as chaves Pix e a simulação no sandbox — só do admin. */}
       <Route path="/pagamentos" element={<RotaProtegida soAdmin><PagamentosAdmin /></RotaProtegida>} />
+      {/* (assinaturas-e-leads, item 8) Os leads e a situação do envio de e-mail — só do admin. */}
+      <Route path="/leads" element={<RotaProtegida soAdmin><Leads /></RotaProtegida>} />
+      <Route path="/email" element={<RotaProtegida soAdmin><Email /></RotaProtegida>} />
       {/* A página das releases do básico (US #425) virou a aba Releases do /catalogo (US #461): o link antigo leva para lá. */}
       <Route path="/catalogo-base" element={<RotaProtegida soAdmin><Navigate to="/catalogo?aba=releases" replace /></RotaProtegida>} />
       <Route path="/empresa/usuarios" element={<RotaProtegida soGestor><EmpresaUsuarios /></RotaProtegida>} />

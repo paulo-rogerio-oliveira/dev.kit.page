@@ -1,9 +1,7 @@
-using System.Net.Mail;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace DevKitPage.Infrastructure;
@@ -37,8 +35,9 @@ internal static class Assentos
 /// conhecem.
 /// </summary>
 public sealed class Contas(
-    DevKitPageDb db, IPasswordHasher<Usuario> hasher, IEnvioDeEmail email, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLogin> login,
-    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio) : IContas
+    DevKitPageDb db, IPasswordHasher<Usuario> hasher, IEnviosDeEmail envios, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLogin> login,
+    IOptions<OpcoesDePagamento> pagamento, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas, IOptions<OpcoesDaRenovacao> renovacao,
+    IRegistroDeLeads leads) : IContas
 {
     public async Task<ResultadoDaGestao<AdesaoFeitaV1>> AderirAsync(AdesaoV1 adesao, CancellationToken ct)
     {
@@ -54,7 +53,7 @@ public sealed class Contas(
             // Um e-mail é de UMA empresa: o de outra é recusado, e o da mesma só recebe um link novo.
             if (existente.EmpresaId != empresa.Id)
                 return ResultadoDaGestao<AdesaoFeitaV1>.Falhou(FalhaNaGestao.Conflito, "Este e-mail já está cadastrado em outra empresa. Fale com o gestor dela.");
-            await EnviarLinkAsync(existente, "Defina a sua senha do dev.kit", ct);
+            await EnviarLinkAsync(existente, TiposDeEmailV1.Adesao, ct);
             return new(new AdesaoFeitaV1($"Você já faz parte de {empresa.Nome}: enviamos um link novo para {endereco} definir a senha."));
         }
 
@@ -73,14 +72,17 @@ public sealed class Contas(
         // Uma senha que ninguém conhece: a conta só abre pelo link do e-mail.
         usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
         db.Usuarios.Add(usuario);
+        // O envio é gravado com a conta: a API que cair logo depois não deixa o dev sem o link.
+        var envio = envios.Registrar(usuario, TiposDeEmailV1.Adesao);
         try
         {
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException)
         {
-            // Duas adesões do mesmo e-mail ao mesmo tempo: o índice único do login decide.
-            db.Entry(usuario).State = EntityState.Detached;
+            // Duas adesões do mesmo e-mail ao mesmo tempo: o índice único do login decide. Outra falha do banco sobe.
+            if (!await JaCadastradoAsync(endereco, ct))
+                throw;
             return ResultadoDaGestao<AdesaoFeitaV1>.Falhou(FalhaNaGestao.Conflito, "Este e-mail acabou de ser cadastrado. Peça um link novo para definir a senha.");
         }
 
@@ -92,7 +94,7 @@ public sealed class Contas(
             return SemAssento(empresa);
         }
 
-        await EnviarLinkAsync(usuario, "Defina a sua senha do dev.kit", ct);
+        await envios.EntregarAsync(envio);
         return new(new AdesaoFeitaV1($"Pronto: enviamos para {endereco} o link para definir a senha (vale {Horas} horas)."));
     }
 
@@ -103,94 +105,72 @@ public sealed class Contas(
             return;
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == limpo, ct);
         if (usuario is not null && !usuario.BloqueadoPeloAdmin)
-            await EnviarLinkAsync(usuario, "Link para definir a sua senha do dev.kit", ct);
+            await EnviarLinkAsync(usuario, TiposDeEmailV1.Link, ct);
     }
 
     public async Task<AdesaoFeitaV1> CadastrarAsync(CadastroV1 cadastro, CancellationToken ct)
     {
         var endereco = RegrasDaConta.Email(cadastro.Email);
         var resposta = new AdesaoFeitaV1(RegrasDaConta.CadastroFeito(endereco, Horas));
+        // O lead é registrado depois de a conta existir e ANTES do e-mail: o envio, ou a falha dele, já o encontra.
+        var pedido = new AtoDoLead(endereco, EtapasDoLeadV1.PediuTeste, cadastro.Nome, Origem: cadastro.Origem, Aceite: cadastro.Aceite);
 
         var existente = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == endereco || u.Login == endereco, ct);
-        if (existente is null)
+        if (existente is not null)
         {
-            var usuario = new Usuario
-            {
-                Login = endereco,
-                Email = endereco,
-                Nome = (cadastro.Nome ?? string.Empty).Trim(),
-                Papel = Papeis.Dev,
-                EmpresaId = null,
-                CriadoEmUtc = relogio.GetUtcNow().UtcDateTime,
-            };
-            // Uma senha que ninguém conhece: a conta só abre pelo link do e-mail (a mesma regra da adesão).
-            usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
-            db.Usuarios.Add(usuario);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                existente = usuario;
-            }
-            catch (DbUpdateException)
-            {
-                // Dois cadastros do mesmo e-mail ao mesmo tempo: o índice único do login decide, e o outro já mandou o link.
-                db.Entry(usuario).State = EntityState.Detached;
-                return resposta;
-            }
+            // O e-mail que já existe recebe os links no PRÓPRIO e-mail (só o dono os lê) e nada muda na conta; o bloqueado pelo
+            // admin não recebe nada. A resposta é a mesma: quem só digitou o endereço não descobre se ele tem conta.
+            await leads.RegistrarAsync(pedido);
+            if (!existente.BloqueadoPeloAdmin)
+                await EnviarLinkAsync(existente, TiposDeEmailV1.Cadastro, ct);
+            return resposta;
         }
 
-        // O e-mail que já existe recebe os links no PRÓPRIO e-mail (só o dono os lê) e nada muda na conta; o bloqueado pelo
-        // admin não recebe nada. A resposta é a mesma: quem só digitou o endereço não descobre se ele tem conta.
-        if (!existente.BloqueadoPeloAdmin)
-            await EnviarLinkAsync(existente, "Seu acesso ao teste do dev.kit", RegrasDaConta.LinkDoDownload(conta.Value.UrlDoSite), ct);
+        var usuario = new Usuario
+        {
+            Login = endereco,
+            Email = endereco,
+            Nome = (cadastro.Nome ?? string.Empty).Trim(),
+            Papel = Papeis.Dev,
+            EmpresaId = null,
+            CriadoEmUtc = relogio.GetUtcNow().UtcDateTime,
+        };
+        // Uma senha que ninguém conhece: a conta só abre pelo link do e-mail (a mesma regra da adesão).
+        usuario.SenhaHash = hasher.HashPassword(usuario, GeradorDeSenha.Temporaria() + Guid.NewGuid().ToString("N"));
+        db.Usuarios.Add(usuario);
+        var envio = envios.Registrar(usuario, TiposDeEmailV1.Cadastro);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Dois cadastros do mesmo e-mail ao mesmo tempo: o índice único do login decide, e o outro já mandou o link. Outra
+            // falha do banco sobe: a resposta não promete um link de uma conta que não foi criada.
+            if (!await JaCadastradoAsync(endereco, ct))
+                throw;
+            await leads.RegistrarAsync(pedido);
+            return resposta;
+        }
+
+        await leads.RegistrarAsync(pedido);
+        await envios.EntregarAsync(envio);
         return resposta;
     }
 
-    public Task EnviarLinkAsync(Usuario usuario, string assunto, CancellationToken ct) => EnviarLinkAsync(usuario, assunto, null, ct);
-
-    /// <summary>
-    /// O link de definir a senha (uso único) por e-mail; com <paramref name="download"/>, o e-mail traz também o link de baixar
-    /// o dev.kit (o cadastro avulso, new-direction item 8) — o download exige o login, então ele vem DEPOIS da senha.
-    /// </summary>
-    private async Task EnviarLinkAsync(Usuario usuario, string assunto, string? download, CancellationToken ct)
+    /// <summary>Depois de uma gravação recusada: a conta existe mesmo (outro pedido chegou antes)? O que não foi gravado sai do contexto.</summary>
+    private Task<bool> JaCadastradoAsync(string endereco, CancellationToken ct)
     {
-        var agora = relogio.GetUtcNow().UtcDateTime;
-        // Uso único também entre links: o novo invalida os anteriores que ainda não foram usados.
-        await db.LinksDeSenha.Where(l => l.UsuarioId == usuario.Id && l.UsadoEmUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(l => l.UsadoEmUtc, agora), ct);
+        db.ChangeTracker.Clear();
+        return db.Usuarios.AnyAsync(u => u.Login == endereco, ct);
+    }
 
-        var (token, hash) = RegrasDaConta.TokenDoLink();
-        db.LinksDeSenha.Add(new LinkDeSenha { UsuarioId = usuario.Id, TokenHash = hash, CriadoEmUtc = agora, ExpiraEmUtc = agora.AddHours(Horas) });
+    /// <summary>O link de definir a senha para quem já tem conta: o registro salvo e a primeira tentativa na hora.</summary>
+    private async Task EnviarLinkAsync(Usuario usuario, string tipo, CancellationToken ct)
+    {
+        var envio = envios.Registrar(usuario, tipo);
         await db.SaveChangesAsync(ct);
-
-        var link = RegrasDaConta.Link(conta.Value.UrlDoSite, token);
-        var saudacao = $"Olá{(usuario.Nome.Length > 0 ? ", " + usuario.Nome : string.Empty)}!";
-        var texto = download is null
-            ? $"""
-            {saudacao}
-
-            Para definir a sua senha do dev.kit, abra o link abaixo. Ele vale {Horas} horas e pode ser usado uma vez só:
-
-            {link}
-
-            Depois, entre no dev.kit com o login {usuario.Login}. Se você não pediu isto, ignore este e-mail.
-            """
-            : $"""
-            {saudacao}
-
-            O app de teste do dev.kit é protegido por login. Abra este e-mail no computador em que vai usar o dev.kit.
-
-            1. Defina a sua senha (o link vale {Horas} horas e pode ser usado uma vez só; se você já tem senha, pode ignorá-lo):
-
-            {link}
-
-            2. Baixe o dev.kit, entrando com o login {usuario.Login} e a sua senha:
-
-            {download}
-
-            São 14 dias grátis, no Windows. Se você não pediu isto, ignore este e-mail.
-            """;
-        await email.EnviarAsync(new MensagemDeEmail(usuario.Email.Length > 0 ? usuario.Email : usuario.Login, assunto, texto), ct);
+        await envios.EntregarAsync(envio);
     }
 
     public async Task<string> DefinirSenhaAsync(string token, string novaSenha, CancellationToken ct)
@@ -215,6 +195,7 @@ public sealed class Contas(
         var usuario = link.Usuario;
         usuario.SenhaHash = hasher.HashPassword(usuario, novaSenha);
         usuario.DeveTrocarSenha = false;
+        usuario.SenhaDefinidaEmUtc = agora;
         usuario.FalhasSeguidas = 0;
         usuario.BloqueadoAteUtc = null;
         await db.SaveChangesAsync(ct);
@@ -229,12 +210,21 @@ public sealed class Contas(
         var empresa = usuario.Empresa;
         var individual = empresa?.Individual == true;
         var portal = pagamento.Value.UrlDoPortal;
+        var agora = relogio.GetUtcNow();
+        var tolerancia = licencas.Value.ToleranciaDoPagamentoDias;
+        var plano = RegrasDoPeriodoPago.DoUsuario(usuario, agora, tolerancia);
+        // A mesma regra do download do teste, menos quem já pagou: a validade dele é a do período pago.
+        var fimDoTeste = usuario.PagoAteUtc is null && !usuario.EhAdmin && RegrasDoDownload.ContaDeTeste(usuario, empresa)
+            ? RegrasDeLicenca.Licenca(usuario, empresa, licencas.Value.TrialDias, tolerancia).ValidaAte
+            : null;
         return new ContaV1(
             usuario.Login, usuario.Nome, usuario.Email, usuario.EhAdmin ? Papeis.Admin : usuario.Papel, empresa?.Nome, individual,
             empresa is not null && empresa.AssinaturaCanceladaEmUtc is null,
             individual && portal.Length > 0 ? portal : null,
             RegrasDaConta.LoginObrigatorio(empresa?.LoginObrigatorio, login.Value.Obrigatorio),
-            usuario.Plano, PlanosV1.Recursos(usuario.Plano, usuario.EhAdmin));
+            plano.Plano, plano.Recursos,
+            usuario.PagoAteUtc is { } pago ? DevKitPageDb.Utc(pago) : null, usuario.ProPagoAteUtc is { } pro ? DevKitPageDb.Utc(pro) : null,
+            await DadosDaAssinatura.ResumoAsync(db, usuarioId, agora, tolerancia, Math.Max(0, renovacao.Value.DiasDoAviso), ct), fimDoTeste);
     }
 
     public async Task<bool> LoginObrigatorioAsync(int? empresaId, CancellationToken ct)
@@ -243,7 +233,7 @@ public sealed class Contas(
         return RegrasDaConta.LoginObrigatorio(daEmpresa, login.Value.Obrigatorio);
     }
 
-    private int Horas => Math.Max(1, conta.Value.ValidadeDoLinkHoras);
+    private int Horas => conta.Value.HorasDoLink;
 
     private static ResultadoDaGestao<AdesaoFeitaV1> SemAssento(Empresa empresa)
         => ResultadoDaGestao<AdesaoFeitaV1>.Falhou(FalhaNaGestao.Conflito, $"A empresa {empresa.Nome} não tem assento livre. Fale com o gestor.");
@@ -324,35 +314,4 @@ public sealed class GestaoDaEmpresa(DevKitPageDb db, IOptions<OpcoesDeLogin> log
     private static UsuarioDaEmpresaV1 Resumo(Usuario u)
         => new(u.Id, u.Login, u.Nome, u.Email, u.EhAdmin ? Papeis.Admin : u.Papel, u.BloqueadoPeloAdmin, DevKitPageDb.Utc(u.CriadoEmUtc),
             u.UltimoLoginEmUtc is { } login ? DevKitPageDb.Utc(login) : null);
-}
-
-/// <summary>
-/// O envio de e-mail configurável (US #425): por SMTP quando <see cref="OpcoesDeEmail.Host"/> está configurado; sem
-/// ele, a mensagem vai para o log — o desenvolvimento local vê o link sem um servidor de e-mail. A falha do SMTP é
-/// registrada e não derruba a operação que pediu o envio (o link pode ser pedido de novo).
-/// </summary>
-public sealed class EnvioDeEmail(IOptions<OpcoesDeEmail> opcoes, ILogger<EnvioDeEmail> log) : IEnvioDeEmail
-{
-    public async Task EnviarAsync(MensagemDeEmail mensagem, CancellationToken ct)
-    {
-        var cfg = opcoes.Value;
-        if (string.IsNullOrWhiteSpace(cfg.Host))
-        {
-            log.LogWarning("E-mail não enviado (Email:Host não configurado) para {Para}: {Assunto}\n{Texto}", mensagem.Para, mensagem.Assunto, mensagem.Texto);
-            return;
-        }
-
-        try
-        {
-            using var smtp = new SmtpClient(cfg.Host, cfg.Porta) { EnableSsl = cfg.Ssl };
-            if (cfg.Usuario.Length > 0)
-                smtp.Credentials = new System.Net.NetworkCredential(cfg.Usuario, cfg.Senha);
-            using var carta = new MailMessage(cfg.Remetente, mensagem.Para, mensagem.Assunto, mensagem.Texto);
-            await smtp.SendMailAsync(carta, ct);
-        }
-        catch (Exception ex) when (ex is SmtpException or InvalidOperationException or FormatException)
-        {
-            log.LogError("Falha ao enviar o e-mail '{Assunto}' ({Tipo}).", mensagem.Assunto, ex.GetType().Name);
-        }
-    }
 }
