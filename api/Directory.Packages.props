@@ -38,10 +38,10 @@
     <!-- Web Push RFC 8291 (aes128gcm) e VAPID, inclusive Safari. -->
     <PackageVersion Include="Lib.Net.Http.WebPush" Version="3.3.1" />
     <!--
-      O envio por SMTP (projeto doc-user-2, item 3): o System.Net.Mail.SmtpClient só faz STARTTLS, e a porta 465 (TLS implícito,
-      a da Hostinger) ficava sem resposta até o tempo limite. O MailKit faz os dois.
+      O envio de e-mail por SMTP: o SmtpClient do .NET só faz STARTTLS, e o TLS direto (o da porta 465) não conecta. Da 5.0 em
+      diante o MailKit não traz o BouncyCastle.
     -->
-    <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="MailKit" Version="5.2.0" />
     <!-- Autenticação: nada feito à mão — o JWT Bearer (o PasswordHasher do Identity vem com o framework do ASP.NET Core). -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="$(MicrosoftPatch)" />
     <!-- O documento OpenAPI, de onde o cliente tipado da web pode ser gerado. -->

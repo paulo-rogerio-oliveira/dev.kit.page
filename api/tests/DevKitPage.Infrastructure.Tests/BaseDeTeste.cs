@@ -72,6 +72,8 @@ public sealed class BaseDeTeste : IAsyncDisposable
             ["Telemetria:RetencaoDias"] = "30",
             // Sem a URL do site o e-mail com link não sai (assinaturas-e-leads, item 1).
             ["Conta:UrlDoSite"] = "https://site.test",
+            // Sem o remetente próprio o envio não está configurado, e a fila espera (doc-user, item 3).
+            ["Email:Remetente"] = "dev.kit <nao-responda@site.test>",
         };
         foreach (var (chave, valor) in configuracao ?? new())
             valores[chave] = valor;

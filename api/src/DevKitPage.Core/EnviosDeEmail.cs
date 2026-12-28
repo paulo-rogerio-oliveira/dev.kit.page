@@ -87,6 +87,19 @@ public interface IExpurgoDeEmails
     Task<int> ExpurgarAsync(CancellationToken ct);
 }
 
+/// <summary>Como a conexão com o servidor SMTP é cifrada.</summary>
+public enum SegurancaDoSmtp
+{
+    /// <summary>Sem cifrar: só quando a configuração pede (<c>Email:Ssl=false</c>).</summary>
+    Nenhuma,
+
+    /// <summary>Abre em claro e cifra antes do login; o servidor que não oferece é uma falha, nunca um envio em claro.</summary>
+    StartTls,
+
+    /// <summary>TLS desde o primeiro byte.</summary>
+    TlsDireto,
+}
+
 /// <summary>As regras do envio: a configuração que falta, a espera entre as tentativas e o texto de cada tipo.</summary>
 public static class RegrasDoEmail
 {
@@ -120,20 +133,45 @@ public static class RegrasDoEmail
     public static bool SiteValido(string? urlDoSite)
         => Uri.TryCreate((urlDoSite ?? string.Empty).Trim(), UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp);
 
+    /// <summary>A cifra da conexão: o <c>Email:TlsDireto</c> (ou, sem ele, a porta) decide o TLS direto; nas outras, o <c>Email:Ssl</c>.</summary>
+    public static SegurancaDoSmtp Seguranca(OpcoesDeEmail opcoes)
+        => opcoes.TlsDireto ?? opcoes.Porta == OpcoesDeEmail.PortaDoTlsDireto ? SegurancaDoSmtp.TlsDireto
+            : opcoes.Ssl ? SegurancaDoSmtp.StartTls : SegurancaDoSmtp.Nenhuma;
+
+    /// <summary>
+    /// O que falta para o servidor SMTP aceitar a mensagem, só com os nomes das settings. Sem usuário não é falta: há servidor que
+    /// não pede login. O remetente padrão é: o domínio não é de quem publica, e o servidor o recusaria.
+    /// </summary>
+    public static IReadOnlyList<string> FaltasDoSmtp(OpcoesDeEmail email)
+    {
+        var faltas = new List<string>();
+        if (string.IsNullOrWhiteSpace(email.Host))
+            faltas.Add("Email:Host não configurado (a app setting Email__Host): nenhum e-mail sai.");
+        if (!string.IsNullOrWhiteSpace(email.Usuario) && string.IsNullOrWhiteSpace(email.Senha))
+            faltas.Add("Email:Senha não configurada (a app setting Email__Senha): há um usuário sem a senha dele.");
+        if (string.IsNullOrWhiteSpace(email.Remetente) || EhORemetentePadrao(email.Remetente))
+            faltas.Add("Email:Remetente não configurado (a app setting Email__Remetente): informe um endereço que o servidor SMTP aceite.");
+        else if (!MailAddress.TryCreate(email.Remetente, out _))
+            faltas.Add("Email:Remetente não é um endereço válido (a app setting Email__Remetente).");
+        return faltas;
+    }
+
+    /// <summary>O endereço do padrão, com qualquer nome de exibição.</summary>
+    private static bool EhORemetentePadrao(string remetente)
+        => MailAddress.TryCreate(remetente, out var informado)
+            && string.Equals(informado.Address, new MailAddress(OpcoesDeEmail.RemetentePadrao).Address, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>O que está configurado e o que falta, sem nenhum valor.</summary>
     public static ConfiguracaoDoEmailV1 Configuracao(OpcoesDeEmail email, OpcoesDaConta conta)
     {
         var servidor = !string.IsNullOrWhiteSpace(email.Host);
-        var remetente = MailAddress.TryCreate(email.Remetente, out _);
+        var remetente = MailAddress.TryCreate(email.Remetente, out _) && !EhORemetentePadrao(email.Remetente);
+        var credenciais = !string.IsNullOrWhiteSpace(email.Usuario) && !string.IsNullOrWhiteSpace(email.Senha);
         var site = SiteValido(conta.UrlDoSite);
-        var faltas = new List<string>();
-        if (!servidor)
-            faltas.Add("Email:Host não configurado (a app setting Email__Host): nenhum e-mail sai.");
-        if (!remetente)
-            faltas.Add("Email:Remetente não é um endereço válido (a app setting Email__Remetente).");
+        var faltas = new List<string>(FaltasDoSmtp(email));
         if (!site)
             faltas.Add("Conta:UrlDoSite ausente ou não é uma URL http(s) (a app setting Conta__UrlDoSite): o link do e-mail não abriria.");
-        return new ConfiguracaoDoEmailV1(faltas.Count == 0, servidor, email.Usuario.Length > 0 && email.Senha.Length > 0, remetente, site, faltas);
+        return new ConfiguracaoDoEmailV1(faltas.Count == 0, servidor, credenciais, remetente, site, faltas);
     }
 
     /// <summary>O e-mail do usuário: o cadastrado ou, sem ele, o login (o dev que aderiu entra com o e-mail).</summary>
