@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import type { ItemDoProjeto, Projeto } from '../api/projetos';
 import type { ComandoRemoto, MaquinaRemota } from '../api/remoto';
 import { dispositivoAtual } from '../api/remoto';
 import { useSessao } from '../sessao';
 import { acaoDoProjeto, espelhoNoResumo, estadosDoConjunto, type AcaoRemota } from './projetos/situacaoDoProjeto';
+import { MenuDeAcoes, type AcaoDoMenu } from './MenuDeAcoes';
+import { destinoDoAcompanhar } from './projetos/acompanhar';
 
 /** O que a aprovação faz no Azure Boards, no texto do pedido: cria o pai (quando é para criar) e os itens, sem disparar. */
 function efeitoDaAprovacao(p: Projeto) {
@@ -25,8 +27,9 @@ function efeitoDaAprovacao(p: Projeto) {
 /**
  * As ações do projeto no site. A disponibilidade é apenas informativa: API e host repetem os portões no comando real.
  * (boards-estados, item 5) Aprovar plano e Disparar projeto são ações distintas, pelo pedido tipado à máquina, só para dono
- * e editor (o leitor não vê a ação); Gerar pacote e Editar projeto seguem como antes. Os botões e o pedido vão para
- * <paramref name="destino"/> — o topo da página, antes dos filtros —; o aviso de bloqueio fica no detalhe.
+ * e editor (o leitor não vê a ação). (repo-e-matriz · item 9) À vista só elas; Acompanhar, Gerar pacote, Editar projeto e
+ * + Novo item vão para o menu ···. Os botões e o pedido vão para <paramref name="destino"/> — o topo da página, antes dos
+ * filtros —; o aviso de bloqueio fica no detalhe.
  */
 export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
   projeto: Projeto; itens: ItemDoProjeto[]; tratar: (e: unknown) => string; destino?: HTMLElement | null;
@@ -34,6 +37,7 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
   const { sessao } = useSessao();
   const token = sessao!.token;
   const [consulta, setConsulta] = useSearchParams();
+  const navegar = useNavigate();
   const envioAtual = useRef<AbortController | null>(null);
   const idDoPedido = useRef('');
   const disponivel = acaoDoProjeto(p, itens);
@@ -102,12 +106,26 @@ export function AcoesDoProjeto({ projeto: p, itens, tratar, destino }: {
     } catch (e) { if (!c.signal.aborted) setErro(tratar(e)); }
     finally { if (!c.signal.aborted) setOcupado(false); }
   }
+  const irParaOndas = (novo: boolean) => { const q = new URLSearchParams(consulta); q.set('visao', 'ondas'); if (novo) q.set('item', 'novo'); setConsulta(q); };
+  const semEdicao = !editar ? 'Exige editor ou dono do projeto.' : '';
+  // (repo-e-matriz · item 9, proposta projeto-ondas v4) À vista só o Aprovar e o Disparar; o resto no ···, com o mesmo efeito.
+  const mais: AcaoDoMenu[] = [
+    { rotulo: 'Acompanhar', aoEscolher: () => navegar(destinoDoAcompanhar(p.slug)),
+      motivo: 'Abre o Executando do Board filtrado por este projeto.' },
+    { rotulo: 'Gerar pacote', desabilitada: !editar || ocupado || pacoteEmAndamento, aoEscolher: () => void gerarPacote(),
+      motivo: pacoteEmAndamento ? 'Um pedido deste projeto está em andamento.' : semEdicao || 'Gera o projeto inteiro no host, sem confirmação.' },
+    { rotulo: 'Editar projeto', desabilitada: !editar, aoEscolher: () => irParaOndas(false), motivo: semEdicao || 'Consultar e editar os itens na aba Ondas.' },
+    { rotulo: '+ Novo item', desabilitada: !editar || ['fechando', 'concluido'].includes(p.situacao), aoEscolher: () => irParaOndas(true),
+      motivo: semEdicao || (['fechando', 'concluido'].includes(p.situacao) ? 'O projeto em fechamento ou concluído não recebe item.' : 'Acrescenta um item ao plano, na aba Ondas.') },
+  ];
   const topo = <>
     <div className="projeto-acoes">
-      <button className="botao botao-primario" disabled={!editar || ocupado || pacoteEmAndamento} title={pacoteEmAndamento ? 'Um pedido deste projeto está em andamento.' : !editar ? 'Exige editor ou dono do projeto.' : 'Gera o projeto inteiro no host, sem confirmação.'} onClick={() => void gerarPacote()}>Gerar pacote</button>
-      {disponivel && <button className="botao botao-fantasma projeto-acao-principal" aria-expanded={!!pedido} disabled={!!bloqueio} title={bloqueio ?? ''}
+      {disponivel && <button className="botao botao-primario projeto-acao-principal" aria-expanded={!!pedido} disabled={!!bloqueio} title={bloqueio ?? ''}
         onClick={() => setAcao(disponivel.acao)}><span aria-hidden="true">{disponivel.acao === 'aprovar' ? '✓' : '▶'}</span> {disponivel.rotulo}</button>}
-      <button className="botao botao-fantasma" disabled={!editar} title="Consultar e editar os itens na aba Ondas" onClick={() => { const q = new URLSearchParams(consulta); q.set('visao', 'ondas'); setConsulta(q); }}>Editar projeto</button>
+      {/* Como a proposta: com o plano aguardando aprovação, o Disparar já aparece, desligado, e liga depois do Aprovar. */}
+      {tipo === 'aprovar' && <button type="button" className="botao botao-fantasma" disabled title="Disponível depois da aprovação do plano.">
+        <span aria-hidden="true">▶</span> Disparar projeto</button>}
+      <MenuDeAcoes className="projeto-acoes-mais" rotulo={`Mais ações do projeto ${p.nome}`} acoes={mais} />
     </div>
     {pedido && <div className="cartao projeto-acao-remota" role="group" aria-label={`${pedido.rotulo} · ${p.nome}`}><strong>{pedido.rotulo} · {p.nome}</strong>
       <label>Máquina<select value={maquina} onChange={e => setMaquina(e.target.value)}><option value="">Escolher máquina</option>{maquinas.map(m => <option key={m.maquinaId} value={m.maquinaId}>{m.nome}</option>)}</select></label>

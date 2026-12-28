@@ -49,6 +49,10 @@
 .br-catalogo:empty {display:none}
 /* Proposta chat-remoto v016 (correções do board remoto): o selo e o Ligar/Reiniciar no cabeçalho, o ↻ e o ⓘ no compositor. */
 .br-chathead>div {min-width:0}
+/* (repo-e-matriz · item 9, pedido do dev de 27/12 19:22) O cabeçalho do Orquestrador sem a identidade: uma faixa fina, com o selo,
+   o catálogo e o Reiniciar à direita; no celular o espaçador não força a linha vazia de cima. */
+.br-chathead.br-chathead-enxuto {padding-top:6px; padding-bottom:6px; min-height:0; justify-content:flex-end}
+@media(max-width:700px) {.br-chathead.br-chathead-enxuto .br-spacer {flex:1 1 0; flex-basis:0}}
 .br-selo {flex:none; font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:12px; padding:2px 9px; background:var(--panel); white-space:nowrap}
 .br-chathead .br-acao {min-height:32px; gap:6px}
 .br-composer-ativo .br-bottom .br-icone {width:26px; height:26px; min-width:26px; padding:0; border-radius:50%; display:grid; place-items:center; font-size:13px; line-height:1}

@@ -59,14 +59,14 @@ beforeEach(() => {
   );
 });
 
-async function selecionar() {
-  renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
-  await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Concluir manualmente' })).toBeEnabled());
+/** (repo-e-matriz · item 9) As decisões do item moram no menu ··· do card; o painel de detalhamento ao lado saiu. */
+async function menuDoItem(numero = 2) {
+  await userEvent.click(await screen.findByRole('button', { name: `Mais ações do item ${numero}` }));
+  return within(screen.getByRole('menu', { name: `Mais ações do item ${numero}` }));
 }
 async function abrir(acao = 'Cancelar item') {
-  await selecionar();
-  await userEvent.click(screen.getByRole('button', { name: acao }));
+  renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
+  await userEvent.click((await menuDoItem()).getByRole('menuitem', { name: acao }));
   const modal = within(await screen.findByRole('dialog'));
   await waitFor(() => expect(modal.queryByText('Conferindo a decisão…')).not.toBeInTheDocument());
   return modal;
@@ -89,21 +89,43 @@ describe('decisão humana do item pelo Board', () => {
     expect(projeto.itens[0].situacao).toBe('integrado');
     expect(projeto.itens[1].branch).toBe('item-2');
     expect(projeto.anexos).toEqual(['referencia/v009/hash']);
-    const detalhe = within(screen.getByRole('region', { name: 'Detalhe do item 2' }));
+    expect(await screen.findByText(/Decisão registrada no recibo/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mais ações do item 2' })).toHaveFocus();
+    expect(within(screen.getByRole('region', { name: 'Onda 2' })).getByText(acao === 'Cancelar item' ? 'Cancelado pelo dev' : 'Concluído pelo dev')).toBeInTheDocument();
+    // O recibo (o histórico do item) está no modal do item, que o clique no card abre.
+    await userEvent.click(screen.getByRole('button', { name: '2 · Trabalho parcial' }));
+    const detalhe = within(within(screen.getByRole('dialog', { name: 'Item 2' })).getByRole('region', { name: 'Detalhe do item 2' }));
     expect(detalhe.getByText(/Autor: Identidade autenticada/)).toBeInTheDocument();
     expect(detalhe.getByText(/parada física depende/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Integrado · 1' })).toBeInTheDocument();
+    expect(detalhe.getByText(/Manter a entrega parcial/, { selector: 'dd' })).toBeInTheDocument();
+    // Encerrado pelo dev, o item não oferece outra decisão.
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Item 2' })).getByRole('button', { name: 'Fechar' }));
+    expect((await menuDoItem()).getByRole('menuitem', { name: acao })).toBeDisabled();
   });
 
-  it('Voltar descarta o diálogo sem gravar, mantém seleção e restaura foco', async () => {
+  it('Voltar descarta o diálogo sem gravar e devolve o foco ao ··· do card', async () => {
     const modal = await abrir();
     await userEvent.type(modal.getByLabelText('Motivo da decisão'), 'Rascunho não aplicado');
     await userEvent.click(modal.getByRole('button', { name: 'Voltar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancelar item' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: '2 · Trabalho parcial' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Mais ações do item 2' })).toHaveFocus();
     expect(pedidos.every(p => !p.aplicar)).toBe(true);
     expect(projeto.itens[1].situacao).toBe('rodando');
+  });
+
+  it('pelo teclado: Enter abre o ··· do card, a seta chega ao Cancelar item, e o Enter abre a confirmação sem aplicar', async () => {
+    renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
+    const mais = await screen.findByRole('button', { name: 'Mais ações do item 2' });
+    mais.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('menuitem', { name: 'Concluir manualmente' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Cancelar item' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    const modal = within(await screen.findByRole('dialog'));
+    expect(modal.getByRole('heading', { name: 'Cancelar o item 2?' })).toBeInTheDocument();
+    await waitFor(() => expect(modal.getByLabelText('Motivo da decisão')).toHaveFocus());
+    expect(pedidos.every(p => !p.aplicar)).toBe(true);
   });
 
   it('Tab e Shift+Tab permanecem nos controles do modal, sem aplicar uma decisão', async () => {
@@ -124,19 +146,23 @@ describe('decisão humana do item pelo Board', () => {
   it.each(['leitor', undefined] as const)('papel %s não envia simulação nem decisão', async papel => {
     projeto.papel = papel;
     renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
-    await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
-    expect(await screen.findByText('Somente dono ou editor pode decidir em um projeto aberto.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancelar item' })).toBeDisabled();
+    const menu = await menuDoItem();
+    for (const acao of ['Cancelar item', 'Concluir manualmente']) {
+      expect(menu.getByRole('menuitem', { name: acao })).toBeDisabled();
+      expect(menu.getByRole('menuitem', { name: acao })).toHaveAttribute('title', 'Somente dono ou editor pode decidir em um projeto aberto.');
+    }
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Cancelar item' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(pedidos).toHaveLength(0);
   });
 
   it('API antiga conserva o plano e não oferece execução', async () => {
     servidor.use(http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ recursos: [] })));
-    renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
-    await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
-    expect(await screen.findByText(/Esta API ainda não oferece/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancelar item' })).toBeDisabled();
+    const modal = await abrir();
+    expect(modal.getByRole('alert')).toHaveTextContent('Esta API ainda não oferece as decisões humanas de item.');
+    expect(modal.queryByRole('button', { name: 'Cancelar item' })).not.toBeInTheDocument();
     expect(pedidos).toHaveLength(0);
+    expect(projeto.itens[1].situacao).toBe('rodando');
   });
 
   it.each([400, 401, 403, 409, 426, 503])('erro%s preserva motivo e exige releitura/nova revisão, sem repetição automática', async status => {
@@ -186,7 +212,7 @@ describe('decisão humana do item pelo Board', () => {
     expect(modal.getByLabelText('Motivo da decisão')).toHaveValue('Sem recibo não comprova aplicação');
   });
 
-  it('trocar projeto preserva o painel e os filtros, mas descarta seleção e confirmação antigas', async () => {
+  it('trocar projeto preserva a aba, mas descarta a confirmação antiga', async () => {
     const outro = { ...inicial, id: 8, slug: 'outro', nome: 'Outro projeto' };
     servidor.use(http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([resumo(projeto), resumo(outro)])),
       http.get(`${API}/api/projetos/8`, () => HttpResponse.json(outro)),
@@ -198,11 +224,11 @@ describe('decisão humana do item pelo Board', () => {
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' }))
       .getByRole('heading', { name: 'Outro projeto' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /^Ondas$/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Projeto ativo' }), '7');
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' }))
       .getByRole('heading', { name: 'Portal isolado' })).toBeInTheDocument());
-    expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(pedidos.every(p => !p.aplicar)).toBe(true);
   });
 
@@ -224,13 +250,13 @@ describe('decisão humana do item pelo Board', () => {
         papel: 'leitor', dono: { id: 1, login: 'dev', nome: 'Dev' }, acessos: [], candidatos: [] })));
     renderizar('/projetos?projeto=7&visao=ondas', tokenDoDev());
     try {
-      await userEvent.click(await screen.findByRole('button', { name: '2 · Trabalho parcial' }));
+      await userEvent.click((await menuDoItem()).getByRole('menuitem', { name: 'Cancelar item' }));
       await waitFor(() => expect(iniciou).toBe(true));
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Projeto ativo' }), '8');
     } finally { liberar(); }
     await waitFor(() => expect(respondeu).toBe(true));
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' })).getByRole('heading', { name: 'Outro projeto' })).toBeInTheDocument());
-    expect(screen.queryByRole('region', { name: 'Detalhe do item 2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(pedidos).toHaveLength(0);
   });
 });

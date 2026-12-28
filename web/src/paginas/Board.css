@@ -105,6 +105,13 @@
 .br-proj-card {display:flex; flex-direction:column; gap:8px}
 .br-proj-card:has(.br-abrir:hover), .br-proj-card:has(.br-abrir:focus-visible) {border-color:var(--accent)}
 .board-remoto .br-proj-card .br-proj {border:0; padding:0; background:none}
+/* (repo-e-matriz · item 9, proposta nd-board-com-dados v16) Embaixo do andamento, só o ↗ Acompanhar (no azul dos dados) e o ···. */
+.br-proj-acoes {display:flex; align-items:center; justify-content:space-between; gap:8px}
+.board-remoto .br-acompanhar {min-height:28px; padding:3px 10px; border-color:var(--blue); color:var(--blue); background:var(--surface); gap:4px}
+.board-remoto .br-acompanhar:hover, .board-remoto .br-acompanhar:focus-visible {background:var(--bluetint)}
+.board-remoto .br-proj-acoes .menu-de-acoes-gatilho {height:28px; border-color:var(--borda-controle)}
+.board-remoto #board-executando:focus {outline:none}
+.board-remoto #board-executando:focus-visible {outline:2px solid var(--accent); outline-offset:3px}
 .br-artefatos {display:flex; flex-direction:column; gap:2px; border-top:1px solid var(--line); padding-top:8px}
 .br-artefatos-titulo {display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:2px}
 .br-artefatos-titulo span {font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px}
