@@ -84,10 +84,11 @@ describe('Documentação (new-direction, item 6)', { timeout: 30_000 }, () => {
     expect(indiceNaTela().getByText('Recursos do dev.kit')).toBeInTheDocument();
     expect(indiceNaTela().getByText('Fluxos de projeto')).toBeInTheDocument();
     expect(indiceNaTela().getByRole('link', { name: 'Projetos e ondas' })).toHaveAttribute('aria-current', 'page');
-    expect(lidos).toEqual([
+    // O título vem do índice: a leitura do tópico pode ainda não ter chegado ao servidor.
+    await waitFor(() => expect(lidos).toEqual([
       { topico: 'indice', autorizacao: `Bearer ${tokenDoDev().token}` },
       { topico: 'projetos-e-ondas', autorizacao: `Bearer ${tokenDoDev().token}` },
-    ]);
+    ]));
   });
 
   it('abre o tópico escolhido com a origem, as etiquetas e o markdown renderizado, sem HTML cru', async () => {

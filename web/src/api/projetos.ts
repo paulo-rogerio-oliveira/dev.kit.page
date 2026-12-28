@@ -1,3 +1,4 @@
+import type { CiNoProjeto } from './ciDosRepositorios';
 import type { DecisaoHumanaDoItem, ImportacaoDaDecisao, ReservasDoCicloDoItem } from './cicloDosItens';
 
 export interface ReferenciaDeProposta { projeto: string; tela: string; versao: number; hash: string }
@@ -63,6 +64,8 @@ export interface Projeto {
   nivelNoBoard?: string | null; estadosNoBoard?: EstadosNoBoard | null; disparadoEm?: string | null;
   /** (new-direction, item 10) Os produtos do projeto (o Produto das Rules); ausente na API e no dev.kit antigos. */
   produtos?: string[] | null;
+  /** (funcionamento-workflow) O CI com que o projeto encerra; ausente na API e no dev.kit antigos e no projeto ainda sem ele. */
+  ciDosRepositorios?: CiNoProjeto[] | null;
 }
 
 /** A tela recebe somente metadados; conteúdo, comando e argumentos ficam no host. */
