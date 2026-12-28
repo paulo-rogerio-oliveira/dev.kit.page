@@ -13,22 +13,19 @@
       "id": "orquestrador-no-dia-a-dia",
       "titulo": "Conversando com o Orquestrador",
       "descricao": "O Orquestrador é o seu ponto de partida: você pede no chat, ele abre as tarefas, acompanha os agentes e só traz a você o que precisa da sua decisão.",
-      "caminho": "orquestrador-no-dia-a-dia.md",
-      "publicadoEm": "2026-12-27T00:00:00Z"
+      "caminho": "orquestrador-no-dia-a-dia.md"
     },
     {
       "id": "escolher-o-fluxo",
       "titulo": "Escolhendo o fluxo da tarefa",
       "descricao": "Fluxo simples, Tarefa avaliada, Tela, Design e Dev: para que serve cada um, quando o agente segue sozinho e quando você conduz.",
-      "caminho": "escolher-o-fluxo.md",
-      "publicadoEm": "2026-12-27T00:00:00Z"
+      "caminho": "escolher-o-fluxo.md"
     },
     {
       "id": "trabalhar-com-projetos",
       "titulo": "Trabalhando com projetos",
       "descricao": "Criar um projeto a partir do pedido, conferir o plano em ondas, a matriz e as propostas visuais, aprovar e disparar, acompanhar e finalizar.",
-      "caminho": "trabalhar-com-projetos.md",
-      "publicadoEm": "2026-12-27T00:00:00Z"
+      "caminho": "trabalhar-com-projetos.md"
     }
   ]
 }

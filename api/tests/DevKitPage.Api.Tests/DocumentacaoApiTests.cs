@@ -123,8 +123,9 @@ public sealed class DocumentacaoApiTests : IDisposable
         {
             Assert.Equal(DocumentacaoV1.CategoriaGuia, t.Categoria);
             Assert.Null(t.Identidade);
-            Assert.NotNull(t.PublicadoEm);
         });
+        Assert.NotNull(guia[0].PublicadoEm);
+        Assert.All(guia.Skip(1), t => Assert.Null(t.PublicadoEm));
         // O campo novo vai no JSON com o nome do índice do guia; o cliente antigo (git.kit) o ignora.
         Assert.Contains("\"publicadoEm\"", await resposta.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }

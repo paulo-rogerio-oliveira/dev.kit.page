@@ -31,10 +31,9 @@ public sealed class DocumentacaoEmbutidaTests
         Assert.Equal(["primeiros-passos", "orquestrador-no-dia-a-dia", "escolher-o-fluxo", "trabalhar-com-projetos"],
             indice.Topicos.Take(4).Select(t => t.Id));
         Assert.All(indice.Topicos.Take(4), t =>
-        {
-            Assert.Equal((DocumentacaoV1.CategoriaGuia, DocumentacaoV1.GrupoGuia, (string?)null), (t.Categoria, t.Grupo, t.Identidade));
-            Assert.NotNull(t.PublicadoEm);
-        });
+            Assert.Equal((DocumentacaoV1.CategoriaGuia, DocumentacaoV1.GrupoGuia, (string?)null), (t.Categoria, t.Grupo, t.Identidade)));
+        // Como na proposta v12, só o Primeiros passos leva a data de publicação (e o selo NOVO); os demais vão sem data.
+        Assert.Equal([true, false, false, false], indice.Topicos.Take(4).Select(t => t.PublicadoEm is not null));
         Assert.Equal("Conversando com o Orquestrador", indice.Topicos[1].Titulo);
         // Os tópicos de referência do dev.kit.docs não ganham data de publicação nem mudam de categoria.
         Assert.All(indice.Topicos.Skip(4), t =>
