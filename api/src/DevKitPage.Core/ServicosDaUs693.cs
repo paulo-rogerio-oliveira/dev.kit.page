@@ -30,7 +30,11 @@ public interface IProjetosDaEmpresa
     /// Cria pelo (escopo, slug), ou substitui o projeto quando a versão enviada é a gravada — com o plano inteiro. O envio
     /// chega JÁ validado (<see cref="RegrasDosProjetos.Validar"/>): aqui ficam o time sem empresa, o conflito e a versão.
     /// </summary>
-    Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct);
+    /// <param name="idDoProjeto">
+    /// O projeto que o cliente leu. O pessoal compartilhado é do dono, e o editor só o alcança pelo id; sem ele, a versão lida (maior que
+    /// zero) também o encontra quando é o único visível com a mesma identidade.
+    /// </param>
+    Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct, long? idDoProjeto = null);
 
     /// <summary>Apaga o projeto e o plano: só o autor ou o gestor da empresa.</summary>
     Task<ResultadoDaGestao<ProjetoV1>> ApagarAsync(EscopoDoDesign escopo, long id, CancellationToken ct);

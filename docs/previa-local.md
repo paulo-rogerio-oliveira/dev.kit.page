@@ -108,6 +108,9 @@ npx playwright test -c playwright.previa.config.ts
 As portas padrão são `5299` (API) e `4299` (site), trocáveis por `DEVKIT_PREVIA_API_PORT` e `DEVKIT_PREVIA_WEB_PORT`.
 Para usar o Edge instalado, defina `DEVKIT_E2E_BROWSER_CHANNEL=msedge`.
 
+A prova com as contas bernado e admin (`playwright.prova-sync.config.ts`) usa a mesma prévia, ou o site publicado. Cada conta entra pela tela
+e vê só os seus projetos e produtos; o que a prova cria é apagado no fim. O comando está em `docs/sincronia-de-projetos.md` do git.kit.
+
 ## Planos e preços (projeto sync)
 
 - A semente grava `Plano = "pro"` no `pro.demo` (o único que abre o controle remoto, os Projetos e o Design); as demais

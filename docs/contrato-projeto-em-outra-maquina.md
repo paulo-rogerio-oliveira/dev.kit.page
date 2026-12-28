@@ -98,6 +98,14 @@ catálogo dela, e nada aqui o muda.
 - **Limites:** 100 produtos por pessoa e 100 Rules por produto; nome 80, descrição 500, descrição da Rule 200, `chave` 200, `stack` 200,
   `repositorio` 300 caracteres; `conteudo` 256 KB. Credencial no texto da Rule é recusada.
 
+## Gravar um projeto que já está aqui
+
+`PUT /api/projetos/{id}`, com a versão lida. É a rota do editor de um projeto pessoal de outra pessoa: o dono continua o mesmo, o leitor
+recebe 403, quem não tem acesso recebe 404 e a versão antiga recebe 409.
+
+`PUT /api/projetos`, sem o id, continua aceito para o dev.kit anterior. Com versão lida e nenhum projeto próprio com aquele `slug`, ele grava
+no compartilhado com a pessoa, se houver um só. Um projeto próprio de mesmo `slug` sempre vem antes.
+
 ## Descrição do item do plano
 
 `descricao` em `PUT /api/projetos` aceita até 20.000 caracteres; os outros textos do item não mudaram. O erro diz o item, o campo e o limite:
