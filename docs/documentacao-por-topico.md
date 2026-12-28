@@ -52,6 +52,11 @@ O script lê pelo `gh api` (GET, com o login do gh de quem roda) o índice e cad
 A cópia atual é a do commit `358a2ae4d7a8d9ba3616ad930b86e4f6c90508ed` (a integração do item 5 no branch do projeto
 new-direction do dev.kit.docs).
 
+**Alterados só nesta cópia** (funcionamento-workflow, item 9): `recursos/projetos-e-ondas.md` e `fluxos/fechamento-do-projeto.md`, com o
+modelo único do projeto e o CI descoberto. O dev.kit.docs ainda não tem esses textos, e a `revisao` que a API devolve continua a do
+commit acima. Leve-os para o dev.kit.docs **antes** de rodar o `atualizar-topicos.mjs`: ele regrava a pasta e os perderia. O teste
+`Os_topicos_do_projeto_explicam_a_configuracao_minima` (`DocumentacaoEmbutidaTests`) falha se isso acontecer.
+
 ## A aba Documentação (web)
 
 `/documentacao`, no grupo Trabalho do menu de todo perfil (o usuário a vê depois do Remote control), rota protegida
