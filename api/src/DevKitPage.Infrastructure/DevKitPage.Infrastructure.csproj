@@ -46,6 +46,9 @@
     <EmbeddedResource Include="..\..\documentacao\fonte.json" LogicalName="documentacao/fonte.json" />
     <EmbeddedResource Include="..\..\documentacao\topicos\indice.json" LogicalName="documentacao/topicos/indice.json" />
     <EmbeddedResource Include="..\..\documentacao\topicos\**\*.md" LogicalName="documentacao/topicos/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- O Guia de uso (projeto doc-user-2, item 2): escrito aqui, com índice próprio, fora da cópia que o atualizar-topicos.mjs refaz. -->
+    <EmbeddedResource Include="..\..\documentacao\guia\indice.json" LogicalName="documentacao/guia/indice.json" />
+    <EmbeddedResource Include="..\..\documentacao\guia\*.md" LogicalName="documentacao/guia/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

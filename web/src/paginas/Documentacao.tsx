@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import {
-  GRUPOS_DA_DOCUMENTACAO, type ConteudoDaDocumentacao, type IndiceDaDocumentacao, type TopicoDaDocumentacao,
+  GRUPOS_DA_DOCUMENTACAO, topicoNovo, type ConteudoDaDocumentacao, type IndiceDaDocumentacao, type TopicoDaDocumentacao,
 } from '../api/documentacao';
 import { linkExterno, Markdown, type DestinoDoLink } from '../componentes/Markdown';
 import { Pagina } from '../componentes/Pagina';
@@ -49,7 +49,7 @@ const dataCurta = (iso: string) => {
  * (new-direction, item 6) A aba Documentação, só com login (proposta nd-documentacao v2): o índice à esquerda, com a busca e os
  * grupos Recursos do dev.kit, Fluxos e Fluxos de projeto; à direita, o tópico escolhido (?topico=id) — a origem, a data e a
  * revisão, o título, a descrição, as etiquetas e o markdown. O conteúdo vem de GET /api/docs/{topico} a cada escolha; o 401
- * volta ao login.
+ * volta ao login. (doc-user-2, item 2, proposta v12) O grupo Guia de uso vem no topo, com o selo NOVO pela data de publicação.
  */
 export function Documentacao() {
   const { sessao, sair } = useSessao();
@@ -99,7 +99,7 @@ export function Documentacao() {
   return (
     <div className="pagina documentacao-pagina">
       <Topo secao="documentação" />
-      <Pagina titulo="Documentação" subtitulo="Os recursos do dev.kit e cada fluxo, na versão que você usa">
+      <Pagina titulo="Documentação" subtitulo="Como usar o dev.kit no dia a dia, os recursos e cada fluxo, na versão que você usa">
         {erro && <p className="erro" role="alert">{erro}</p>}
         {indice && <div className="documentacao">
           <nav className="documentacao-indice" aria-label="Índice da documentação">
@@ -114,7 +114,9 @@ export function Documentacao() {
                 <ul>
                   {doGrupo.map(t => <li key={t.id}>
                     <Link to={`${ROTA_DA_DOCUMENTACAO}?topico=${encodeURIComponent(t.id)}`} title={t.descricao}
-                      className={`documentacao-link${t.id === escolhido ? ' ativo' : ''}`} aria-current={t.id === escolhido ? 'page' : undefined}>{t.titulo}</Link>
+                      className={`documentacao-link${t.id === escolhido ? ' ativo' : ''}`} aria-current={t.id === escolhido ? 'page' : undefined}>
+                      {t.titulo}{topicoNovo(t) && <>{' '}<span className="documentacao-novo">NOVO</span></>}
+                    </Link>
                   </li>)}
                 </ul>
               </div>;
@@ -125,7 +127,9 @@ export function Documentacao() {
             {erroDoTopico && <p className="erro" role="alert">{erroDoTopico}</p>}
             {!erroDoTopico && atual && <>
               <p className="documentacao-origem">
-                {NOME_DO_GRUPO[atual.grupo]} · atualizado em {dataCurta((mostrado ?? indice).atualizadoEm)} · dev.kit.docs {(mostrado ?? indice).revisao.slice(0, 7)}
+                {NOME_DO_GRUPO[atual.grupo] ?? atual.grupo} · atualizado em {dataCurta((mostrado ?? indice).atualizadoEm)}
+                {/* O guia é escrito no dev.kit.page: a revisão do dev.kit.docs não é a origem dele. */}
+                {atual.categoria !== 'guia' && <> · dev.kit.docs {(mostrado ?? indice).revisao.slice(0, 7)}</>}
               </p>
               <h2 id="documentacao-titulo" className="documentacao-titulo">{atual.titulo}</h2>
               <p className="documentacao-resumo">{atual.descricao}</p>
