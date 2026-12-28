@@ -64,6 +64,7 @@ public static class RegrasDoCatalogo
             ("fluxos", catalogo.Fluxos?.Count ?? 0), ("projetos", catalogo.Projetos?.Count ?? 0), ("designs", catalogo.Designs?.Count ?? 0),
             ("agentes", catalogo.Agentes?.Count ?? 0), ("membros", catalogo.Membros?.Count ?? 0),
             ("modelos", catalogo.Modelos?.Count ?? 0), ("produtos", catalogo.Produtos?.Count ?? 0),
+            ("recursos", catalogo.Recursos?.Count ?? 0),
         };
         if (listas.FirstOrDefault(l => l.Quantos > RemotoV1.MaximoNoCatalogo) is { Nome: not null } cheia)
             return $"{cheia.Nome}: até {RemotoV1.MaximoNoCatalogo} entradas.";
@@ -126,6 +127,8 @@ public static class RegrasDoCatalogo
             if (p.Rules < 0)
                 return $"produtos[{i}]: a quantidade de Rules não é negativa.";
         }
+        if ((catalogo.Recursos ?? []).Any(r => !RegrasDaConversa.IdValido(r)))
+            return $"recursos: nomes com letras, dígitos e hífen (até {RemotoV1.TamanhoMaximoDoId}).";
         return string.Empty;
     }
 
@@ -184,6 +187,8 @@ public static class RegrasDoCatalogo
         }
         foreach (var (p, i) in (c.Produtos ?? []).Select((p, i) => (p, i)))
             yield return ($"produtos[{i}].nome", p.Nome);
+        foreach (var (r, i) in (c.Recursos ?? []).Select((r, i) => (r, i)))
+            yield return ($"recursos[{i}]", r);
     }
 
     private static bool Invalido(string? texto) => string.IsNullOrWhiteSpace(texto) || texto.Length > RemotoV1.TamanhoMaximoDoNome;

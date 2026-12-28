@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
+using DevKitPage.Infrastructure;
 
 namespace DevKitPage.Api;
 
@@ -34,7 +35,7 @@ public static class EndpointsDoRemoto
         var sinal = app.MapGroup("/api/remoto").WithTags("Controle remoto");
         var grupo = app.MapGroup("/api/remoto").WithTags("Controle remoto").ExigirPlanoPro(PlanosV1.RecursoControleRemoto);
 
-        sinal.MapPost("/heartbeat", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, IPlanos planos, CancellationToken ct)
+        sinal.MapPost("/heartbeat", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, IPlanos planos, EsquemaDoBanco esquema, CancellationToken ct)
             => ComUsuario(quem, async usuario =>
             {
                 var (heartbeat, recusa) = await CorpoJson.LerAsync<HeartbeatV1>(http.Request, RemotoV1.TamanhoMaximoDoHeartbeat, ct);
@@ -47,7 +48,10 @@ public static class EndpointsDoRemoto
                 if (await planos.DoUsuarioAsync(usuario, ct) is not { } plano)
                     return Results.Forbid();
                 var recebido = await remoto.RegistrarHeartbeatAsync(usuario, heartbeat, ct);
-                return Results.Ok(recebido with { Recursos = RemotoV1.RecursosDoHeartbeat(plano.Plano, plano.EhAdmin), Plano = plano.Plano });
+                // Sem a tabela do CI (o script do Azure SQL ainda não rodou), o recurso não é anunciado: o dev.kit segue como hoje.
+                var recursos = RemotoV1.RecursosDoHeartbeat(plano.Plano, plano.EhAdmin)
+                    .Where(r => r != CiDosRepositoriosV1.Recurso || esquema.TemATabela(CiDosRepositorios.Tabela)).ToArray();
+                return Results.Ok(recebido with { Recursos = recursos, Plano = plano.Plano });
             })).RequireAuthorization(Seguranca.PoliticaRemotoDaMaquina).RequireRateLimiting(LimiteDeTaxa.PoliticaDoRemoto);
 
         grupo.MapPut("/retrato", (HttpContext http, ClaimsPrincipal quem, IRemoto remoto, CancellationToken ct)

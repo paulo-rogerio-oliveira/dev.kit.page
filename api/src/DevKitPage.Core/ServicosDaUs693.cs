@@ -102,6 +102,8 @@ public static partial class RegrasDosProjetos
             return politicaInvalida;
         if (EscolhasDosProjetos.ValidarProdutos(envio.Produtos) is { Length: > 0 } produtosInvalidos)
             return produtosInvalidos;
+        if (RegrasDoCi.ValidarNoProjeto(envio.CiDosRepositorios, envio.Repositorios) is { Length: > 0 } ciInvalido)
+            return ciInvalido;
         if (!SlugValido(envio.Slug))
             return "O slug do projeto usa minúsculas, dígitos e hífen (até 60), começando por letra ou dígito.";
         var nome = envio.Nome?.Trim() ?? string.Empty;

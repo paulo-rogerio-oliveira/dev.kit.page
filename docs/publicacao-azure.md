@@ -506,7 +506,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica vinte e um scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica vinte e dois scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -582,6 +582,12 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     `AjustePedidoEmUtc` de `FormasDaAssinatura` e a `ComprasDePagamento.TrocaId`. Nenhum dado do cartão além da bandeira e do final. Rode-o
     depois do passo 19 e **antes** da API que troca a forma: sem ele, a conta, a compra e o webhook respondem 500. É aditivo e
     idempotente, a API anterior convive com ele, e vai nos **dois** workflows.
+22. `CiDosRepositorios.sql` — o CI dos repositórios (funcionamento-workflow, item 3): a tabela `CiDosRepositorios` (a última
+    leitura do CI e o ajuste da equipe, por empresa ou por usuário). Vai também no job `sql` do `develop_devkit.yml`. Aplique
+    antes da API com `/api/repositorios/ci`; é aditivo e não muda nada existente. Sem ele, só essas rotas respondem 503 e o
+    heartbeat não as anuncia; aplicado depois, reinicie a API. A ordem é este script, a API com o site, o dev.kit e, junto com
+    ele, o catálogo 37. O contrato, os recursos anunciados e o que acontece fora de ordem estão em
+    [ci-dos-repositorios.md](ci-dos-repositorios.md).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -601,7 +607,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma CiDosRepositorios; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -b -I -i api/scripts/sqlserver/$s.sql || break
 done
 ```

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
 
@@ -45,6 +46,59 @@ public sealed class DocumentacaoEmbutidaTests
         foreach (var id in new[] { "orquestrador", "cherry-pick", "automacao", "horas", "rules", "fluxo-simples", "fluxo-dev",
                      "fluxo-tarefa-avaliada", "fluxo-design", "fluxo-tela", "fluxo-implementar-item-de-projeto" })
             Assert.Contains(id, indice.Topicos.Select(t => t.Id));
+    }
+
+    /// <summary>
+    /// (funcionamento-workflow, item 9) O que o `devcli docs` responde sobre projetos: um modelo só, o CI descoberto na ordem do serviço e o
+    /// arquivo opcional. Os textos ainda não estão no dev.kit.docs: atualizar a cópia sem levá-los para lá os perderia, e este teste acusa.
+    /// </summary>
+    [Fact]
+    public void Os_topicos_do_projeto_explicam_a_configuracao_minima()
+    {
+        var documentacao = new DocumentacaoEmbutida();
+        var projetos = documentacao.Topico("projetos-e-ondas")!.Markdown;
+        var fechamento = documentacao.Topico("fluxo-fechamento-do-projeto")!.Markdown;
+
+        Assert.Contains("**O modelo é uma escolha só**", projetos, StringComparison.Ordinal);
+        Assert.Contains("Não há nada a confirmar nem a configurar.", projetos, StringComparison.Ordinal);
+        var ordem = new[] { "| 1 | Arquivo do repositório |", "| 2 | Ajustado |", "| 3 | Automático |", "| 4 | Sem CI |" }
+            .Select(linha => projetos.IndexOf(linha, StringComparison.Ordinal)).ToArray();
+        Assert.All(ordem, p => Assert.True(p > 0));
+        Assert.Equal(ordem.Order(), ordem);
+        Assert.Contains("O `.devkit/ci-final.json` é **opcional**", projetos, StringComparison.Ordinal);
+        foreach (var opcao in new[] { "--ci", "--workflow <nome>", "--sem-ci", "--automatico" })
+            Assert.Contains($"devcli repositorios --url <url> {opcao}", projetos, StringComparison.Ordinal);
+
+        Assert.Contains("ninguém os confirma", fechamento, StringComparison.Ordinal);
+        Assert.Contains("Sem execução no SHA, vale a regressão completa local.", fechamento, StringComparison.Ordinal);
+        Assert.DoesNotContain("ou ausente **impede**", fechamento, StringComparison.Ordinal);
+    }
+
+    /// <summary>A forma do link entre tópicos que o site abre: a mesma de destinoDoLink (web/src/paginas/Documentacao.tsx). Fora dela, vira texto.</summary>
+    private static readonly Regex LinkQueOSiteAbre =
+        new(@"^(?:\.\./)?(?:(recursos|fluxos)/)?([a-z0-9]+(?:-[a-z0-9]+)*)\.md(?:#[A-Za-z0-9_-]*)?$", RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Todo_link_entre_topicos_abre_no_site()
+    {
+        Assert.DoesNotMatch(LinkQueOSiteAbre, "../recursos/projetos-e-ondas.md#o-ci-de-cada-repositório"); // o acento na âncora
+
+        var documentacao = new DocumentacaoEmbutida();
+        var topicos = documentacao.Indice().Topicos;
+        var ids = topicos.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var conferidos = 0;
+        foreach (var topico in topicos)
+            foreach (Match link in Regex.Matches(documentacao.Topico(topico.Id)!.Markdown, @"\]\(([^)\s]+\.md[^)\s]*)\)"))
+            {
+                var href = link.Groups[1].Value;
+                if (href.StartsWith("https://", StringComparison.Ordinal)) continue;
+                var partes = LinkQueOSiteAbre.Match(href);
+                Assert.True(partes.Success, $"{topico.Id}: o site mostra '{href}' como texto.");
+                var arquivo = partes.Groups[2].Value;
+                Assert.True(ids.Contains(arquivo) || ids.Contains("fluxo-" + arquivo), $"{topico.Id}: '{href}' não leva a um tópico do índice.");
+                conferidos++;
+            }
+        Assert.True(conferidos > 0);
     }
 
     private static Dictionary<string, string> Arquivos(string indice, params (string Caminho, string Texto)[] markdowns)

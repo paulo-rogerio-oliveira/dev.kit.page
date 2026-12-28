@@ -22,14 +22,14 @@ task (fecha o projeto uma vez ao fim das ondas)   — sem avaliador e sem task n
 
 1. Identifica o projeto e consulta `devcli projeto --id <slug> --mostrar --json`. Não cria work item: funciona com ou sem board.
 2. Usa só os repositórios, o branch do projeto e o destino cadastrados. Faz fetch e confere o **SHA remoto** de cada repositório.
-3. Consulta o CI desse SHA (`devcli github-actions --repo <url> --commit <sha>` ou a skill `pipelines-ado`). CI vermelho, pendente, desconhecido ou ausente **impede** abrir a PR.
+3. Consulta o CI desse SHA (`devcli github-actions --repo <url> --commit <sha>` ou a skill `pipelines-ado`). Os workflows cobrados são os que o dev.kit [descobriu](../recursos/projetos-e-ondas.md): ninguém os confirma. CI vermelho **impede** abrir a PR; rodando, espera; GitHub sem resposta, confere de novo. Sem execução no SHA, vale a regressão completa local. O workflow que mudou no meio do projeto não pede decisão: vale o atual, a regressão completa roda na máquina, e a mudança vai ao texto da PR.
 4. Confere conflitos com o destino e PR já existente do mesmo projeto.
 5. Simula `devcli projeto --id <slug> --fechar --pasta <clones> --json` e aplica com `--aplicar`. Reutiliza a correlação e a PR existente: uma PR por repositório, nunca uma por item.
 6. Confirma o merge pelo SHA remoto do destino contendo a revisão do projeto. PR aberta ou projeto marcado concluído, sozinhos, não comprovam merge.
 
 ## O que fecha sozinho
 
-A PR única por repositório, quando o CI do SHA final está verde. O run verde com o job final `CI completo` vale como a regressão completa da composição final. O merge só acontece com autorização declarada.
+A PR única por repositório, quando o CI do SHA final está verde. O run verde vale como a regressão completa da composição final quando o job final dele conta todas as suítes (a linha `ci-completo:` do log) e o CI não mudou no meio do projeto. O merge só acontece com autorização declarada.
 
 ## Limites
 

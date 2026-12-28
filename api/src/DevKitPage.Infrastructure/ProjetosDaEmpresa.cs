@@ -132,6 +132,8 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
             DisparadoEm = envio.DisparadoEm ?? anteriorProjeto?.DisparadoEm,
             // (new-direction, item 10) Os produtos: nulo é o cliente antigo (fica o gravado); a lista vazia remove.
             Produtos = envio.Produtos ?? anteriorProjeto?.Produtos,
+            // (funcionamento-workflow, item 3) O CI usado no projeto, com a mesma regra.
+            CiDosRepositorios = RegrasDoCi.Preservar(envio, anteriorProjeto),
         };
         // O número muda no replanejamento. A proposta acompanha a identidade do item,
         // como no desktop/CLI; o número fica como reserva para renomeações de clientes antigos.
@@ -299,7 +301,7 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         documento?.BaseDoBranch ?? "", documento?.FluxoPadrao, documento?.Agente, documento?.Modelo, documento?.Modelos,
         documento?.PoliticaDeFinalizacao, documento?.SkillDoPacote, documento?.SkillsDoPacote,
         documento?.ConfiguracaoDoPacote ?? "Debug", documento?.NivelNoBoard, documento?.EstadosNoBoard,
-        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null, documento?.Produtos) with
+        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null, documento?.Produtos, documento?.CiDosRepositorios) with
         {
             Itens = documento?.Itens ?? p.Itens.OrderBy(i => i.Numero).Select(i => new ItemDoProjetoV1(
                 i.Numero, i.Titulo, i.Descricao, i.Fluxo, RegrasDosProjetos.Lista(i.Repositorios),

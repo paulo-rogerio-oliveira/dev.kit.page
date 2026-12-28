@@ -11,7 +11,8 @@ public static class EndpointsDosProjetos
         app.MapearMatrix();
         var grupo = app.MapGroup("/api/projetos").WithTags("Projetos").ExigirPlanoPro(PlanosV1.RecursoProjetos);
         grupo.MapearAcessosDosProjetos();
-        grupo.MapGet("/recursos", () => Results.Ok(new { recursos = new[] { CicloDosItensV1.Recurso } }));
+        // O que o SITE confere antes de usar (o heartbeat é do dev.kit): a decisão do item e o modelo no Novo projeto do Board.
+        grupo.MapGet("/recursos", () => Results.Ok(new { recursos = new[] { CicloDosItensV1.Recurso, CriacaoRemotaV1.RecursoModelo } }));
         grupo.MapPost("/importar-decisoes", (EnvioDeProjetoV1 envio, HttpRequest request, ClaimsPrincipal quem,
             IProjetosDaEmpresa projetos, CancellationToken ct) => ComEscopo(quem, async e =>
             {

@@ -63,6 +63,13 @@
 .projeto-plano { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .projeto-plano h3, .projetos-lista h3 { margin: 0 0 14px; }
 .projeto-definicao { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* (funcionamento-workflow, item 7) O CI dos repositórios, só leitura: o nome, o que é cobrado (com o que mudou) e a origem. */
+.projeto-ci h3 { margin-bottom: 6px; }
+.cartao.projeto-ci > p { margin: 0 0 12px; }
+.projeto-ci ul { list-style: none; margin: 0; padding: 0; }
+.projeto-ci li { display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 10px 0; border-top: 1px solid var(--borda); font-size: .875rem; line-height: 1.4; }
+.projeto-ci li > * { min-width: 0; overflow-wrap: anywhere; }
+.projeto-ci li small { display: block; margin-top: 2px; font-size: .75rem; color: var(--texto-2); }
 /* (boards-estados, item 5) A barra dos itens, compacta e depois das ondas (também no DOM): o topo segue a composição da
    proposta (resumo e ondas), e o filtro, a busca e o + Item continuam na página. */
 .projeto-filtros-itens { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
@@ -192,6 +199,9 @@
   .projetos-contagem { order: 1; margin-left: 0; margin-right: auto; }
   .projetos-filtros button { order: 2; }
   .projeto-resumo { min-width: 0; }
+  /* No celular, o nome e a origem na primeira linha, e o CI embaixo, na largura toda. */
+  .projeto-ci li { grid-template-columns: minmax(0, 1fr) auto; }
+  .projeto-ci li > div { grid-column: 1 / -1; grid-row: 2; }
   .projetos-pagina:not(.com-projeto-aberto) .projeto-detalhe { display: none; }
   .projetos-pagina.com-projeto-aberto .projetos-lista { display: none; }
   /* (boards-estados, item 5) Com o projeto aberto, o topo segue a proposta: título, ações, aviso, resumo, abas e a onda. Os

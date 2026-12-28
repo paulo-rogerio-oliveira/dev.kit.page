@@ -121,6 +121,10 @@ public sealed class RotasDoAdminApiTests : IDisposable
         var daMatriz = rotas.Where(r => r.Padrao.StartsWith("/api/matrix", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(daMatriz);
         Assert.All(daMatriz, r => Assert.Null(Recurso(r)));
+        // (funcionamento-workflow, item 3) O CI dos repositórios também é aberto, como o catálogo de repositórios.
+        var doCi = rotas.Where(r => r.Padrao.StartsWith("/api/repositorios/ci", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(3, doCi.Length);
+        Assert.All(doCi, r => Assert.Equal((r.Chave, null, false), (r.Chave, Recurso(r), r.Anonima)));
     }
 
     [Fact]
