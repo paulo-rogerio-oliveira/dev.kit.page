@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import { recursoDoModelo, recursoDoRepositorioNovo, type CatalogoRemoto, type ComandoRemoto, type ConversaRemota, type MaquinaRemota, type NovoDesignRemoto,
   type NovoProjetoRemoto, type RepositorioNovoRemoto, type TipoDeCriacao } from '../api/remoto';
@@ -369,11 +369,25 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
   function alternarProduto(produto: string) {
     setProdutosMarcados(atual => atual.includes(produto) ? atual.filter(p => p !== produto) : [...atual, produto]);
   }
-  function abrirPainel() {
-    // O painel nasce na altura do quadro Repositórios, ao lado do diálogo (como a v6).
-    const topo = quadro.current && par.current ? quadro.current.getBoundingClientRect().top - par.current.getBoundingClientRect().top - 29 : 0;
-    setPainel({ topo: Math.max(0, topo) });
+  // O painel fica na altura do quadro Repositórios, ao lado do diálogo (como a v6): medido ao abrir e de novo a cada mudança de
+  // tamanho do diálogo (a fonte que carrega depois, o aviso que entra acima), para não ficar na altura de um layout que já passou.
+  function medirTopo() {
+    return quadro.current && par.current ? Math.max(0, quadro.current.getBoundingClientRect().top - par.current.getBoundingClientRect().top - 8) : 0;
   }
+  function abrirPainel() { setPainel({ topo: medirTopo() }); }
+  const painelAberto = !!painel;
+  useLayoutEffect(() => {
+    if (!painelAberto || typeof ResizeObserver === 'undefined') return;
+    const remedir = () => setPainel(atual => {
+      const topo = medirTopo();
+      return atual && Math.abs(atual.topo - topo) > 0.5 ? { topo } : atual;
+    });
+    const observador = new ResizeObserver(remedir);
+    if (par.current) observador.observe(par.current);
+    if (quadro.current) observador.observe(quadro.current);
+    remedir();
+    return () => observador.disconnect();
+  }, [painelAberto]);
   function fecharPainel() { setPainel(null); link.current?.focus(); }
   const ocupados = [...novos.map(n => `${n.dono}/${n.nome}`),
     ...repositorios.map(r => r.nome).filter(r => /^github\.com\//i.test(r)).map(r => r.replace(/^github\.com\//i, ''))];
