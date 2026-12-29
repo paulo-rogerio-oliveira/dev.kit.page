@@ -150,7 +150,10 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname.endsWith('/eventos')) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         // (repo-e-matriz, item 3) O recibo da máquina ao pedido concluído, como a API o publica; o cursor do site não o repete.
-        if (estado !== 'board-repositorio-novo-concluido' || !concluidoDaDemo) return res.end('event: ping\ndata: \n\n');
+        if (estado !== 'board-repositorio-novo-concluido') return res.end('event: ping\ndata: \n\n');
+        // A leitura espera o pedido até 2,5 s (o recibo chega logo depois do Criar, sem depender do intervalo de 3 s do site).
+        for (let i = 0; i < 25 && !concluidoDaDemo; i++) await new Promise(r => setTimeout(r, 100));
+        if (!concluidoDaDemo) return res.end('event: ping\ndata: \n\n');
         const em = agora(), pedido = concluidoDaDemo;
         const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
           comandoId: pedido.id, tipo: 'concluido', texto: reciboDaDemo(JSON.parse(pedido.texto).nome), geradaEm: em, recebidaEm: em } };
