@@ -15,6 +15,17 @@ const estadosDoRepositorioNovo = ['board-repositorio-novo-painel', 'board-reposi
 const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto', ...estadosDoRepositorioNovo];
 /** O último pedido de criação da demonstração: o SSE devolve a recusa da máquina a ele (nada é criado em lugar nenhum). */
 let pedidoDaDemo = null;
+/** As conexões SSE abertas: a recusa vai por elas logo depois do pedido, como a API a publica. */
+const conexoes = new Set();
+/** Os eventos da recusa da máquina ao pedido, no formato do SSE da conversa. */
+function eventosDaRecusa(pedido) {
+  const em = agora();
+  const texto = `O projeto '${JSON.parse(pedido.texto).nome}' não foi criado. paulo-rogerio-oliveira/portal-clientes: Já existe um repositório com esse nome em paulo-rogerio-oliveira. Nenhum repositório foi criado`;
+  const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
+    comandoId: pedido.id, tipo: 'recusado', texto, geradaEm: em, recebidaEm: em } };
+  const comando = { id: 2, tipo: 'comando', maquinaId: maquina.maquinaId, resposta: null, em, comando: { ...pedido, estado: 'recusado', concluidoEm: em } };
+  return [resposta, comando].map(e => `id: ${e.id}\nevent: ${e.tipo}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+}
 const agora = () => new Date().toISOString();
 const disparo = '2026-11-27T19:40:00Z';
 
@@ -111,7 +122,11 @@ export const servidor = createServer(async (req, res) => {
         const novo = await corpo(req);
         const aceito = { ...novo, maquinaId: maquina.maquinaId, estado: 'na-fila', criadoEm: agora(), expiraEm: new Date(Date.now() + 900_000).toISOString(),
           entregueEm: null, concluidoEm: null, erro: '' };
-        if (estado === 'board-repositorio-novo-recusado' && novo?.tipo === 'projeto') pedidoDaDemo = aceito;
+        if (estado === 'board-repositorio-novo-recusado' && novo?.tipo === 'projeto') {
+          pedidoDaDemo = aceito;
+          setTimeout(() => { if (pedidoDaDemo !== aceito || !conexoes.size) return; pedidoDaDemo = null;
+            for (const c of conexoes) c.write(eventosDaRecusa(aceito)); }, 400);
+        }
         return json(res, aceito, 202);
       }
       if (url.pathname === '/api/projetos/recursos') return json(res, { recursos: estadosDoRepositorioNovo.includes(estado)
@@ -134,15 +149,15 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], respostas: [], falas: [], ultimoEvento: 0 });
       if (url.pathname.endsWith('/eventos')) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        // (repo-e-matriz, item 3) A recusa da máquina ao pedido com o repositório novo, como a API a publica: a resposta e o comando.
+        if (!estadosDoRepositorioNovo.includes(estado)) return res.end('event: ping\ndata: \n\n');
+        // (repo-e-matriz, item 3) A recusa da máquina ao pedido com o repositório novo, como a API a publica: a resposta e o
+        // comando, pela conexão aberta (ou pela próxima, se o pedido chegou entre duas).
+        res.write('event: ping\ndata: \n\n');
         const pedido = pedidoDaDemo; pedidoDaDemo = null;
-        if (!pedido) return res.end('event: ping\ndata: \n\n');
-        const em = agora();
-        const texto = `O projeto '${JSON.parse(pedido.texto).nome}' não foi criado. paulo-rogerio-oliveira/portal-clientes: Já existe um repositório com esse nome em paulo-rogerio-oliveira. Nenhum repositório foi criado`;
-        const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
-          comandoId: pedido.id, tipo: 'recusado', texto, geradaEm: em, recebidaEm: em } };
-        const comando = { id: 2, tipo: 'comando', maquinaId: maquina.maquinaId, resposta: null, em, comando: { ...pedido, estado: 'recusado', concluidoEm: em } };
-        return res.end([resposta, comando].map(e => `id: ${e.id}\nevent: ${e.tipo}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+        if (pedido) res.write(eventosDaRecusa(pedido));
+        conexoes.add(res);
+        req.on('close', () => conexoes.delete(res));
+        return;
       }
       if (url.pathname.endsWith('/push')) return json(res, { disponivel: false, chavePublica: null });
       return json(res, []);
