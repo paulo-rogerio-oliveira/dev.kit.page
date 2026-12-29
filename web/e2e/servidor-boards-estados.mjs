@@ -132,7 +132,11 @@ export const servidor = createServer(async (req, res) => {
         ? ['ciclo-humano-item-v1', 'repositorio-novo-no-projeto-v1'] : ['ciclo-humano-item-v1'] });
       if (url.pathname.startsWith('/api/remoto/comandos/')) return json(res, { id: url.pathname.split('/').at(-1), maquinaId: maquina.maquinaId,
         tipo: 'projeto', texto: '', dispositivo: 'navegador', estado: 'na-fila', criadoEm: agora(), expiraEm: agora(), entregueEm: null, concluidoEm: null, erro: '' });
-      if (url.pathname.endsWith('/retrato')) return json(res, retrato());
+      // (repo-e-matriz, item 3) No concluído, um projeto só no retrato: o Desfecho da criação, abaixo dos projetos, fica à vista.
+      if (url.pathname.endsWith('/retrato')) {
+        const foto = retrato();
+        return json(res, estado === 'board-repositorio-novo-concluido' ? { ...foto, retrato: { ...foto.retrato, projetos: foto.retrato.projetos.slice(0, 1) } } : foto);
+      }
       if (url.pathname.endsWith('/decisoes')) return json(res, []);
       // (new-direction, item 10) No estado "board", o catálogo traz repositórios e os produtos das Rules: o "+ Novo projeto"
       // do Board mostra o seletor de produtos para a recaptura.
