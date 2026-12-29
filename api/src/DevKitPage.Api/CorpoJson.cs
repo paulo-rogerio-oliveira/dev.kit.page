@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Net.Http.Headers;
 
 namespace DevKitPage.Api;
@@ -17,10 +18,15 @@ namespace DevKitPage.Api;
 public static class CorpoJson
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonEstrito = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
     /// <summary>O corpo lido como <typeparamref name="T"/>, ou a recusa (415, 413 ou 400) — nunca os dois.</summary>
-    public static async Task<(T? Valor, IResult? Recusa)> LerAsync<T>(HttpRequest pedido, int limite, CancellationToken ct) where T : class
+    /// <param name="estrito">
+    /// Recusa o campo que não é do contrato em vez de ignorá-lo: é o que impede o cliente de achar que gravou o que não se guarda.
+    /// </param>
+    public static async Task<(T? Valor, IResult? Recusa)> LerAsync<T>(HttpRequest pedido, int limite, CancellationToken ct, bool estrito = false) where T : class
     {
+        var json = estrito ? JsonEstrito : Json;
         if (!pedido.HasJsonContentType())
             return (null, Results.Problem("Envie o corpo como application/json.", statusCode: StatusCodes.Status415UnsupportedMediaType));
         var codificacao = Codificacao(pedido.ContentType);
@@ -36,8 +42,8 @@ public static class CorpoJson
         try
         {
             var valor = codificacao.CodePage == Encoding.UTF8.CodePage
-                ? JsonSerializer.Deserialize<T>(bytes, Json)
-                : JsonSerializer.Deserialize<T>(codificacao.GetString(bytes), Json);
+                ? JsonSerializer.Deserialize<T>(bytes, json)
+                : JsonSerializer.Deserialize<T>(codificacao.GetString(bytes), json);
             return valor is null
                 ? (null, Results.Problem("Envie o corpo.", statusCode: StatusCodes.Status400BadRequest))
                 : (valor, null);

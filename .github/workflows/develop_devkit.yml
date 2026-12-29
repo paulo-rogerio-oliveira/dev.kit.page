@@ -249,6 +249,13 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/CiDosRepositorios.sql
 
+      # O projeto em outra máquina (new-sync, item 8): quatro tabelas e a descrição do item sem o limite de 2.000; vem depois do Us693.sql, já aplicado.
+      - name: ProjetoEmOutraMaquina.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ProjetoEmOutraMaquina.sql
+
   deploy:
     runs-on: [ self-hosted, Windows ]
     needs: [build, worker, configuracao, sql]

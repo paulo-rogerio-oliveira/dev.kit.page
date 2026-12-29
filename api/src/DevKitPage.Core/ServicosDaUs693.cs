@@ -30,7 +30,11 @@ public interface IProjetosDaEmpresa
     /// Cria pelo (escopo, slug), ou substitui o projeto quando a versão enviada é a gravada — com o plano inteiro. O envio
     /// chega JÁ validado (<see cref="RegrasDosProjetos.Validar"/>): aqui ficam o time sem empresa, o conflito e a versão.
     /// </summary>
-    Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct);
+    /// <param name="idDoProjeto">
+    /// O projeto que o cliente leu. O pessoal compartilhado é do dono, e o editor só o alcança pelo id; sem ele, a versão lida (maior que
+    /// zero) também o encontra quando é o único visível com a mesma identidade.
+    /// </param>
+    Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct, long? idDoProjeto = null);
 
     /// <summary>Apaga o projeto e o plano: só o autor ou o gestor da empresa.</summary>
     Task<ResultadoDaGestao<ProjetoV1>> ApagarAsync(EscopoDoDesign escopo, long id, CancellationToken ct);
@@ -189,14 +193,22 @@ public static partial class RegrasDosProjetos
             if (item.Numero <= 0 || !numeros.Add(item.Numero))
                 return $"O número do item é positivo e único no plano (o {item.Numero} se repete ou não vale).";
             var titulo = item.Titulo?.Trim() ?? string.Empty;
-            if (titulo.Length == 0 || titulo.Length > ProjetosV1.TamanhoMaximoDoNome)
+            if (titulo.Length == 0)
                 return $"O item {item.Numero} precisa de título (até {ProjetosV1.TamanhoMaximoDoNome} caracteres).";
-            if ((item.Descricao?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoTexto || (item.Fluxo?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome)
-                return $"Um dos textos do item {item.Numero} passa do tamanho do contrato.";
-            if ((item.Agente?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome || (item.Modelo?.Length ?? 0) > ProjetosV1.TamanhoMaximoDoNome)
-                return $"Agente ou modelo do item {item.Numero} passa do tamanho do contrato.";
+            if (titulo.Length > ProjetosV1.TamanhoMaximoDoNome)
+                return $"Item {item.Numero}, titulo: tem {titulo.Length} caracteres; o limite é {ProjetosV1.TamanhoMaximoDoNome}.";
+            foreach (var (campo, texto, limite) in new[]
+            {
+                ("descricao", item.Descricao, ProjetosV1.TamanhoMaximoDaDescricaoDoItem), ("fluxo", item.Fluxo, ProjetosV1.TamanhoMaximoDoNome),
+                ("agente", item.Agente, ProjetosV1.TamanhoMaximoDoNome), ("modelo", item.Modelo, ProjetosV1.TamanhoMaximoDoNome),
+                ("branch", item.Branch, ProjetosV1.TamanhoMaximoDoBranch),
+            })
+            {
+                if (texto?.Length > limite)
+                    return $"Item {item.Numero}, {campo}: tem {texto.Length} caracteres; o limite é {limite}.";
+            }
             if (item.Prioridade is < 0 or > 4 || !double.IsFinite(item.Horas) || item.Horas < 0
-                || item.WorkItemId < 0 || item.Branch is null || item.Branch.Length > ProjetosV1.TamanhoMaximoDoBranch)
+                || item.WorkItemId < 0 || item.Branch is null)
                 return $"Metadados inválidos no item {item.Numero}.";
             if (item.Onda < 0)
                 return $"A onda do item {item.Numero} não é negativa.";

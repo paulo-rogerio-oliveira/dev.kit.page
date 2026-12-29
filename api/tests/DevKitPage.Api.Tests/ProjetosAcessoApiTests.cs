@@ -70,6 +70,70 @@ public sealed class ProjetosAcessoApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await bia.PutAsJsonAsync("/api/projetos", Envio(3))).StatusCode);
     }
 
+    /// <summary>
+    /// (new-sync, item 12) O projeto PESSOAL compartilhado: o editor grava no do dono, pelo id e sem ele, e nunca numa cópia própria. O
+    /// leitor é recusado, a versão velha é conflito e quem perdeu o acesso não alcança mais nada.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Editor_grava_no_projeto_pessoal_do_dono_e_a_mudanca_dos_dois_vira_conflito(bool peloId)
+    {
+        var admin = await _api.AdminAsync();
+        var empresa = await ApiDeTeste.EmpresaAsync(admin, "Pessoal");
+        var (ana, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "ana@pessoal.com");
+        var (bia, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "bia@pessoal.com");
+        static EnvioDeProjetoV1 Pessoal(int? versao, string definicao) => Envio(versao) with { Nivel = "usuario", Definicao = definicao };
+        var criado = (await (await ana.PutAsJsonAsync("/api/projetos", Pessoal(null, "Da Ana"))).Content.ReadFromJsonAsync<ProjetoV1>())!;
+        var rota = $"/api/projetos/{criado.Id}";
+        var gravar = peloId ? rota : "/api/projetos";
+        var acessos = (await (await ana.PostAsJsonAsync(rota + "/acessos", new ConcessaoDeAcessoV1("bia@pessoal.com", "leitor")))
+            .Content.ReadFromJsonAsync<AcessosDoProjetoV1>())!;
+        var biaId = Assert.Single(acessos.Acessos).Usuario.Id;
+        Assert.Equal(HttpStatusCode.Forbidden, (await bia.PutAsJsonAsync(gravar, Pessoal(1, "Da Bia"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync(rota + $"/acessos/{biaId}", new ConcessaoDeAcessoV1(null, "editor"))).StatusCode);
+        var gravada = await bia.PutAsJsonAsync(gravar, Pessoal(1, "Da Bia"));
+        Assert.Equal(HttpStatusCode.OK, gravada.StatusCode);
+        var daBia = (await gravada.Content.ReadFromJsonAsync<ProjetoV1>())!;
+        Assert.Equal((criado.Id, 2, "editor"), (daBia.Id, daBia.Versao, daBia.Papel));
+        Assert.Equal("Da Bia", (await ana.GetFromJsonAsync<ProjetoV1>(rota))!.Definicao);
+        Assert.Equal("dono", (await ana.GetFromJsonAsync<ProjetoV1>(rota))!.Papel);
+
+        // As duas partiram da versão 2: a primeira entra, a segunda é conflito, nos dois sentidos.
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync(rota, Pessoal(2, "Da Ana de novo"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await bia.PutAsJsonAsync(gravar, Pessoal(2, "Da Bia de novo"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bia.PutAsJsonAsync(gravar, Pessoal(3, "Da Bia, relida"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ana.PutAsJsonAsync(rota, Pessoal(3, "Da Ana atrasada"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.DeleteAsync(rota + $"/acessos/{biaId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bia.PutAsJsonAsync(gravar, Pessoal(4, "Sem acesso"))).StatusCode);
+        Assert.Empty((await bia.GetFromJsonAsync<ProjetoV1[]>("/api/projetos"))!);
+        Assert.Equal(("Da Bia, relida", 4), ((await ana.GetFromJsonAsync<ProjetoV1>(rota))!.Definicao, (await ana.GetFromJsonAsync<ProjetoV1>(rota))!.Versao));
+    }
+
+    /// <summary>O projeto próprio de mesmo nome vence sem o id; e, sem a versão, o envio cria o de quem envia, sem tocar o compartilhado.</summary>
+    [Fact]
+    public async Task Projeto_proprio_de_mesmo_nome_nao_se_mistura_com_o_compartilhado()
+    {
+        var admin = await _api.AdminAsync();
+        var empresa = await ApiDeTeste.EmpresaAsync(admin, "Mesmo nome");
+        var (ana, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "ana@nome.com");
+        var (bia, _) = await _api.DevPorAdesaoAsync(empresa.CodigoDeAdesao, "bia@nome.com");
+        var pessoal = Envio() with { Nivel = "usuario" };
+        var daAna = (await (await ana.PutAsJsonAsync("/api/projetos", pessoal)).Content.ReadFromJsonAsync<ProjetoV1>())!;
+        await ana.PostAsJsonAsync($"/api/projetos/{daAna.Id}/acessos", new ConcessaoDeAcessoV1("bia@nome.com", "editor"));
+
+        var criada = await bia.PutAsJsonAsync("/api/projetos", pessoal);
+        Assert.Equal(HttpStatusCode.Created, criada.StatusCode);
+        var daBia = (await criada.Content.ReadFromJsonAsync<ProjetoV1>())!;
+        Assert.NotEqual(daAna.Id, daBia.Id);
+        Assert.Equal(HttpStatusCode.OK, (await bia.PutAsJsonAsync("/api/projetos", pessoal with { Versao = 1, Definicao = "Só da Bia" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bia.PutAsJsonAsync($"/api/projetos/{daAna.Id}", pessoal with { Versao = 1, Definicao = "No da Ana" })).StatusCode);
+        Assert.Equal("No da Ana", (await ana.GetFromJsonAsync<ProjetoV1>($"/api/projetos/{daAna.Id}"))!.Definicao);
+        Assert.Equal("Só da Bia", (await bia.GetFromJsonAsync<ProjetoV1>($"/api/projetos/{daBia.Id}"))!.Definicao);
+    }
+
     [Fact]
     public async Task Transferencia_exige_confirmacao_e_preserva_o_dono_anterior_como_editor()
     {

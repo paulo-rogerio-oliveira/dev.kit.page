@@ -21,6 +21,7 @@ import { recursoDoCicloDosItens } from './cicloDosItens';
 import type { ImpactoDaDecisaoDoItem, PedidoDeDecisaoDoItem, RecursosDosProjetos } from './cicloDosItens';
 import { origemDaVisita } from '../origem';
 import { CABECALHO_DE_DESENHO, CABECALHO_DE_OBRIGACOES, rotaDasObrigacoes, rotaDoDesenho, rotaMatrix } from './matrix';
+import type { EnvioDaRule, EnvioDoProduto, ProdutoDoUsuario, ProjetoComProduto, RuleDoProduto, UsoDoProduto } from './produtos';
 import type { DecisaoPendente, DispensaDaPendencia, ResponderDecisao, RespostaDaDecisao } from './remoto';
 import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, ConversaRemota, CatalogoDaMaquina } from './remoto';
 
@@ -219,6 +220,22 @@ export const api = {
   /** O último catálogo dos atalhos do chat (o handshake); 404 enquanto a máquina não mandou nenhum. */
   catalogoRemoto: (token: string, maquina: string, signal?: AbortSignal) =>
     chamar<CatalogoDaMaquina>(`/api/remoto/maquinas/${encodeURIComponent(maquina)}/catalogo`, { token, signal }),
+  /** (new-sync, item 11) Os produtos do usuário, com as Rules sem o conteúdo; a inativa vem marcada, e não como excluída. */
+  produtos: (token: string, signal?: AbortSignal) => chamar<ProdutoDoUsuario[]>('/api/produtos?inativas=true', { token, signal }),
+  /** Os projetos de todos os produtos, numa leitura só. */
+  usosDosProdutos: (token: string, signal?: AbortSignal) => chamar<UsoDoProduto[]>('/api/produtos/projetos', { token, signal }),
+  /** Um produto com o conteúdo das Rules. As excluídas também vêm, com a marca. */
+  produto: (token: string, id: number, signal?: AbortSignal) => chamar<ProdutoDoUsuario>(`/api/produtos/${id}?inativas=true`, { token, signal }),
+  projetosDoProduto: (token: string, id: number, signal?: AbortSignal) => chamar<ProjetoComProduto[]>(`/api/produtos/${id}/projetos`, { token, signal }),
+  /** Grava o produto: cria sem o `id` e altera com ele, na `versao` lida. */
+  gravarProduto: (token: string, id: number | null, envio: EnvioDoProduto) =>
+    chamar<ProdutoDoUsuario>(id === null ? '/api/produtos' : `/api/produtos/${id}`, { token, metodo: id === null ? 'POST' : 'PUT', corpo: envio }),
+  excluirProduto: (token: string, id: number, versao: number, confirmar: boolean) =>
+    chamar<unknown>(`/api/produtos/${id}?versao=${versao}&confirmar=${confirmar}`, { token, metodo: 'DELETE' }),
+  gravarRule: (token: string, produto: number, rule: number | null, envio: EnvioDaRule) =>
+    chamar<RuleDoProduto>(`/api/produtos/${produto}/rules${rule === null ? '' : `/${rule}`}`, { token, metodo: rule === null ? 'POST' : 'PUT', corpo: envio }),
+  excluirRule: (token: string, produto: number, rule: number, versao: number) =>
+    chamar<unknown>(`/api/produtos/${produto}/rules/${rule}?versao=${versao}`, { token, metodo: 'DELETE' }),
   projetos: (token: string) => chamar<Projeto[]>('/api/projetos', { token, cicloDosItens: true }),
   projeto: (token: string, id: number, signal?: AbortSignal) => chamar<Projeto>(`/api/projetos/${id}`, { token, signal, cicloDosItens: true }),
   resumosDosProjetos: (token: string, signal?: AbortSignal) =>

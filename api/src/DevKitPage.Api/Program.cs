@@ -92,6 +92,8 @@ app.MapearDesign();
 app.MapearArtefatos();
 app.MapearProjetos();
 app.MapearExclusaoDeProjetos();
+app.MapearEstadoDosProjetos();
+app.MapearProdutos();
 app.MapearLicencas();
 app.MapearLicencaDosUsuarios();
 app.MapearEdicaoDeEmpresas();

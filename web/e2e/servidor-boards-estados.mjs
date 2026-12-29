@@ -138,7 +138,7 @@ export const servidor = createServer(async (req, res) => {
       });acao.observe(document.body,{childList:true,subtree:true,attributes:true});
     </script></body>`));
     // (new-direction, item 10) O "+ Novo projeto" do Board aberto pela ação real da tela, com o nome, o repositório e dois
-    // produtos marcados como o dev faria: a recaptura do seletor "Produtos (catálogo da máquina)" contra a proposta v2.
+    // produtos marcados como o dev faria: a recaptura do seletor "Produtos (da máquina e do site)" contra a proposta v2.
     if (arquivo.endsWith('index.html') && estado === 'board-novo-projeto') bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const nomeDaDemo='Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0';
       const marcar=t=>{const c=[...document.querySelectorAll('[role=dialog] label')].find(l=>l.textContent.includes(t))?.querySelector('input');if(c&&!c.checked)c.click();};
