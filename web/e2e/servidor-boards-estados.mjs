@@ -11,7 +11,12 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 // (repo-e-matriz, item 3) Os estados do "+ Criar repositório" do Novo projeto, contra a proposta nd-board-novo-projeto v6: o painel
 // aberto, o repositório incluído com o selo NOVO, a recusa da máquina de volta ao diálogo e o host antigo (sem o recurso).
 const estadosDoRepositorioNovo = ['board-repositorio-novo-painel', 'board-repositorio-novo-incluido', 'board-repositorio-novo-recusado',
-  'board-repositorio-novo-host-antigo'];
+  'board-repositorio-novo-host-antigo', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos', 'board-repositorio-novo-concluido'];
+/** Os estados em que o painel fica aberto na captura (o nome digitado, o erro de validação, o dono digitado). */
+const estadosDoPainelAberto = ['board-repositorio-novo-painel', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos'];
+/** O último pedido concluído da demonstração: o SSE devolve o recibo da máquina a ele (nada é criado em lugar nenhum). */
+let concluidoDaDemo = null;
+const reciboDaDemo = nome => `Projeto '${nome}' criado (integracao-nfs-e-nacional, branch feature/dev/projeto-integracao-nfs-e-nacional), em rascunho: o plano, a aprovação e o disparo seguem no dev.kit. Repositório criado: https://github.com/paulo-rogerio-oliveira/portal-clientes (privado, com o develop como branch padrão). Já está em Projetos do site.`;
 const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto', ...estadosDoRepositorioNovo];
 /**
  * A recusa da máquina ao pedido com o repositório novo (nada é criado em lugar nenhum): a demonstração devolve o comando já no
@@ -116,6 +121,10 @@ export const servidor = createServer(async (req, res) => {
           entregueEm: null, concluidoEm: null, erro: '' };
         if (estado === 'board-repositorio-novo-recusado' && novo?.tipo === 'projeto')
           return json(res, { ...aceito, estado: 'recusado', concluidoEm: agora(), erro: recusaDaDemo(JSON.parse(novo.texto).nome) }, 202);
+        if (estado === 'board-repositorio-novo-concluido' && novo?.tipo === 'projeto') {
+          concluidoDaDemo = { ...aceito, estado: 'concluido', concluidoEm: agora() };
+          return json(res, concluidoDaDemo, 202);
+        }
         return json(res, aceito, 202);
       }
       if (url.pathname === '/api/projetos/recursos') return json(res, { recursos: estadosDoRepositorioNovo.includes(estado)
@@ -133,10 +142,20 @@ export const servidor = createServer(async (req, res) => {
         produtos: estado.startsWith('board') ? [{ nome: 'UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', rules: 3 },
           { nome: 'UAU 2.0 — Financeiro e Contas a Pagar', rules: 1 }, { nome: 'dev.kit', rules: 4 }] : [],
         // (repo-e-matriz, item 3) A máquina que cria repositório anuncia o recurso e os donos do gh; a do host antigo, não.
+        // O sem-donos é a máquina cujo gh não tem login: o recurso vai, os donos não.
         ...(estadosDoRepositorioNovo.includes(estado) && estado !== 'board-repositorio-novo-host-antigo'
-          ? { recursos: ['repositorio-novo-no-projeto-v1'], donos: ['paulo-rogerio-oliveira', 'acme-demonstracao'] } : {}) } });
+          ? { recursos: ['repositorio-novo-no-projeto-v1'],
+            ...(estado === 'board-repositorio-novo-sem-donos' ? {} : { donos: ['paulo-rogerio-oliveira', 'acme-demonstracao'] }) } : {}) } });
       if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], respostas: [], falas: [], ultimoEvento: 0 });
-      if (url.pathname.endsWith('/eventos')) { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); return res.end('event: ping\ndata: \n\n'); }
+      if (url.pathname.endsWith('/eventos')) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        // (repo-e-matriz, item 3) O recibo da máquina ao pedido concluído, como a API o publica; o cursor do site não o repete.
+        if (estado !== 'board-repositorio-novo-concluido' || !concluidoDaDemo) return res.end('event: ping\ndata: \n\n');
+        const em = agora(), pedido = concluidoDaDemo;
+        const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
+          comandoId: pedido.id, tipo: 'concluido', texto: reciboDaDemo(JSON.parse(pedido.texto).nome), geradaEm: em, recebidaEm: em } };
+        return res.end(`id: 1\nevent: resposta\ndata: ${JSON.stringify(resposta)}\n\n`);
+      }
       if (url.pathname.endsWith('/push')) return json(res, { disponivel: false, chavePublica: null });
       return json(res, []);
     }
@@ -188,8 +207,11 @@ export const servidor = createServer(async (req, res) => {
           if(estadoDaDemo==='board-repositorio-novo-host-antigo'){if(document.querySelector('[role=note]'))clearInterval(passo);return;}
           const link=botao('+ Criar repositório');if(link){fase=2;link.click();}return;}
         const painel=document.querySelector('#br-criar-repositorio');
-        if(fase===2&&painel){digitar(painel.querySelector('input[type=text]'),'portal-clientes');fase=3;return;}
-        if(fase===3){if(estadoDaDemo==='board-repositorio-novo-painel'){clearInterval(passo);return;}
+        if(fase===2&&painel){const campos=painel.querySelectorAll('input[type=text]');
+          digitar(campos[0],estadoDaDemo==='board-repositorio-novo-erro'?'portal clientes':'portal-clientes');
+          if(estadoDaDemo==='board-repositorio-novo-sem-donos'&&campos[1])digitar(campos[1],'nova-org-demonstracao');
+          fase=3;return;}
+        if(fase===3){if(${JSON.stringify(estadosDoPainelAberto)}.includes(estadoDaDemo)){clearInterval(passo);return;}
           const incluir=botao('Incluir no projeto');if(incluir&&!incluir.disabled){incluir.click();fase=4;}return;}
         if(fase===4){if(estadoDaDemo==='board-repositorio-novo-incluido'){clearInterval(passo);return;}
           const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){criar.click();fase=5;clearInterval(passo);}}
