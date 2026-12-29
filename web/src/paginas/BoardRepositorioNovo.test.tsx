@@ -37,8 +37,9 @@ type Enviado = { id: string; tipo: string; texto: string };
  * catálogo dado, e a fila em que o desfecho que o teste escolhe chega pelo SSE da conversa, como a API o publica.
  */
 function cenario({ api = [RECURSO], daMaquina = { recursos: [RECURSO], donos: ['paulo-rogerio-oliveira', 'acme'] } as Record<string, unknown>,
-  desfecho = (_: Enviado) => ({ estado: 'concluido', texto: "Projeto 'Portal de clientes' criado (portal-de-clientes). Repositório criado: https://github.com/paulo-rogerio-oliveira/portal-clientes." }) }
-  : { api?: string[] | null; daMaquina?: Record<string, unknown>; desfecho?: (c: Enviado) => { estado: string; texto: string } } = {}) {
+  desfecho = (_: Enviado) => ({ estado: 'concluido', texto: "Projeto 'Portal de clientes' criado (portal-de-clientes). Repositório criado: https://github.com/paulo-rogerio-oliveira/portal-clientes." }),
+  expiraEm = () => new Date(Date.now() + 900_000).toISOString() }
+  : { api?: string[] | null; daMaquina?: Record<string, unknown>; desfecho?: ((c: Enviado) => { estado: string; texto: string }) | null; expiraEm?: () => string } = {}) {
   const enviados: Enviado[] = [];
   const eventos: Array<{ id: number; tipo: string; maquinaId: string; comando: unknown; resposta: unknown; em: string }> = [];
   servidor.use(
@@ -55,9 +56,11 @@ function cenario({ api = [RECURSO], daMaquina = { recursos: [RECURSO], donos: ['
     http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
       const pedido = await request.json() as Enviado;
       const base = { ...pedido, maquinaId: 'notebook', dispositivo: 'navegador', criadoEm: new Date().toISOString(),
-        expiraEm: new Date(Date.now() + 900_000).toISOString(), entregueEm: null, concluidoEm: null, erro: '' };
+        expiraEm: pedido.tipo === 'catalogo' ? new Date(Date.now() + 900_000).toISOString() : expiraEm(), entregueEm: null, concluidoEm: null, erro: '' };
       if (pedido.tipo === 'catalogo') return HttpResponse.json({ ...base, estado: 'na-fila' }, { status: 202 });
       enviados.push(pedido);
+      // Sem desfecho: a máquina ainda não respondeu (o pedido fica na fila).
+      if (!desfecho) return HttpResponse.json({ ...base, estado: 'na-fila' }, { status: 202 });
       const fim = desfecho(pedido);
       const em = new Date().toISOString();
       eventos.push({ id: eventos.length + 1, tipo: 'resposta', maquinaId: 'notebook', comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: 'notebook',
@@ -164,6 +167,40 @@ describe('Board · Criar repositório no Novo projeto (repo-e-matriz, item 3)', 
     expect(enviados[1].id).not.toBe(enviados[0].id);
     expect(JSON.parse(enviados[1].texto).repositoriosNovos).toEqual([{ dono: 'acme', nome: 'portal-clientes-2', publico: true }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 6000 });
+  }, 20_000);
+
+  it('o prazo vencido antes de a máquina receber volta ao diálogo como recusa, sem nada criado, e o pedido pode ir de novo', async () => {
+    const enviados = cenario({ desfecho: null, expiraEm: () => new Date(Date.now() - 1000).toISOString() });
+    const { dialogo, criar } = await abrirNovoProjeto();
+    await incluir('portal-clientes');
+    await userEvent.click(criar);
+
+    expect(await dialogo.findByText(/^Recusado pela máquina: O prazo venceu antes de o dev\.kit receber o pedido: a máquina pode estar desligada\. Nada foi criado\./,
+      {}, { timeout: 6000 })).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('dialog', { name: 'Novo projeto no dev.kit' })).toBeInTheDocument();
+    expect(dialogo.getByRole('checkbox', { name: /^portal-clientes · novo/ })).toBeChecked();
+    expect(criar).toBeEnabled();
+    expect(enviados).toHaveLength(1);
+  }, 20_000);
+
+  it('com o pedido na fila, o Fechar fecha o diálogo sem cancelar nada, e o desfecho fica no painel aguardando a máquina', async () => {
+    const enviados = cenario({ desfecho: null });
+    const { painel, dialogo, criar } = await abrirNovoProjeto();
+    await incluir('portal-clientes');
+    await userEvent.click(criar);
+
+    // A espera: o aviso, o botão desligado e o Cancelar que vira Fechar (o pedido já está na fila e não se desfaz daqui).
+    expect(await dialogo.findByText('A máquina está criando: o diálogo fecha quando ela confirmar, e a recusa volta aqui sem nada criado.')).toBeInTheDocument();
+    expect(dialogo.getByRole('button', { name: 'Criando na máquina…' })).toBeDisabled();
+    expect(dialogo.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
+    await userEvent.click(dialogo.getByRole('button', { name: 'Fechar' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(enviados).toHaveLength(1);   // nenhum pedido de cancelamento nem reenvio
+    const desfecho = await painel.findByRole('status', { name: 'Desfecho da criação' });
+    expect(desfecho).toHaveTextContent(/Novo projeto · .* · aguardando o dev\.kit/);
+    // O + Novo projeto espera a criação anterior terminar.
+    expect(painel.getByRole('button', { name: '+ Novo projeto' })).toBeDisabled();
   }, 20_000);
 
   it('o painel recusa o nome fora da regra do GitHub e o repetido, e o Escape fecha só o painel', async () => {
