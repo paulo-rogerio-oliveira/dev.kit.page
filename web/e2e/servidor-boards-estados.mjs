@@ -14,8 +14,9 @@ const estadosDoRepositorioNovo = ['board-repositorio-novo-painel', 'board-reposi
   'board-repositorio-novo-host-antigo', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos', 'board-repositorio-novo-concluido'];
 /** Os estados em que o painel fica aberto na captura (o nome digitado, o erro de validação, o dono digitado). */
 const estadosDoPainelAberto = ['board-repositorio-novo-painel', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos'];
-/** O último pedido concluído da demonstração: o SSE devolve o recibo da máquina a ele (nada é criado em lugar nenhum). */
+/** O pedido concluído da demonstração (nada é criado em lugar nenhum) e o id fixo que a página usa nele. */
 let concluidoDaDemo = null;
+const idDaDemo = '0b6a1f2e-3c4d-4e5f-8a9b-c0d1e2f3a4b5';
 const reciboDaDemo = nome => `Projeto '${nome}' criado (integracao-nfs-e-nacional, branch feature/dev/projeto-integracao-nfs-e-nacional), em rascunho: o plano, a aprovação e o disparo seguem no dev.kit. Repositório criado: https://github.com/paulo-rogerio-oliveira/portal-clientes (privado, com o develop como branch padrão). Já está em Projetos do site.`;
 const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto', ...estadosDoRepositorioNovo];
 /**
@@ -146,18 +147,15 @@ export const servidor = createServer(async (req, res) => {
         ...(estadosDoRepositorioNovo.includes(estado) && estado !== 'board-repositorio-novo-host-antigo'
           ? { recursos: ['repositorio-novo-no-projeto-v1'],
             ...(estado === 'board-repositorio-novo-sem-donos' ? {} : { donos: ['paulo-rogerio-oliveira', 'acme-demonstracao'] }) } : {}) } });
-      if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], respostas: [], falas: [], ultimoEvento: 0 });
+      // (repo-e-matriz, item 3) No concluído, a conversa já traz o recibo da máquina ao pedido de id fixo da demonstração: o comando
+      // concluído que o POST devolve o encontra na hora, sem depender do intervalo do SSE na captura.
+      if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], falas: [], ultimoEvento: 0,
+        respostas: estado === 'board-repositorio-novo-concluido' ? [{ id: `r-${idDaDemo}`, maquinaId: maquina.maquinaId, comandoId: idDaDemo, tipo: 'concluido',
+          texto: reciboDaDemo('Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0'), geradaEm: agora(), recebidaEm: agora() }] : [] });
       if (url.pathname.endsWith('/eventos')) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         // (repo-e-matriz, item 3) O recibo da máquina ao pedido concluído, como a API o publica; o cursor do site não o repete.
-        if (estado !== 'board-repositorio-novo-concluido') return res.end('event: ping\ndata: \n\n');
-        // A leitura espera o pedido até 2,5 s (o recibo chega logo depois do Criar, sem depender do intervalo de 3 s do site).
-        for (let i = 0; i < 25 && !concluidoDaDemo; i++) await new Promise(r => setTimeout(r, 100));
-        if (!concluidoDaDemo) return res.end('event: ping\ndata: \n\n');
-        const em = agora(), pedido = concluidoDaDemo;
-        const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
-          comandoId: pedido.id, tipo: 'concluido', texto: reciboDaDemo(JSON.parse(pedido.texto).nome), geradaEm: em, recebidaEm: em } };
-        return res.end(`id: 1\nevent: resposta\ndata: ${JSON.stringify(resposta)}\n\n`);
+        return res.end('event: ping\ndata: \n\n');
       }
       if (url.pathname.endsWith('/push')) return json(res, { disponivel: false, chavePublica: null });
       return json(res, []);
@@ -196,6 +194,8 @@ export const servidor = createServer(async (req, res) => {
     // (o selo NOVO na lista); incluído e enviado, com a recusa da máquina de volta ao diálogo; e o host antigo, sem o link.
     if (arquivo.endsWith('index.html') && estadosDoRepositorioNovo.includes(estado)) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const estadoDaDemo=${JSON.stringify(estado)};
+      if(estadoDaDemo==='board-repositorio-novo-concluido'){const original=crypto.randomUUID.bind(crypto);let usado=false;
+        crypto.randomUUID=()=>{if(!usado&&document.querySelector('#br-novo-projeto')){usado=true;return ${JSON.stringify(idDaDemo)};}return original();};}
       const nomeDaDemo='Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0';
       const digitar=(campo,valor)=>{if(campo.value!==valor){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,valor);campo.dispatchEvent(new Event('input',{bubbles:true}));}};
       const marcar=t=>{const c=[...document.querySelectorAll('[role=dialog] label')].find(l=>l.textContent.includes(t))?.querySelector('input');if(c&&!c.checked)c.click();};
