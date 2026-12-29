@@ -194,8 +194,9 @@ export const servidor = createServer(async (req, res) => {
     // (o selo NOVO na lista); incluído e enviado, com a recusa da máquina de volta ao diálogo; e o host antigo, sem o link.
     if (arquivo.endsWith('index.html') && estadosDoRepositorioNovo.includes(estado)) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
       const estadoDaDemo=${JSON.stringify(estado)};
-      if(estadoDaDemo==='board-repositorio-novo-concluido'){const original=crypto.randomUUID.bind(crypto);let usado=false;
-        crypto.randomUUID=()=>{if(!usado&&document.querySelector('#br-novo-projeto')){usado=true;return ${JSON.stringify(idDaDemo)};}return original();};}
+      let idArmado=false;
+      if(estadoDaDemo==='board-repositorio-novo-concluido'){const original=crypto.randomUUID.bind(crypto);
+        crypto.randomUUID=()=>{if(idArmado){idArmado=false;return ${JSON.stringify(idDaDemo)};}return original();};}
       const nomeDaDemo='Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0';
       const digitar=(campo,valor)=>{if(campo.value!==valor){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,valor);campo.dispatchEvent(new Event('input',{bubbles:true}));}};
       const marcar=t=>{const c=[...document.querySelectorAll('[role=dialog] label')].find(l=>l.textContent.includes(t))?.querySelector('input');if(c&&!c.checked)c.click();};
@@ -217,7 +218,7 @@ export const servidor = createServer(async (req, res) => {
         if(fase===3){if(${JSON.stringify(estadosDoPainelAberto)}.includes(estadoDaDemo)){clearInterval(passo);return;}
           const incluir=botao('Incluir no projeto');if(incluir&&!incluir.disabled){incluir.click();fase=4;}return;}
         if(fase===4){if(estadoDaDemo==='board-repositorio-novo-incluido'){clearInterval(passo);return;}
-          const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){criar.click();fase=5;if(estadoDaDemo!=='board-repositorio-novo-concluido')clearInterval(passo);}return;}
+          const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){idArmado=estadoDaDemo==='board-repositorio-novo-concluido';criar.click();fase=5;if(estadoDaDemo!=='board-repositorio-novo-concluido')clearInterval(passo);}return;}
         // O concluído: o diálogo fechou; o desfecho com o recibo fica no painel, abaixo dos projetos, e a demonstração rola até ele.
         const desfecho=document.querySelector('[aria-label="Desfecho da criação"]');
         if(fase===5&&desfecho&&desfecho.textContent.includes('Repositório criado')){desfecho.scrollIntoView({block:'center'});clearInterval(passo);}
