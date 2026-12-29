@@ -11,7 +11,9 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 // (repo-e-matriz, item 3) Os estados do "+ Criar repositório" do Novo projeto, contra a proposta nd-board-novo-projeto v6: o painel
 // aberto, o repositório incluído com o selo NOVO, a recusa da máquina de volta ao diálogo e o host antigo (sem o recurso).
 const estadosDoRepositorioNovo = ['board-repositorio-novo-painel', 'board-repositorio-novo-incluido', 'board-repositorio-novo-recusado',
-  'board-repositorio-novo-host-antigo', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos', 'board-repositorio-novo-concluido'];
+  'board-repositorio-novo-host-antigo', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos', 'board-repositorio-novo-concluido',
+  // O aguardando: o pedido entra na fila e a máquina ainda não respondeu (o POST devolve na-fila, sem desfecho).
+  'board-repositorio-novo-aguardando'];
 /** Os estados em que o painel fica aberto na captura (o nome digitado, o erro de validação, o dono digitado). */
 const estadosDoPainelAberto = ['board-repositorio-novo-painel', 'board-repositorio-novo-erro', 'board-repositorio-novo-sem-donos'];
 /** O pedido concluído da demonstração (nada é criado em lugar nenhum) e o id fixo que a página usa nele. */
