@@ -100,7 +100,7 @@ describe('Projetos sincronizados', () => {
     await userEvent.keyboard('{Enter}');
     const detalhe = within(screen.getByRole('article', { name: 'Detalhe do projeto' }));
     await waitFor(() => expect(detalhe.getByRole('heading', { name: 'Portal' })).toHaveFocus());
-    await userEvent.click(screen.getByRole('button', { name: /Outro/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Outro/ }));
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' })).getByRole('heading', { name: 'Outro' })).toHaveFocus());
     const aba = screen.getByRole('button', { name: 'Propostas visuais' });
     await userEvent.click(aba);
@@ -136,8 +136,13 @@ describe('Projetos sincronizados', () => {
     renderizar('/projetos?slug=portal&visao=ondas', tokenDoDev());
     const detalhe = within(await screen.findByRole('article', { name: 'Detalhe do projeto' }));
     expect(detalhe.getByText('Integrado')).toBeInTheDocument();
-    expect(detalhe.getByText('Depende de: 1')).toBeInTheDocument();
     expect(detalhe.queryByRole('button', { name: 'Editar item 1' })).not.toBeInTheDocument();
+    // (repo-e-matriz · item 9) O leitor abre o card só para leitura: a dependência e o detalhamento ficam no modal.
+    await userEvent.click(detalhe.getByRole('button', { name: '2 · Cliente' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 2' }));
+    expect(modal.getByText('Depende de', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    expect(modal.queryByRole('button', { name: 'Salvar item' })).not.toBeInTheDocument();
+    await userEvent.click(modal.getByRole('button', { name: 'Fechar' }));
     await userEvent.click(screen.getByRole('button', { name: /^Plano$/ }));
     const acesso = within(await screen.findByRole('region', { name: 'Acesso' }));
     expect(await acesso.findByText(/Seu papel:/)).toHaveTextContent('Leitor');
@@ -146,7 +151,7 @@ describe('Projetos sincronizados', () => {
     expect(await screen.findByText('repo-fixado/plano/v6')).toBeInTheDocument();
     expect(screen.getByText(`SHA-256: ${referencia.hash}`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Ondas$/ }));
-    expect(await screen.findByText('Depende de: 1')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '2 · Cliente' })).toBeInTheDocument();
     expect(envios).toBe(0);
   });
 
@@ -182,14 +187,20 @@ describe('Projetos sincronizados', () => {
     servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, { ...projeto, id: 8, nome: 'Outro' }])));
     renderizar('/projetos?nivel=usuario&situacao=aprovado', tokenDoDev());
     const detalhe = await screen.findByRole('article', { name: 'Detalhe do projeto' });
-    expect(screen.getByText('feature/dev/projeto-portal')).toBeInTheDocument();
+    // (repo-e-matriz · item 9) O branch do projeto saiu de baixo do título e fica no cartão Repositórios e execução do Plano.
+    expect(within(detalhe).getByText('feature/dev/projeto-portal')).toBeInTheDocument();
+    expect(document.querySelector('.cabecalho-da-pagina .subtitulo')).toBeNull();
     expect(within(detalhe).getByText('Onda 2 de 2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ondas' }));
-    expect(within(detalhe).getByText('feature/dev/projeto-portal-item-2')).toBeInTheDocument();
     expect(within(detalhe).getByText('Integrado')).toBeInTheDocument();
-    expect(within(detalhe).getByText('Depende de: 1')).toBeInTheDocument();
+    // O branch e a dependência do item moram no modal que o card abre.
+    await userEvent.click(within(detalhe).getByRole('button', { name: '2 · Cliente' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 2' }));
+    expect(modal.getByText('Sessão e execução', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Branch: feature/dev/projeto-portal-item-2.');
+    expect(modal.getByText('Depende de', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    await userEvent.click(modal.getByRole('button', { name: 'Fechar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Plano' }));
-    await userEvent.click(screen.getByRole('button', { name: /Outro/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Outro/ }));
     expect(await within(await screen.findByRole('article', { name: 'Detalhe do projeto' })).findByRole('heading', { name: 'Outro' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nível de compartilhamento')).toHaveValue('usuario');
     expect(screen.getByLabelText('Situação do projeto')).toHaveValue('aprovado');
@@ -200,7 +211,7 @@ describe('Projetos sincronizados', () => {
     renderizar('/projetos?slug=outro', tokenDoDev());
     const detalhe = await screen.findByRole('article', { name: 'Detalhe do projeto' });
     expect(within(detalhe).getByRole('heading', { name: 'Outro' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Outro/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Outro/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('o slug que o site ainda não tem cai no primeiro projeto com o aviso de sincronizar', async () => {
