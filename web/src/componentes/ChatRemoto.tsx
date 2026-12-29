@@ -176,8 +176,10 @@ export function ChatRemoto({ maquina, conectada, agora, conversaRemota, catalogo
     }
   }
   return <section className="br-chat" aria-label="Orquestrador">
-    {/* Proposta chat-remoto v016: o aviso é um selo do cabeçalho, e o Ligar/Reiniciar mora aqui (o topo fica com o estado da máquina). */}
-    <header className="br-chathead"><span className="br-logo">O</span><div><b>Orquestrador</b><small>Mesma conversa do Board do dev.kit</small></div>
+    {/* Proposta chat-remoto v016: o aviso é um selo do cabeçalho, e o Ligar/Reiniciar mora aqui (o topo fica com o estado da máquina).
+        (repo-e-matriz · item 9, pedido do dev de 27/12 19:22) Sem a identidade do chat (o avatar, "Orquestrador" e "Mesma conversa
+        do Board do dev.kit"): a faixa fica só com o selo, o catálogo e o Reiniciar, à direita; a região continua "Orquestrador". */}
+    <header className="br-chathead br-chathead-enxuto">
       <span className="br-spacer" />
       <span className="br-selo" title="Conversa e consulta com login. Texto do chat nunca aprova: as decisões são auditadas no painel.">
         <span className="br-desktop-state">Texto do chat não aprova</span><span className="br-mobile-state">Chat não aprova · decisões auditadas</span>

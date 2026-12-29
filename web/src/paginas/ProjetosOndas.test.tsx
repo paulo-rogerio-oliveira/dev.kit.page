@@ -26,6 +26,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+/** (repo-e-matriz · item 9) As ações do projeto que não ficam à vista moram no menu ··· do topo. */
+async function acaoDoMenu(rotulo: string, projeto = 'fixes') {
+  await userEvent.click(await screen.findByRole('button', { name: `Mais ações do projeto ${projeto}` }));
+  return within(screen.getByRole('menu', { name: `Mais ações do projeto ${projeto}` })).getByRole('menuitem', { name: rotulo });
+}
+
 it.each([1, 2])('entrada sem slug ou id oferece abertura do selecionado com %i projeto(s)', async quantidade => {
   servidor.use(http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json(
     [resumo(p), resumo({ ...p, id: 6, slug: 'outro', nome: 'Outro' })].slice(0, quantidade))));
@@ -37,7 +43,7 @@ it.each([1, 2])('entrada sem slug ou id oferece abertura do selecionado com %i p
     .getByRole('heading', { name: 'fixes' })).toHaveFocus());
 });
 
-it('destaque acompanha a primeira onda não integrada e conserva a onda real quando filtrada', async () => {
+it('destaque acompanha a primeira onda não integrada; a aba é só as ondas e os cards, sem busca, filtros nem resumo da onda', async () => {
   servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...p, itens: [
     { ...p.itens[0], situacao: 'integrado' },
     { ...p.itens[0], numero: 2, titulo: 'Serviço', onda: 2 },
@@ -46,8 +52,13 @@ it('destaque acompanha a primeira onda não integrada e conserva a onda real qua
   renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
   expect(await screen.findByRole('region', { name: 'Onda 2' })).toHaveAttribute('aria-current', 'step');
   expect(screen.getByRole('region', { name: 'Onda 1' })).not.toHaveAttribute('aria-current');
-  await userEvent.type(screen.getByLabelText('Buscar item'), 'Entrega');
   expect(screen.getByRole('region', { name: 'Onda 3' })).not.toHaveAttribute('aria-current');
+  // (repo-e-matriz · item 9, proposta projeto-ondas v4) Sem a busca, os filtros, o + Item da barra e o "N de M" da onda.
+  expect(screen.queryByLabelText('Buscar item')).not.toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: 'Filtrar itens' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '+ Item' })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Onda 1' })).toHaveTextContent(/^Onda 1$/);
+  expect(screen.queryByText('itens integrados')).not.toBeInTheDocument();
 });
 
 it('consulta resumos e somente o detalhe ativo; monta painéis ao abrir e reutiliza cache por versão', async () => {
@@ -65,9 +76,9 @@ it('consulta resumos e somente o detalhe ativo; monta painéis ao abrir e reutil
   expect(await screen.findByRole('heading', { name: '1 · Cliente' })).toBeInTheDocument();
   expect(detalhe).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole('button', { name: 'Plano' }));
-  await userEvent.click(screen.getByRole('button', { name: /Outro/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Outro/ }));
   await waitFor(() => expect(detalhe).toHaveBeenCalledTimes(2));
-  await userEvent.click(screen.getByRole('button', { name: /fixes/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^fixes/ }));
   await screen.findByText('Definição');
   expect(detalhe).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('link', { name: 'Abrir projeto fixes' })).toHaveAttribute('href', '/projetos?nivel=usuario&extra=1&visao=plano&projeto=5');
@@ -180,10 +191,9 @@ it('falha de envio preserva ID do pedido para tentar de novo sem duplicar', asyn
       return HttpResponse.json({ detail: 'Fila indisponível' }, { status: 503 }); }),
   );
   renderizar('/projetos?slug=fixes', tokenDoDev());
-  const enviar = await screen.findByRole('button', { name: 'Gerar pacote' });
-  await userEvent.click(enviar);
+  await userEvent.click(await acaoDoMenu('Gerar pacote'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Fila indisponível');
-  await userEvent.click(enviar);
+  await userEvent.click(await acaoDoMenu('Gerar pacote'));
   await waitFor(() => expect(ids).toHaveLength(2));
   expect(ids[0]).toBe(ids[1]);
   expect(screen.queryByRole('button', { name: 'Enviar pedido' })).not.toBeInTheDocument();
@@ -192,10 +202,11 @@ it('falha de envio preserva ID do pedido para tentar de novo sem duplicar', asyn
 it('leitor não recebe editor nem a ação de disparo (boards-estados: o leitor não vê ação)', async () => {
   servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...p, papel: 'leitor' })));
   renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
-  expect(await screen.findByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
+  expect(await acaoDoMenu('Gerar pacote')).toBeDisabled();
+  expect(screen.getByRole('menuitem', { name: '+ Novo item' })).toBeDisabled();
+  expect(screen.getByRole('menuitem', { name: 'Editar projeto' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Disparar projeto' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Editar item 1' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '+ Item' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Há itens sem agente\/modelo selecionado/)).not.toBeInTheDocument();
 });
 
@@ -204,4 +215,131 @@ it('editor com item sem modelo mantém disparo bloqueado com o motivo', async ()
   renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
   expect(await screen.findByText(/Há itens sem agente\/modelo selecionado/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Disparar projeto' })).toBeDisabled();
+});
+
+describe('telas enxutas da aba Ondas (repo-e-matriz · item 9, proposta projeto-ondas v4)', () => {
+  const comItens: Projeto = { ...p, itens: [
+    { ...p.itens[0], design: { alteraTela: true, revisao: 6, propostas: [{ projeto: 'git-kit', tela: 'projeto-ondas', versao: 4, hash: 'ab'.repeat(32) }] } },
+    { ...p.itens[0], numero: 2, titulo: 'Serviço', onda: 2, situacao: 'rodando', dependencias: [1], branch: 'feature/item-2',
+      repositorios: ['https://github.com/org/api.git'], componentes: ['api', 'devcli'] },
+  ] };
+  const valor = (regiao: ReturnType<typeof within>, rotulo: string) => regiao.getByText(rotulo, { selector: 'dt' }).nextElementSibling;
+  beforeEach(() => { servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json(comItens))); });
+
+  it('o card tem estado, ···, título, ✎ Editar e ↗ Acompanhar, sem descrição, componentes nem painel de detalhe', async () => {
+    renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+    const onda = within(await screen.findByRole('region', { name: 'Onda 1' }));
+    expect(onda.getByText('Planejado')).toHaveClass('projeto-situacao');
+    expect(onda.getByRole('button', { name: 'Mais ações do item 1' })).toHaveAttribute('aria-haspopup', 'menu');
+    expect(onda.getByRole('heading', { name: '1 · Cliente' })).toBeInTheDocument();
+    expect(onda.getByRole('button', { name: 'Editar item 1' })).toBeEnabled();
+    expect(onda.getByRole('link', { name: 'Acompanhar item 1' })).toHaveAttribute('href', '/remote-control?aba=board&acompanhar=fixes');
+    // Os textos acessórios saíram do card: a descrição, os componentes, o fluxo e o modelo ficam no modal.
+    expect(onda.queryByText('Original')).not.toBeInTheDocument();
+    expect(onda.queryByText(/web/)).not.toBeInTheDocument();
+    expect(onda.queryByText(/Depende de/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Detalhe do item/ })).not.toBeInTheDocument();
+    // O item que já saiu do planejado não se edita: o Editar fica desligado, e o card abre o detalhamento.
+    expect(screen.getByRole('button', { name: 'Editar item 2' })).toBeDisabled();
+  });
+
+  it('o clique no card abre o MESMO modal do Editar, com os campos e o detalhamento; fechar devolve o foco', async () => {
+    renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+    const titulo = await screen.findByRole('button', { name: '1 · Cliente' });
+    await userEvent.click(titulo.closest('.projeto-item')!.querySelector('.projeto-item-topo')!);
+    const modal = within(screen.getByRole('dialog', { name: 'Editar item 1' }));
+    expect(modal.getByLabelText('Título')).toHaveValue('Cliente');
+    const detalhe = within(modal.getByRole('region', { name: 'Detalhe do item 1' }));
+    expect(valor(detalhe, 'Situação')).toHaveTextContent('planejado · onda 1');
+    expect(valor(detalhe, 'Sessão e execução')).toHaveTextContent('Sem branch registrado. Sem sessão em execução.');
+    expect(valor(detalhe, 'Componentes')).toHaveTextContent('web');
+    expect(valor(detalhe, 'Repositórios')).toHaveTextContent('org/app');
+    expect(valor(detalhe, 'Dependentes')).toHaveTextContent('2');
+    expect(valor(detalhe, 'Proposta fixada')).toHaveTextContent('git-kit/projeto-ondas/v4');
+    expect(valor(detalhe, 'Histórico')).toHaveTextContent('Nenhuma decisão registrada para este item; situação atual: planejado.');
+    await userEvent.click(modal.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Pelo teclado: o título do card é o botão que abre o modal; o Esc (cancel) fecha e devolve o foco a ele.
+    titulo.focus();
+    await userEvent.keyboard('{Enter}');
+    const dialogo = screen.getByRole('dialog', { name: 'Editar item 1' });
+    fireEvent(dialogo, new Event('cancel', { bubbles: false, cancelable: true }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(titulo).toHaveFocus();
+  });
+
+  it('o item que saiu do planejado abre o modal só leitura, sem Salvar, com a sessão e o branch da execução', async () => {
+    const gravar = vi.spyOn(api, 'editarItemDoProjeto');
+    renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+    await userEvent.click(await screen.findByRole('button', { name: '2 · Serviço' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 2' }));
+    expect(modal.queryByLabelText('Título')).not.toBeInTheDocument();
+    expect(modal.queryByRole('button', { name: 'Salvar item' })).not.toBeInTheDocument();
+    expect(modal.getByRole('button', { name: 'Fechar' })).toHaveFocus();
+    expect(valor(modal, 'Título')).toHaveTextContent('Serviço');
+    expect(valor(modal, 'Depende de')).toHaveTextContent('1');
+    const detalhe = within(modal.getByRole('region', { name: 'Detalhe do item 2' }));
+    expect(valor(detalhe, 'Sessão e execução')).toHaveTextContent('Branch: feature/item-2.');
+    expect(valor(detalhe, 'Repositórios')).toHaveTextContent('org/api');
+    expect(valor(detalhe, 'Componentes')).toHaveTextContent('api, devcli');
+    await userEvent.click(modal.getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('o leitor abre o card só para leitura e não vê o Editar', async () => {
+    servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json({ ...comItens, papel: 'leitor' })));
+    renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+    await userEvent.click(await screen.findByRole('button', { name: '1 · Cliente' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 1' }));
+    expect(modal.queryByRole('button', { name: 'Salvar item' })).not.toBeInTheDocument();
+    expect(valor(within(modal.getByRole('region', { name: 'Detalhe do item 1' })), 'Seu papel')).toHaveTextContent('Leitor');
+    expect(screen.queryByRole('button', { name: 'Editar item 1' })).not.toBeInTheDocument();
+  });
+
+  it('+ Novo item do ··· do projeto abre o modal do novo item na aba Ondas, sem gravar sozinho', async () => {
+    const gravar = vi.spyOn(api, 'editarItemDoProjeto');
+    renderizar('/projetos?slug=fixes', tokenDoDev());
+    await userEvent.click(await acaoDoMenu('+ Novo item'));
+    expect(await screen.findByRole('dialog', { name: 'Novo item' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ondas' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('region', { name: /Detalhe do item/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('as ações do projeto: só o Disparar à vista e o resto no ···, que o teclado abre, percorre e fecha', async () => {
+    // O plano só com o item planejado: aprovado e ainda não disparado, o Disparar projeto fica à vista.
+    servidor.use(http.get(`${API}/api/projetos/5`, () => HttpResponse.json(p)));
+    renderizar('/projetos?slug=fixes&visao=ondas', tokenDoDev());
+    const mais = await screen.findByRole('button', { name: 'Mais ações do projeto fixes' });
+    expect(screen.getByRole('button', { name: 'Disparar projeto' })).toBeInTheDocument();
+    for (const fora of ['Gerar pacote', 'Editar projeto', 'Acompanhar', '+ Novo item'])
+      expect(screen.queryByRole('button', { name: fora })).not.toBeInTheDocument();
+    mais.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    const menu = within(screen.getByRole('menu', { name: 'Mais ações do projeto fixes' }));
+    expect(menu.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Acompanhar', 'Gerar pacote', 'Editar projeto', '+ Novo item']);
+    expect(menu.getByRole('menuitem', { name: 'Acompanhar' })).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(menu.getByRole('menuitem', { name: '+ Novo item' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(menu.getByRole('menuitem', { name: 'Acompanhar' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(menu.getByRole('menuitem', { name: '+ Novo item' })).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(menu.getByRole('menuitem', { name: 'Acompanhar' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(mais).toHaveFocus();
+    // Editar projeto pelo teclado: Enter no ··· abre, as setas chegam, e o Enter escolhe — a aba Ondas, sem gravar.
+    await userEvent.click(screen.getByRole('button', { name: 'Plano' }));
+    mais.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ondas' })).toHaveAttribute('aria-pressed', 'true');
+    expect(mais).toHaveFocus();
+  });
 });

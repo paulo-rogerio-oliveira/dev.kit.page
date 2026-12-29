@@ -2,8 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { ItemDoProjeto, Projeto, ResumoDoProjeto } from '../api/projetos';
+import { api, ErroDaApi } from '../api/cliente';
 import { renderizar } from '../testes/renderizar';
 import { API, servidor, tokenDoDev } from '../testes/servidor';
+
+afterEach(() => vi.restoreAllMocks());
 
 /** (boards-estados, item 5) Aprovar e Disparar separados, a situação do disparo e o espelho só leitura no site. */
 const item = (numero: number, onda: number, extra: Partial<ItemDoProjeto> = {}): ItemDoProjeto => ({
@@ -59,6 +62,18 @@ function servir(p: Projeto, pendencia: string | null = null, outros: ResumoDoPro
 }
 
 const detalhe = async () => within(await screen.findByRole('article', { name: 'Detalhe do projeto' }));
+/** (repo-e-matriz · item 9) O work item do item saiu do card e mora no detalhamento do modal, que o clique no card abre. */
+async function workItemNoModal(numero: number) {
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${numero} · `) }));
+  const dialogo = screen.getByRole('dialog');
+  const valor = within(dialogo).getByText('Work item', { selector: 'dt' }).nextElementSibling!.textContent;
+  await userEvent.click(within(dialogo).getByRole('button', { name: /^(Cancelar|Fechar)$/ }));
+  return valor;
+}
+async function maisAcoes() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Mais ações do projeto Projetos em qualquer nível do Boards' }));
+  return within(screen.getByRole('menu'));
+}
 
 it('aguardando aprovação: Aprovar plano manda o pedido tipado aprovar, sem disparar e sem afirmar a aprovação', async () => {
   const { prontidao, comandos } = servir(aguardando);
@@ -66,8 +81,12 @@ it('aguardando aprovação: Aprovar plano manda o pedido tipado aprovar, sem dis
   const aprovar = await screen.findByRole('button', { name: 'Aprovar plano' });
   await waitFor(() => expect(aprovar).toBeEnabled());
   expect(prontidao).toEqual(['aprovar']);
-  expect(screen.queryByRole('button', { name: /^Disparar\b/ })).not.toBeInTheDocument();
-  expect(screen.getByText('Aguardando aprovação', { selector: '.projeto-chip' })).toBeInTheDocument();
+  // (repo-e-matriz · item 9, proposta projeto-ondas v4) Aprovar e Disparar à vista: o Disparar desligado até a aprovação.
+  expect(screen.getByRole('button', { name: 'Disparar projeto' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Disparar projeto' })).toHaveAttribute('title', 'Disponível depois da aprovação do plano.');
+  // Sem a linha da situação e do branch embaixo do título.
+  expect(document.querySelector('.cabecalho-da-pagina .subtitulo')).toBeNull();
+  expect(screen.queryByText('feature/dev/projeto-boards-estados')).not.toBeInTheDocument();
   await userEvent.click(aprovar);
   expect(aprovar).toHaveAttribute('aria-expanded', 'true');
   const pedido = within(screen.getByRole('group', { name: 'Aprovar plano · Projetos em qualquer nível do Boards' }));
@@ -78,8 +97,9 @@ it('aguardando aprovação: Aprovar plano manda o pedido tipado aprovar, sem dis
   expect(await screen.findByText(/Pedido .*: na-fila\./)).toHaveTextContent('A execução é confirmada pelo host.');
   expect(comandos).toEqual([expect.objectContaining({ tipo: 'projeto', maquinaId: 'desktop-paulo' })]);
   expect(JSON.parse(comandos[0].texto)).toEqual({ acao: 'aprovar', projeto: 'boards-estados' });
-  // Enfileirar não aprova: a situação segue a do contrato até o host sincronizar.
-  expect(screen.getByText('Aguardando aprovação', { selector: '.projeto-chip' })).toBeInTheDocument();
+  // Enfileirar não aprova: o Aprovar segue oferecido e o Disparar desligado até o host sincronizar a aprovação.
+  expect(screen.getByRole('button', { name: 'Aprovar plano' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Disparar projeto' })).toBeDisabled();
 });
 
 it('aprovado sem marca: situação aguardando disparo, aviso do que a aprovação criou e Disparar projeto com a ação disparar', async () => {
@@ -89,7 +109,6 @@ it('aprovado sem marca: situação aguardando disparo, aviso do que a aprovaçã
   await waitFor(() => expect(disparar).toBeEnabled());
   expect(prontidao).toEqual(['disparar']);
   expect(screen.queryByRole('button', { name: 'Aprovar plano' })).not.toBeInTheDocument();
-  expect(screen.getByText('Aprovado · aguardando disparo', { selector: '.projeto-chip' })).toBeInTheDocument();
   const d = await detalhe();
   expect(d.getByText(/Plano aprovado · 7 work items criados/)).toHaveTextContent('Plano aprovado · 7 work items criados no board como New.');
   expect(d.getByText(/Disparar abre a onda 1/)).toHaveTextContent('com autonomia, o Orquestrador segue as próximas');
@@ -100,39 +119,54 @@ it('aprovado sem marca: situação aguardando disparo, aviso do que a aprovaçã
   expect(JSON.parse(comandos[0].texto)).toEqual({ acao: 'disparar', projeto: 'boards-estados' });
 });
 
-it('o resumo mostra o espelho só leitura: o pai, os tipos dos itens e os estados configurados, com o padrão indicado', async () => {
+it.each(['plano', 'ondas', 'impactos', 'propostas', 'entregas', 'historico'])(
+  '(repo-e-matriz · item 9) a aba %s não tem a linha de resumo do projeto nem a linha da situação e do branch', async visao => {
+    servir(aprovado);
+    // O conteúdo das abas fica fora do teste: a matriz e as propostas respondem vazio ou indisponível.
+    vi.spyOn(api, 'matrizes').mockRejectedValue(new ErroDaApi(404, 'Rota inexistente'));
+    vi.spyOn(api, 'propostasDeDesign').mockResolvedValue([]);
+    vi.spyOn(api, 'projetosDeDesign').mockResolvedValue([]);
+    renderizar(`/projetos?slug=boards-estados&visao=${visao}`, tokenDoDev());
+    const d = await detalhe();
+    expect(screen.getByRole('button', { name: ({ plano: 'Plano', ondas: 'Ondas', impactos: 'Impactos', propostas: 'Propostas visuais',
+      entregas: 'Entregas', historico: 'Histórico' } as Record<string, string>)[visao] })).toHaveAttribute('aria-pressed', 'true');
+    // A linha de resumo (itens encerrados, ondas, modelo, board e estados) saiu de todas as abas.
+    for (const texto of ['itens integrados', /\d+ ondas/, /em paralelo/, 'Feature #812', /Azure Boards$/, /Estados no board/, 'modelos'])
+      expect(d.queryByText(texto)).not.toBeInTheDocument();
+    expect(document.querySelector('.projeto-metricas')).toBeNull();
+    // Nem a situação e o branch embaixo do título.
+    expect(document.querySelector('.cabecalho-da-pagina .subtitulo')).toBeNull();
+    // A situação de cada projeto continua só na lista lateral da aba Plano, não no cabeçalho nem no detalhe.
+    const cabecalho = within(document.querySelector('.cabecalho-da-pagina') as HTMLElement);
+    expect(cabecalho.queryByText('Aprovado · aguardando disparo')).not.toBeInTheDocument();
+    expect(d.queryByText('Aprovado · aguardando disparo', { ignore: '.projetos-lista *' })).not.toBeInTheDocument();
+    expect(cabecalho.queryByText('feature/dev/projeto-boards-estados')).not.toBeInTheDocument();
+    expect(cabecalho.getByRole('heading', { level: 1 })).toHaveTextContent('Projetos em qualquer nível do Boards');
+    // O aviso do aprovado continua: ele some quando não há o que avisar.
+    expect(d.getByText(/Plano aprovado · 7 work items criados/)).toBeInTheDocument();
+  });
+
+it('o work item do item, só leitura, fica no detalhamento do modal: o tipo, o id e o estado configurado para a fase', async () => {
   servir(aprovado);
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   const d = await detalhe();
-  const metricas = d.getByText('itens integrados').closest('.projeto-metricas') as HTMLElement;
-  expect(within(metricas).getByText('Feature #812')).toBeInTheDocument();
-  expect(within(metricas).getByText('escolha do projeto · itens User Story e Bug')).toBeInTheDocument();
-  expect(within(metricas).getByText('modelos')).toBeInTheDocument();
-  const estados = metricas.querySelector('.projeto-estados-no-board') as HTMLElement;
-  expect(estados).toHaveTextContent('Itens New → Active → Resolved (configurado)');
-  expect(estados).toHaveTextContent('Pai New → Active → Resolved (padrão)');
-  expect(within(estados).getByText('Resolved', { selector: 'strong' })).toBeInTheDocument();
-  // Só leitura: nenhum controle de edição do espelho no site.
-  expect(within(metricas).queryByRole('combobox')).not.toBeInTheDocument();
-  expect(within(metricas).queryByRole('textbox')).not.toBeInTheDocument();
-  expect(within(metricas).queryByRole('button')).not.toBeInTheDocument();
-  // O card do item: o tipo, o id e o estado configurado para a fase, ao lado das dependências.
-  expect(d.getByText('User Story #813 · New')).toBeInTheDocument();
-  expect(d.getByText('Depende de: 1, 2')).toBeInTheDocument();
-  expect(d.getByText('Bug #816 · New')).toBeInTheDocument();
+  expect(d.queryByText('User Story #813 · New')).not.toBeInTheDocument();
+  expect(await workItemNoModal(1)).toBe('User Story #813 · New');
+  expect(await workItemNoModal(4)).toBe('Bug #816 · New');
 });
 
 it('em execução (marca do host) com autonomia: nenhuma ação de aprovar nem disparar, sem conferência nem aviso', async () => {
   const { prontidao } = servir({ ...aprovado, disparadoEm: '2026-11-27T13:00:00Z',
     itens: aprovado.itens.map(i => i.onda === 1 ? { ...i, situacao: 'rodando' } : i) });
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
-  expect(await screen.findByText('Em execução', { selector: '.projeto-chip' })).toBeInTheDocument();
-  expect(await screen.findByRole('button', { name: 'Gerar pacote' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: 'Editar projeto' })).toBeEnabled();
+  const menu = await maisAcoes();
+  expect(menu.getByRole('menuitem', { name: 'Gerar pacote' })).toBeEnabled();
+  expect(menu.getByRole('menuitem', { name: 'Editar projeto' })).toBeEnabled();
+  await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('button', { name: /^(Disparar|Aprovar plano)\b/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/Plano aprovado/)).not.toBeInTheDocument();
   expect(screen.queryByText(/bloquead/)).not.toBeInTheDocument();
-  expect((await detalhe()).getByText('User Story #813 · Active')).toBeInTheDocument();
+  expect(await workItemNoModal(1)).toBe('User Story #813 · Active');
   expect(prontidao).toEqual([]);
 });
 
@@ -142,7 +176,7 @@ it('modo manual: a onda que espera vira Disparar onda N, pelo mesmo pedido dispa
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   const disparar = await screen.findByRole('button', { name: 'Disparar onda 2' });
   await waitFor(() => expect(disparar).toBeEnabled());
-  expect((await detalhe()).getByText('User Story #813 · Resolved')).toBeInTheDocument();
+  expect(await workItemNoModal(1)).toBe('User Story #813 · Resolved');
   await userEvent.click(disparar);
   const pedido = within(screen.getByRole('group', { name: 'Disparar onda 2 · Projetos em qualquer nível do Boards' }));
   await userEvent.click(pedido.getByRole('button', { name: 'Enviar pedido' }));
@@ -150,11 +184,14 @@ it('modo manual: a onda que espera vira Disparar onda N, pelo mesmo pedido dispa
   expect(JSON.parse(comandos[0].texto)).toEqual({ acao: 'disparar', projeto: 'boards-estados' });
 });
 
-it.each([aguardando, aprovado])('o leitor não vê ação de aprovar ou disparar ($situacao); Gerar pacote e Editar seguem como antes', async p => {
+it.each([aguardando, aprovado])('o leitor não vê ação de aprovar ou disparar ($situacao); Gerar pacote e Editar seguem no ···', async p => {
   const { prontidao } = servir({ ...p, papel: 'leitor' });
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
-  expect(await screen.findByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Editar projeto' })).toBeDisabled();
+  const menu = await maisAcoes();
+  expect(menu.getByRole('menuitem', { name: 'Gerar pacote' })).toBeDisabled();
+  expect(menu.getByRole('menuitem', { name: 'Editar projeto' })).toBeDisabled();
+  expect(menu.getByRole('menuitem', { name: 'Acompanhar' })).toBeEnabled();
+  await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('button', { name: /^(Aprovar plano|Disparar)\b/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/bloquead/)).not.toBeInTheDocument();
   expect(prontidao).toEqual([]);
@@ -170,31 +207,25 @@ it('a pendência da matriz bloqueia o Aprovar plano com o motivo, sem pedido', a
   expect(comandos).toEqual([]);
 });
 
-it('o cliente antigo sem os campos novos: Feature pelo padrão, estados no padrão e em execução pelos itens', async () => {
+it('o cliente antigo sem os campos novos: estados no padrão e em execução pelos itens', async () => {
   const antigo = { ...aprovado, nivelNoBoard: undefined, estadosNoBoard: undefined, disparadoEm: undefined, board: 'vincular', featureId: 700,
     itens: aprovado.itens.map(i => ({ ...i, tipo: '', situacao: i.numero === 1 ? 'rodando' : 'planejado' })) };
   servir(antigo);
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
-  expect(await screen.findByText('Em execução', { selector: '.projeto-chip' })).toBeInTheDocument();
-  const d = await detalhe();
-  expect(d.getByText('Feature #700')).toBeInTheDocument();
-  expect(d.getByText('escolha do projeto · itens requisito ou Bug')).toBeInTheDocument();
-  const estados = d.getByText(/Estados no board/).closest('p') as HTMLElement;
-  expect(estados).toHaveTextContent('Itens New → Active → Closed (padrão)');
-  expect(estados).toHaveTextContent('Pai New → Active → Resolved (padrão)');
-  expect(d.getByText('Work item #813 · Active')).toBeInTheDocument();
+  // Em execução pelos itens: a onda 1 é a atual, e não há Aprovar nem Disparar.
+  expect(await (await detalhe()).findByRole('region', { name: 'Onda 1' })).toHaveAttribute('aria-current', 'step');
+  expect(await workItemNoModal(1)).toBe('Work item #813 · Active');
   expect(screen.queryByRole('button', { name: /^(Disparar|Aprovar plano)\b/ })).not.toBeInTheDocument();
 });
 
-it('sem espelho: o resumo diz sem Azure Boards, sem estados, e o aviso não fala de work items', async () => {
+it('sem espelho: o aviso não fala de work items, e o modal do item não mostra work item', async () => {
   servir({ ...aprovado, board: 'nao', featureId: 0, nivelNoBoard: null, estadosNoBoard: null, itens: aprovado.itens.map(i => ({ ...i, workItemId: 0 })) });
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   const d = await detalhe();
-  expect(d.getByText('Sem Azure Boards')).toBeInTheDocument();
-  expect(d.queryByText(/Estados no board/)).not.toBeInTheDocument();
   expect(d.getByText(/Plano aprovado · sem espelho no Azure Boards\./)).toBeInTheDocument();
   expect(d.queryByText(/#81\d/)).not.toBeInTheDocument();
-  expect(d.getAllByText('Sem dependências').length).toBeGreaterThan(0);
+  await userEvent.click(d.getByRole('button', { name: '1 · Espelho configurável' }));
+  expect(within(screen.getByRole('dialog')).queryByText('Work item', { selector: 'dt' })).not.toBeInTheDocument();
 });
 
 it('a lista e o filtro usam a situação derivada do resumo, preservando o filtro pela situação do contrato', async () => {
@@ -213,7 +244,7 @@ it('a lista e o filtro usam a situação derivada do resumo, preservando o filtr
   expect(within(screen.getByRole('combobox', { name: 'Situação do projeto' })).getByRole('option', { name: 'Aprovado' })).toBeInTheDocument();
 });
 
-it('card compacto da proposta: situação, Editar, título e a linha do work item, que abre fluxo, modelo e repositórios', async () => {
+it('card enxuto da proposta projeto-ondas v4: estado, ···, título, Editar e Acompanhar, na ordem do Tab', async () => {
   servir(aprovado);
   renderizar('/projetos?slug=boards-estados&visao=ondas', tokenDoDev());
   const d = await detalhe();
@@ -222,33 +253,21 @@ it('card compacto da proposta: situação, Editar, título e a linha do work ite
   expect(onda1).not.toHaveAttribute('aria-current');
   const card = within(onda1).getByRole('heading', { name: '1 · Espelho configurável' }).closest('.projeto-item') as HTMLElement;
   expect(within(card).getByText('Planejado')).toHaveClass('projeto-situacao', 'planejado');
-  expect(within(card).getByRole('button', { name: 'Editar item 1' })).toBeEnabled();
-  expect(card).toHaveTextContent('User Story #813 · New');
-  // A linha do work item é o resumo dos detalhes: o card fechado não ganha linha a mais, e a própria linha abre e fecha o
-  // fluxo, o modelo e os repositórios (Enter e Espaço são do navegador: o e2e projetos-ondas os confere no real).
-  const detalhes = card.querySelector('details')!;
-  const linha = detalhes.querySelector('summary')!;
-  expect(detalhes.open).toBe(false);
-  expect(linha).toHaveTextContent('User Story #813 · New · detalhes do item 1');
-  expect(within(card).queryByText('Detalhes')).not.toBeInTheDocument();
-  const conteudo = ['14 · item', 'codex · gpt-6.1-sol', 'acme/dev.kit.page'].map(t => within(detalhes).getByText(t));
-  for (const c of conteudo) expect(c).not.toBeVisible();
-  within(card).getByRole('button', { name: 'Editar item 1' }).focus();
+  // Sem a linha do work item, das dependências e dos detalhes (fluxo, modelo, repositórios): eles moram no modal.
+  expect(card).not.toHaveTextContent('User Story #813');
+  expect(card.querySelector('details')).toBeNull();
+  for (const t of ['14 · item', 'codex · gpt-6.1-sol', 'acme/dev.kit.page']) expect(within(card).queryByText(t)).not.toBeInTheDocument();
+  // A ordem do Tab é a da tela: o ··· em cima, o título, o Editar e o Acompanhar.
+  const mais = within(card).getByRole('button', { name: 'Mais ações do item 1' });
+  mais.focus();
   await userEvent.tab();
   expect(within(card).getByRole('button', { name: '1 · Espelho configurável' })).toHaveFocus();
   await userEvent.tab();
-  expect(linha).toHaveFocus();
-  await userEvent.click(linha);
-  expect(detalhes.open).toBe(true);
-  for (const c of conteudo) expect(c).toBeVisible();
-  await userEvent.click(linha);
-  expect(detalhes.open).toBe(false);
-  for (const c of conteudo) expect(c).not.toBeVisible();
-  // A barra dos itens (filtro, busca e + Item) vem depois das ondas também no DOM: Tab e leitor de tela seguem a tela.
-  const barra = d.getByRole('group', { name: 'Filtrar itens' });
-  const ultimaOnda = d.getAllByRole('region', { name: /^Onda \d+$/ }).at(-1)!;
-  expect(ultimaOnda.compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(barra).getByRole('button', { name: '+ Item' })).toBeEnabled();
+  expect(within(card).getByRole('button', { name: 'Editar item 1' })).toHaveFocus();
+  await userEvent.tab();
+  expect(within(card).getByRole('link', { name: 'Acompanhar item 1' })).toHaveFocus();
+  // Sem a barra dos itens (filtro, busca e + Item): o + Novo item mora no ··· do projeto.
+  expect(d.queryByRole('group', { name: 'Filtrar itens' })).not.toBeInTheDocument();
   // O seletor mostra o slug, como a proposta; o nome fica no título da página.
   expect(screen.getByRole('combobox', { name: 'Projeto ativo' })).toHaveDisplayValue('boards-estados');
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Projetos em qualquer nível do Boards');

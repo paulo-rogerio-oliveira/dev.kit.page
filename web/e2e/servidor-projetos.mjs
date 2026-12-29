@@ -79,8 +79,11 @@ createServer(async (req, res) => {
       const preparar = `<script>
         const estadoDaInclusao=${JSON.stringify(estado)};
         const observerDaInclusao=new MutationObserver(async()=>{
-          const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='+ Item');if(!b)return;
-          observerDaInclusao.disconnect();b.click();if(estadoDaInclusao==='novo-item')return;
+          // (repo-e-matriz · item 9) O + Novo item mora no menu ··· das ações do projeto.
+          const mais=document.querySelector('[aria-label^="Mais ações do projeto"]');if(!mais||!document.querySelector('.projeto-item'))return;
+          observerDaInclusao.disconnect();mais.click();await new Promise(r=>setTimeout(r,50));
+          [...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='+ Novo item')?.click();
+          if(estadoDaInclusao==='novo-item')return;
           await new Promise(r=>setTimeout(r,50));
           const campos=document.querySelectorAll('dialog input');
           for(const [campo,valor] of [[campos[0],'Desktop: Ondas e modal'],[campos[2],'web/novo-item']]){
@@ -93,7 +96,8 @@ createServer(async (req, res) => {
       </script>`;
       bytes = Buffer.from(bytes.toString().replace('</body>', preparar + '</body>'));
     }
-    if (arquivo.endsWith('index.html') && process.env.DEVKIT_DEMO_PROJETOS === '1' && (estado?.startsWith('detalhe-') || estado === 'sem-resultados')) {
+    // (repo-e-matriz · item 9) Sem a busca da aba Ondas, o estado sem-resultados saiu.
+    if (arquivo.endsWith('index.html') && process.env.DEVKIT_DEMO_PROJETOS === '1' && estado?.startsWith('detalhe-')) {
       const preparar = `<script>
         const estadoDaCaptura=${JSON.stringify(estado)}, alvoDaCaptura=${JSON.stringify(url.searchParams.get('alvo'))};
         if(estadoDaCaptura==='detalhe-carregando'){
@@ -109,10 +113,9 @@ createServer(async (req, res) => {
         const observerDaCaptura=new MutationObserver(()=>{
           if(!mudou && document.querySelector('[aria-label="Editar item 4"]')){
             mudou=true;
-            const campo=document.querySelector(estadoDaCaptura==='sem-resultados'?'[aria-label="Buscar item"]':'[aria-label="Projeto ativo"]');
-            const tipo=estadoDaCaptura==='sem-resultados'?HTMLInputElement:HTMLSelectElement;
-            Object.getOwnPropertyDescriptor(tipo.prototype,'value').set.call(campo,estadoDaCaptura==='sem-resultados'?'Busca sem correspondência':alvoDaCaptura);
-            campo.dispatchEvent(new Event(estadoDaCaptura==='sem-resultados'?'input':'change',{bubbles:true}));
+            const campo=document.querySelector('[aria-label="Projeto ativo"]');
+            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(campo,alvoDaCaptura);
+            campo.dispatchEvent(new Event('change',{bubbles:true}));
           }
           if(estadoDaCaptura==='detalhe-recuperado'){
             const reler=[...document.querySelectorAll('button')].find(b=>b.textContent==='Reler projeto');
