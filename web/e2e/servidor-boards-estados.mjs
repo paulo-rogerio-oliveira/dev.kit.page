@@ -214,7 +214,10 @@ export const servidor = createServer(async (req, res) => {
         if(fase===3){if(${JSON.stringify(estadosDoPainelAberto)}.includes(estadoDaDemo)){clearInterval(passo);return;}
           const incluir=botao('Incluir no projeto');if(incluir&&!incluir.disabled){incluir.click();fase=4;}return;}
         if(fase===4){if(estadoDaDemo==='board-repositorio-novo-incluido'){clearInterval(passo);return;}
-          const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){criar.click();fase=5;clearInterval(passo);}}
+          const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){criar.click();fase=5;if(estadoDaDemo!=='board-repositorio-novo-concluido')clearInterval(passo);}return;}
+        // O concluído: o diálogo fechou; o desfecho com o recibo fica no painel, abaixo dos projetos, e a demonstração rola até ele.
+        const desfecho=document.querySelector('[aria-label="Desfecho da criação"]');
+        if(fase===5&&desfecho&&desfecho.textContent.includes('Repositório criado')){desfecho.scrollIntoView({block:'center'});clearInterval(passo);}
       },250);
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
