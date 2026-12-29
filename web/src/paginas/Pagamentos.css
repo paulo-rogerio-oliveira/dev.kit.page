@@ -23,6 +23,8 @@ label.forma-de-pagamento.escolhida { border-color: var(--marca); background: var
 /* (bugs-v9, proposta comprar v3) O endereço de cobrança do cartão: o CEP estreito e o número, com a nota logo abaixo. */
 .endereco-de-cobranca { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-bottom: -6px; }
 .formulario-de-compra .campos-lado-a-lado.campos-do-endereco { grid-template-columns: minmax(0, 0.56fr) minmax(0, 1fr); gap: 12px; }
+/* Na v3 o rótulo do CEP e do Número fica mais junto do campo que nos outros (8 px contra 14 px). */
+.campos-do-endereco label { gap: 2px; }
 .endereco-de-cobranca .nota-do-formulario { margin: 0; }
 
 /* O valor, até quando vai o acesso e como renova, antes de pagar. */
