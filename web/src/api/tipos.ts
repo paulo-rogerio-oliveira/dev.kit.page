@@ -43,6 +43,23 @@ export interface PrecoDoPlano {
   alteradoPor?: string | null;
 }
 
+/** (bugs-v9, item 3) Um plano ou uma forma na Venda no site do admin (GET /api/planos/venda). */
+export interface ItemDaVenda<T extends string = string> {
+  id: T;
+  /** A escolha do admin: à venda (o padrão) ou fora da venda. */
+  ligado: boolean;
+  /** A configuração deixa vender: os planos sempre; a forma, quando está em Pagamentos:Asaas:Formas. */
+  permitido: boolean;
+  alteradoEm: string | null;
+  alteradoPor: string | null;
+}
+
+/** (bugs-v9, item 3) A Venda no site: os planos e as formas da compra nova, na ordem da tela. */
+export interface VendaDoSite {
+  planos: ItemDaVenda<PlanoDoUsuario>[];
+  formas: ItemDaVenda<FormaDeCompra>[];
+}
+
 /** (projeto sync) Um usuário na aba Planos do admin (GET /api/planos). */
 export interface UsuarioDoPlano {
   id: number;

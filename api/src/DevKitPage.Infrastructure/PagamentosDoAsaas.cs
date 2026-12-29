@@ -19,13 +19,14 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 public sealed partial class Pagamentos
 {
-    public ConfiguracaoDoCheckoutV1 Configuracao()
+    public async Task<ConfiguracaoDoCheckoutV1> ConfiguracaoAsync(CancellationToken ct)
     {
         var asaasLigado = opcoesDoAsaas.Value.Configurado;
-        // No simulado aparecem as mesmas formas da venda real; o checkout simulado não cobra nenhuma.
+        // No simulado aparecem as mesmas formas da venda real; o checkout simulado não cobra nenhuma. (bugs-v9, item 3) As formas
+        // são as do teto da configuração que o admin não tirou da venda.
         return new ConfiguracaoDoCheckoutV1(
             Simulado: !asaasLigado && string.IsNullOrWhiteSpace(opcoes.Value.UrlDoCheckout),
-            Formas: asaasLigado ? RegrasDosPagamentos.FormasHabilitadas(opcoesDoAsaas.Value) : FormasDePagamentoV1.AVenda,
+            Formas: (await venda.OfertaAsync(ct)).Formas,
             ExigeDocumento: asaasLigado);
     }
 
@@ -58,12 +59,14 @@ public sealed partial class Pagamentos
         return null;
     }
 
-    private async Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutNoAsaasAsync(CheckoutV1 pedido, string plano, string periodicidade, decimal valor, CancellationToken ct)
+    private async Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutNoAsaasAsync(
+        CheckoutV1 pedido, string plano, string periodicidade, decimal valor, OfertaDoSite oferta, CancellationToken ct)
     {
         var cfg = opcoesDoAsaas.Value;
         var forma = RegrasDosPagamentos.Forma(pedido.Forma);
-        if (forma is null || !RegrasDosPagamentos.FormasHabilitadas(cfg).Contains(forma))
-            return FormaRecusada();
+        // A oferta já é o teto da configuração (FormasHabilitadas) menos o que o admin desligou (bugs-v9, item 3).
+        if (forma is null || !oferta.VendeForma(forma))
+            return FormaRecusada(oferta, forma);
         // O Asaas Checkout recusa o cliente sem endereço e sem telefone (bugs-v9, confirmado no sandbox): o cartão exige o CEP, o
         // número e o celular; o Pix, nenhum deles (o celular continua opcional nele). O formato do celular já foi conferido.
         EnderecoNoAsaas? endereco = null;
@@ -123,9 +126,14 @@ public sealed partial class Pagamentos
             compra.UrlDaFatura, Simulado: false, plano, periodicidade, valor, compra.Codigo, forma, pix));
     }
 
-    private ResultadoDoGateway<CheckoutCriadoV1> FormaRecusada()
-        => ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
-            $"Escolha a forma de pagamento: {string.Join(", ", Configuracao().Formas)}.", CodigosDePagamentoV1.FormaDesabilitada);
+    /// <summary>A forma recusada: a que o site vende e está fora da oferta (o admin a desligou) é dita pelo nome, antes das que valem.</summary>
+    private static ResultadoDoGateway<CheckoutCriadoV1> FormaRecusada(OfertaDoSite oferta, string? pedida = null)
+    {
+        var forma = RegrasDaVenda.NormalizarForma(pedida);
+        var motivo = forma is not null && !oferta.VendeForma(forma) ? $"O {RegrasDaVenda.NomeDaForma(forma)} não está à venda no site agora. " : string.Empty;
+        return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
+            $"{motivo}Escolha a forma de pagamento: {string.Join(", ", oferta.Formas)}.", CodigosDePagamentoV1.FormaDesabilitada);
+    }
 
     /// <summary>
     /// A página do cartão no Asaas Checkout, que contrata a assinatura: a primeira cobrança é hoje, e as outras o Asaas faz sozinho.

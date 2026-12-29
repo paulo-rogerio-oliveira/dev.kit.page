@@ -11,7 +11,7 @@ import {
   acessoAte, cepValido, comoRenova, DESCRICAO_DA_FORMA, documentoValido, FORMAS_DE_PAGAMENTO, limparDocumento, mascararCep, mascararDocumento, mascararTelefone,
   NOME_DA_FORMA, SITUACOES_ENCERRADAS, TAMANHO_MAXIMO_DO_NUMERO, telefoneValido,
 } from '../pagamentos';
-import { NOME_DO_PLANO, precoCompleto, precoDe, usePrecosDosPlanos } from '../planos';
+import { NOME_DO_PLANO, precoCompleto, precoDe, useOfertaDosPlanos } from '../planos';
 import './Pagamentos.css';
 
 /**
@@ -25,10 +25,22 @@ export const PLANOS_INDIVIDUAIS: { valor: string; plano: PlanoDoUsuario; periodi
   { valor: 'pro-anual', plano: 'pro', periodicidade: 'anual' },
 ];
 
-/** O link antigo (?plano=individual-mensal|individual-anual) é o Básico na periodicidade dele, como a API o aceita. */
-function opcaoDaUrl(valor: string | null) {
+/**
+ * O link antigo (?plano=individual-mensal|individual-anual) é o Básico na periodicidade dele, como a API o aceita. (bugs-v9,
+ * item 3) Só entre as `opcoes` à venda: o plano desligado pelo admin, pedido pelo link, cai na primeira à venda.
+ */
+function opcaoDaUrl(valor: string | null, opcoes: readonly (typeof PLANOS_INDIVIDUAIS)[number][] = PLANOS_INDIVIDUAIS) {
   const atual = valor?.startsWith('individual-') ? `basico-${valor.slice('individual-'.length)}` : valor;
-  return PLANOS_INDIVIDUAIS.find((p) => p.valor === atual) ?? PLANOS_INDIVIDUAIS[0];
+  return opcoes.find((p) => p.valor === atual) ?? opcoes[0] ?? PLANOS_INDIVIDUAIS[0];
+}
+
+/** (bugs-v9, item 3) O resumo do painel da marca: os planos e as formas que estão à venda, e só eles. */
+function itensDaVenda(planos: readonly PlanoDoUsuario[], formas: readonly FormaDeCompra[]): string[] {
+  const doPlano: Record<PlanoDoUsuario, string> = { basico: 'Básico: o dev.kit na sua máquina', pro: 'Pro: Projetos e Design sincronizados e o Remote control' };
+  const nomes = FORMAS_DE_PAGAMENTO.filter((f) => formas.includes(f)).map((f) => NOME_DA_FORMA[f]);
+  const pagamento = nomes.length > 1 ? `${nomes[0]} ou ${nomes.slice(1).join(' ou ').toLowerCase()}`
+    : nomes[0] === 'Pix' ? 'Pagamento por Pix' : `Pagamento por ${(nomes[0] ?? '').toLowerCase()}`;
+  return [...planos.map((p) => doPlano[p]), pagamento];
 }
 
 /** "Pro mensal · R$ 79,00/mês"; sem o preço gravado (ou sem resposta da API), só o nome — a tela não inventa valor. */
@@ -77,11 +89,16 @@ interface Cobranca {
  * e o número do endereço de cobrança, que o Asaas Checkout exige do cliente; no Pix, não. Com o gateway configurado, os dois são
  * obrigatórios no cartão e vão à API só nele. O Asaas também exige o telefone no cartão (diagnóstico no sandbox, mensagem 5145):
  * nele o rótulo perde o "(opcional)", como na proposta comprar v4 — o único desvio declarado da v3.
+ *
+ * (bugs-v9, item 3) Só o que o admin deixou à venda: o seletor de plano e o resumo do painel leem os planos de /api/planos/precos
+ * (aVenda) e as formas de /api/pagamentos/configuracao. A API recusa de novo o plano e a forma desligados.
  */
 export function Comprar() {
   const [parametros] = useSearchParams();
   const navegar = useNavigate();
-  const precos = usePrecosDosPlanos();
+  const { precos, aVenda } = useOfertaDosPlanos();
+  /** (bugs-v9, item 3) Só os planos à venda; o desligado pelo admin nem aparece no seletor (e a API o recusa). */
+  const opcoes = PLANOS_INDIVIDUAIS.filter((p) => aVenda.includes(p.plano));
   const [configuracao, setConfiguracao] = useState<ConfiguracaoDoCheckout | null>(null);
   const [email, setEmail] = useState('');
   const [nome, setNome] = useState('');
@@ -94,7 +111,7 @@ export function Comprar() {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [cobranca, setCobranca] = useState<Cobranca | null>(null);
-  const escolhida = opcaoDaUrl(plano);
+  const escolhida = opcaoDaUrl(plano, opcoes);
   const preco = precoDe(precos, escolhida.plano, escolhida.periodicidade);
   const config = configuracao ?? CONFIGURACAO_PADRAO;
   const formas = formasAVenda(config);
@@ -175,7 +192,7 @@ export function Comprar() {
       titulo="Assine o dev.kit e leve o seu time de agentes."
       destaque="time de agentes"
       texto="Para uma pessoa: no cartão, a renovação é automática; no Pix, enviamos a cobrança por e-mail. Cancele quando quiser."
-      itens={['Básico: o dev.kit na sua máquina', 'Pro: Projetos e Design sincronizados e o Remote control', 'Pix ou cartão de crédito']}
+      itens={itensDaVenda(aVenda, formas)}
     >
       {cobranca ? (
         <PainelDaCobranca cobranca={cobranca} falha={falhaDoAcompanhamento} gerando={enviando} erro={erro}
@@ -189,7 +206,7 @@ export function Comprar() {
           <label>
             Plano
             <select value={escolhida.valor} onChange={(e) => setPlano(e.target.value)}>
-              {PLANOS_INDIVIDUAIS.map((p) => <option key={p.valor} value={p.valor}>{rotuloDaOpcao(p, precos)}</option>)}
+              {opcoes.map((p) => <option key={p.valor} value={p.valor}>{rotuloDaOpcao(p, precos)}</option>)}
             </select>
           </label>
           <label>

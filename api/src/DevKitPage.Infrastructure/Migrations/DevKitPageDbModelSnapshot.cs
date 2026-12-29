@@ -1274,6 +1274,41 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("HistoricosDeLicenca", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.ItemDaVenda", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AlteradoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlteradoPor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Ligado")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Tipo", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("VendaNoSite", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ItemDeCatalogo", b =>
                 {
                     b.Property<long>("Id")

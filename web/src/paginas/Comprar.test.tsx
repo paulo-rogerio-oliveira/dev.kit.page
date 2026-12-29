@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import type { FormaDePagamento, SituacaoDaCompra } from '../api/tipos';
 import { acessoAte } from '../pagamentos';
 import { renderizar } from '../testes/renderizar';
-import { API, checkoutDoAsaas, compraNoAsaas, escritas, PIX_COPIA_E_COLA, servidor } from '../testes/servidor';
+import { API, checkoutDoAsaas, compraNoAsaas, escritas, PIX_COPIA_E_COLA, precosDosPlanos, servidor } from '../testes/servidor';
 
 // O polling da situação a cada 30 ms nos testes (4 s na tela): o mesmo laço, sem esperar o relógio de verdade.
 vi.mock('../pagamentos', async (original) => ({ ...(await original<typeof import('../pagamentos')>()), INTERVALO_DO_POLLING_MS: 30 }));
@@ -49,6 +49,52 @@ describe('Compra individual (US #425)', { timeout: 30_000 }, () => {
   it('(projeto sync) o link antigo ?plano=individual-anual continua: é o Básico anual', async () => {
     renderizar('/comprar?plano=individual-anual');
     expect(screen.getByLabelText('Plano')).toHaveValue('basico-anual');
+  });
+});
+
+/**
+ * (bugs-v9, item 3) O que o admin tirou da venda não aparece no /comprar: o plano some do seletor e do painel (aVenda de
+ * /api/planos/precos), a forma some das opções e do painel (as formas de /api/pagamentos/configuracao).
+ */
+describe('Compra só do que está à venda (bugs-v9, item 3)', { timeout: 30_000 }, () => {
+  const comVenda = (aVenda: string[], formas: FormaDePagamento[] = ['pix', 'cartao']) => servidor.use(
+    http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos, aVenda })),
+    http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas, exigeDocumento: false })),
+  );
+  const painel = () => within(screen.getByRole('region', { name: 'dev.kit' }));
+
+  it('o Pro desligado sai do seletor e do painel, e o link do Pro cai no Básico', async () => {
+    comVenda(['basico']);
+    renderizar('/comprar?plano=pro-anual');
+
+    await vi.waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Básico mensal · R$ 39,00/mês', 'Básico anual · R$ 390,00/ano']));
+    expect(screen.getByLabelText('Plano')).toHaveValue('basico-mensal');
+    expect(painel().getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Básico: o dev.kit na sua máquina', 'Pix ou cartão de crédito']);
+    expect(painel().queryByText(/^Pro:/)).not.toBeInTheDocument();
+  });
+
+  it('o cartão desligado sai das formas e do painel; o envio leva o Básico, nunca o Pro desligado', async () => {
+    comVenda(['basico'], ['pix']);
+    renderizar('/comprar?plano=pro-mensal');
+
+    await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Forma de pagamento' })).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['pix']));
+    expect(await painel().findByText('Pagamento por Pix')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Cartão de crédito/);
+    await vi.waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
+    await userEvent.type(screen.getByLabelText('Nome'), 'Rui');
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
+    expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo: { email: 'rui@solo.com', nome: 'Rui', plano: 'basico', periodicidade: 'mensal', origem: {} } }]);
+  });
+
+  it('NEGATIVO: a API anterior, sem o aVenda, mostra os dois planos — a API confere na compra', async () => {
+    servidor.use(http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })));
+    renderizar('/comprar');
+
+    await vi.waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(4));
+    expect(painel().getByText('Pro: Projetos e Design sincronizados e o Remote control')).toBeInTheDocument();
   });
 });
 

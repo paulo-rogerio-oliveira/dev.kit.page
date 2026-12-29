@@ -9,7 +9,7 @@ import type {
   AnexoDoItem, DefinicaoDeLicenca, DetalheDaLicenca, DiferencasDoItem, EmpresaEditada, EscopoDoItem, HistoricoDoItem, PreviaDeLicenca, TipoDeItem,
   UtilidadeResposta, AssinanteDoItem,
   DetalheDoRecurso, PermissaoDeProvisao, RecursoLiberavel, RecursoProvisionado,
-  PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano,
+  PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano, VendaDoSite,
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
   AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
   AssinaturaDaConta, EnvioDoLink, FormaDeCompra, LinkDeDownload, RenovacaoDoPlano, TrocaDaForma,
@@ -26,6 +26,9 @@ import type { MaquinaRemota, RetratoDaMaquina, ComandoNovo, ComandoRemoto, Conve
 
 /** A raiz da API, por variável de ambiente (VITE_API_URL); vazia é a mesma origem. */
 export const baseDaApi = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+/** (bugs-v9, item 3) Os planos do site, na ordem da API (PlanosV1.Todos): a oferta pública é um recorte deles. */
+const PLANOS_DO_SITE: readonly PlanoDoUsuario[] = ['basico', 'pro'];
 
 /** Uma resposta de erro da API, com o status, a mensagem do ProblemDetails e os erros por campo (400 de validação). */
 export class ErroDaApi extends Error {
@@ -561,6 +564,19 @@ export const api = {
   // a lista dos usuários, a troca de plano e a gravação dos preços são do admin (403 para o gestor e o usuário).
   precosDosPlanos: (token?: string, signal?: AbortSignal) =>
     chamar<{ precos: PrecoDoPlano[] }>('/api/planos/precos', { token, signal }).then((r) => r.precos ?? []),
+  /**
+   * (bugs-v9, item 3) Os preços e os planos à venda, na mesma leitura pública: sem o campo (a API anterior) ou com ele vazio,
+   * todos — a API confere de novo na compra.
+   */
+  ofertaDosPlanos: (signal?: AbortSignal) =>
+    chamar<{ precos: PrecoDoPlano[]; aVenda?: string[] | null }>('/api/planos/precos', { signal }).then((r) => {
+      const aVenda = PLANOS_DO_SITE.filter((p) => r.aVenda?.includes(p));
+      return { precos: r.precos ?? [], aVenda: aVenda.length > 0 ? aVenda : [...PLANOS_DO_SITE] };
+    }),
+  // (bugs-v9, item 3) A Venda no site (PoliticaAdmin): os planos e as formas ligados; ao menos um de cada.
+  vendaDoSite: (token: string) => chamar<VendaDoSite>('/api/planos/venda', { token }),
+  gravarVendaDoSite: (token: string, venda: { planos: PlanoDoUsuario[]; formas: FormaDeCompra[] }) =>
+    chamar<VendaDoSite>('/api/planos/venda', { metodo: 'PUT', corpo: venda, token }),
   usuariosDosPlanos: (token: string) => chamar<UsuarioDoPlano[]>('/api/planos', { token }),
   alterarPlano: (token: string, usuario: number, plano: PlanoDoUsuario) =>
     chamar<UsuarioDoPlano>(`/api/usuarios/${usuario}/plano`, { metodo: 'PUT', corpo: { plano }, token }),
