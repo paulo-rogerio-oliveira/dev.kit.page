@@ -34,6 +34,15 @@ function opcaoDaUrl(valor: string | null, opcoes: readonly (typeof PLANOS_INDIVI
   return opcoes.find((p) => p.valor === atual) ?? opcoes[0] ?? PLANOS_INDIVIDUAIS[0];
 }
 
+/** (bugs-v9, item 3) O texto do painel da marca: como renova cada forma à venda, e só ela. */
+export function textoDaVenda(formas: readonly FormaDeCompra[]): string {
+  const cartao = formas.includes('cartao');
+  const pix = formas.includes('pix');
+  const renovacao = cartao && pix ? 'no cartão, a renovação é automática; no Pix, enviamos a cobrança por e-mail'
+    : cartao ? 'no cartão, a renovação é automática' : 'no Pix, enviamos a cobrança por e-mail';
+  return `Para uma pessoa: ${renovacao}. Cancele quando quiser.`;
+}
+
 /** (bugs-v9, item 3) O resumo do painel da marca: os planos e as formas que estão à venda, e só eles. */
 function itensDaVenda(planos: readonly PlanoDoUsuario[], formas: readonly FormaDeCompra[]): string[] {
   const doPlano: Record<PlanoDoUsuario, string> = { basico: 'Básico: o dev.kit na sua máquina', pro: 'Pro: Projetos e Design sincronizados e o Remote control' };
@@ -191,7 +200,7 @@ export function Comprar() {
       rotulo="Assinatura individual"
       titulo="Assine o dev.kit e leve o seu time de agentes."
       destaque="time de agentes"
-      texto="Para uma pessoa: no cartão, a renovação é automática; no Pix, enviamos a cobrança por e-mail. Cancele quando quiser."
+      texto={textoDaVenda(formas)}
       itens={itensDaVenda(aVenda, formas)}
     >
       {cobranca ? (

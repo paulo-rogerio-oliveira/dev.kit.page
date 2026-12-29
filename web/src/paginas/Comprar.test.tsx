@@ -80,6 +80,9 @@ describe('Compra só do que está à venda (bugs-v9, item 3)', { timeout: 30_000
     await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Forma de pagamento' })).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['pix']));
     expect(await painel().findByText('Pagamento por Pix')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Cartão de crédito/);
+    // NEGATIVO: o texto do painel não fala do cartão fora da venda.
+    expect(painel().getByText('Para uma pessoa: no Pix, enviamos a cobrança por e-mail. Cancele quando quiser.')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'dev.kit' })).queryByText(/cartão/i)).not.toBeInTheDocument();
     await vi.waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
     await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
     await userEvent.type(screen.getByLabelText('Nome'), 'Rui');
