@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const porta = Number(process.env.DEVKIT_DEMO_BOARDS_PORTA ?? process.argv[2] ?? 4187);
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webp': 'image/webp' };
-const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto'];
+// (repo-e-matriz, item 3) Os estados do "+ Criar repositório" do Novo projeto, contra a proposta nd-board-novo-projeto v6: o painel
+// aberto, o repositório incluído com o selo NOVO, a recusa da máquina de volta ao diálogo e o host antigo (sem o recurso).
+const estadosDoRepositorioNovo = ['board-repositorio-novo-painel', 'board-repositorio-novo-incluido', 'board-repositorio-novo-recusado',
+  'board-repositorio-novo-host-antigo'];
+const estados = ['aguardando-disparo', 'aprovar', 'enviado', 'em-execucao', 'manual', 'leitor', 'board', 'board-novo-projeto', ...estadosDoRepositorioNovo];
+/** O último pedido de criação da demonstração: o SSE devolve a recusa da máquina a ele (nada é criado em lugar nenhum). */
+let pedidoDaDemo = null;
 const agora = () => new Date().toISOString();
 const disparo = '2026-11-27T19:40:00Z';
 
@@ -103,9 +109,13 @@ export const servidor = createServer(async (req, res) => {
       if (url.pathname === '/api/remoto/maquinas') return json(res, [{ ...maquina, ultimoHeartbeatEm: agora() }]);
       if (url.pathname === '/api/remoto/comandos' && req.method === 'POST') {
         const novo = await corpo(req);
-        return json(res, { ...novo, estado: 'na-fila', criadoEm: agora(), expiraEm: new Date(Date.now() + 900_000).toISOString(),
-          entregueEm: null, concluidoEm: null, erro: '' }, 202);
+        const aceito = { ...novo, maquinaId: maquina.maquinaId, estado: 'na-fila', criadoEm: agora(), expiraEm: new Date(Date.now() + 900_000).toISOString(),
+          entregueEm: null, concluidoEm: null, erro: '' };
+        if (estado === 'board-repositorio-novo-recusado' && novo?.tipo === 'projeto') pedidoDaDemo = aceito;
+        return json(res, aceito, 202);
       }
+      if (url.pathname === '/api/projetos/recursos') return json(res, { recursos: estadosDoRepositorioNovo.includes(estado)
+        ? ['ciclo-humano-item-v1', 'repositorio-novo-no-projeto-v1'] : ['ciclo-humano-item-v1'] });
       if (url.pathname.startsWith('/api/remoto/comandos/')) return json(res, { id: url.pathname.split('/').at(-1), maquinaId: maquina.maquinaId,
         tipo: 'projeto', texto: '', dispositivo: 'navegador', estado: 'na-fila', criadoEm: agora(), expiraEm: agora(), entregueEm: null, concluidoEm: null, erro: '' });
       if (url.pathname.endsWith('/retrato')) return json(res, retrato());
@@ -117,9 +127,23 @@ export const servidor = createServer(async (req, res) => {
         repositorios: estado.startsWith('board') ? [{ nome: 'git.kit', branchPadrao: 'develop' }, { nome: 'dev.kit.page', branchPadrao: 'develop' },
           { nome: 'uau-fiscal-nfse-nacional-reforma-tributaria', branchPadrao: 'main' }] : [],
         produtos: estado.startsWith('board') ? [{ nome: 'UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)', rules: 3 },
-          { nome: 'UAU 2.0 — Financeiro e Contas a Pagar', rules: 1 }, { nome: 'dev.kit', rules: 4 }] : [] } });
+          { nome: 'UAU 2.0 — Financeiro e Contas a Pagar', rules: 1 }, { nome: 'dev.kit', rules: 4 }] : [],
+        // (repo-e-matriz, item 3) A máquina que cria repositório anuncia o recurso e os donos do gh; a do host antigo, não.
+        ...(estadosDoRepositorioNovo.includes(estado) && estado !== 'board-repositorio-novo-host-antigo'
+          ? { recursos: ['repositorio-novo-no-projeto-v1'], donos: ['paulo-rogerio-oliveira', 'acme-demonstracao'] } : {}) } });
       if (url.pathname.endsWith('/conversa')) return json(res, { comandos: [], respostas: [], falas: [], ultimoEvento: 0 });
-      if (url.pathname.endsWith('/eventos')) { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); return res.end('event: ping\ndata: \n\n'); }
+      if (url.pathname.endsWith('/eventos')) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        // (repo-e-matriz, item 3) A recusa da máquina ao pedido com o repositório novo, como a API a publica: a resposta e o comando.
+        const pedido = pedidoDaDemo; pedidoDaDemo = null;
+        if (!pedido) return res.end('event: ping\ndata: \n\n');
+        const em = agora();
+        const texto = `O projeto '${JSON.parse(pedido.texto).nome}' não foi criado. paulo-rogerio-oliveira/portal-clientes: Já existe um repositório com esse nome em paulo-rogerio-oliveira. Nenhum repositório foi criado`;
+        const resposta = { id: 1, tipo: 'resposta', maquinaId: maquina.maquinaId, comando: null, em, resposta: { id: `r-${pedido.id}`, maquinaId: maquina.maquinaId,
+          comandoId: pedido.id, tipo: 'recusado', texto, geradaEm: em, recebidaEm: em } };
+        const comando = { id: 2, tipo: 'comando', maquinaId: maquina.maquinaId, resposta: null, em, comando: { ...pedido, estado: 'recusado', concluidoEm: em } };
+        return res.end([resposta, comando].map(e => `id: ${e.id}\nevent: ${e.tipo}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+      }
       if (url.pathname.endsWith('/push')) return json(res, { disponivel: false, chavePublica: null });
       return json(res, []);
     }
@@ -151,6 +175,31 @@ export const servidor = createServer(async (req, res) => {
         if(!nome||!document.querySelector('[role=dialog] input[type=checkbox]'))return;
         if(nome.value!==nomeDaDemo){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(nome,nomeDaDemo);nome.dispatchEvent(new Event('input',{bubbles:true}));}
         marcar('uau-fiscal');marcar('Fiscal e NFS-e Nacional');marcar('dev.kit ·');
+      },250);
+    </script></body>`));
+    // (repo-e-matriz, item 3) O mesmo Novo projeto, e o "+ Criar repositório" pela ação real: o painel aberto com o nome; incluído
+    // (o selo NOVO na lista); incluído e enviado, com a recusa da máquina de volta ao diálogo; e o host antigo, sem o link.
+    if (arquivo.endsWith('index.html') && estadosDoRepositorioNovo.includes(estado)) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
+      const estadoDaDemo=${JSON.stringify(estado)};
+      const nomeDaDemo='Integração NFS-e Nacional da Reforma Tributária (cTribNac, cNBS, IBS e CBS) no UAU 2.0';
+      const digitar=(campo,valor)=>{if(campo.value!==valor){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,valor);campo.dispatchEvent(new Event('input',{bubbles:true}));}};
+      const marcar=t=>{const c=[...document.querySelectorAll('[role=dialog] label')].find(l=>l.textContent.includes(t))?.querySelector('input');if(c&&!c.checked)c.click();};
+      const botao=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===t);
+      let fase=0,voltas=0;
+      const passo=setInterval(()=>{
+        if(++voltas>120){clearInterval(passo);return;}
+        if(fase===0){const novo=botao('+ Novo projeto');if(novo){fase=1;novo.click();}return;}
+        const nome=document.querySelector('[role=dialog] input[type=text]');
+        if(!nome||!document.querySelector('[role=dialog] input[type=checkbox]'))return;
+        if(fase===1){digitar(nome,nomeDaDemo);marcar('uau-fiscal');marcar('Fiscal e NFS-e Nacional');marcar('dev.kit ·');
+          if(estadoDaDemo==='board-repositorio-novo-host-antigo'){if(document.querySelector('[role=note]'))clearInterval(passo);return;}
+          const link=botao('+ Criar repositório');if(link){fase=2;link.click();}return;}
+        const painel=document.querySelector('#br-criar-repositorio');
+        if(fase===2&&painel){digitar(painel.querySelector('input[type=text]'),'portal-clientes');fase=3;return;}
+        if(fase===3){if(estadoDaDemo==='board-repositorio-novo-painel'){clearInterval(passo);return;}
+          const incluir=botao('Incluir no projeto');if(incluir&&!incluir.disabled){incluir.click();fase=4;}return;}
+        if(fase===4){if(estadoDaDemo==='board-repositorio-novo-incluido'){clearInterval(passo);return;}
+          const criar=botao('Criar no dev.kit');if(criar&&!criar.disabled){criar.click();fase=5;clearInterval(passo);}}
       },250);
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);

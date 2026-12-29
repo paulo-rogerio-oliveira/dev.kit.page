@@ -350,7 +350,7 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
 
 | Tipo | Formulário (`texto`) | No dev.kit |
 |---|---|---|
-| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"?, "produtos"?, "modelo"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
+| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"?, "produtos"?, "modelo"?, "repositoriosNovos"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
 | `design` | `{ "repositorio": nome do catálogo }` | `devcli design --repo`: abre (ou cria) o projeto do repositório, sem gravar nem enviar versão |
 
 - Os repositórios são **nomes do catálogo** (`repositorios[].nome`): o dev.kit só aceita os que conhece e recusa o resto.
@@ -364,6 +364,16 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
   oferecido. A máquina também precisa dizer que aplica o modelo, com o mesmo nome em `recursos` do catálogo dela (5.2): o
   dev.kit anterior ao campo envia os `agentes` e o ignoraria. Sem esse sinal, ou sem nenhum modelo, o formulário vai sem o
   campo e avisa que o modelo será escolhido no dev.kit.
+- **Repositório novo no projeto (repo-e-matriz, item 3):** `repositoriosNovos` é opcional: `[{ "dono", "nome", "publico"?,
+  "semReadme"?, "descricao"? }]` (`RepositorioNovoRemotoV1`), os repositórios que o dev.kit da máquina CRIA no GitHub, pelo gh
+  dela, ao confirmar o projeto, e que entram nele como os do catálogo. A API confere ANTES da fila as regras do GitHub (dono com
+  letras, dígitos e hífen, até 39, sem começar por hífen; nome com letras, dígitos, ponto, hífen e sublinhado, até 100, sem `.`,
+  `..` nem `.git` no fim), o repetido, a descrição até 500 e o teto de 20 somado aos `repositorios`; fora disso é **400**. Com
+  repositório novo, `repositorios` pode vir vazio. O site só o manda à API que anuncia `repositorio-novo-no-projeto-v1` em
+  `GET /api/projetos/recursos` e à máquina que anuncia o mesmo nome em `recursos` do catálogo (5.2), com os `donos` do gh dela;
+  sem o sinal da máquina, o "+ Criar repositório" some com a explicação, e sem o da API o formulário é o de antes. O dev.kit
+  confere tudo antes de criar o primeiro: a falha de um (o nome que já existe, o gh sem login, o dono sem permissão) não cria
+  o projeto, e o `recusado` traz o motivo, que o site mostra no diálogo — que espera o desfecho aberto.
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
 - **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
   `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido
@@ -398,6 +408,7 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
 | `CatalogoRemotoV1.fluxos[]` | `id`, `parametros` (`nome`, `rotulo`, `tipo` = `texto`/`lista`/`sim-nao`, `opcoes`, `usuario`, `obrigatorio`, `padrao`), `agentePadrao` | O que os chips do fluxo pedem. |
 | `CatalogoRemotoV1` | `agentes`, `membros` | Os `cli:modelo` da máquina e os membros do time (o parâmetro de usuário). Até 200 cada. |
 | `CatalogoRemotoV1` | `recursos` | (funcionamento-workflow, item 7) O que o dev.kit da máquina sabe executar nos pedidos do site, pelos nomes das capacidades da API: `modelo-no-novo-projeto-v1` diz que ele aplica o `modelo` do Novo projeto. Ausente é o dev.kit antigo. Letras, dígitos e hífen; até 200 entradas; nome desconhecido é aceito. |
+| `CatalogoRemotoV1` | `donos` | (repo-e-matriz, item 3) Os donos do GitHub em que a conta do gh da máquina pode criar o repositório novo (a conta, depois as organizações): o seletor Dono do "Criar repositório" do Board. Só vai com `repositorio-novo-no-projeto-v1` em `recursos`; ausente ou vazio (o gh sem login), o dono é digitado. Cada um nas regras do GitHub (letras, dígitos e hífen, até 39); até 200; fora disso é **400**. |
 | `DesignNoCatalogoV1` | `miniatura` | O link da última versão enviada (`/api/design/...`): a miniatura do card de Design do painel. |
 | `FalaDoDevKitV1` / `FalaRemotaV1` | `anexos` (`titulo`, `url`?, `aviso`?) | As imagens da fala: o dev.kit traduz o `[GITKIT:DESIGN]`/`[GITKIT:IMAGEM]` no link estável da versão ANTES de sanitizar. Sem link (o teto do plano, o envio pendente), vai o `aviso`. Até 10. O site mostra a miniatura e abre o modal. |
 | `DecisaoPendenteV1` | `dispensada` | O card fechado no site. |
