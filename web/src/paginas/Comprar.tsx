@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type {
-  CheckoutCriado, ConfiguracaoDoCheckout, FormaDeCompra, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, SituacaoDaCompra,
+  CheckoutCriado, ConfiguracaoDoCheckout, DadosDeCobranca, FormaDeCompra, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, SituacaoDaCompra,
 } from '../api/tipos';
 import { AguardandoPagamento, PixDaCobranca, useAcompanharCompra } from '../componentes/Cobranca';
 import { TelaDeAcesso } from '../componentes/TelaDeAcesso';
@@ -136,8 +136,9 @@ export function Comprar() {
         documento: documento.trim(),
         telefone: telefone.trim(),
         // No simulado a forma é ignorada pela API: o corpo fica o de antes. O endereço de cobrança vai só no cartão.
-        ...(comGateway ? { forma } : {}),
-        ...(comGateway && noCartao ? { cep: cep.trim(), numeroDoEndereco: numeroDoEndereco.trim() } : {}),
+        // O `satisfies` confere os nomes contra DadosDeCobranca: o espalhamento sozinho não os conferiria.
+        ...(comGateway ? ({ forma } satisfies DadosDeCobranca) : {}),
+        ...(comGateway && noCartao ? ({ cep: cep.trim(), numeroDoEndereco: numeroDoEndereco.trim() } satisfies DadosDeCobranca) : {}),
       });
       if (checkout.simulado) { navegar(checkout.url); return; }
       if (!checkout.compra) { window.location.assign(checkout.url); return; }

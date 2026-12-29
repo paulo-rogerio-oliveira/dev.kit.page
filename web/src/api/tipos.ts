@@ -794,13 +794,13 @@ export type SituacaoDaCompra = 'pendente' | 'paga' | 'vencida' | 'estornada' | '
 export interface DadosDeCobranca {
   /** O CPF ou o CNPJ, com ou sem pontuação. */
   documento?: string;
-  /** O celular com DDD (10 ou 11 dígitos), opcional. */
+  /** O celular com DDD (10 ou 11 dígitos): opcional no Pix; obrigatório no cartão com o Asaas (bugs-v9). */
   telefone?: string;
   forma?: FormaDePagamento;
   /** (bugs-v9) O CEP do endereço de cobrança, só no cartão: o Asaas Checkout recusa o cliente sem ele. */
   cep?: string;
-  /** (bugs-v9) O número do endereço de cobrança, com o CEP. */
-  numero?: string;
+  /** (bugs-v9) O número do endereço de cobrança, com o CEP (o `numeroDoEndereco` do CheckoutV1; nunca o do cartão). */
+  numeroDoEndereco?: string;
 }
 
 /** O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração. */
