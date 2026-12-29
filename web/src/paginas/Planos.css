@@ -29,11 +29,11 @@
 
 /* (bugs-v9, item 3; proposta admin-planos v005) O cartão Venda no site: o título, a nota e o Gravar; os grupos Planos e Pagamento
    com as chaves (interruptores) em linha. As medidas e as cores são as da proposta v005 (o HTML dela), em px: o título 15px, a nota
-   12px, o rótulo do grupo 10px, o nome da chave 14px, o "fora da venda" 11px, a chave ligada #c8261c e o Gravar 13px.
+   12px, o título com peso 700, o rótulo do grupo 10px, o nome da chave 14px, o "fora da venda" 11px, a chave ligada #c8261c e o Gravar 13px.
    O .painel separa os filhos por 28px: as margens negativas deixam o cartão a 14px dos cartões dos planos e do aviso, como na v005. */
 .cartao.venda-no-site { display: flex; flex-direction: column; gap: 14px; margin: -28px 0 -14px; padding: 16px 22px; border-color: #e3e6eb; border-radius: 14px; }
 .venda-no-site-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.painel .venda-no-site-topo h2 { margin: 0 0 2px; font-size: 15px; line-height: 1.35; letter-spacing: 0; }
+.painel .venda-no-site-topo h2 { margin: 0 0 2px; font-size: 15px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
 .venda-no-site-nota { margin: 0; color: #596475; font-size: 12px; line-height: 1.35; }
 .venda-no-site-topo .botao { flex: none; height: auto; min-height: 0; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 1.2; }
 .venda-no-site-topo .botao.botao-escuro { border: 1px solid #20252e; background: transparent; color: #20252e; }
