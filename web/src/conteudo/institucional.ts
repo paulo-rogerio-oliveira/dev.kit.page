@@ -87,7 +87,7 @@ export const TERMOS = {
         { nome: 'Conta:', texto: 'nome, e-mail, empresa e o site ou a campanha que trouxe você.' },
         {
           nome: 'Compra:',
-          texto: 'CPF ou CNPJ e telefone, usados na cobrança pelo Asaas. O número do cartão não passa pelo dev.kit: guardamos só a bandeira e os quatro últimos dígitos.',
+          texto: 'CPF ou CNPJ, telefone e, no cartão, o CEP e o número do endereço, usados na cobrança pelo Asaas. O endereço não fica guardado, e o número do cartão não passa pelo dev.kit: guardamos só a bandeira e os quatro últimos dígitos.',
         },
         {
           nome: 'Prazos:',

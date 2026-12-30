@@ -30,6 +30,13 @@ describe('conteúdo institucional (termos, item 3)', () => {
     expect(secao('conta-e-teste').paragrafos![0]).toEqual([expect.stringContaining(`O teste dura ${teste} dias`)]);
   });
 
+  it('a Privacidade cita os dados que a compra pede, e a API não guarda o endereço', () => {
+    for (const dado of ['CPF ou CNPJ', 'telefone', 'CEP', 'número do endereço']) expect(item('privacidade', 'Compra:')).toContain(dado);
+    const compra = daApi('DevKitPage.Core', 'PagamentosDoAsaas.cs').match(/class CompraDePagamento\s*\{[\s\S]*?\n\}/)![0];
+    expect(compra).toContain('string Documento');
+    expect(compra).not.toMatch(/\b(Cep|NumeroDoEndereco|Endereco)\b/);
+  });
+
   it('NEGATIVO: nenhum dado de empresa ou contato inventado — sem razão social, número de CNPJ, endereço nem e-mail', () => {
     const tudo = JSON.stringify([TERMOS, SOBRE]);
     expect(tudo).not.toMatch(/raz[ãa]o social|ltda|\d{2}\.\d{3}\.\d{3}|[\w.]+@[\w.]+|foro d/i);

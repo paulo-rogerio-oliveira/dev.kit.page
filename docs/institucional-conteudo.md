@@ -27,6 +27,7 @@ Conferido em 30/12/2026. Os caminhos são de `api/src`, salvo quando dizem outro
 | 5 | O site guarda projetos, design, produtos, Remote control, relatos e uso | As rotas de cada recurso em `DevKitPage.Api`; relatos em `EndpointsDaUs602.cs` |
 | 6, Conta | Nome, e-mail, empresa e o site ou a campanha de origem | `DevKitPage.Core/Entidades.cs` (`Usuario`) e `Leads.cs` (`Origem`, `Midia`, `Campanha`, `Site`) |
 | 6, Compra | CPF ou CNPJ e telefone, usados na cobrança | `DevKitPage.Core/PagamentosDoAsaas.cs` (`CompraDePagamento`) |
+| 6, Compra | No cartão, o CEP e o número do endereço vão ao Asaas e não ficam guardados | `web/src/paginas/Comprar.tsx`; `DevKitPage.Infrastructure/PagamentosDoAsaas.cs` (`EnderecoNoAsaas`); `CompraDePagamento` não tem o campo |
 | 6, Compra | Do cartão ficam só a bandeira e os quatro últimos dígitos | `DevKitPage.Core/Assinaturas.cs` (`FinalDoCartao`, `BandeiraDoCartao`); o número é digitado na página do Asaas |
 | 6, Prazos | Registros detalhados de uso: 180 dias | `Telemetria:RetencaoDias` (`appsettings.json`, `Opcoes.cs`), `ExpurgoDiario.cs`; os totais diários ficam |
 | 6, Prazos | Conversas do Remote control: 30 dias | `Remoto:RetencaoDaConversaDias` (`Opcoes.cs`), `ExpurgoDiario.cs` |
