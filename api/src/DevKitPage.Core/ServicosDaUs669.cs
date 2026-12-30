@@ -43,7 +43,7 @@ public enum SituacaoDoEnvio
     /// <summary>O número já tem outro PNG: 409 — o dev.kit não sobrescreve.</summary>
     Conflito,
 
-    /// <summary>O teto do plano estourou (quantidade ou tamanho): 413.</summary>
+    /// <summary>O teto do usuário estourou (quantidade ou tamanho): 413.</summary>
     Teto,
 
     /// <summary>Os dados não valem (a base que não existe, o time sem empresa): 400.</summary>
@@ -114,7 +114,7 @@ public interface IDesignDaEmpresa
     /// <summary>Apaga a versão (e a imagem): só o autor dela ou o gestor da empresa.</summary>
     Task<ResultadoDaGestao<VersaoDeDesignV1>> ApagarAsync(EscopoDoDesign escopo, long projeto, string tela, int numero, CancellationToken ct);
 
-    /// <summary>O uso do teto do plano por quem consulta (a empresa dele, ou ele mesmo).</summary>
+    /// <summary>O uso do teto por quem consulta: só o que ele mesmo enviou.</summary>
     Task<UsoDoDesignV1> UsoAsync(EscopoDoDesign escopo, CancellationToken ct);
 
     /// <summary>Os acessos do projeto, para quem tem acesso a ele; os candidatos do Dar acesso, só para o dono.</summary>
@@ -175,7 +175,7 @@ public static partial class RegrasDoDesign
     public static string NivelEfetivo(EscopoDoDesign escopo, string? pedido)
         => RegrasDeCompartilhamento.NivelEfetivo(escopo, pedido);
 
-    /// <summary>De quem é o teto: a empresa, ou o próprio usuário sem empresa.</summary>
+    /// <summary>O espaço em que o projeto é único: a empresa, ou o próprio usuário sem empresa. O teto não é dele: é de quem envia.</summary>
     public static string EspacoDe(EscopoDoDesign escopo)
         => RegrasDeCompartilhamento.EspacoDe(escopo);
 
@@ -237,18 +237,14 @@ public static partial class RegrasDoDesign
     public static string ChaveDaImagem(string espaco, long projeto, string tela, int numero, string sha256)
         => $"{espaco.Replace(':', '-')}/{projeto}/{tela}/v{numero:D3}-{sha256[..12]}.png";
 
-    /// <summary>O teto do plano: o do <paramref name="plano"/> em <see cref="OpcoesDoDesign.Tetos"/>, ou o padrão.</summary>
-    public static TetoDoDesign TetoDo(OpcoesDoDesign opcoes, string? plano)
-        => !string.IsNullOrWhiteSpace(plano) && opcoes.Tetos.TryGetValue(plano.Trim(), out var teto) ? teto : opcoes.TetoPadrao;
-
-    /// <summary>A mensagem do teto, ou vazio quando a versão nova cabe.</summary>
-    public static string ConferirTeto(TetoDoDesign teto, int versoes, long bytes, long novos, string plano)
+    /// <summary>A mensagem do teto do usuário, ou vazio quando a versão nova cabe no que ele já enviou.</summary>
+    public static string ConferirTeto(TetoDoDesign teto, int versoes, long bytes, long novos)
     {
         if (versoes + 1 > teto.Versoes)
-            return $"O teto do plano {plano} é de {teto.Versoes} versões de design: apague versões antigas ou fale com o gestor.";
+            return $"O teto de cada usuário é de {teto.Versoes} versões de design, e você já enviou {versoes}: apague versões suas para enviar outra.";
         var tetoDeBytes = teto.MegaBytes * 1024L * 1024L;
         return bytes + novos > tetoDeBytes
-            ? $"O teto do plano {plano} é de {teto.MegaBytes} MB de imagens de design: apague versões antigas ou fale com o gestor."
+            ? $"O teto de cada usuário é de {teto.MegaBytes} MB de imagens de design, e esta versão passa dele: apague versões suas para enviar outra."
             : string.Empty;
     }
 

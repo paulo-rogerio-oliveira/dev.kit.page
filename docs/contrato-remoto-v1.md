@@ -384,7 +384,7 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
   recusa é **409** `matrix-pendente`, sem gravar comando nem enviar à fila. O dev.kit repete os portões antes de
   executar e responde `concluido` ou `recusado` com o motivo; enfileirar não confirma a execução. Um dev.kit anterior à
   separação de Aprovar e Disparar não executa `aprovar`: o pedido fica recusado ou expira na fila, sem aprovar nada.
-- **Teto de versões do design:** a criação não grava versão, então não consome o teto do plano (`GET /api/design/uso`); o
+- **Teto de versões do design:** a criação não grava versão, então não consome o teto do usuário (`GET /api/design/uso`); o
   formulário do site mostra o uso e avisa quando o teto está cheio, porque as versões seguintes do projeto serão recusadas
   no envio (413).
 - **Compatibilidade:** o dev.kit antigo não conhece `projeto` nem `design` e os recusa (`recusado`, "não é conhecido por esta
@@ -410,7 +410,7 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
 | `CatalogoRemotoV1` | `recursos` | (funcionamento-workflow, item 7) O que o dev.kit da máquina sabe executar nos pedidos do site, pelos nomes das capacidades da API: `modelo-no-novo-projeto-v1` diz que ele aplica o `modelo` do Novo projeto. Ausente é o dev.kit antigo. Letras, dígitos e hífen; até 200 entradas; nome desconhecido é aceito. |
 | `CatalogoRemotoV1` | `donos` | (repo-e-matriz, item 3) Os donos do GitHub em que a conta do gh da máquina pode criar o repositório novo (a conta, depois as organizações): o seletor Dono do "Criar repositório" do Board. Só vai com `repositorio-novo-no-projeto-v1` em `recursos`; ausente ou vazio (o gh sem login), o dono é digitado. Cada um nas regras do GitHub (letras, dígitos e hífen, até 39); até 200; fora disso é **400**. |
 | `DesignNoCatalogoV1` | `miniatura` | O link da última versão enviada (`/api/design/...`): a miniatura do card de Design do painel. |
-| `FalaDoDevKitV1` / `FalaRemotaV1` | `anexos` (`titulo`, `url`?, `aviso`?) | As imagens da fala: o dev.kit traduz o `[GITKIT:DESIGN]`/`[GITKIT:IMAGEM]` no link estável da versão ANTES de sanitizar. Sem link (o teto do plano, o envio pendente), vai o `aviso`. Até 10. O site mostra a miniatura e abre o modal. |
+| `FalaDoDevKitV1` / `FalaRemotaV1` | `anexos` (`titulo`, `url`?, `aviso`?) | As imagens da fala: o dev.kit traduz o `[GITKIT:DESIGN]`/`[GITKIT:IMAGEM]` no link estável da versão ANTES de sanitizar. Sem link (o teto do usuário, o envio pendente), vai o `aviso`. Até 10. O site mostra a miniatura e abre o modal. |
 | `DecisaoPendenteV1` | `dispensada` | O card fechado no site. |
 | `ResponderDecisaoV1` e `RespostaDaDecisaoV1` | `dispositivo` (`celular` ou `navegador`) | (controle-v4, item 3) De onde o dev decidiu. O site o manda no `POST .../decisoes/{pendencia}`; fora da lista é **400**, sem gravar. A resposta, a caixa de saída (`GET .../decisoes/respostas`) e o consumo único (`.../recebida`) o devolvem, e o dev.kit o leva à auditoria ("pelo celular"). Sem ele (o site antigo, a decisão gravada antes), vai nulo. |
 

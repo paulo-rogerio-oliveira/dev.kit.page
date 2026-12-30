@@ -13,7 +13,10 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 internal static class DadosDaAssinatura
 {
-    /// <summary>Uma escrita que não muda nada: no banco, tranca a linha até o fim da transação.</summary>
+    /// <summary>
+    /// Uma escrita que não muda nada: no banco, tranca a linha até o fim da transação. O envio de versão de design também a usa,
+    /// para contar o teto do usuário (<see cref="DesignDaEmpresa"/>).
+    /// </summary>
     public static Task TrancarContaAsync(DevKitPageDb db, int usuarioId, CancellationToken ct)
         => db.Usuarios.Where(u => u.Id == usuarioId).ExecuteUpdateAsync(s => s.SetProperty(u => u.PagoAteUtc, u => u.PagoAteUtc), ct);
 

@@ -16,8 +16,8 @@ public sealed class ProjetoDeDesign : IProjetoComAcessos
     public Empresa? Empresa { get; set; }
 
     /// <summary>
-    /// De quem é o TETO que o projeto consome (<see cref="RegrasDoDesign.EspacoDe"/>): <c>empresa:N</c>, ou
-    /// <c>usuario:N</c> para quem não tem empresa. Também é a unicidade — o EmpresaId nulo não seria.
+    /// O espaço em que o projeto é único (<see cref="RegrasDoDesign.EspacoDe"/>): <c>empresa:N</c>, ou <c>usuario:N</c> para
+    /// quem não tem empresa — o EmpresaId nulo não seria único. O teto não é dele: é do <see cref="VersaoDeDesign.AutorId"/>.
     /// </summary>
     public string Espaco { get; set; } = string.Empty;
 

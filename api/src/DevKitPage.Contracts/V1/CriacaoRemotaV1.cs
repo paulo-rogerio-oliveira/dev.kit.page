@@ -47,7 +47,7 @@ public sealed record RepositorioNovoRemotoV1(string Dono, string Nome, bool Publ
 /// <summary>
 /// O formulário do NOVO PROJETO DE DESIGN pelo site: o JSON do <c>texto</c> do comando <see cref="ConversaV1.ComandoDesign"/>. O
 /// dev.kit abre (ou cria) o projeto do repositório pelo mesmo caminho do <c>devcli design --repo</c>; nenhuma versão é gravada
-/// nem enviada, então o teto de versões do plano (<see cref="UsoDoDesignV1"/>) não muda com ele.
+/// nem enviada, então o teto de versões do usuário (<see cref="UsoDoDesignV1"/>) não muda com ele.
 /// </summary>
 /// <param name="Repositorio">O repositório, pelo nome do catálogo da máquina; o dev.kit recusa o que não conhece.</param>
 public sealed record NovoDesignRemotoV1(string Repositorio);

@@ -80,6 +80,10 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
         var sha = Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant();
         var (largura, altura) = RegrasDoDesign.DimensoesDoPng(png)!.Value;
 
+        // Os envios do mesmo usuário passam um de cada vez até a versão ficar no banco: dois na última vaga não furam o teto.
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        await DadosDaAssinatura.TrancarContaAsync(db, escopo.UsuarioId, ct);
+
         var projeto = await db.ProjetosDeDesign.Include(p => p.Telas).ThenInclude(t => t.Versoes).Include(p => p.Acessos)
             .FirstOrDefaultAsync(p => p.Espaco == espaco && p.Nivel == nivel && p.Time == time && p.UsuarioId == dono && p.Chave == chave, ct);
         if (projeto is not null)
@@ -101,12 +105,8 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
                 ? new(SituacaoDoEnvio.Repetida, await EnviadaAsync(escopo, projeto!, tela, existente, false, ct))
                 : new(SituacaoDoEnvio.Conflito, null, $"A tela {envio.Tela} já tem a v{numero:D3} com outra imagem: o dev.kit não sobrescreve versão.");
 
-        var plano = escopo.EmpresaId is { } empresa
-            ? await db.Empresas.AsNoTracking().Where(e => e.Id == empresa).Select(e => e.Plano).FirstOrDefaultAsync(ct) ?? string.Empty
-            : string.Empty;
-        var (versoes, bytes) = await UsoDoEspacoAsync(espaco, ct);
-        var teto = RegrasDoDesign.TetoDo(opcoes.Value, plano);
-        var estouro = RegrasDoDesign.ConferirTeto(teto, versoes, bytes, png.Length, NomeDoPlano(plano));
+        var (versoes, bytes) = await UsoDoUsuarioAsync(escopo.UsuarioId, ct);
+        var estouro = RegrasDoDesign.ConferirTeto(opcoes.Value.TetoPorUsuario, versoes, bytes, png.Length);
         if (estouro.Length > 0)
             return new(SituacaoDoEnvio.Teto, null, estouro);
 
@@ -147,10 +147,12 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
         {
             // O projeto ganha o id antes da imagem: a chave dela leva o número do projeto.
             await db.SaveChangesAsync(ct);
+            await transacao.CommitAsync(ct);
         }
         catch (DbUpdateException)
         {
-            // Dois envios do mesmo número ao mesmo tempo: o índice único decide, e o perdedor lê o que ficou.
+            // Dois usuários enviam o mesmo número ao mesmo tempo: o índice único decide, e o perdedor lê o que ficou.
+            await transacao.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             return await DepoisDaCorridaAsync(escopo, espaco, nivel, time, dono, chave, envio.Tela!, numero, sha, ct);
         }
@@ -211,8 +213,8 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
         var plano = escopo.EmpresaId is { } empresa
             ? await db.Empresas.AsNoTracking().Where(e => e.Id == empresa).Select(e => e.Plano).FirstOrDefaultAsync(ct) ?? string.Empty
             : string.Empty;
-        var (versoes, bytes) = await UsoDoEspacoAsync(RegrasDoDesign.EspacoDe(escopo), ct);
-        var teto = RegrasDoDesign.TetoDo(opcoes.Value, plano);
+        var (versoes, bytes) = await UsoDoUsuarioAsync(escopo.UsuarioId, ct);
+        var teto = opcoes.Value.TetoPorUsuario;
         return new UsoDoDesignV1(versoes, teto.Versoes, bytes, teto.MegaBytes * 1024L * 1024L, NomeDoPlano(plano));
     }
 
@@ -263,12 +265,12 @@ public sealed partial class DesignDaEmpresa(DevKitPageDb db, IArmazemDeImagens a
         return RegrasDoDesign.MotivoDaRecusaDoEnvio(quem, projeto.Repositorio, papel, Nome(usuarios.GetValueOrDefault(projeto.DonoId)));
     }
 
-    /// <summary>Quantas versões e quantos bytes o espaço já guarda.</summary>
-    private async Task<(int Versoes, long Bytes)> UsoDoEspacoAsync(string espaco, CancellationToken ct)
+    /// <summary>Quantas versões e quantos bytes o usuário ENVIOU, em qualquer projeto: a versão apagada, por quem for, deixa de contar.</summary>
+    private async Task<(int Versoes, long Bytes)> UsoDoUsuarioAsync(int usuario, CancellationToken ct)
     {
-        var doEspaco = db.VersoesDeDesign.AsNoTracking().Where(v => v.Tela!.Projeto!.Espaco == espaco);
-        var versoes = await doEspaco.CountAsync(ct);
-        var bytes = versoes == 0 ? 0 : await doEspaco.SumAsync(v => v.Bytes, ct);
+        var dele = db.VersoesDeDesign.AsNoTracking().Where(v => v.AutorId == usuario);
+        var versoes = await dele.CountAsync(ct);
+        var bytes = versoes == 0 ? 0 : await dele.SumAsync(v => v.Bytes, ct);
         return (versoes, bytes);
     }
 
