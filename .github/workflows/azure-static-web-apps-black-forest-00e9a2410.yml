@@ -11,6 +11,9 @@ on:
   # Republicar o site da main sem commit novo (o roteiro de ativação, docs/publicacao-azure.md).
   workflow_dispatch:
 
+# Este é o ÚNICO workflow que continua no runner hospedado do GitHub (ubuntu-latest), e não no runner local (self-hosted,
+# Windows) dos outros: o Azure/static-web-apps-deploy é uma action de container Docker, que só roda em runner Linux. Ele
+# também atende às PRs para a main — inclusive as de fork, num repositório público —, que não devem rodar na máquina local.
 jobs:
   build_and_deploy_job:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action != 'closed')
