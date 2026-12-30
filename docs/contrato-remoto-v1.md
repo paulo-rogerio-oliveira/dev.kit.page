@@ -427,6 +427,12 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
 - **Azure SQL:** a tabela `PendenciasDispensadas` e as colunas `ComandosRemotos.Contexto`, `FalasRemotas.Anexos` e
   `RespostasDasDecisoes.Dispositivo` vêm de `api/scripts/sqlserver/BoardRemoto.sql` (idempotente). Sem configuração nova.
 
+## Projeto em outra máquina e produtos do usuário
+
+Dois recursos entram no fim de `HeartbeatRecebidoV1.recursos`: `estado-do-projeto-v1` e `produtos-do-usuario-v1`. São das rotas dos
+projetos, e não da fila: rotas, limites e recusas em [contrato-projeto-em-outra-maquina.md](contrato-projeto-em-outra-maquina.md).
+A API que ainda não tem as tabelas deles no banco não os anuncia.
+
 ## Cancelar o turno ativo de qualquer chat
 
 O recurso opcional `cancelar-turno-do-chat` entra em `HeartbeatRecebidoV1.recursos`. Somente após esse anúncio o host

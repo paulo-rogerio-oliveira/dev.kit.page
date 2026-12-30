@@ -48,9 +48,8 @@ public static class EndpointsDoRemoto
                 if (await planos.DoUsuarioAsync(usuario, ct) is not { } plano)
                     return Results.Forbid();
                 var recebido = await remoto.RegistrarHeartbeatAsync(usuario, heartbeat, ct);
-                // Sem a tabela do CI (o script do Azure SQL ainda não rodou), o recurso não é anunciado: o dev.kit segue como hoje.
-                var recursos = RemotoV1.RecursosDoHeartbeat(plano.Plano, plano.EhAdmin)
-                    .Where(r => r != CiDosRepositoriosV1.Recurso || esquema.TemATabela(CiDosRepositorios.Tabela)).ToArray();
+                // O recurso cuja tabela a base ainda não tem não é anunciado: o dev.kit não chama a rota que responderia 503.
+                var recursos = RemotoV1.RecursosDoHeartbeat(plano.Plano, plano.EhAdmin).Where(r => TabelasDoRecurso.Disponivel(esquema, r)).ToArray();
                 return Results.Ok(recebido with { Recursos = recursos, Plano = plano.Plano });
             })).RequireAuthorization(Seguranca.PoliticaRemotoDaMaquina).RequireRateLimiting(LimiteDeTaxa.PoliticaDoRemoto);
 

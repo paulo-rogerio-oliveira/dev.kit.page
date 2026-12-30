@@ -98,6 +98,9 @@ public static class ProjetosV1
     public const int TamanhoMaximoDoBranch = 250;
     public const int TamanhoMaximoDaDefinicao = 20000;
     public const int TamanhoMaximoDoTexto = 2000;
+
+    /// <summary>(new-sync, item 8) A descrição do item leva o planejamento inteiro dele; os outros textos seguem no limite geral.</summary>
+    public const int TamanhoMaximoDaDescricaoDoItem = 20000;
     public const int MaximoDeRepositorios = 20;
     public const int MaximoDeItens = 100;
     public const int MaximoDeAnexos = 50;

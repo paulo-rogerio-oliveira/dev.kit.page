@@ -50,6 +50,10 @@ public sealed class EsquemaDoBanco
                   ? "No SQLite, a migration que traz isso não está em vigor: reinicie a API, que aplica as que faltam no __EFMigrationsHistory (se ele já registra a migration, tire-a de lá antes)."
                   : "Aplique os scripts indicados de api/scripts/sqlserver (são idempotentes) e reinicie a API.");
 
+    /// <summary>As tabelas pedidas que a verificação da subida achou faltando, inteiras ou com uma coluna a menos.</summary>
+    public IReadOnlyList<FaltaNoEsquema> FaltasDe(IReadOnlyCollection<string> tabelas)
+        => Faltas.Where(f => tabelas.Contains(f.Tabela, StringComparer.OrdinalIgnoreCase)).ToArray();
+
     /// <summary>Compara o modelo com o banco e registra o que falta: no Azure SQL, com o script que o traz; no SQLite, sem script.</summary>
     public async Task VerificarAsync(DevKitPageDb db, ILogger log, CancellationToken ct = default)
     {

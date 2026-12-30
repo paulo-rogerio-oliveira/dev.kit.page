@@ -219,7 +219,8 @@ public static class RemotoV1
         [RecursoFalasDoDesktop, "decisoes-com-snapshot", RecursoCatalogo, RecursoDecisoesAutorizar, "matrix-v1", "matrix-avaliacao-v1", RecursoConversaDaTask,
             RecursoFluxosTipados, CicloDosItensV1.Recurso, DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,
             RecursoArtefatosLocais, RecursoOperacoesDePreview, RecursoCancelarTurno,
-            CiDosRepositoriosV1.Recurso, CiDosRepositoriosV1.RecursoNoProjeto, CriacaoRemotaV1.RecursoModelo];
+            CiDosRepositoriosV1.Recurso, CiDosRepositoriosV1.RecursoNoProjeto, CriacaoRemotaV1.RecursoModelo,
+            EstadoDoProjetoContratoV1.Recurso, ProdutosV1.Recurso];
 
     /// <summary>
     /// (projeto sync) Os recursos da resposta do heartbeat para o dono da máquina: com o controle remoto liberado (o Pro, ou o
@@ -234,7 +235,7 @@ public static class RemotoV1
     /// <summary>
     /// (projeto sync) Os recursos da lista cujas rotas NÃO exigem o Pro: os da matriz (<c>/api/matrix</c>) e o do CI dos
     /// repositórios (<c>/api/repositorios/ci</c>, aberto como o catálogo de repositórios da empresa). Todos os outros são de
-    /// rotas do controle remoto (<c>/api/remoto</c>) ou dos Projetos (<c>/api/projetos</c>, o ciclo dos itens), que o Básico não abre.
+    /// rotas do controle remoto (<c>/api/remoto</c>) ou dos Projetos (<c>/api/projetos</c> e <c>/api/produtos</c>), que o Básico não abre.
     /// </summary>
     public static IReadOnlyList<string> RecursosForaDoPro { get; } =
         ["matrix-v1", "matrix-avaliacao-v1", DevKit.Matrix.VersoesDaMatrix.RecursoObrigacoes, DevKit.Matrix.VersoesDaMatrix.RecursoDesenho,

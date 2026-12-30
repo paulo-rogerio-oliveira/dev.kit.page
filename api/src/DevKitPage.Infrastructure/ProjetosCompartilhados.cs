@@ -27,7 +27,7 @@ public sealed class ProjetosCompartilhados(IProjetosDaEmpresa projetos) : IProje
                 return new(400, null, "A identidade do projeto não pode mudar durante a sincronização.");
         }
         else atual = null;
-        var resultado = await projetos.GravarAsync(escopo, envio, ct);
+        var resultado = await projetos.GravarAsync(escopo, envio, ct, id);
         if (resultado.Valor is { } gravado) return new(gravado.Novo ? 201 : 200, gravado.Projeto);
         if (resultado.Falha == FalhaNaGestao.Conflito)
         {
