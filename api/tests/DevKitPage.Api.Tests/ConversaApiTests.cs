@@ -525,7 +525,7 @@ public sealed partial class ConversaApiTests : IDisposable
     {
         var (_, ana) = await DevComFilaAsync();
         using var recursos = JsonDocument.Parse(await ana.GetStringAsync("/api/projetos/recursos"));
-        Assert.Equal(["ciclo-humano-item-v1", "modelo-no-novo-projeto-v1"],
+        Assert.Equal(["ciclo-humano-item-v1", "modelo-no-novo-projeto-v1", "repositorio-novo-no-projeto-v1"],
             recursos.RootElement.GetProperty("recursos").EnumerateArray().Select(r => r.GetString()!));
 
         var doSite = new { nome = "Projeto do Board", repositorios = new[] { "github.com/org/dev.kit.page" }, nivel = "usuario", modelo = "claude:opus" };
@@ -535,6 +535,63 @@ public sealed partial class ConversaApiTests : IDisposable
         Assert.Equal("claude:opus", JsonSerializer.Deserialize<NovoProjetoRemotoV1>(texto, Json)!.Modelo);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await _api.CreateClient().GetAsync("/api/projetos/recursos")).StatusCode);
+    }
+
+    /// <summary>
+    /// (repo-e-matriz, item 3) O REPOSITÓRIO NOVO do Novo projeto do Board: o corpo que o site monta (só o novo, ou com os do
+    /// catálogo) chega à fila igual; a recusa do dev.kit (o nome que já existe no GitHub) volta ao site no comando e na resposta,
+    /// sem projeto; o dono ou o nome fora da regra do GitHub, o repetido e a soma acima do teto são 400 ANTES da fila.
+    /// </summary>
+    [Fact]
+    public async Task A_criacao_de_projeto_leva_o_repositorio_novo_a_recusa_do_dev_kit_volta_e_o_invalido_e_400()
+    {
+        var (_, ana) = await DevComFilaAsync();
+        var doSite = new
+        {
+            nome = "Portal de clientes", repositorios = Array.Empty<string>(), nivel = "usuario",
+            repositoriosNovos = new[] { new { dono = "paulo-rogerio-oliveira", nome = "portal-clientes", publico = false } },
+        };
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("rn-1", ConversaV1.ComandoProjeto, doSite))).StatusCode);
+        var texto = JsonSerializer.Deserialize<MensagemDaFilaV1>(Assert.Single(_api.Fila.Enviadas).Mensagem, Json)!.Texto;
+        Assert.Equal(JsonSerializer.Serialize(doSite, Json), texto);
+        var novo = Assert.Single(JsonSerializer.Deserialize<NovoProjetoRemotoV1>(texto, Json)!.RepositoriosNovos!);
+        Assert.Equal(("paulo-rogerio-oliveira", "portal-clientes", false), (novo.Dono, novo.Nome, novo.Publico));
+
+        // Com os do catálogo e público: também passa.
+        var misto = new NovoProjetoRemotoV1("Misto", ["github.com/org/dev.kit.page"],
+            RepositoriosNovos: [new RepositorioNovoRemotoV1("acme", "portal.web_2", Publico: true)]);
+        Assert.Equal(HttpStatusCode.Accepted, (await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao("rn-2", ConversaV1.ComandoProjeto, misto))).StatusCode);
+
+        // O dev.kit recusa (o nome existe no dono): o comando fecha recusado e o motivo chega ao site — o diálogo o mostra.
+        (await ana.PostAsJsonAsync("/api/remoto/comandos/rn-1/recebido", new RecebimentoV1(RemotoV1.Contrato, Maquina))).EnsureSuccessStatusCode();
+        const string motivo = "O projeto 'Portal de clientes' não foi criado. paulo-rogerio-oliveira/portal-clientes: Já existe um repositório com esse nome. Nenhum repositório foi criado";
+        (await ana.PostAsJsonAsync("/api/remoto/respostas", Resposta("x-rn-1", "rn-1", ConversaV1.RespostaRecusado, motivo))).EnsureSuccessStatusCode();
+        var conversa = (await ana.GetFromJsonAsync<ConversaDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/conversa"))!;
+        Assert.Equal(ConversaV1.EstadoRecusado, conversa.Comandos.Single(c => c.Id == "rn-1").Estado);
+        Assert.Equal(motivo, conversa.Respostas.Single(r => r.ComandoId == "rn-1").Texto);
+
+        var base_ = new NovoProjetoRemotoV1("Errado", []);
+        var errados = new (string Caso, NovoProjetoRemotoV1 Projeto)[]
+        {
+            ("sem nenhum", base_),
+            ("dono com barra", base_ with { RepositoriosNovos = [new("acme/x", "app")] }),
+            ("dono com hífen no início", base_ with { RepositoriosNovos = [new("-acme", "app")] }),
+            ("dono longo", base_ with { RepositoriosNovos = [new(new string('a', 40), "app")] }),
+            ("nome com espaço", base_ with { RepositoriosNovos = [new("acme", "meu app")] }),
+            ("nome .git", base_ with { RepositoriosNovos = [new("acme", "app.git")] }),
+            ("nome ..", base_ with { RepositoriosNovos = [new("acme", "..")] }),
+            ("nome longo", base_ with { RepositoriosNovos = [new("acme", new string('a', 101))] }),
+            ("repetido", base_ with { RepositoriosNovos = [new("acme", "app"), new("ACME", "App")] }),
+            ("descrição longa", base_ with { RepositoriosNovos = [new("acme", "app", Descricao: new string('d', CriacaoRemotaV1.TamanhoMaximoDaDescricaoDoRepositorio + 1))] }),
+            ("acima do teto", base_ with { Repositorios = Enumerable.Range(1, CriacaoRemotaV1.MaximoDeRepositorios).Select(i => $"github.com/org/r{i}").ToArray(),
+                RepositoriosNovos = [new("acme", "app")] }),
+        };
+        foreach (var ((caso, projeto), i) in errados.Select((e, i) => (e, i)))
+        {
+            var recusa = await ana.PostAsJsonAsync("/api/remoto/comandos", Criacao($"rn-x{i}", ConversaV1.ComandoProjeto, projeto));
+            Assert.Equal((caso, HttpStatusCode.BadRequest), (caso, recusa.StatusCode));
+        }
+        Assert.Equal(2, _api.Fila.Enviadas.Count);
     }
 
     /// <summary>

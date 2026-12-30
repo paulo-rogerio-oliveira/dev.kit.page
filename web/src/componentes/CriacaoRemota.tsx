@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
-import { recursoDoModelo, type CatalogoRemoto, type ComandoRemoto, type ConversaRemota, type MaquinaRemota, type NovoDesignRemoto, type NovoProjetoRemoto,
-  type TipoDeCriacao } from '../api/remoto';
+import { recursoDoModelo, recursoDoRepositorioNovo, type CatalogoRemoto, type ComandoRemoto, type ConversaRemota, type MaquinaRemota, type NovoDesignRemoto,
+  type NovoProjetoRemoto, type RepositorioNovoRemoto, type TipoDeCriacao } from '../api/remoto';
 import type { UsoDoDesign } from '../api/tipos';
 import type { AcaoNoProjetoRemoto, OrigemDoArtefato, OrigensDoPacote } from '../api/projetos';
 import type { OperacaoDoPreviewRemoto } from '../api/artefatosLocais';
@@ -102,6 +102,10 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
   const [aberta, setAberta] = useState<TipoDeCriacao | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState('');
+  // (repo-e-matriz, item 3) O pedido com repositório novo espera o desfecho da máquina com o formulário aberto: a recusa do dev.kit
+  // (o nome que já existe, o gh sem login) volta ao diálogo, que nada criou — nem o repositório, nem o projeto.
+  const [aguardando, setAguardando] = useState<string | null>(null);
+  const [recusa, setRecusa] = useState('');
   const recibosDePreview = useRef(new Map<string, string>());
   const ultima = conversa.conversa.comandos.filter(c => tiposDeCriacao.includes(c.tipo))
     .sort((a, b) => Date.parse(a.criadoEm) - Date.parse(b.criadoEm)).at(-1);
@@ -110,15 +114,28 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
     : ocupado ? 'Aguardando o dev.kit terminar a criação anterior.'
       : 'O dev.kit da máquina cria pelo mesmo caminho do devcli.';
 
-  useEffect(() => { setAberta(null); setFalha(''); recibosDePreview.current.clear(); }, [maquina?.maquinaId]);
+  useEffect(() => { setAberta(null); setFalha(''); setAguardando(null); setRecusa(''); recibosDePreview.current.clear(); }, [maquina?.maquinaId]);
 
-  async function criar(tipo: TipoDeCriacao, formulario: NovoProjetoRemoto | NovoDesignRemoto | AcaoNoProjetoRemoto, id: string = crypto.randomUUID()) {
-    setEnviando(true); setFalha('');
+  const aguardado = aguardando ? conversa.conversa.comandos.find(c => c.id === aguardando) : undefined;
+  const textoDoAguardado = aguardado && !emCurso.includes(aguardado.estado) ? situacao(aguardado, conversa.conversa).texto : '';
+  const vencido = !!aguardado && emCurso.includes(aguardado.estado) && agora >= Date.parse(aguardado.expiraEm);
+  useEffect(() => {
+    if (!aguardado) return;
+    if (aguardado.estado === 'concluido' || aguardado.estado === 'respondido') { setAguardando(null); setAberta(null); return; }
+    if (emCurso.includes(aguardado.estado) && !vencido) return;
+    setAguardando(null);
+    setRecusa(vencido ? 'O prazo venceu antes de o dev.kit receber o pedido: a máquina pode estar desligada. Nada foi criado.' : textoDoAguardado);
+  }, [aguardado, vencido, textoDoAguardado]);
+
+  async function criar(tipo: TipoDeCriacao, formulario: NovoProjetoRemoto | NovoDesignRemoto | AcaoNoProjetoRemoto, id: string = crypto.randomUUID(),
+    { aguardarDesfecho = false }: { aguardarDesfecho?: boolean } = {}) {
+    setEnviando(true); setFalha(''); setRecusa('');
     try {
       const desfecho = await conversa.criar(tipo, formulario, id);
       // Aceito pela fila, o formulário fecha: o desfecho do dev.kit aparece no painel. A recusa da API (a antiga não conhece
-      // o tipo, o formulário fora da regra) fica no formulário, com o motivo.
-      if (desfecho.ok) setAberta(null);
+      // o tipo, o formulário fora da regra) fica no formulário, com o motivo. Com `aguardarDesfecho`, ele fica aberto até a máquina
+      // responder: fecha no concluído e mostra a recusa.
+      if (desfecho.ok) { if (aguardarDesfecho) setAguardando(id); else setAberta(null); }
       else if (desfecho.mensagem) setFalha(desfecho.mensagem);
       return desfecho.ok;
     } finally { setEnviando(false); }
@@ -126,6 +143,10 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
 
   return {
     maquina, aberta, enviando, falha, motivo, criar,
+    /** (repo-e-matriz, item 3) O pedido enviado espera a máquina, com o diálogo aberto. */
+    aguardando: !!aguardando,
+    /** (repo-e-matriz, item 3) A recusa da máquina ao pedido que o diálogo esperou: o motivo, e nada foi criado. */
+    recusa,
     /** (controle-v4, item 2) O "Gerar artefato" do card: a ação no projeto pela mesma fila, sem formulário. */
     gerarArtefato: (projeto: string, opcoes: Omit<AcaoNoProjetoRemoto, 'acao' | 'projeto'> = {}) => criar('projeto', { acao: 'artefato', projeto, ...opcoes }),
     conferirPacote: async (projeto: string) => {
@@ -155,8 +176,8 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
       return criar('projeto', pedido, id);
     },
     desabilitado: !maquina || ocupado,
-    abrir: (tipo: TipoDeCriacao) => { setFalha(''); setAberta(tipo); },
-    fechar: () => { setFalha(''); setAberta(null); },
+    abrir: (tipo: TipoDeCriacao) => { setFalha(''); setRecusa(''); setAguardando(null); setAberta(tipo); },
+    fechar: () => { setFalha(''); setRecusa(''); setAguardando(null); setAberta(null); },
     desfecho: ultima && agora - Date.parse(ultima.criadoEm) < vistaDoDesfechoMs ? { comando: ultima, ...situacao(ultima, conversa.conversa) } : null,
   };
 }
@@ -175,15 +196,21 @@ export function DesfechoDaCriacao({ criacao }: { criacao: CriacaoDoBoard }) {
   </>;
 }
 
-/** O diálogo comum: o foco entra no primeiro campo, e o Escape cancela. */
-function Dialogo({ titulo, id, fechar, children }: { titulo: string; id: string; fechar: () => void; children: ReactNode }) {
+/**
+ * O diálogo comum: o foco entra no primeiro campo, e o Escape cancela. `lateral` (repo-e-matriz, item 3) é o painel ao lado do
+ * diálogo — o "Criar repositório" —, fora do formulário dele (o Enter no painel não envia o projeto).
+ */
+function Dialogo({ titulo, id, fechar, children, lateral, par }: {
+  titulo: string; id: string; fechar: () => void; children: ReactNode; lateral?: ReactNode; par?: Ref<HTMLDivElement>;
+}) {
   const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => { caixa.current?.querySelector<HTMLElement>('input, select, textarea')?.focus(); }, []);
+  const dialogo = <div ref={caixa} className="br-dialogo br-form" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <h2 id={id}>{titulo}</h2>
+    {children}
+  </div>;
   return <div className="br-dialogo-fundo" onKeyDown={e => { if (e.key === 'Escape') fechar(); }}>
-    <div ref={caixa} className="br-dialogo br-form" role="dialog" aria-modal="true" aria-labelledby={id}>
-      <h2 id={id}>{titulo}</h2>
-      {children}
-    </div>
+    {par === undefined ? dialogo : <div ref={par} className="br-dialogo-par">{dialogo}{lateral}</div>}
   </div>;
 }
 
@@ -191,9 +218,12 @@ function Rodape({ criacao, pronto }: { criacao: CriacaoDoBoard; pronto: boolean 
   return <>
     {criacao.maquina && !criacao.maquina.appAberto && <p role="status">O dev.kit está fechado nesta máquina: o pedido espera ele abrir (use Ligar dev.kit).</p>}
     {criacao.falha && <p role="alert" className="br-recusa">Não enviado. {criacao.falha}</p>}
+    {criacao.recusa && <p role="alert" className="br-recusa">Recusado pela máquina: {criacao.recusa}</p>}
+    {criacao.aguardando && <p role="status" className="br-aguardando">A máquina está criando: o diálogo fecha quando ela confirmar, e a recusa volta aqui sem nada criado.</p>}
     <div className="br-row">
-      <button type="button" className="br-btn" disabled={criacao.enviando} onClick={criacao.fechar}>Cancelar</button>
-      <button type="submit" className="br-btn br-perigo" disabled={!pronto || criacao.enviando}>{criacao.enviando ? 'Enviando…' : 'Criar no dev.kit'}</button>
+      <button type="button" className="br-btn" disabled={criacao.enviando} onClick={criacao.fechar}>{criacao.aguardando ? 'Fechar' : 'Cancelar'}</button>
+      <button type="submit" className="br-btn br-perigo" disabled={!pronto || criacao.enviando || criacao.aguardando}>
+        {criacao.enviando ? 'Enviando…' : criacao.aguardando ? 'Criando na máquina…' : 'Criar no dev.kit'}</button>
     </div>
   </>;
 }
@@ -214,25 +244,86 @@ export function modelosDoCatalogo(catalogo: CatalogoRemoto | null) {
 }
 
 /**
- * A API aceita o modelo no Novo projeto? Conferido na rota a cada abertura do formulário. `nao` é a API anterior (sem o sinal ou
- * sem a rota): o formulário fica como antes dela. `falhou` deixa tentar de novo, e criar sem o modelo continua possível.
+ * O que a API aceita no Novo projeto (`GET /api/projetos/recursos`), conferido a cada abertura do formulário: o modelo e
+ * (repo-e-matriz, item 3) o repositório novo. A API anterior (sem a rota, ou sem o sinal) é `pronto` sem o recurso: o formulário
+ * fica como antes dela. `falhou` deixa tentar de novo, e criar sem o modelo e sem repositório novo continua possível.
  */
-function useModeloNoNovoProjeto() {
+function useRecursosDoNovoProjeto() {
   const { sessao, sair } = useSessao();
-  const [estado, setEstado] = useState<'conferindo' | 'sim' | 'nao' | 'falhou'>('conferindo');
+  const [estado, setEstado] = useState<'conferindo' | 'pronto' | 'falhou'>('conferindo');
+  const [recursos, setRecursos] = useState<string[]>([]);
   const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
     if (!sessao) return;
     let vivo = true;
     setEstado('conferindo');
-    api.recursosDosProjetos(sessao.token).then(r => { if (vivo) setEstado(r?.recursos?.includes(recursoDoModelo) ? 'sim' : 'nao'); }).catch(falha => {
+    api.recursosDosProjetos(sessao.token).then(r => {
+      if (!vivo) return;
+      setRecursos(Array.isArray(r?.recursos) ? r.recursos : []);
+      setEstado('pronto');
+    }).catch(falha => {
       if (!vivo) return;
       if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
-      else setEstado(falha instanceof ErroDaApi && falha.status === 404 ? 'nao' : 'falhou');
+      else if (falha instanceof ErroDaApi && falha.status === 404) { setRecursos([]); setEstado('pronto'); }
+      else setEstado('falhou');
     });
     return () => { vivo = false; };
   }, [sessao, sair, tentativa]);
-  return { estado, conferir: () => setTentativa(t => t + 1) };
+  return { estado, aceita: (recurso: string) => estado === 'pronto' && recursos.includes(recurso), conferir: () => setTentativa(t => t + 1) };
+}
+
+/** (repo-e-matriz, item 3) As regras do GitHub para o repositório novo — as mesmas da API (RegrasDoRepositorioNovo) e do dev.kit. */
+const donoValido = (dono: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(dono);
+const nomeValido = (nome: string) => /^[A-Za-z0-9._-]{1,100}$/.test(nome) && nome !== '.' && nome !== '..' && !/\.git$/i.test(nome);
+
+/** Um repositório novo do formulário: o que vai no pedido e se está marcado para entrar no projeto. */
+type RepositorioNovoNoFormulario = RepositorioNovoRemoto & { marcado: boolean };
+
+/**
+ * (repo-e-matriz, item 3, proposta nd-board-novo-projeto v6) O painel CRIAR REPOSITÓRIO, ao lado do Novo projeto: nome, dono (os
+ * donos do gh que a máquina enviou, ou digitado) e visibilidade. "Incluir no projeto" só põe o repositório na lista, com o selo
+ * NOVO — nada é criado aqui: quem cria no GitHub é a máquina, ao confirmar o projeto.
+ */
+function CriarRepositorio({ maquina, donos, ocupados, topo, incluir, cancelar }: {
+  maquina: string; donos: string[]; ocupados: string[]; topo: number;
+  incluir: (novo: RepositorioNovoRemoto) => void; cancelar: () => void;
+}) {
+  const [nome, setNome] = useState('');
+  const [dono, setDono] = useState(donos[0] ?? '');
+  const [publico, setPublico] = useState(false);
+  const campo = useRef<HTMLInputElement>(null);
+  useEffect(() => { campo.current?.focus(); }, []);
+  const n = nome.trim(); const d = dono.trim();
+  const repetido = ocupados.some(o => o.toLowerCase() === `${d}/${n}`.toLowerCase());
+  const erro = n && !nomeValido(n) ? 'O nome usa letras, números, ponto, hífen e sublinhado (até 100, sem .git).'
+    : d && !donoValido(d) ? 'O dono é um usuário ou organização do GitHub (letras, números e hífen, até 39).'
+      : n && d && repetido ? `${d}/${n} já está na lista de repositórios.` : '';
+  const pronto = !!n && !!d && !erro;
+  return <section className="br-painel-repositorio br-form" role="group" aria-labelledby="br-criar-repositorio-titulo" id="br-criar-repositorio"
+    style={{ top: topo }} onKeyDown={e => {
+      if (e.key === 'Escape') { e.stopPropagation(); cancelar(); }
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') { e.preventDefault(); if (pronto) incluir({ dono: d, nome: n, publico }); }
+    }}>
+    <h3 id="br-criar-repositorio-titulo">Criar repositório</h3>
+    <p>{maquina} cria no GitHub com a conta dela (gh) quando o projeto for criado, clona e cadastra no catálogo.</p>
+    <label>Nome<input ref={campo} type="text" value={nome} maxLength={100} onChange={e => setNome(e.target.value)} /></label>
+    {donos.length > 0
+      ? <label>Dono<select value={dono} onChange={e => setDono(e.target.value)}>{donos.map(o => <option key={o} value={o}>{o}</option>)}</select></label>
+      : <div className="br-campo">
+        <label>Dono<input type="text" value={dono} maxLength={39} aria-describedby="br-dono-dica" onChange={e => setDono(e.target.value)} /></label>
+        <span className="br-dica" id="br-dono-dica">A máquina não enviou os donos do gh: digite o usuário ou a organização do GitHub.</span>
+      </div>}
+    <fieldset className="br-visibilidade">
+      <legend>Visibilidade</legend>
+      <label className="br-opcao"><input type="radio" name="br-visibilidade" checked={!publico} onChange={() => setPublico(false)} />Privado</label>
+      <label className="br-opcao"><input type="radio" name="br-visibilidade" checked={publico} onChange={() => setPublico(true)} />Público</label>
+    </fieldset>
+    {erro && <p role="alert" className="br-recusa">{erro}</p>}
+    <div className="br-row">
+      <button type="button" className="br-btn" onClick={cancelar}>Cancelar</button>
+      <button type="button" className="br-btn br-perigo" disabled={!pronto} onClick={() => incluir({ dono: d, nome: n, publico })}>Incluir no projeto</button>
+    </div>
+  </section>;
 }
 
 /**
@@ -253,37 +344,85 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
   const [produtosMarcados, setProdutosMarcados] = useState<string[]>([]);
   // O modelo começa vazio e é exigido quando dá para escolher: a API o aceita, e a máquina enviou os dela e diz que o aplica. O
   // dev.kit anterior ao campo também envia os agentes, mas ignoraria a escolha: para ele o formulário é o de antes, com o aviso.
-  const suporte = useModeloNoNovoProjeto();
+  const suporte = useRecursosDoNovoProjeto();
+  const apiAceitaModelo = suporte.aceita(recursoDoModelo);
   const modelos = modelosDoCatalogo(catalogo);
   const aplicaModelo = !!catalogo?.recursos?.includes(recursoDoModelo);
-  const comModelo = suporte.estado === 'sim' && aplicaModelo && modelos.length > 0;
+  const comModelo = apiAceitaModelo && aplicaModelo && modelos.length > 0;
   const [marcado, setMarcado] = useState('');
   const modelo = modelos.some(m => m.valor === marcado) ? marcado : '';
-  const pronto = nome.trim().length > 0 && escolhidos.length > 0 && suporte.estado !== 'conferindo' && (!comModelo || modelo !== '');
+  // (repo-e-matriz, item 3) O "+ Criar repositório" só com a API e a máquina que o anunciam. A API anterior: o formulário de antes,
+  // sem aviso. A máquina com o dev.kit anterior: o link some, com a explicação.
+  const apiCria = suporte.aceita(recursoDoRepositorioNovo);
+  const maquinaCria = !!catalogo?.recursos?.includes(recursoDoRepositorioNovo);
+  const podeCriar = apiCria && maquinaCria;
+  const [novos, setNovos] = useState<RepositorioNovoNoFormulario[]>([]);
+  const [painel, setPainel] = useState<{ topo: number } | null>(null);
+  const par = useRef<HTMLDivElement>(null);
+  const quadro = useRef<HTMLFieldSetElement>(null);
+  const link = useRef<HTMLButtonElement>(null);
+  const novosMarcados = podeCriar ? novos.filter(n => n.marcado) : [];
+  const pronto = nome.trim().length > 0 && escolhidos.length + novosMarcados.length > 0 && suporte.estado !== 'conferindo' && (!comModelo || modelo !== '');
   function alternar(repositorio: string) {
     setEscolhidos(atual => atual.includes(repositorio) ? atual.filter(r => r !== repositorio) : [...atual, repositorio]);
   }
   function alternarProduto(produto: string) {
     setProdutosMarcados(atual => atual.includes(produto) ? atual.filter(p => p !== produto) : [...atual, produto]);
   }
-  return <Dialogo titulo="Novo projeto no dev.kit" id="br-novo-projeto" fechar={criacao.fechar}>
+  // O painel fica na altura do quadro Repositórios, ao lado do diálogo (como a v6): medido ao abrir e de novo a cada mudança de
+  // tamanho do diálogo (a fonte que carrega depois, o aviso que entra acima), para não ficar na altura de um layout que já passou.
+  function medirTopo() {
+    return quadro.current && par.current ? Math.max(0, quadro.current.getBoundingClientRect().top - par.current.getBoundingClientRect().top - 8) : 0;
+  }
+  function abrirPainel() { setPainel({ topo: medirTopo() }); }
+  const painelAberto = !!painel;
+  useLayoutEffect(() => {
+    if (!painelAberto || typeof ResizeObserver === 'undefined') return;
+    const remedir = () => setPainel(atual => {
+      const topo = medirTopo();
+      return atual && Math.abs(atual.topo - topo) > 0.5 ? { topo } : atual;
+    });
+    const observador = new ResizeObserver(remedir);
+    if (par.current) observador.observe(par.current);
+    if (quadro.current) observador.observe(quadro.current);
+    remedir();
+    return () => observador.disconnect();
+  }, [painelAberto]);
+  function fecharPainel() { setPainel(null); link.current?.focus(); }
+  const ocupados = [...novos.map(n => `${n.dono}/${n.nome}`),
+    ...repositorios.map(r => r.nome).filter(r => /^github\.com\//i.test(r)).map(r => r.replace(/^github\.com\//i, ''))];
+  return <Dialogo titulo="Novo projeto no dev.kit" id="br-novo-projeto" fechar={criacao.fechar} par={par}
+    lateral={podeCriar && painel && <CriarRepositorio maquina={criacao.maquina?.nome || 'A máquina'} donos={catalogo?.donos ?? []} ocupados={ocupados}
+      topo={painel.topo} cancelar={fecharPainel} incluir={novo => { setNovos(atual => [...atual, { ...novo, marcado: true }]); fecharPainel(); }} />}>
     <form onSubmit={e => {
       e.preventDefault();
       if (pronto) void criacao.criar('projeto', {
         nome: nome.trim(), repositorios: escolhidos, ...(definicao.trim() ? { definicao: definicao.trim() } : {}), nivel,
         ...(produtosMarcados.length ? { produtos: produtosMarcados } : {}), ...(comModelo ? { modelo } : {}),
-      });
+        ...(novosMarcados.length ? { repositoriosNovos: novosMarcados.map(({ dono, nome: repositorio, publico }) => ({ dono, nome: repositorio, publico })) } : {}),
+      }, undefined, { aguardarDesfecho: novosMarcados.length > 0 });
     }}>
       <p>{criacao.maquina?.nome || 'Máquina'} · o dev.kit cria pelo mesmo caminho do <code>devcli projeto --criar</code>. O projeto nasce em rascunho: o plano, a aprovação e o disparo seguem no dev.kit.</p>
       <label>Nome<input type="text" value={nome} maxLength={200} required onChange={e => setNome(e.target.value)} /></label>
-      <fieldset>
+      <fieldset ref={quadro} className="br-repositorios">
         <legend>Repositórios (catálogo da máquina)</legend>
+        {podeCriar && <button ref={link} type="button" className="br-link-criar" aria-expanded={!!painel} aria-controls="br-criar-repositorio"
+          onClick={() => painel ? fecharPainel() : abrirPainel()}>+ Criar repositório</button>}
         {repositorios.map(r => <label key={r.nome} className="br-opcao">
           <input type="checkbox" checked={escolhidos.includes(r.nome)} onChange={() => alternar(r.nome)} />{r.nome}
         </label>)}
-        <span className="br-dica">{repositorios.length
+        {podeCriar && novos.map(n => <label key={`${n.dono}/${n.nome}`} className="br-opcao br-repositorio-novo" title={`github.com/${n.dono}/${n.nome}`}>
+          <input type="checkbox" checked={n.marcado} aria-label={`${n.nome} · novo em ${n.dono}, ${n.publico ? 'público' : 'privado'}, criado pela máquina ao confirmar`}
+            onChange={() => setNovos(atual => atual.map(x => x === n ? { ...x, marcado: !x.marcado } : x))} />
+          <span className="br-repositorio-novo-nome">{n.nome}</span><span className="br-selo-novo" aria-hidden="true">NOVO</span>
+          <span className="br-repositorio-novo-detalhe" aria-hidden="true">· {n.publico ? 'público' : 'privado'} · criado pela máquina ao confirmar</span>
+        </label>)}
+        {/* Com o repositório novo na lista, ele ocupa o lugar da dica do catálogo (a v6). */}
+        {!(podeCriar && novos.length) && <span className="br-dica">{repositorios.length
           ? `Catálogo de ${recebidoEm ? new Date(recebidoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} · Atualizar no chat traz os repositórios novos.`
-          : 'O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).'}</span>
+          : 'O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).'}</span>}
+        {apiCria && !maquinaCria && <span className="br-dica" role="note">O dev.kit desta máquina ainda não cria repositório pelo site: atualize-o na máquina
+          (ou crie pelo <code>devcli repositorios --criar</code>) e use Atualizar no chat.</span>}
       </fieldset>
       {suporte.estado === 'conferindo' && <p role="status">Conferindo os modelos da máquina…</p>}
       {comModelo && <div className="br-campo">
@@ -295,7 +434,7 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
         </label>
         <span className="br-dica" id="br-modelo-dica">Usado em todos os itens e na finalização.</span>
       </div>}
-      {suporte.estado === 'sim' && !comModelo && <p className="br-aviso-do-modelo" role="status">
+      {apiAceitaModelo && !comModelo && <p className="br-aviso-do-modelo" role="status">
         {aplicaModelo ? 'Esta máquina não enviou modelos' : 'O dev.kit desta máquina ainda não recebe o modelo pelo site'}: o modelo do projeto será escolhido no dev.kit.</p>}
       {suporte.estado === 'falhou' && <p className="br-aviso-do-modelo" role="alert">Não foi possível conferir os modelos. Sem a escolha, o modelo do projeto será escolhido no dev.kit.{' '}
         <button type="button" className="br-btn" onClick={suporte.conferir}>Tentar novamente</button></p>}

@@ -145,6 +145,46 @@
 .br-form .br-btn:disabled {background:var(--panel)!important; color:var(--muted)!important; border-color:var(--line)!important; cursor:default}
 .br-form .br-campo label {margin:0 0 4px}
 .br-form .br-aviso-do-modelo {padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:12px}
+/* (repo-e-matriz, item 3, proposta nd-board-novo-projeto v6) O "+ Criar repositório" na linha do quadro, o selo NOVO e o painel ao lado. */
+.br-form fieldset.br-repositorios {position:relative}
+.br-form fieldset.br-repositorios .br-dica {display:block}
+.br-form .br-link-criar {position:absolute; top:-17px; right:22px; min-height:0; padding:0 4px; border:0; background:var(--surface, #fff);
+  color:var(--accent, var(--primaria)); font:600 13px/18px 'Segoe UI',system-ui,sans-serif; cursor:pointer}
+.br-link-criar:hover {text-decoration:underline}
+.br-link-criar:focus-visible {outline:2px solid var(--accent); outline-offset:2px; border-radius:3px}
+.br-form .br-repositorio-novo {flex-wrap:wrap; column-gap:8px}
+.br-repositorio-novo-nome {font-size:13px; color:var(--ink)}
+.br-selo-novo {padding:1px 6px; border-radius:4px; background:color-mix(in srgb, var(--ok) 14%, var(--surface)); color:var(--ok); font-size:10.5px; font-weight:700; letter-spacing:.04em}
+.br-repositorio-novo-detalhe {margin-left:-2px; color:var(--muted); font-size:12px}
+.br-form .br-aguardando {padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:12px}
+.br-dialogo.br-form p.br-recusa {padding:8px 10px; border:1px solid var(--needline); border-radius:8px; background:var(--tint); color:var(--accent, var(--primaria))}
+.br-dialogo-par {position:relative; width:min(520px,100%)}
+.br-dialogo-par > .br-dialogo.br-form {width:100%; box-sizing:border-box}
+/* As medidas da v6: o painel de 338 px (18 px de borda interna, título a 26 px do topo, campos de 34 px, 18 px entre um campo e o
+   rótulo seguinte), o rádio pequeno com o ponto vermelho e a seta do seletor em triângulo. */
+.br-painel-repositorio {position:absolute; left:calc(100% + 15px); width:358px; box-sizing:border-box; padding:15px 18px 16px; background:var(--surface); color:var(--ink);
+  border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.br-painel-repositorio h3 {margin:0 0 4px; font-size:15px; line-height:1.3}
+.br-painel-repositorio p {margin:0 0 12px; color:var(--muted); font-size:12.5px; line-height:18px}
+.br-painel-repositorio.br-form label {font-weight:400; color:var(--muted); gap:4px; margin:0 0 10px; line-height:16px}
+.br-painel-repositorio.br-form .br-campo {margin:0 0 10px}
+.br-painel-repositorio.br-form .br-campo label {margin:0 0 4px}
+.br-painel-repositorio.br-form input[type='text'], .br-painel-repositorio.br-form select {min-height:0; height:34px; padding:0 10px; box-sizing:border-box; border-radius:7px}
+.br-painel-repositorio.br-form select {padding-right:30px; background:var(--surface) no-repeat right 12px center / 8px 5px
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23596475'/%3E%3C/svg%3E")}
+.br-painel-repositorio fieldset.br-visibilidade {flex-direction:row; flex-wrap:wrap; align-items:center; gap:2px 14px; margin:0 0 6px; border:0; padding:0; font-weight:400; color:var(--muted)}
+.br-painel-repositorio fieldset.br-visibilidade legend {flex-basis:100%; padding:0; margin:0 0 3px; line-height:16px}
+.br-painel-repositorio .br-visibilidade .br-opcao {color:var(--ink); font-size:12.5px; gap:5px; padding:1px 0}
+.br-painel-repositorio input[type='radio'] {appearance:none; width:9px; height:9px; margin:0; border:1px solid var(--borda-controle); border-radius:50%;
+  background:var(--surface); cursor:pointer}
+.br-painel-repositorio input[type='radio']:checked {border-color:var(--accent, var(--primaria)); background:var(--accent, var(--primaria))}
+.br-painel-repositorio input[type='radio']:focus-visible {outline:2px solid var(--accent, var(--primaria)); outline-offset:2px}
+.br-painel-repositorio .br-row {display:flex; gap:10px; justify-content:flex-end; margin-top:6px}
+.br-painel-repositorio .br-row .br-btn {flex:none; min-height:33px}
+.br-painel-repositorio .br-recusa {color:var(--accent); font-size:12px}
+@media (max-width:1100px) {
+  .br-painel-repositorio {position:fixed; left:50%; top:50%!important; transform:translate(-50%,-50%); width:min(358px, calc(100% - 32px)); z-index:21}
+}
 .br-uso {margin:0 0 12px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:12px; color:var(--muted)}
 .br-uso .br-bar {margin:6px 0 0}
 .br-uso.br-cheio {border-color:var(--needline); background:var(--tint); color:var(--accent)}
