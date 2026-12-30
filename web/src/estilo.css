@@ -1026,18 +1026,21 @@ body { background: var(--pagina); -webkit-font-smoothing: antialiased; }
 .conta .cartao .nota-da-secao { margin: 0 0 14px; }
 .dados-da-conta dl { grid-template-columns: max-content 1fr; gap: 14px 24px; }
 .dados-da-conta dd { text-align: right; font-weight: 600; }
+/* (projeto termos, item 2) O conteúdo da aba Conta: a grade é dele, e o cabeçalho e as abas ficam acima. */
+.conta { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 @media (min-width: 1000px) {
-  .painel.conta { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; gap: 24px; }
-  .conta > .cabecalho-da-conta { grid-column: 1 / -1; }
+  .conta { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; gap: 24px; }
+  /* Sem abas (o admin), a distância do título é a da grade. */
+  .cabecalho-da-conta + .conta { margin-top: -4px; }
   .conta > section { grid-column: 1; }
   /* (projeto sync) O cartão Plano à direita (proposta navegacao-usuario v006); o Meu contexto continua, por inteiro, embaixo. */
-  .conta > .secao-do-plano { grid-column: 2; grid-row: 2 / span 2; }
+  .conta > .secao-do-plano { grid-column: 2; grid-row: 1 / span 2; }
   .conta > .secao-do-contexto { grid-column: 1 / -1; }
   .conta > .secao-da-provisao { grid-column: 1 / -1; }
   /* (assinaturas-e-leads, item 7) Com a Assinatura à direita, o Plano desce para a linha inteira. A última linha ao lado dela é a
      que estica: os dois cartões da esquerda ficam juntos. */
-  .painel.conta-com-assinatura { grid-template-rows: auto auto 1fr; row-gap: 30.5px; }
-  .conta-com-assinatura > .secao-da-assinatura { grid-column: 2; grid-row: 2 / span 2; }
+  .conta.conta-com-assinatura { grid-template-rows: auto 1fr; row-gap: 30.5px; }
+  .conta-com-assinatura > .secao-da-assinatura { grid-column: 2; grid-row: 1 / span 2; }
   .conta-com-assinatura > .secao-do-plano, .conta-com-assinatura > .secao-da-licenca { grid-column: 1 / -1; grid-row: auto; }
 }
 .dados-da-conta dd { min-width: 0; overflow-wrap: anywhere; }

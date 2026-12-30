@@ -3,13 +3,18 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { ConvencaoDaEmpresa, Conta as DadosDaConta } from '../api/tipos';
 import { visaoDaAssinatura } from '../assinatura';
+import { Abas } from '../componentes/Abas';
 import { CartaoDaAssinatura, type VoltaDoAsaas } from '../componentes/Assinatura';
 import { EditorDeContexto, ehContexto, ehSugestao, temaDa } from '../componentes/EditorDeContexto';
 import { FilaDoControleRemoto } from '../componentes/FilaDoControleRemoto';
 import { CartaoDoPlano } from '../componentes/Plano';
+import { RELATO_EM_BRANCO, RelatosDaConta } from '../componentes/RelatosDaConta';
 import { Topo } from '../componentes/Topo';
 import { NOME_DO_PLANO, planoDaSessao, sessaoComPlano } from '../planos';
 import { papelDa, useSessao } from '../sessao';
+
+/** As abas da Minha conta do usuário e do gestor; a aba fica na URL (/conta?aba=relatos). */
+const ABAS = [{ id: 'conta', rotulo: 'Conta' }, { id: 'relatos', rotulo: 'Relatos' }];
 
 /**
  * A conta de quem está logado (US #425, /conta) — o INÍCIO do usuário (projeto sync): o cartão Plano (Básico ou Pro), quem é, a empresa, a política
@@ -21,6 +26,8 @@ import { papelDa, useSessao } from '../sessao';
  *
  * Desde assinaturas-e-leads (item 7), quem comprou vê a Assinatura ao lado dos dados: troca a forma de pagamento, renova o Pix e
  * cancela aqui. A conta é relida quando a aba volta a ficar visível, para a compra feita em outra aba valer sem outro login.
+ *
+ * (projeto termos, item 2) A aba Relatos é o canal direto com o dev.kit: enviar um relato e ler a resposta (RelatosDaConta).
  */
 export function Conta() {
   const { sessao, sair, entrar } = useSessao();
@@ -32,6 +39,8 @@ export function Conta() {
   useEffect(() => { if (encerrada) daEncerrada.current?.focus(); }, [encerrada]);
   const token = sessao!.token;
   const [parametros, setParametros] = useSearchParams();
+  // O relato em edição fica na página: ir à aba Conta e voltar não o perde.
+  const [relato, setRelato] = useState(RELATO_EM_BRANCO);
   const [volta] = useState(() => voltaDoAsaas(parametros.get('troca')));
 
   // A volta da página do cartão é lida uma vez: recarregar a página não a repete.
@@ -77,57 +86,77 @@ export function Conta() {
   }, [conta, sessao, entrar]);
 
   const daEmpresa = papelDa(sessao!) !== 'admin';
+  const aba = daEmpresa && parametros.get('aba') === 'relatos' ? 'relatos' : 'conta';
+  function mudarDeAba(id: string) {
+    const outros = new URLSearchParams(parametros);
+    if (id === 'conta') outros.delete('aba');
+    else outros.set('aba', id);
+    setParametros(outros);
+  }
   const plano = conta?.plano ?? planoDaSessao(sessao!);
   const visao = conta && visaoDaAssinatura(conta);
+  const dados = (
+    <div className={`conta${visao ? ' conta-com-assinatura' : ''}`}>
+      <section aria-labelledby="titulo-conta" className="cartao dados-da-conta">
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {encerrada && <p ref={daEncerrada} tabIndex={-1} className="aviso sucesso" role="status">{encerrada}</p>}
+        {!conta ? (
+          !erro && <p className="carregando" role="status">Carregando…</p>
+        ) : (
+          <dl>
+            <dt>Login</dt><dd>{conta.login}</dd>
+            <dt>Nome</dt><dd>{conta.nome || '—'}</dd>
+            <dt>E-mail</dt><dd>{conta.email || '—'}</dd>
+            {daEmpresa && <><dt>Plano</dt><dd>{NOME_DO_PLANO[plano]}</dd></>}
+            {!visao && <CamposDaLicenca conta={conta} />}
+          </dl>
+        )}
+      </section>
+      {visao && (
+        <CartaoDaAssinatura visao={visao} conta={conta} volta={volta} token={token} sair={sair} recarregar={recarregar} aoEncerrar={setEncerrada}
+          aoMudar={(assinatura) => setConta((atual) => atual && { ...atual, assinatura })} />
+      )}
+      {!visao && conta?.urlGerenciarAssinatura && (
+        <section aria-labelledby="titulo-assinatura" className="cartao">
+          <h2 id="titulo-assinatura">Assinatura</h2>
+          <p className="nota-da-secao">Troque o cartão, veja as faturas ou cancele no portal de pagamento.</p>
+          <a className="botao botao-primario" href={conta.urlGerenciarAssinatura} target="_blank" rel="noreferrer">Gerenciar assinatura</a>
+        </section>
+      )}
+      <section aria-labelledby="titulo-baixar" className="cartao">
+        <h2 id="titulo-baixar">O dev.kit</h2>
+        <p className="nota-da-secao">Entre no dev.kit com o mesmo login: a licença se renova sozinha enquanto a assinatura valer.</p>
+        <Link className="botao botao-fantasma" to="/">Baixar o dev.kit</Link>
+      </section>
+      {/* A fila é do Pro: no Básico a seção não aparece. */}
+      {conta && (!daEmpresa || plano === 'pro') && <FilaDoControleRemoto token={token} sair={sair} comprouOPro={!!conta.proPagoAte} doAdmin={!daEmpresa} />}
+      {/* (projeto sync) O plano do usuário; o admin acessa tudo, e o plano não se aplica a ele. */}
+      {daEmpresa && <CartaoDoPlano plano={plano} />}
+      {conta && daEmpresa && <MeuContexto token={token} temEmpresa={!!conta.empresa} sair={sair} />}
+      {visao && (
+        <section aria-labelledby="titulo-licenca" className="cartao dados-da-conta secao-da-licenca">
+          <h2 id="titulo-licenca">Empresa e licença</h2>
+          <dl><CamposDaLicenca conta={conta} /></dl>
+        </section>
+      )}
+    </div>
+  );
   return (
     <div className="pagina">
       <Topo secao="conta" />
-      <main className={`painel conta${visao ? ' conta-com-assinatura' : ''}`}>
+      <main className="painel">
         <header className="cabecalho-da-conta">
           <p className="rotulo-da-pagina">Conta</p>
           <h1 id="titulo-conta">Sua conta</h1>
         </header>
-        <section aria-labelledby="titulo-conta" className="cartao dados-da-conta">
-          {erro && <p className="erro" role="alert">{erro}</p>}
-          {encerrada && <p ref={daEncerrada} tabIndex={-1} className="aviso sucesso" role="status">{encerrada}</p>}
-          {!conta ? (
-            !erro && <p className="carregando" role="status">Carregando…</p>
-          ) : (
-            <dl>
-              <dt>Login</dt><dd>{conta.login}</dd>
-              <dt>Nome</dt><dd>{conta.nome || '—'}</dd>
-              <dt>E-mail</dt><dd>{conta.email || '—'}</dd>
-              {daEmpresa && <><dt>Plano</dt><dd>{NOME_DO_PLANO[plano]}</dd></>}
-              {!visao && <CamposDaLicenca conta={conta} />}
-            </dl>
-          )}
-        </section>
-        {visao && (
-          <CartaoDaAssinatura visao={visao} conta={conta} volta={volta} token={token} sair={sair} recarregar={recarregar} aoEncerrar={setEncerrada}
-            aoMudar={(assinatura) => setConta((atual) => atual && { ...atual, assinatura })} />
-        )}
-        {!visao && conta?.urlGerenciarAssinatura && (
-          <section aria-labelledby="titulo-assinatura" className="cartao">
-            <h2 id="titulo-assinatura">Assinatura</h2>
-            <p className="nota-da-secao">Troque o cartão, veja as faturas ou cancele no portal de pagamento.</p>
-            <a className="botao botao-primario" href={conta.urlGerenciarAssinatura} target="_blank" rel="noreferrer">Gerenciar assinatura</a>
-          </section>
-        )}
-        <section aria-labelledby="titulo-baixar" className="cartao">
-          <h2 id="titulo-baixar">O dev.kit</h2>
-          <p className="nota-da-secao">Entre no dev.kit com o mesmo login: a licença se renova sozinha enquanto a assinatura valer.</p>
-          <Link className="botao botao-fantasma" to="/">Baixar o dev.kit</Link>
-        </section>
-        {/* A fila é do Pro: no Básico a seção não aparece. */}
-        {conta && (!daEmpresa || plano === 'pro') && <FilaDoControleRemoto token={token} sair={sair} comprouOPro={!!conta.proPagoAte} doAdmin={!daEmpresa} />}
-        {/* (projeto sync) O plano do usuário; o admin acessa tudo, e o plano não se aplica a ele. */}
-        {daEmpresa && <CartaoDoPlano plano={plano} />}
-        {conta && daEmpresa && <MeuContexto token={token} temEmpresa={!!conta.empresa} sair={sair} />}
-        {visao && (
-          <section aria-labelledby="titulo-licenca" className="cartao dados-da-conta secao-da-licenca">
-            <h2 id="titulo-licenca">Empresa e licença</h2>
-            <dl><CamposDaLicenca conta={conta} /></dl>
-          </section>
+        {/* O admin não tem a aba Relatos: ele já tem a gestão em /relatos. */}
+        {!daEmpresa ? dados : (
+          <Abas rotulo="Sua conta" abas={ABAS} ativa={aba} aoMudar={mudarDeAba} prefixo="conta">
+            {aba === 'relatos'
+              ? <RelatosDaConta token={token} sair={sair} rascunho={relato} aoMudarRascunho={setRelato}
+                  comEmpresa={conta ? !!conta.empresa && !conta.individual : !!sessao!.empresa} />
+              : dados}
+          </Abas>
         )}
       </main>
     </div>
