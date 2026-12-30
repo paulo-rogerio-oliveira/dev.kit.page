@@ -84,6 +84,29 @@ export function usePrecosDosPlanos(token?: string): PrecoDoPlano[] | null {
   return precos;
 }
 
+/** (bugs-v9, item 3) Os preços e os planos à venda no site, lidos juntos de /api/planos/precos. */
+export interface OfertaDosPlanos {
+  /** `null` enquanto carrega; `[]` quando a API não respondeu. */
+  precos: PrecoDoPlano[] | null;
+  /** Os planos que a landing e o /comprar mostram: todos enquanto carrega ou sem resposta — a API recusa o desligado na compra. */
+  aVenda: readonly PlanoDoUsuario[];
+}
+
+const TODOS_OS_PLANOS: readonly PlanoDoUsuario[] = ['basico', 'pro'];
+
+/** (bugs-v9, item 3) A oferta pública: a landing e o /comprar mostram só os planos que o admin deixou à venda. */
+export function useOfertaDosPlanos(): OfertaDosPlanos {
+  const [oferta, setOferta] = useState<OfertaDosPlanos>({ precos: null, aVenda: TODOS_OS_PLANOS });
+  useEffect(() => {
+    const controlador = new AbortController();
+    api.ofertaDosPlanos(controlador.signal)
+      .then((lida) => { if (!controlador.signal.aborted) setOferta(lida); })
+      .catch(() => { if (!controlador.signal.aborted) setOferta({ precos: [], aVenda: TODOS_OS_PLANOS }); });
+    return () => controlador.abort();
+  }, []);
+  return oferta;
+}
+
 /**
  * O Pro comprado antes de o fim do período ser gravado (assinaturas-e-leads, item 8): vale até o admin confirmar o Pro ou mudar o
  * plano. O autor `pagamento` é o da compra; depois da decisão, o autor é o admin.

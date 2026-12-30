@@ -66,8 +66,15 @@ public sealed partial class PagamentosAsaasApiTests : IDisposable
         return admin;
     }
 
+    private const string Cep = "01310-100";
+    private const string CepLimpo = "01310100";
+    private const string Numero = "1000";
+
+    /// <summary>O pedido do site: no cartão, com o CEP e o número do endereço de cobrança, como a página /comprar os manda (bugs-v9).</summary>
     private static CheckoutV1 Pedido(string forma, string email = "rui@solo.com", string? documento = Cpf, string plano = PlanosV1.Pro, string periodicidade = PlanosV1.Anual)
-        => new(email, "Rui Solo", plano, periodicidade, documento, "(11) 98765-4321", forma);
+        => forma == FormasDePagamentoV1.Cartao
+            ? new(email, "Rui Solo", plano, periodicidade, documento, "(11) 98765-4321", forma, Cep: Cep, NumeroDoEndereco: Numero)
+            : new(email, "Rui Solo", plano, periodicidade, documento, "(11) 98765-4321", forma);
 
     private static async Task<CheckoutCriadoV1> CheckoutAsync(ApiDeTeste api, CheckoutV1 pedido)
     {

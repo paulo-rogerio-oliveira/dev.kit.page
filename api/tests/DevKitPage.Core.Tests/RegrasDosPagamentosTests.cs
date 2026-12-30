@@ -40,6 +40,29 @@ public sealed class RegrasDosPagamentosTests
     public void Telefone_e_opcional_e_tem_10_ou_11_digitos(string? texto, bool valido, string digitos)
         => Assert.Equal((valido, digitos), RegrasDosPagamentos.Telefone(texto));
 
+    /// <summary>(bugs-v9) O CEP do endereço de cobrança do cartão: 8 dígitos, com a pontuação comum.</summary>
+    [Theory]
+    [InlineData("01310-100", "01310100")]
+    [InlineData("01310100", "01310100")]
+    [InlineData(" 01.310-100 ", "01310100")]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("0131010", null)] // 7 dígitos
+    [InlineData("013101000", null)] // 9 dígitos
+    [InlineData("01310-1OO", null)] // letra
+    [InlineData("01310/100", null)] // pontuação que não é de CEP
+    public void Cep_tem_8_digitos(string? texto, string? cep) => Assert.Equal(cep, RegrasDosPagamentos.Cep(texto));
+
+    [Theory]
+    [InlineData("1000", "1000")]
+    [InlineData(" S/N ", "S/N")]
+    [InlineData("1234567890", "1234567890")]
+    [InlineData(null, null)]
+    [InlineData("   ", null)]
+    [InlineData("12345678901", null)] // 11 caracteres
+    [InlineData("10\n0", null)]
+    public void Numero_do_endereco_e_obrigatorio_e_curto(string? texto, string? numero) => Assert.Equal(numero, RegrasDosPagamentos.NumeroDoEndereco(texto));
+
     [Fact]
     public void Formas_habilitadas_seguem_os_billing_types_na_ordem_da_tela()
     {

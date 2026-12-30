@@ -54,6 +54,12 @@ async function preencher(page: Page, forma: 'Pix' | 'Cartão de crédito', email
   await page.getByLabel('Telefone (opcional)').pressSequentially('11987654321');
   await expect(page.getByLabel('Telefone (opcional)')).toHaveValue('(11) 98765-4321');
   await page.getByRole('radio', { name: new RegExp(`^${forma}`) }).check();
+  // (bugs-v9) No cartão, o endereço de cobrança que o Asaas Checkout exige do cliente.
+  if (forma === 'Cartão de crédito') {
+    await page.getByLabel('CEP').pressSequentially('01310100');
+    await expect(page.getByLabel('CEP')).toHaveValue('01310-100');
+    await page.getByLabel('Número').fill('1000');
+  }
 }
 
 test.beforeEach(async ({ request }) => {
@@ -148,8 +154,9 @@ test('cartão: a página hospedada (falsa) do Asaas numa aba nova; paga lá, est
 
   await expect(page.getByRole('heading', { name: 'O seu Pro está ativo' })).toBeVisible({ timeout: 20_000 });
   const { escritas } = await estado(page);
-  // NEGATIVO: nenhum dado de cartão foi à API do dev.kit.
-  expect(Object.keys(escritas[0].corpo ?? {}).sort()).toEqual(['documento', 'email', 'forma', 'nome', 'origem', 'periodicidade', 'plano', 'telefone']);
+  // NEGATIVO: nenhum dado de cartão foi à API do dev.kit — só o endereço de cobrança (bugs-v9).
+  expect(Object.keys(escritas[0].corpo ?? {}).sort()).toEqual(['cep', 'documento', 'email', 'forma', 'nome', 'numeroDoEndereco', 'origem', 'periodicidade', 'plano', 'telefone']);
+  expect(escritas[0].corpo).toMatchObject({ cep: '01310-100', numeroDoEndereco: '1000' });
   await contexto.close();
 });
 
@@ -313,7 +320,9 @@ for (const largura of LARGURAS) {
     await expect(page.locator('body')).not.toContainText(/boleto/i);
     await capturar(page, `30-comprar-pix-${largura}-claro`, true);
     await page.getByRole('radio', { name: /^Cartão de crédito/ }).check();
-    await expect(resumo).toContainText('a renovação é cobrada sozinha no cartão');
+    await expect(resumo).toHaveText(/^R\$ 79,00 hoje no cartão, com acesso até \d{2}\/\d{2}\/\d{4}\. A renovação é automática no mesmo cartão; cancele quando quiser\.$/);
+    await expect(page.getByLabel('CEP')).toBeVisible();
+    await expect(page.getByLabel('Número')).toBeVisible();
     await capturar(page, `31-comprar-cartao-${largura}-claro`, true);
     await page.getByLabel('CPF ou CNPJ', { exact: true }).fill('52998224725');
     await page.getByRole('radio', { name: /^Pix/ }).check();
