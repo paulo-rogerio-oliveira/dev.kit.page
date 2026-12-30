@@ -11,9 +11,14 @@ on:
         type: boolean
         default: false
 
+# Todos os jobs rodam no RUNNER LOCAL (self-hosted, Windows), que persiste entre os runs: o SDK do .NET vai para o
+# tool cache dele (DOTNET_INSTALL_DIR), as publicações para o TEMP do job (RUNNER_TEMP, limpo a cada job, e não o
+# DOTNET_ROOT, onde a sobra de um deploy iria no pacote do seguinte) e o login do az para um perfil do job
+# (AZURE_CONFIG_DIR), sem tocar no ~/.azure de quem roda o runner. Pré-requisitos na máquina: pwsh 7, o Azure CLI
+# e o Git for Windows (o bash da pré-checagem das app settings).
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       contents: read
     steps:
@@ -21,20 +26,24 @@ jobs:
 
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           global-json-file: api/global.json
 
       - name: dotnet publish
-        run: dotnet publish api/src/DevKitPage.Api/DevKitPage.Api.csproj -c Release -o ${{env.DOTNET_ROOT}}/myapp
+        run: dotnet publish api/src/DevKitPage.Api/DevKitPage.Api.csproj -c Release -o ${{ runner.temp }}/myapp
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: .net-app
-          path: ${{env.DOTNET_ROOT}}/myapp
+          path: ${{ runner.temp }}/myapp
+          # Só passa o pacote ao job deploy deste run: o armazenamento de artifact é cobrado, e o padrão seria 90 dias.
+          retention-days: 1
 
   worker:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       contents: read
     steps:
@@ -42,6 +51,8 @@ jobs:
 
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           global-json-file: api/global.json
 
@@ -49,23 +60,31 @@ jobs:
         run: dotnet publish api/src/DevKitPage.Provisao/DevKitPage.Provisao.csproj -c Release -o ${{ runner.temp }}/provisao
 
       - name: Arquivos do WebJob
+        shell: pwsh
         run: |
-          cp api/src/DevKitPage.Provisao/webjob/run.cmd api/src/DevKitPage.Provisao/webjob/run.sh api/src/DevKitPage.Provisao/webjob/settings.job ${{ runner.temp }}/provisao/
-          test -f ${{ runner.temp }}/provisao/DevKitPage.Provisao.dll
+          $destino = Join-Path $env:RUNNER_TEMP 'provisao'
+          Copy-Item api/src/DevKitPage.Provisao/webjob/run.cmd, api/src/DevKitPage.Provisao/webjob/run.sh, api/src/DevKitPage.Provisao/webjob/settings.job -Destination $destino
+          if (-not (Test-Path (Join-Path $destino 'DevKitPage.Provisao.dll'))) { throw 'DevKitPage.Provisao.dll ausente na publicação do worker.' }
 
       - name: Upload do WebJob
         uses: actions/upload-artifact@v4
         with:
           name: webjob-provisao
           path: ${{ runner.temp }}/provisao
+          retention-days: 1
 
   configuracao:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       id-token: write
       contents: read
     steps:
       - uses: actions/checkout@v4
+
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -75,17 +94,24 @@ jobs:
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_729973CD066346579B80F6503BE74A2B }}
 
       - name: Pré-checagem das app settings
+        # O bash do Git for Windows: o script já trata o \r da saída do az e o MSYS_NO_PATHCONV.
+        shell: bash
         run: bash api/scripts/azure/conferir-app-settings.sh --app devkit
 
   sql:
     needs: configuracao
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.aplicar_sql }}
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       id-token: write
       contents: read
     steps:
       - uses: actions/checkout@v4
+
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -223,6 +249,13 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/CiDosRepositorios.sql
 
+      # O projeto em outra máquina (new-sync, item 8): quatro tabelas e a descrição do item sem o limite de 2.000; vem depois do Us693.sql, já aplicado.
+      - name: ProjetoEmOutraMaquina.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ProjetoEmOutraMaquina.sql
+
       # A Venda no site (bugs-v9, item 3): a tabela VendaNoSite, aditiva; sem linha, tudo continua à venda.
       - name: VendaNoSite.sql
         uses: azure/sql-action@v2.3
@@ -231,13 +264,24 @@ jobs:
           path: api/scripts/sqlserver/VendaNoSite.sql
 
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     needs: [build, worker, configuracao, sql]
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.worker.result == 'success' && needs.configuracao.result == 'success' && needs.sql.result != 'failure' }}
     permissions:
       id-token: write
       contents: read
     steps:
+      # Sem checkout, a pasta do job no runner local guardaria o pacote do deploy anterior: o package '.' é só o deste.
+      - name: Pasta do job limpa
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Force | Remove-Item -Recurse -Force
+
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
+
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:

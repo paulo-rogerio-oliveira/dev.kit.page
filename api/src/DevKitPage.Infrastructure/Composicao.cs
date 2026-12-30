@@ -104,6 +104,9 @@ public static class Composicao
         servicos.AddScoped<IProjetosDaEmpresa, ProjetosDaEmpresa>();
         servicos.AddScoped<IConsultaDeProjetos, ConsultaDeProjetos>();
         servicos.AddScoped<IProjetosCompartilhados, ProjetosCompartilhados>();
+        // O projeto em outra máquina e os produtos do usuário (new-sync, item 8).
+        servicos.AddScoped<IEstadoDosProjetos, EstadoDosProjetos>();
+        servicos.AddScoped<IProdutosDosUsuarios, ProdutosDosUsuarios>();
         // Os artefatos do projeto (controle-v4, item 2): sem a seção Artefatos, o armazém e a conexão do Blob são os do design.
         servicos.AddOptions<OpcoesDosArtefatos>().Bind(configuracao.GetSection(OpcoesDosArtefatos.Secao))
             .PostConfigure<IOptions<OpcoesDoDesign>>((opcoes, design) =>

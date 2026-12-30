@@ -17,6 +17,8 @@ export const ROTA_DA_DOCUMENTACAO = '/documentacao';
 export const destinos = [
   { caminho: ROTA_DO_REMOTE_CONTROL, nome: 'Remote control', grupo: 'trabalho', recurso: 'controle-remoto' },
   { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho', recurso: 'projetos' },
+  // (new-sync, item 11) Os produtos do usuário e as Rules deles: cada perfil vê só os próprios.
+  { caminho: '/produtos', nome: 'Produtos', grupo: 'trabalho', recurso: 'projetos' },
   { caminho: '/design', nome: 'Design', grupo: 'trabalho', recurso: 'design' },
   { caminho: '/catalogo', nome: 'Catálogo', papeis: ['admin', 'gestor'], grupo: 'trabalho' },
   // (new-direction, item 6) A documentação do produto por tópico: todo perfil e plano logado, nunca anônima (GET /api/docs).
@@ -40,9 +42,9 @@ export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
 
 /** O perfil que o topo mostra: o papel dev é o Usuário. */
 export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string; ordem?: readonly string[] }> = {
-  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control; a Documentação
-  // vem por último (proposta nd-documentacao v2).
-  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL, ROTA_DA_DOCUMENTACAO] },
+  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control; os Produtos entram
+  // depois dos Projetos (proposta produtos v001), e a Documentação vem por último (proposta nd-documentacao v2).
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/produtos', '/design', ROTA_DO_REMOTE_CONTROL, ROTA_DA_DOCUMENTACAO] },
   gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
   admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
 };

@@ -78,6 +78,10 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<AssercaoDoCliente> AssercoesDoCliente => Set<AssercaoDoCliente>();
     public DbSet<ArtefatoDoProjeto> ArtefatosDosProjetos => Set<ArtefatoDoProjeto>();
     public DbSet<PedidoDeArtefatos> PedidosDeArtefatos => Set<PedidoDeArtefatos>();
+    public DbSet<EstadoDoProjeto> EstadosDosProjetos => Set<EstadoDoProjeto>();
+    public DbSet<ExecucaoDoProjeto> ExecucoesDosProjetos => Set<ExecucaoDoProjeto>();
+    public DbSet<ProdutoDoUsuario> ProdutosDosUsuarios => Set<ProdutoDoUsuario>();
+    public DbSet<RuleDoProduto> RulesDosProdutos => Set<RuleDoProduto>();
 
     private void ConfigurarMatrix(ModelBuilder modelBuilder)
     {
@@ -354,11 +358,55 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
         {
             e.ToTable("ItensDeProjetoCompartilhado");
             e.Property(i => i.Titulo).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDoNome);
-            e.Property(i => i.Descricao).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDoTexto);
+            // Na base existente quem aumenta a coluna é api/scripts/sqlserver/ProjetoEmOutraMaquina.sql.
+            e.Property(i => i.Descricao).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDaDescricaoDoItem);
             e.Property(i => i.Fluxo).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDoNome);
             e.Property(i => i.Dependencias).HasMaxLength(Contracts.V1.ProjetosV1.TamanhoMaximoDoTexto);
             e.Property(i => i.Situacao).HasMaxLength(20);
             e.HasIndex(i => new { i.ProjetoId, i.Numero }).IsUnique();
+        });
+
+        // O projeto em outra máquina (new-sync, item 8): o estado, a execução e os produtos do usuário. No Azure SQL as tabelas vêm de
+        // api/scripts/sqlserver/ProjetoEmOutraMaquina.sql.
+        modelBuilder.Entity<EstadoDoProjeto>(e =>
+        {
+            e.ToTable("EstadosDosProjetos");
+            e.HasKey(x => x.ProjetoId);
+            e.Property(x => x.ProjetoId).ValueGeneratedNever();
+            e.Property(x => x.Versao).IsConcurrencyToken();
+            e.HasOne(x => x.Projeto).WithOne().HasForeignKey<EstadoDoProjeto>(x => x.ProjetoId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ExecucaoDoProjeto>(e =>
+        {
+            e.ToTable("ExecucoesDosProjetos");
+            e.HasKey(x => x.ProjetoId);
+            e.Property(x => x.ProjetoId).ValueGeneratedNever();
+            e.Property(x => x.MaquinaId).HasMaxLength(Contracts.V1.RemotoV1.TamanhoMaximoDoId);
+            e.Property(x => x.Apelido).HasMaxLength(Contracts.V1.EstadoDoProjetoContratoV1.TamanhoMaximoDoApelido);
+            e.Property(x => x.Versao).IsConcurrencyToken();
+            e.HasOne(x => x.Projeto).WithOne().HasForeignKey<ExecucaoDoProjeto>(x => x.ProjetoId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ProdutoDoUsuario>(e =>
+        {
+            e.ToTable("ProdutosDosUsuarios");
+            e.Property(p => p.Nome).HasMaxLength(RegrasDosCatalogos.TamanhoMaximoDoProduto);
+            e.Property(p => p.NomeNormalizado).HasMaxLength(RegrasDosCatalogos.TamanhoMaximoDoProduto);
+            e.Property(p => p.Descricao).HasMaxLength(Contracts.V1.ProdutosV1.TamanhoMaximoDaDescricao);
+            e.Property(p => p.Versao).IsConcurrencyToken();
+            // O nome volta a ficar livre quando o produto é excluído.
+            e.HasIndex(p => new { p.UsuarioId, p.NomeNormalizado }).IsUnique().HasFilter("[ExcluidoEmUtc] IS NULL");
+            e.HasOne(p => p.Usuario).WithMany().HasForeignKey(p => p.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(p => p.Rules).WithOne(r => r.Produto).HasForeignKey(r => r.ProdutoId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<RuleDoProduto>(e =>
+        {
+            e.ToTable("RulesDosProdutos");
+            e.Property(r => r.Chave).HasMaxLength(Contracts.V1.ProdutosV1.TamanhoMaximoDaChave);
+            e.Property(r => r.Descricao).HasMaxLength(Contracts.V1.ProdutosV1.TamanhoMaximoDaDescricaoDaRule);
+            e.Property(r => r.Stack).HasMaxLength(Contracts.V1.ProdutosV1.TamanhoMaximoDaStack);
+            e.Property(r => r.Repositorio).HasMaxLength(Contracts.V1.ProdutosV1.TamanhoMaximoDoRepositorio);
+            e.Property(r => r.Versao).IsConcurrencyToken();
+            e.HasIndex(r => new { r.ProdutoId, r.Chave }).IsUnique().HasFilter("[ExcluidaEmUtc] IS NULL");
         });
 
         // Os catálogos nomeados (US #461). No Azure SQL as tabelas vêm de api/scripts/sqlserver/Us461.sql.
