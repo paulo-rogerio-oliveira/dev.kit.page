@@ -27,7 +27,7 @@ public static class EndpointsDosPagamentos
     {
         var publico = app.MapGroup("/api/pagamentos").WithTags("Pagamentos");
 
-        publico.MapGet("/configuracao", (IPagamentos pagamentos) => Results.Ok(pagamentos.Configuracao())).AllowAnonymous();
+        publico.MapGet("/configuracao", async (IPagamentos pagamentos, CancellationToken ct) => Results.Ok(await pagamentos.ConfiguracaoAsync(ct))).AllowAnonymous();
 
         publico.MapGet("/compras/{codigo}", async (string codigo, IPagamentos pagamentos, CancellationToken ct)
             => await pagamentos.CompraAsync(codigo, ct) is { } compra

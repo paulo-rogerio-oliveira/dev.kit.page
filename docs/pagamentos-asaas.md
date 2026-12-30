@@ -312,7 +312,9 @@ seguem o ProblemDetails, com o campo `codigo` quando há.
 { "simulado": false, "formas": ["pix", "cartao"], "exigeDocumento": true }
 ```
 
-No simulado, `simulado` é `true`, `formas` traz as duas (a tela é a mesma) e `exigeDocumento` é `false`.
+No simulado, `simulado` é `true`, `formas` traz as duas (a tela é a mesma) e `exigeDocumento` é `false`. (bugs-v9, item 3)
+`formas` são as do teto (`Pagamentos:Asaas:Formas` com o Asaas; as duas no simulado) que o admin não tirou da venda — ver
+[A Venda no site](#a-venda-no-site-bugs-v9-item-3).
 
 ### `POST /api/pagamentos/checkout` (anônima, limitada por IP)
 
@@ -324,7 +326,8 @@ No simulado, `simulado` é `true`, `formas` traz as duas (a tela é a mesma) e `
 - `documento` é o CPF ou CNPJ, com ou sem pontuação. É obrigatório com o Asaas e conferido no simulado quando vem.
 - `telefone` tem 10 ou 11 dígitos. É opcional no Pix e no simulado, e obrigatório no **cartão** com o Asaas (bugs-v9), porque o
   Asaas Checkout recusa o cliente sem telefone.
-- `forma` é `pix` ou `cartao`. É obrigatória com o Asaas e ignorada no simulado, menos o `boleto`, que é recusado nos dois.
+- `forma` é `pix` ou `cartao`. É obrigatória com o Asaas; no simulado, ausente vale, e a que vem é conferida (bugs-v9, item 3):
+  o `boleto`, a desconhecida e a que o admin tirou da venda são recusados nos dois.
 - `cep` e `numeroDoEndereco` (campos novos, bugs-v9) são o endereço de cobrança: obrigatórios no **cartão** com o Asaas (o CEP
   com 8 dígitos, com ou sem hífen; o número com até 10 caracteres, `S/N` vale), ignorados no Pix e no simulado. Opcionais no
   contrato: o cliente antigo que não os manda continua comprando no Pix.
@@ -352,7 +355,8 @@ Recusas:
 | 400 | `documento-invalido` | CPF/CNPJ ausente (com o Asaas) ou com dígito errado |
 | 400 | `endereco-invalido` | Cartão sem o CEP de 8 dígitos ou sem o número do endereço: "Informe o CEP e o número do endereço de cobrança." |
 | 400 | `telefone-obrigatorio` | Cartão sem o celular: "Informe o celular com DDD: o Asaas o exige no cartão." |
-| 400 | `forma-desabilitada` | Forma ausente, desconhecida ou fora de `Pagamentos:Asaas:Formas`; o `boleto`, sempre |
+| 400 | `forma-desabilitada` | Forma ausente, desconhecida, fora de `Pagamentos:Asaas:Formas` ou fora da venda pelo admin ("O Cartão de crédito não está à venda no site agora. Escolha a forma de pagamento: pix."); o `boleto`, sempre |
+| 409 | `plano-fora-da-venda` | (bugs-v9, item 3) O admin tirou o plano da venda: "O plano Pro não está à venda no site agora. Escolha o Básico." |
 | 409 | `preco-indefinido` | O admin ainda não gravou o preço do plano e da periodicidade |
 | 429 | — | Limite por IP |
 | 502 | `gateway-indisponivel` | O Asaas recusou o pedido ou não respondeu. A mensagem diz o porquê, sem a chave |
@@ -488,6 +492,29 @@ Responde **200** `{ "processado": true|false }`, **401** sem o token certo e **4
 
 Sem a chave configurada, as chaves Pix e a simulação respondem **503** `gateway-nao-configurado`. Quando o Asaas recusa
 ou não responde, a resposta é **502** `gateway-indisponivel`. Compra desconhecida na simulação recebe **404**.
+
+### A Venda no site (bugs-v9, item 3)
+
+O admin liga e desliga a venda de cada plano (`basico`, `pro`) e de cada forma (`pix`, `cartao`) no cartão **Venda no site** da aba
+Planos. A escolha mora na tabela `VendaNoSite` (só a linha do que o admin já gravou, com quem gravou e quando; sem linha, à venda) e
+é lida a cada pedido, sem cache.
+
+| Rota | O quê |
+|---|---|
+| `GET /api/planos/venda` (PoliticaAdmin) | `{ planos: [{ id, ligado, permitido, alteradoEm, alteradoPor }], formas: [...] }`, na ordem da tela. `permitido` é o teto: os planos sempre; a forma, quando está em `Pagamentos:Asaas:Formas` (no simulado, as duas) |
+| `PUT /api/planos/venda` (PoliticaAdmin) | `{ planos: ["basico"], formas: ["pix"] }`: os LIGADOS; os outros saem da venda. Responde a venda gravada. **400** `nada-a-venda` sem nenhum plano ou nenhuma forma; **400** `forma-fora-da-configuracao` ao ligar uma forma fora do teto; **400** sem código para nome desconhecido ou repetido; **409** sem a tabela (o `VendaNoSite.sql` não aplicado) |
+| `GET /api/planos/precos` (anônima) | Campo novo `aVenda`: os planos à venda — a landing e o `/comprar` mostram só eles |
+| `GET /api/pagamentos/configuracao` (anônima) | `formas` já sem as desligadas |
+
+- Gravar o mesmo não reescreve a auditoria; dev e gestor recebem **403**, anônimo **401**.
+- A **compra nova** do plano ou da forma desligados é recusada no checkout (`plano-fora-da-venda`, `forma-desabilitada`), mesmo
+  pedida por uma tela antiga ou direto à API, e nada chega ao Asaas.
+- **Quem já assina não muda** (decisão do pedido): a renovação (o Pix pelo link ou pela conta, o cartão pelo Asaas), a troca da forma
+  de uma assinatura ativa — inclusive para uma forma desligada — e o acesso ao plano continuam. Desligar não cancela nada nem
+  chama o Asaas.
+- Se o teto mudar depois e não sobrar forma ligada dentro dele, vale o teto inteiro: a configuração de quem publica não deixa o
+  site sem pagamento sem o admin saber.
+- Sem a tabela no Azure SQL, tudo continua à venda (sem 500), e só a gravação responde 409 com o script a aplicar.
 
 ## O site (item 2 do pagamento-asaas)
 
@@ -659,3 +686,6 @@ A tabela `ComprasDePagamento` vem da migration `ComprasDePagamento` no SQLite e 
 migration `PeriodoPago` e do `PeriodoPago.sql`; as tabelas da assinatura, os links (só o hash) e as colunas dela nas compras, da
 migration `Assinaturas` e do `Assinaturas.sql`. Os scripts rodam no job `sql` do `main_devkit.yml` e do `develop_devkit.yml`. Ver
 [publicacao-azure.md](publicacao-azure.md).
+
+A tabela `VendaNoSite` (bugs-v9, item 3) vem da migration `VendaNoSite` no SQLite e do `VendaNoSite.sql` no Azure SQL, também nos
+dois workflows. Nasce vazia: tudo continua à venda até o admin gravar.

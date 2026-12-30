@@ -506,7 +506,7 @@ alterações, aprovação e disparo. A gestão de acessos é exclusiva do dono.
 
 ### Scripts SQL do controle remoto, na ordem
 
-Numa base Azure SQL que já existe, o job de atualização aplica vinte e dois scripts de `api/scripts/sqlserver/`, todos
+Numa base Azure SQL que já existe, o job de atualização aplica vinte e três scripts de `api/scripts/sqlserver/`, todos
 idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeiros; o `CatalogoRemoto.sql` e o
 `ClienteDaMaquina.sql`, das `Maquinas` e dos `Usuarios` que já existem; o `BoardRemoto.sql`, do `Conversa.sql` e do
 `Decisoes.sql`; o `ArtefatosDosProjetos.sql` e o `DisparoDoProjeto.sql`, dos `ProjetosCompartilhados` do `Us693.sql`; o
@@ -588,6 +588,11 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     heartbeat não as anuncia; aplicado depois, reinicie a API. A ordem é este script, a API com o site, o dev.kit e, junto com
     ele, o catálogo 37. O contrato, os recursos anunciados e o que acontece fora de ordem estão em
     [ci-dos-repositorios.md](ci-dos-repositorios.md).
+23. `VendaNoSite.sql` — a Venda no site (bugs-v9, item 3): a tabela `VendaNoSite` (o plano ou a forma de pagamento que o admin
+    tirou ou devolveu à venda, quem gravou e quando). Nasce vazia: sem linha, tudo continua à venda, como antes. Vai nos **dois**
+    workflows. Aplique antes da API com `/api/planos/venda`; é aditivo e não muda nada existente. Sem ele, a landing, o
+    `/comprar` e o checkout seguem vendendo tudo, e só a gravação da Venda no site responde 409 apontando este script;
+    aplicado depois, reinicie a API. O contrato está em [pagamentos-asaas.md](pagamentos-asaas.md).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -607,7 +612,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma CiDosRepositorios; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma CiDosRepositorios VendaNoSite; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -b -I -i api/scripts/sqlserver/$s.sql || break
 done
 ```

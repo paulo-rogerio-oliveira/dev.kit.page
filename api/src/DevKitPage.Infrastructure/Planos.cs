@@ -10,7 +10,7 @@ namespace DevKitPage.Infrastructure;
 /// requisição das rotas do Pro (uma consulta pela chave, sem cache: a troca pelo admin e o fim do período pago valem na chamada
 /// seguinte); os preços moram em <see cref="PrecoDePlano"/>, um por plano e periodicidade.
 /// </summary>
-public sealed class Planos(DevKitPageDb db, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas) : IPlanos
+public sealed class Planos(DevKitPageDb db, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas, IVendaNoSite venda) : IPlanos
 {
     private int Tolerancia => licencas.Value.ToleranciaDoPagamentoDias;
 
@@ -67,11 +67,12 @@ public sealed class Planos(DevKitPageDb db, TimeProvider relogio, IOptions<Opcoe
         return new(Resumo(usuario));
     }
 
+    // (bugs-v9, item 3) Com os planos à venda: a landing e o /comprar leem os dois juntos.
     public async Task<PrecosDosPlanosV1> PrecosAsync(bool comAutor, CancellationToken ct)
         => new((await db.PrecosDosPlanos.AsNoTracking().ToListAsync(ct))
             .OrderBy(p => Ordem(PlanosV1.Todos, p.Plano)).ThenBy(p => Ordem(PlanosV1.Periodicidades, p.Periodicidade))
             .Select(p => Preco(p, comAutor))
-            .ToArray());
+            .ToArray(), (await venda.OfertaAsync(ct)).Planos);
 
     public async Task<PrecoDoPlanoV1?> PrecoAsync(string plano, string periodicidade, CancellationToken ct)
         => await db.PrecosDosPlanos.AsNoTracking().FirstOrDefaultAsync(p => p.Plano == plano && p.Periodicidade == periodicidade, ct) is { } preco

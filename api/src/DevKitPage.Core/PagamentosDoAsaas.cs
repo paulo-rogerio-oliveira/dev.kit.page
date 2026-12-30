@@ -219,6 +219,13 @@ public static class RegrasDosPagamentos
         return FormasDePagamentoV1.AVenda.Where(f => tipos.Contains(TipoDeCobranca(f))).ToArray();
     }
 
+    /// <summary>
+    /// (bugs-v9, item 3) O teto das formas da compra nova: com o Asaas configurado, as de <see cref="FormasHabilitadas"/>; sem ele
+    /// (o simulado), as de <see cref="FormasDePagamentoV1.AVenda"/>. O admin desliga dentro dele e nunca liga fora.
+    /// </summary>
+    public static IReadOnlyList<string> TetoDasFormas(OpcoesDoAsaas opcoes)
+        => opcoes.Configurado ? FormasHabilitadas(opcoes) : FormasDePagamentoV1.AVenda;
+
     /// <summary>O modo: <c>simulado</c> sem a chave; <c>sandbox</c> quando a URL base é a do sandbox; senão <c>producao</c>.</summary>
     public static string Modo(OpcoesDoAsaas opcoes)
     {
