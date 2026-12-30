@@ -389,7 +389,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
         Assert.Matches(@"aplicar_sql:[\s\S]*?type: boolean\s+default: false", entrada);
         var sql = Job(workflow, "sql");
         Assert.Contains("github.event_name == 'workflow_dispatch' && inputs.aplicar_sql", sql);
-        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^13..^11]);
+        Assert.Equal(new[] { "Matrix.sql", "CatalogoGit.sql" }, ScriptsDoJobSql(workflow)[^14..^12]);
         Assert.Contains("needs.sql.result != 'failure'", Job(workflow, "deploy"));
         Assert.DoesNotContain("continue-on-error", sql);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/Matrix.sql"));
@@ -454,10 +454,10 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     /// DOIS workflows — a API nova, em qualquer um dos deploys, usa as duas tabelas no cadastro —, e cada script só acrescenta a dele.
     /// </summary>
     [Theory]
-    [InlineData("main_devkit.yml", "EnviosDeEmail", 8)]
-    [InlineData("develop_devkit.yml", "EnviosDeEmail", 8)]
-    [InlineData("main_devkit.yml", "LinksDeDownload", 7)]
-    [InlineData("develop_devkit.yml", "LinksDeDownload", 7)]
+    [InlineData("main_devkit.yml", "EnviosDeEmail", 9)]
+    [InlineData("develop_devkit.yml", "EnviosDeEmail", 9)]
+    [InlineData("main_devkit.yml", "LinksDeDownload", 8)]
+    [InlineData("develop_devkit.yml", "LinksDeDownload", 8)]
     public async Task Envios_de_email_e_links_de_download_vao_no_sql_optativo_dos_dois_workflows_e_so_acrescentam(string arquivo, string tabela, int doFim)
     {
         var workflow = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo($".github/workflows/{arquivo}"));
@@ -497,7 +497,7 @@ public sealed class PublicacaoDoControleRemotoTests : IDisposable
     public async Task Assinatura_vai_nos_dois_workflows_e_so_acrescenta(string arquivo)
     {
         var scripts = ScriptsDoJobSql(await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo($".github/workflows/{arquivo}")));
-        Assert.Equal(["PeriodoPago.sql", "Assinaturas.sql"], scripts[^6..^4]);
+        Assert.Equal(["PeriodoPago.sql", "Assinaturas.sql"], scripts[^7..^5]);
         Assert.Contains("ComprasDePagamento.sql", scripts);
         var script = await File.ReadAllTextAsync(ScriptsDoRepositorio.Arquivo("api/scripts/sqlserver/Assinaturas.sql"));
         var comandos = string.Join('\n', script.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
