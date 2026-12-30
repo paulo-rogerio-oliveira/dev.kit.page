@@ -2,13 +2,16 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using DevKitPage.Contracts.V1;
+using DevKitPage.Core;
+using DevKitPage.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DevKitPage.Api.Tests;
 
 /// <summary>
 /// O design compartilhado (US #669) de ponta a ponta, sob <c>/api/design</c>: o envio multipart (PNG + metadados), a
 /// visibilidade por escopo (usuário × equipe × empresa × outra empresa, e quem não tem empresa), o link estável da
-/// imagem, a idempotência do reenvio e o conflito, quem apaga, o teto do plano e a sincronização incremental.
+/// imagem, a idempotência do reenvio e o conflito, quem apaga, o teto do usuário e a sincronização incremental.
 /// </summary>
 public sealed class DesignApiTests : IDisposable
 {
@@ -285,22 +288,148 @@ public sealed class DesignApiTests : IDisposable
         Assert.Equal("github.com/acme/dois", Assert.Single(novos).Chave);
     }
 
+    /// <summary>
+    /// Versões já enviadas pelo usuário, direto no banco e num projeto só dele: a tela <c>semeada</c>, da v1 à v<paramref name="quantas"/>.
+    /// Devolve o número do projeto.
+    /// </summary>
+    private async Task<long> SemearVersoesAsync(string login, int quantas, long bytes = 100)
+    {
+        using var escopo = _api.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<DevKitPageDb>();
+        var autor = db.Usuarios.Single(u => u.Login == login);
+        var agora = DateTime.UtcNow;
+        var projeto = new ProjetoDeDesign
+        {
+            EmpresaId = autor.EmpresaId, Espaco = autor.EmpresaId is { } empresa ? $"empresa:{empresa}" : $"usuario:{autor.Id}",
+            Nivel = "usuario", UsuarioId = autor.Id, DonoId = autor.Id, Repositorio = "https://github.com/acme/antigo",
+            Chave = "github.com/acme/antigo", CriadoEmUtc = agora, AtualizadoEmUtc = agora,
+            Telas = [new TelaDeDesign { Identificador = "semeada", Nome = "Semeada", Versoes = [.. Enumerable.Range(1, quantas).Select(n => new VersaoDeDesign
+            {
+                Numero = n, Tipo = "captura", Tema = "light", Origem = "web", AutorId = autor.Id, AutorTipo = "agente",
+                CriadaEmUtc = agora, EnviadaEmUtc = agora, Sha256 = $"{n:D64}", Bytes = bytes, ChaveDaImagem = $"semeada/{autor.Id}/v{n}.png",
+            })] }],
+        };
+        db.ProjetosDeDesign.Add(projeto);
+        await db.SaveChangesAsync();
+        return projeto.Id;
+    }
+
+    private static async Task<UsoDoDesignV1> UsoAsync(HttpClient cliente) => (await cliente.GetFromJsonAsync<UsoDoDesignV1>("/api/design/uso"))!;
+
+    private static async Task<string> MotivoAsync(HttpResponseMessage resposta)
+        => (await resposta.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>())!.Detail!;
+
     [Fact]
-    public async Task O_teto_do_plano_recusa_a_versao_que_passa_com_413()
+    public async Task O_teto_e_de_quem_envia_a_colega_da_mesma_empresa_continua_enviando()
+    {
+        var (ana, bia, _, _) = await EmpresasAsync();
+        await SemearVersoesAsync("ana@a.com", 499);
+
+        // A 500ª entra no projeto da empresa; a seguinte é recusada, com o teto do usuário e o que ele mesmo pode fazer.
+        var enviada = await ana.PostAsync("/api/design/versoes", Envio("home", Png(semente: 1), nivel: "empresa"));
+        Assert.Equal(HttpStatusCode.Created, enviada.StatusCode);
+        var estouro = await ana.PostAsync("/api/design/versoes", Envio("home", Png(semente: 2), nivel: "empresa"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, estouro.StatusCode);
+        Assert.Equal("O teto de cada usuário é de 500 versões de design, e você já enviou 500: apague versões suas para enviar outra.",
+            await MotivoAsync(estouro));
+
+        // A colega envia no MESMO projeto (editora) e só o que ela enviou conta para ela.
+        var projeto = (await enviada.Content.ReadFromJsonAsync<VersaoEnviadaV1>())!.Projeto;
+        Assert.Equal(HttpStatusCode.OK, (await ConcederAsync(ana, projeto, "bia@a.com", "editor")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 3), nivel: "empresa"))).StatusCode);
+        var daAna = await UsoAsync(ana);
+        var daBia = await UsoAsync(bia);
+        Assert.Equal((500, 500, 2048L * 1024 * 1024, "Empresarial"), (daAna.Versoes, daAna.TetoDeVersoes, daAna.TetoDeBytes, daAna.Plano));
+        Assert.Equal((1, 500, (long)Png().Length), (daBia.Versoes, daBia.TetoDeVersoes, daBia.Bytes));
+    }
+
+    [Fact]
+    public async Task Sem_empresa_e_no_admin_o_teto_e_o_mesmo_em_versoes_e_em_tamanho()
+    {
+        var admin = await _api.AdminAsync();
+        var (solo, _) = await _api.UsuarioAsync(admin, "solo", Papeis.Dev);
+        var (cheio, _) = await _api.UsuarioAsync(admin, "cheio", Papeis.Dev);
+        await SemearVersoesAsync("solo", 499);
+        await SemearVersoesAsync("admin", 500);
+        await SemearVersoesAsync("cheio", 1, bytes: 2048L * 1024 * 1024);
+
+        Assert.Equal(HttpStatusCode.Created, (await solo.PostAsync("/api/design/versoes", Envio("home", Png(semente: 1)))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await solo.PostAsync("/api/design/versoes", Envio("home", Png(semente: 2)))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await admin.PostAsync("/api/design/versoes", Envio("home", Png(semente: 3)))).StatusCode);
+        var uso = await UsoAsync(solo);
+        Assert.Equal((500, 500, "individual"), (uso.Versoes, uso.TetoDeVersoes, uso.Plano));
+
+        var peloTamanho = await cheio.PostAsync("/api/design/versoes", Envio("home", Png(semente: 4)));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, peloTamanho.StatusCode);
+        Assert.Contains("O teto de cada usuário é de 2048 MB de imagens de design", await MotivoAsync(peloTamanho));
+    }
+
+    [Fact]
+    public async Task Quem_ja_passou_do_teto_nao_perde_versao_e_so_volta_a_enviar_abaixo_dele()
+    {
+        var (ana, _, _, _) = await EmpresasAsync();
+        var projeto = await SemearVersoesAsync("ana@a.com", 502);
+
+        Assert.Equal(502, (await UsoAsync(ana)).Versoes);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await ana.PostAsync("/api/design/versoes", Envio("home", Png()))).StatusCode);
+        Assert.Equal(502, Assert.Single(Assert.Single(await ProjetosAsync(ana)).Telas).Versoes.Count);
+
+        foreach (var numero in new[] { 1, 2 })
+            Assert.Equal(HttpStatusCode.OK, (await ana.DeleteAsync(DesignV1.Link(projeto, "semeada", numero))).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await ana.PostAsync("/api/design/versoes", Envio("home", Png()))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ana.DeleteAsync(DesignV1.Link(projeto, "semeada", 3))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("home", Png()))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_versao_apagada_pelo_gestor_devolve_a_vaga_a_quem_a_enviou_e_o_reenvio_da_recusada_entra()
+    {
+        var (ana, bia, gestor, _) = await EmpresasAsync();
+        await SemearVersoesAsync("bia@a.com", 499);
+        var projeto = await ProjetoDaAnaAsync(ana, nivel: "empresa");
+        await ConcederAsync(ana, projeto, "bia@a.com", "editor");
+        await ConcederAsync(ana, projeto, "gestor.a", "editor");
+        var daBia = (await (await bia.PostAsync("/api/design/versoes", Envio("home", Png(semente: 1), numero: 2, nivel: "empresa")))
+            .Content.ReadFromJsonAsync<VersaoEnviadaV1>())!;
+        var recusada = Png(semente: 2);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await bia.PostAsync("/api/design/versoes", Envio("home", recusada, numero: 3, nivel: "empresa"))).StatusCode);
+
+        // O gestor apaga a versão da Bia: a vaga é dela, e não dele nem da dona do projeto.
+        Assert.Equal(HttpStatusCode.OK, (await gestor.DeleteAsync(daBia.Versao.Link)).StatusCode);
+        Assert.Equal((499, 1, 0), ((await UsoAsync(bia)).Versoes, (await UsoAsync(ana)).Versoes, (await UsoAsync(gestor)).Versoes));
+
+        // O "Tentar de novo" do dev.kit: a mesma versão recusada (o número e o PNG), pela mesma rota, agora entra.
+        var reenvio = await bia.PostAsync("/api/design/versoes", Envio("home", recusada, numero: 3, nivel: "empresa"));
+        Assert.Equal(HttpStatusCode.Created, reenvio.StatusCode);
+        Assert.Equal(3, (await reenvio.Content.ReadFromJsonAsync<VersaoEnviadaV1>())!.Versao.Numero);
+        Assert.Equal(500, (await UsoAsync(bia)).Versoes);
+    }
+
+    [Fact]
+    public async Task Envios_ao_mesmo_tempo_na_ultima_vaga_nao_passam_do_teto()
+    {
+        var (ana, _, _, _) = await EmpresasAsync();
+        await SemearVersoesAsync("ana@a.com", 499);
+
+        // Repositórios diferentes: o índice único de (tela, número) não ajuda, quem segura é a vez do usuário.
+        var respostas = await Task.WhenAll(Enumerable.Range(1, 6).Select(i => ana.PostAsync("/api/design/versoes",
+            Envio("home", Png(semente: (byte)i), repositorio: $"https://github.com/acme/repo{i}"))));
+
+        Assert.Single(respostas, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(5, respostas.Count(r => r.StatusCode == HttpStatusCode.RequestEntityTooLarge));
+        Assert.Equal(500, (await UsoAsync(ana)).Versoes);
+    }
+
+    [Fact]
+    public async Task O_teto_por_usuario_vem_da_configuracao()
     {
         using var api = new ApiDeTeste(tetoDoDesign: 2);
-        var admin = await api.AdminAsync();
-        var a = await ApiDeTeste.EmpresaAsync(admin, "Empresa A");
-        var (ana, _) = await api.DevPorAdesaoAsync(a.CodigoDeAdesao, "ana@a.com");
+        var (ana, _) = await api.UsuarioAsync(await api.AdminAsync(), "ana", Papeis.Dev);
 
         Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("t", Png(semente: 1)))).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await ana.PostAsync("/api/design/versoes", Envio("t", Png(semente: 2)))).StatusCode);
-        var estouro = await ana.PostAsync("/api/design/versoes", Envio("t", Png(semente: 3)));
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, estouro.StatusCode);
-        Assert.Contains("teto do plano Empresarial", await estouro.Content.ReadAsStringAsync());
-
-        var uso = (await ana.GetFromJsonAsync<UsoDoDesignV1>("/api/design/uso"))!;
-        Assert.Equal((2, 2, "Empresarial"), (uso.Versoes, uso.TetoDeVersoes, uso.Plano));
+        Assert.Contains("2 versões", await MotivoAsync(await ana.PostAsync("/api/design/versoes", Envio("t", Png(semente: 3)))));
+        Assert.Equal(2, (await UsoAsync(ana)).TetoDeVersoes);
     }
 
     [Fact]

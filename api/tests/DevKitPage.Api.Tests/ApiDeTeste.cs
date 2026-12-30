@@ -70,7 +70,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     /// <param name="comLicenca">A chave privada da licença configurada (US #425); sem ela, as rotas de licença respondem 503.</param>
     /// <param name="downloadsPorHora">O limite de downloads anônimos por IP (US #425).</param>
     /// <param name="relatosPorHora">O limite de relatos por usuário (US #602).</param>
-    /// <param name="tetoDoDesign">O teto de versões de design de TODO plano (US #669); nulo é o da configuração.</param>
+    /// <param name="tetoDoDesign">O teto de versões de design de cada usuário (US #669); nulo é o da configuração.</param>
     /// <param name="comandosPorHora">O limite de comandos remotos por usuário por hora (a conversa, fase 2).</param>
     /// <param name="duracaoDoSse">Quanto tempo o SSE da conversa fica aberto antes de fechar sozinho.</param>
     /// <param name="falasPorMinuto">O limite de falas do chat do dev.kit por usuário por minuto (item 13 do controle-remoto-v2).</param>
@@ -144,10 +144,7 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Artefatos:TamanhoMaximoMb", "1");
         builder.UseSetting("Artefatos:MaximoPorProjeto", "3");
         if (_tetoDoDesign is { } teto)
-        {
-            builder.UseSetting("Design:Tetos:Empresarial:Versoes", teto.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            builder.UseSetting("Design:TetoPadrao:Versoes", teto.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
+            builder.UseSetting("Design:TetoPorUsuario:Versoes", teto.ToString(System.Globalization.CultureInfo.InvariantCulture));
         // A conversa remota (fase 2): o limite do teste, o SSE que relê a cada segundo e a duração dele.
         builder.UseSetting("Remoto:ComandosPorHora", _comandosPorHora.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Remoto:IntervaloDoSseSegundos", "1");

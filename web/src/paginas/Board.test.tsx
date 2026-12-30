@@ -1198,7 +1198,10 @@ describe('Board remoto', () => {
       const dialogo = within(screen.getByRole('dialog', { name: 'Novo projeto de design' }));
       // O repositório que ainda não tem design vem escolhido; o teto cheio é avisado (regra de impacto #25).
       expect(dialogo.getByLabelText('Repositório (catálogo da máquina)')).toHaveValue('github.com/acme/api');
-      expect(await dialogo.findByRole('alert')).toHaveTextContent('500 de 500 versões de design');
+      const teto = await dialogo.findByRole('alert');
+      expect(teto).toHaveTextContent('Você já enviou 500 de 500 versões de design');
+      expect(teto).toHaveTextContent('até você apagar versões suas');
+      expect(teto).not.toHaveTextContent(/gestor|Empresarial/);
       await userEvent.click(dialogo.getByRole('button', { name: 'Criar no dev.kit' }));
 
       expect(JSON.parse(unico(enviados).texto)).toEqual({ repositorio: 'github.com/acme/api' });

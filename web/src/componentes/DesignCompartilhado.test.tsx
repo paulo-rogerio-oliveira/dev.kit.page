@@ -38,7 +38,10 @@ describe('Design compartilhado (US #669)', () => {
     renderizar('/empresa/conhecimento?aba=design', tokenDoGestor());
 
     expect(await screen.findByRole('tab', { name: 'Design', selected: true })).toBeInTheDocument();
-    expect(await screen.findByText('37 de 500 versões · 48 MB de 2 GB — plano Empresarial')).toBeInTheDocument();
+    expect((await screen.findByText('As suas versões: 37 de 500')).parentElement).toHaveTextContent(/^As suas versões: 37 de 500 · 48 MB de 2 GB$/);
+    expect(screen.getByText('Do seu plano Pro. O que os colegas enviam não conta aqui.')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Uso das suas versões' })).toHaveAttribute('aria-valuenow', '7');
+    expect(screen.queryByText(/plano Empresarial/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Repositório')).toHaveValue('github.com/acme/portal');
     const telas = within(screen.getByRole('region', { name: 'Telas' }));
     expect(telas.getByRole('button', { name: /Checkout.*recaptura.*v003 · 3 versões · semana5/ })).toBeInTheDocument();
@@ -97,6 +100,8 @@ describe('Design compartilhado (US #669)', () => {
     expect(await screen.findByRole('heading', { name: 'Design' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Rascunho/ })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Escopo' })).not.toBeInTheDocument();
+    // Sem empresa não há colegas: a nota do teto para no plano.
+    expect(screen.getByText('Do seu plano Pro.')).toBeInTheDocument();
   });
 
   it('o Board remoto abre o design pelo repositório do catálogo, sem diferença de caixa', async () => {

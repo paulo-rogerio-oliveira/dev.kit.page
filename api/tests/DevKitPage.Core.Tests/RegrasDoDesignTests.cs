@@ -4,7 +4,7 @@ namespace DevKitPage.Core.Tests;
 
 /// <summary>
 /// As regras puras do design compartilhado (US #669): a URL normalizada (a mesma do dev.kit), o nível de quem não tem
-/// empresa, a visibilidade por escopo, quem apaga, o teto do plano e a validação do envio.
+/// empresa, a visibilidade por escopo, quem apaga, o teto do usuário e a validação do envio.
 /// </summary>
 public sealed class RegrasDoDesignTests
 {
@@ -143,17 +143,18 @@ public sealed class RegrasDoDesignTests
     }
 
     [Fact]
-    public void O_teto_e_o_do_plano_e_o_padrao_fora_da_lista()
+    public void O_teto_e_de_cada_usuario_e_a_recusa_pede_para_apagar_versoes_dele()
     {
-        var opcoes = new OpcoesDoDesign();
-        Assert.Equal(500, RegrasDoDesign.TetoDo(opcoes, "empresarial").Versoes);
-        Assert.Equal(100, RegrasDoDesign.TetoDo(opcoes, "Outro").Versoes);
-        Assert.Equal(100, RegrasDoDesign.TetoDo(opcoes, null).Versoes);
+        var padrao = new OpcoesDoDesign().TetoPorUsuario;
+        Assert.Equal((500, 2048L), (padrao.Versoes, padrao.MegaBytes));
 
         var teto = new TetoDoDesign { Versoes = 2, MegaBytes = 1 };
-        Assert.Empty(RegrasDoDesign.ConferirTeto(teto, 1, 0, 100, "X"));
-        Assert.Contains("2 versões", RegrasDoDesign.ConferirTeto(teto, 2, 0, 100, "X"));
-        Assert.Contains("1 MB", RegrasDoDesign.ConferirTeto(teto, 0, 1024 * 1024, 1, "X"));
+        Assert.Empty(RegrasDoDesign.ConferirTeto(teto, 1, 0, 100));
+        Assert.Empty(RegrasDoDesign.ConferirTeto(teto, 0, 1024 * 1024 - 1, 1));
+        Assert.Equal("O teto de cada usuário é de 2 versões de design, e você já enviou 3: apague versões suas para enviar outra.",
+            RegrasDoDesign.ConferirTeto(teto, 3, 0, 100));
+        Assert.Equal("O teto de cada usuário é de 1 MB de imagens de design, e esta versão passa dele: apague versões suas para enviar outra.",
+            RegrasDoDesign.ConferirTeto(teto, 0, 1024 * 1024, 1));
     }
 
     [Fact]

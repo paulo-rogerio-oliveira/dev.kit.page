@@ -70,7 +70,7 @@ test('o gestor compara captura, proposta e recaptura de uma tela e abre o link e
   await enviar(2, 'proposta', proposta, 'feature/dev/semana5', '3f9c2a1', 1, 'git@github.com:acme/portal.git');
   const { projeto } = await enviar(3, 'captura', proposta, 'feature/dev/semana5', '9d41b07', 2);
 
-  // 2. O gestor entra e abre a aba Design: o repositório, as telas e o uso do teto do plano.
+  // 2. O gestor entra e abre a aba Design: o repositório, as telas e o uso do teto dele.
   await page.goto('/login');
   await page.getByLabel('Login').fill(gestor);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
@@ -78,7 +78,7 @@ test('o gestor compara captura, proposta e recaptura de uma tela e abre o link e
   await page.waitForURL(/\/(dashboard|conta)$/);
   await page.goto('/empresa/conhecimento?aba=design');
   await expect(page.getByLabel('Repositório')).toHaveValue('github.com/acme/portal');
-  await expect(page.getByText(/3 de 500 versões/)).toBeVisible();
+  await expect(page.getByText('As suas versões: 3 de 500')).toBeVisible();
 
   // 3. A comparação lado a lado: antes, a proposta e a recaptura, com as imagens baixadas pelo link estável.
   const comparacao = page.getByRole('region', { name: 'Versões de Checkout' });

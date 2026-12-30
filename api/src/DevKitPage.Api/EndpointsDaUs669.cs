@@ -14,11 +14,11 @@ namespace DevKitPage.Api;
 /// <item><c>GET /projetos?time=&amp;desde=</c>: os visíveis, com telas e versões — o <c>desde</c> é a sincronização
 /// incremental da abertura do dev.kit;</item>
 /// <item><c>POST /versoes</c> (multipart: os metadados e o PNG em <c>imagem</c>): 201 nova, 200 o reenvio do mesmo PNG,
-/// 409 o mesmo número com outro PNG, 413 o teto do plano, 403 quem não é dono nem editor do projeto (com o motivo);</item>
+/// 409 o mesmo número com outro PNG, 413 o teto do usuário, 403 quem não é dono nem editor do projeto (com o motivo);</item>
 /// <item><c>/projetos/{id}/acessos</c> e <c>/projetos/{id}/dono</c>: o acesso ao projeto (<see cref="EndpointsDoAcessoAoDesign"/>);</item>
 /// <item><c>GET /{projeto}/{tela}/v{n}</c>: o PNG pelo LINK ESTÁVEL (o da PR da semana); <c>DELETE</c> no mesmo caminho,
 /// só o autor ou o gestor;</item>
-/// <item><c>GET /uso</c>: o uso do teto do plano;</item>
+/// <item><c>GET /uso</c>: o uso do teto por quem consulta;</item>
 /// <item><c>POST /propostas</c> (as referências fixadas num plano): só os projetos, as telas e as versões que elas pedem
 /// (projeto visual · item 5).</item>
 /// </list>

@@ -44,7 +44,7 @@ export function ImagemAmpliada({ titulo, link, fechar }: { titulo: string; link:
 
 /**
  * As imagens de uma fala do Orquestrador (correções do board remoto): a versão de design que chegou ao site vira a miniatura, e
- * o clique a abre no modal; a que não chegou (o teto do plano, o envio que falhou) vira o aviso, sem link quebrado. O marcador
+ * o clique a abre no modal; a que não chegou (o teto do usuário, o envio que falhou) vira o aviso, sem link quebrado. O marcador
  * que veio sem anexo (o dev.kit antigo) também vira aviso.
  */
 export function AnexosDaFala({ anexos, soltos }: { anexos: AnexoDaFala[]; soltos: number }) {
