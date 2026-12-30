@@ -1,0 +1,12 @@
+/* (repo-e-matriz · item 9) O ··· das telas enxutas: o botão quadrado e discreto do card e do topo, e a lista flutuante do
+   estilo.css (.menu-flutuante), com o foco do teclado visível e a ação de perigo separada por um filete. */
+.menu-de-acoes-gatilho {
+  min-width: 30px; height: 26px; padding: 0 8px; border: 1px solid var(--borda); border-radius: 6px; background: var(--superficie);
+  color: var(--texto); font: inherit; font-size: .75rem; font-weight: 700; line-height: 1; letter-spacing: 1px; cursor: pointer;
+}
+.menu-de-acoes-gatilho:hover, .menu-de-acoes-gatilho[aria-expanded=true] { border-color: var(--texto-2); }
+.menu-de-acoes-gatilho:focus-visible { outline: 2px solid var(--primaria, #e6271a); outline-offset: 2px; }
+.menu-de-acoes .menu-flutuante { min-width: 200px; text-align: left; }
+.menu-de-acoes .menu-flutuante button:disabled { color: var(--texto-2); cursor: default; opacity: .6; background: transparent; }
+.menu-de-acoes .menu-flutuante .menu-de-acoes-perigo { color: var(--erro); border-top: 1px solid var(--borda); border-radius: 0 0 6px 6px; margin-top: 4px; padding-top: 10px; }
+.menu-de-acoes .menu-flutuante .menu-de-acoes-perigo:disabled { color: var(--texto-2); }

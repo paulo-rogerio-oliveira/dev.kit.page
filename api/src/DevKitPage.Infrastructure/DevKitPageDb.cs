@@ -40,6 +40,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<LeadExcluido> LeadsExcluidos => Set<LeadExcluido>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
+    public DbSet<ItemDaVenda> ItensDaVenda => Set<ItemDaVenda>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
     public DbSet<ItemDoCatalogoEditavel> ItensEditaveis => Set<ItemDoCatalogoEditavel>();
@@ -670,6 +671,16 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(p => p.Valor).HasPrecision(12, 2);
             e.Property(p => p.AlteradoPor).HasMaxLength(100);
             e.HasIndex(p => new { p.Plano, p.Periodicidade }).IsUnique();
+        });
+
+        // A Venda no site (bugs-v9, item 3). No Azure SQL vem de api/scripts/sqlserver/VendaNoSite.sql.
+        modelBuilder.Entity<ItemDaVenda>(e =>
+        {
+            e.ToTable("VendaNoSite");
+            e.Property(i => i.Tipo).HasMaxLength(10);
+            e.Property(i => i.Chave).HasMaxLength(20);
+            e.Property(i => i.AlteradoPor).HasMaxLength(100);
+            e.HasIndex(i => new { i.Tipo, i.Chave }).IsUnique();
         });
 
         modelBuilder.Entity<AcessoAosDados>(e =>

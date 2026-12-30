@@ -256,6 +256,13 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/ProjetoEmOutraMaquina.sql
 
+      # A Venda no site (bugs-v9, item 3): a tabela VendaNoSite, aditiva; sem linha, tudo continua à venda.
+      - name: VendaNoSite.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/VendaNoSite.sql
+
   deploy:
     runs-on: [ self-hosted, Windows ]
     needs: [build, worker, configuracao, sql]

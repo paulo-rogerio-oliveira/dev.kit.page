@@ -7,18 +7,25 @@ import { ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDo
 import type { CriacaoDoBoard } from './CriacaoRemota';
 import type { ArtefatosLocais } from '../api/artefatosLocais';
 
-/** Só o painel aberto lê o detalhe, os pedidos e seus links. Chat e Board continuam montados. */
+/** Um pedido de pacote deste projeto ainda em curso no host: o Gerar pacote espera ele terminar. */
+export const pacoteEmCurso = (estados: EstadoDoArtefato[]) => estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado));
+
+/**
+ * Só o painel aberto lê o detalhe, os pedidos e seus links. Chat e Board continuam montados. (repo-e-matriz · item 9, proposta
+ * nd-board-com-dados v16) Quem abre é o menu ··· do card do projeto (Ver pacote do projeto, ou Gerar pacote, que abre e pede);
+ * aberto, o painel traz o Recolher pacote e o Gerar pacote com a conferência completa do acesso.
+ */
 export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previsaoRemota, skillNoRetrato, configuracaoNoRetrato, capacidade, desabilitado, criacao, agora,
-  locais }: {
+  locais, aberto, recolher }: {
   nome: string; slug: string; branch: string; repositorios: string[]; estados: EstadoDoArtefato[];
   capacidade: boolean; desabilitado: boolean; criacao: CriacaoDoBoard; agora: number;
   previsaoRemota?: PrevisaoRemotaDoPacote[] | null;
   skillNoRetrato?: string | null;
   configuracaoNoRetrato?: 'Debug' | 'Release' | null;
   locais?: ArtefatosLocais | null;
+  aberto: boolean; recolher: () => void;
 }) {
   const { sessao } = useSessao();
-  const [aberto, setAberto] = useState(false);
   const [projeto, setProjeto] = useState<Projeto | null>(null);
   const [artefatos, setArtefatos] = useState<Artefato[]>([]);
   const [pedidos, setPedidos] = useState<PedidoDoPacote[]>([]);
@@ -108,17 +115,16 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
       throw e;
     }
   }
-  async function gerar(projeto: string, opcoes = {}) { setAberto(true); return criacao.gerarArtefato(projeto, opcoes); }
+  async function gerar(projeto: string, opcoes = {}) { return criacao.gerarArtefato(projeto, opcoes); }
+  if (!aberto) return null;
   return <div className="pacote-do-board">
-    <button className="br-ver" aria-expanded={aberto} onClick={() => setAberto(a => !a)}>{aberto ? 'Recolher pacote' : 'Ver pacote do projeto'}</button>
-    {aberto ? <ArtefatosDoCard nome={nome} slug={slug} branch={branch} repositorios={repositorios} estados={estados}
+    <button className="br-ver" aria-expanded onClick={recolher}>Recolher pacote</button>
+    <ArtefatosDoCard nome={nome} slug={slug} branch={branch} repositorios={repositorios} estados={estados}
       artefatos={artefatos} pedidos={pedidos} produtores={produtores} gerar={gerar} desabilitado={bloqueado}
       capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
       skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
       locais={locais} mostrarLocais={false}
       configuracaoDoPacote={projeto?.configuracaoDoPacote ?? 'Debug'} salvarConfiguracao={projeto ? salvarConfiguracao : undefined} />
-      : <button className="br-btn br-gerar" disabled={bloqueado || estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado))}
-        title={motivo} onClick={() => void gerar(slug)}>Gerar pacote</button>}
   </div>;
 }

@@ -43,6 +43,23 @@ export interface PrecoDoPlano {
   alteradoPor?: string | null;
 }
 
+/** (bugs-v9, item 3) Um plano ou uma forma na Venda no site do admin (GET /api/planos/venda). */
+export interface ItemDaVenda<T extends string = string> {
+  id: T;
+  /** A escolha do admin: à venda (o padrão) ou fora da venda. */
+  ligado: boolean;
+  /** A configuração deixa vender: os planos sempre; a forma, quando está em Pagamentos:Asaas:Formas. */
+  permitido: boolean;
+  alteradoEm: string | null;
+  alteradoPor: string | null;
+}
+
+/** (bugs-v9, item 3) A Venda no site: os planos e as formas da compra nova, na ordem da tela. */
+export interface VendaDoSite {
+  planos: ItemDaVenda<PlanoDoUsuario>[];
+  formas: ItemDaVenda<FormaDeCompra>[];
+}
+
 /** (projeto sync) Um usuário na aba Planos do admin (GET /api/planos). */
 export interface UsuarioDoPlano {
   id: number;
@@ -794,9 +811,13 @@ export type SituacaoDaCompra = 'pendente' | 'paga' | 'vencida' | 'estornada' | '
 export interface DadosDeCobranca {
   /** O CPF ou o CNPJ, com ou sem pontuação. */
   documento?: string;
-  /** O celular com DDD (10 ou 11 dígitos), opcional. */
+  /** O celular com DDD (10 ou 11 dígitos): opcional no Pix; obrigatório no cartão com o Asaas (bugs-v9). */
   telefone?: string;
   forma?: FormaDePagamento;
+  /** (bugs-v9) O CEP do endereço de cobrança, só no cartão: o Asaas Checkout recusa o cliente sem ele. */
+  cep?: string;
+  /** (bugs-v9) O número do endereço de cobrança, com o CEP (o `numeroDoEndereco` do CheckoutV1; nunca o do cartão). */
+  numeroDoEndereco?: string;
 }
 
 /** O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração. */

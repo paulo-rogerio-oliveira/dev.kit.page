@@ -11,7 +11,7 @@ on:
     inputs:
       aplicar_sql:
         # Desligado por padrão: os scripts são idempotentes, mas mexem na base de produção (docs/publicacao-azure.md).
-        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario, ComprasDePagamento, EnviosDeEmail, LinksDeDownload, PeriodoPago, Assinaturas, Leads, TrocasDeForma, CiDosRepositorios, ProjetoEmOutraMaquina) antes do deploy'
+        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario, ComprasDePagamento, EnviosDeEmail, LinksDeDownload, PeriodoPago, Assinaturas, Leads, TrocasDeForma, CiDosRepositorios, ProjetoEmOutraMaquina, VendaNoSite) antes do deploy'
         type: boolean
         default: false
 
@@ -289,6 +289,13 @@ jobs:
         with:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/ProjetoEmOutraMaquina.sql
+
+      # A Venda no site (bugs-v9, item 3): a tabela VendaNoSite, aditiva; sem linha, tudo continua à venda.
+      - name: VendaNoSite.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/VendaNoSite.sql
 
   deploy:
     runs-on: [ self-hosted, Windows ]

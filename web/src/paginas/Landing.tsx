@@ -10,14 +10,15 @@ import {
   O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLANOS_DO_USUARIO, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
   SEGURANCA, VIDEO_DO_HERO,
 } from '../conteudo/landing';
-import { precoCurto, precoDe, usePrecosDosPlanos } from '../planos';
+import { precoCurto, precoDe, useOfertaDosPlanos } from '../planos';
 
 /**
  * (projeto sync) Os preços do Básico e do Pro no cartão Individual, lidos de /api/planos/precos — sem valor fixo no código.
- * Sem resposta da API (ou sem o preço gravado), o plano aparece sem o valor.
+ * Sem resposta da API (ou sem o preço gravado), o plano aparece sem o valor. (bugs-v9, item 3) Só os planos à venda: o que o
+ * admin desligou some do cartão.
  */
 function PrecosDosPlanos() {
-  const precos = usePrecosDosPlanos();
+  const { precos, aVenda } = useOfertaDosPlanos();
   const texto = (plano: 'basico' | 'pro') => {
     const mensal = precoDe(precos, plano, 'mensal');
     const anual = precoDe(precos, plano, 'anual');
@@ -25,7 +26,7 @@ function PrecosDosPlanos() {
   };
   return (
     <dl className="precos-dos-planos" aria-label="Planos da assinatura individual">
-      {PLANOS_DO_USUARIO.map((p) => (
+      {PLANOS_DO_USUARIO.filter((p) => aVenda.includes(p.id)).map((p) => (
         <div key={p.id} className={`preco-do-plano preco-do-plano-${p.id}`}>
           <dt>{p.nome}</dt>
           <dd>{p.texto}{texto(p.id) && <strong className="preco-do-plano-valor"> {texto(p.id)}</strong>}</dd>

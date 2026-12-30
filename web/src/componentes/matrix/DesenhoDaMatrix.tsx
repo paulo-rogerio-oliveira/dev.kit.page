@@ -1,11 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as EventoDePonteiro, type ReactNode } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../../api/cliente';
 import type { DocumentoMatrix, EixoMatrix, RelacaoMatrix, RevisaoMatrix } from '../../api/matrix';
 import type { ItemDoProjeto } from '../../api/projetos';
 import {
-  adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaSeta,
-  chipsDeEvidencia, descricaoDoAutor, EVIDENCIAS_PADRAO, evidenciasConhecidas, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho, levarEixoDoMapa, ligarLayer, limitarZoom, linhaDoCartao, mapaDaRevisao,
-  marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, posicaoLivre, posicoesEfetivas, relacionar, rotuloDaAvaliacao, rotuloSemDecisao,
+  acumularRoda, adicionarAvaliacao, ajustar, alturaEstimada, avaliacaoADefinir, avaliacoesDaPaleta, cadastrarNoMapa, caminhoDaLigacao, caminhoDaSeta,
+  chipsDeEvidencia, descricaoDoAutor, DICA_DE_NAVEGACAO, EVIDENCIAS_PADRAO, evidenciasConhecidas, jaImpacta, LARGURA_DA_CONFIRMACAO, LARGURA_DO_CARTAO, layersLigadas, layersSemDecisao, lerDesenho,
+  levarEixoDoMapa, ligarLayer, linhaDoCartao, mapaDaRevisao, marcaDoAutor, ordemDoOrganizar, organizar, pendenciasDoDesenho, proximoZoom, posicaoDaConfirmacao,
+  posicaoLivre, posicoesEfetivas, relacaoDoGesto, relacionar, rolagemDoArraste, rotuloDaAvaliacao, rotuloSemDecisao, ZOOM_MAXIMO, ZOOM_MINIMO, zoomNoPonteiro,
   type CartaoDoDesenho, type ModeloDeAvaliacao, type Posicao,
 } from './desenho';
 import { DialogoDoImpacto, type PreparoDoImpacto } from './DialogoDoImpacto';
@@ -28,6 +29,8 @@ function lerArraste(ev: DragEvent): { tipo: Arrastavel; valor: string } | null {
   if (!tipo) return arrastando;
   return { tipo, valor: ev.dataTransfer.getData(mime(tipo)) || (arrastando?.tipo === tipo ? arrastando.valor : '') };
 }
+/** Os controles e a legenda flutuam no pé do quadro: a confirmação Ligar não abre embaixo deles. */
+const ALTURA_DO_RODAPE = 64;
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, historico, editar, token, login, projeto, aplicacao, repositorios, itens, navegacao,
@@ -51,9 +54,17 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   const [aviso, setAviso] = useState('');
   const [erros, setErros] = useState<string[]>([]);
   const [alvo, setAlvo] = useState('');
+  /** O vínculo visual em curso: a seta tracejada desde a porta de impacto da origem e, ao soltar num cartão, a confirmação Ligar. */
+  const [ligacao, setLigacao] = useState<{ origem: string; ponteiro: Posicao; alvo: string; confirmando: boolean } | null>(null);
+  const [navegando, setNavegando] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const cartoesRefs = useRef(new Map<string, HTMLElement>());
   const marcador = `mx-seta-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
+  // Zoom e rolagem são da tela (nada é gravado): o zoom vale na hora para a roda seguinte, e a rolagem que o ancora entra depois do render.
+  const zoomAtual = useRef(zoom);
+  zoomAtual.current = zoom;
+  const rolagemPendente = useRef<Posicao | null>(null);
+  const arrasteDoFundo = useRef<{ ponteiro: Posicao; rolagem: Posicao } | null>(null);
 
   const pedidoAtendido = useRef(novoComponente);
   useEffect(() => {
@@ -178,8 +189,159 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     const el = area.current;
     if (!el) return;
     const a = ajustar(posicoes, alturas, el.clientWidth, el.clientHeight);
+    rolagemPendente.current = null;
+    zoomAtual.current = a.zoom;
     setZoom(a.zoom);
     requestAnimationFrame(() => el.scrollTo?.({ left: a.x, top: a.y }));
+  }
+
+  // ---------- Navegação com o mouse: a roda amplia no ponteiro e arrastar o fundo move a área (também no leitor e em Execução) ----------
+
+  /** O zoom novo ancorado no ponto da parte visível (sem ponto, o centro dela: os botões − e +). */
+  function aplicarZoom(novo: number, ponteiro?: Posicao) {
+    const el = area.current, atual = zoomAtual.current;
+    const rolagem = rolagemPendente.current ?? { x: el?.scrollLeft ?? 0, y: el?.scrollTop ?? 0 };
+    const r = zoomNoPonteiro(atual, novo, ponteiro ?? { x: (el?.clientWidth ?? 0) / 2, y: (el?.clientHeight ?? 0) / 2 }, rolagem);
+    if (r.zoom === atual) return;
+    zoomAtual.current = r.zoom;
+    rolagemPendente.current = r.rolagem;
+    setZoom(r.zoom);
+  }
+  const aplicarZoomPelaRoda = useRef(aplicarZoom);
+  aplicarZoomPelaRoda.current = aplicarZoom;
+  // A rolagem que ancora o zoom entra quando o palco já tem o tamanho novo.
+  useLayoutEffect(() => {
+    const el = area.current, r = rolagemPendente.current;
+    if (!el || !r) return;
+    rolagemPendente.current = null;
+    el.scrollLeft = r.x;
+    el.scrollTop = r.y;
+  }, [zoom]);
+  // A roda precisa de um ouvinte não passivo para impedir a rolagem da página (o onWheel do React é passivo).
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    // O movimento vertical da roda se acumula até um passo (o trackpad manda eventos pequenos); a página nunca rola por baixo do quadro.
+    let acumulado = 0;
+    const roda = (ev: WheelEvent) => {
+      if (!ev.deltaY) return;
+      ev.preventDefault();
+      const a = acumularRoda(acumulado, ev.deltaY, ev.deltaMode);
+      acumulado = a.acumulado;
+      if (!a.passo) return;
+      const r = el.getBoundingClientRect();
+      aplicarZoomPelaRoda.current(proximoZoom(zoomAtual.current, a.passo), { x: ev.clientX - r.left, y: ev.clientY - r.top });
+    };
+    el.addEventListener('wheel', roda, { passive: false });
+    return () => el.removeEventListener('wheel', roda);
+  }, []);
+  function iniciarArrasteDoFundo(ev: EventoDePonteiro<HTMLDivElement>) {
+    const el = area.current;
+    if (!el || ev.button !== 0 || ligacao || (ev.target as HTMLElement).closest('.mx-cartao,.mx-ligar,button,input,textarea,select,a,[role=dialog]')) return;
+    // A barra de rolagem continua do navegador.
+    const r = el.getBoundingClientRect();
+    if ((el.clientWidth && ev.clientX - r.left > el.clientWidth) || (el.clientHeight && ev.clientY - r.top > el.clientHeight)) return;
+    arrasteDoFundo.current = { ponteiro: { x: ev.clientX, y: ev.clientY }, rolagem: { x: el.scrollLeft, y: el.scrollTop } };
+    el.setPointerCapture?.(ev.pointerId);
+    setNavegando(true);
+  }
+  function arrastarOFundo(ev: EventoDePonteiro<HTMLDivElement>) {
+    const a = arrasteDoFundo.current, el = area.current;
+    if (!a || !el) return;
+    const r = rolagemDoArraste(a.rolagem, a.ponteiro, { x: ev.clientX, y: ev.clientY });
+    el.scrollLeft = r.x;
+    el.scrollTop = r.y;
+  }
+  function terminarArrasteDoFundo(ev: EventoDePonteiro<HTMLDivElement>) {
+    if (!arrasteDoFundo.current) return;
+    arrasteDoFundo.current = null;
+    area.current?.releasePointerCapture?.(ev.pointerId);
+    setNavegando(false);
+  }
+
+  // ---------- O vínculo visual: da porta de impacto até o cartão alvo, com a confirmação Ligar (a regra do desktop, item 4) ----------
+
+  /** O ponto do desenho (sem zoom) sob o ponteiro. */
+  function noDesenho(x: number, y: number): Posicao {
+    const el = area.current;
+    if (!el) return { x: 0, y: 0 };
+    const r = el.getBoundingClientRect();
+    return { x: (x - r.left + el.scrollLeft) / zoomAtual.current, y: (y - r.top + el.scrollTop) / zoomAtual.current };
+  }
+  /** O cartão do quadro sob o ponteiro (a lista do celular não conta). */
+  function cartaoSob(x: number, y: number): string {
+    const el = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null;
+    const c = el?.closest<HTMLElement>('[data-componente]');
+    return c && area.current?.contains(c) ? c.dataset.componente ?? '' : '';
+  }
+  function iniciarLigacao(origem: string, ev: EventoDePonteiro<HTMLButtonElement>) {
+    if (!podeEditar || modo !== 'editar' || ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    // Como na proposta, o vínculo em curso não seleciona a origem: só a porta acesa e o alvo destacado marcam o gesto.
+    setSelecionado('');
+    setErros([]);
+    setLigacao({ origem, ponteiro: noDesenho(ev.clientX, ev.clientY), alvo: '', confirmando: false });
+  }
+  const cancelarLigacao = () => { setLigacao(null); setAviso('Ligação cancelada: o desenho não mudou.'); };
+  /** Soltar a seta: sobre outro cartão abre a confirmação Ligar; fora dele, no próprio cartão ou num impacto que o desenho já tem, desiste com o motivo. */
+  function soltarLigacao(destino: string) {
+    const l = ligacao;
+    if (!l || l.confirmando) return;
+    const o = cartaoDe(l.origem), d = cartaoDe(destino);
+    if (!o || !d || destino === l.origem) { setLigacao(null); setAviso('Ligação cancelada: solte a seta sobre outro cartão para ligar o impacto.'); return; }
+    if (jaImpacta(lido, l.origem, destino)) { setLigacao(null); setAviso(`${o.nome} já impacta ${d.nome}: a relação já está no desenho, nada mudou.`); return; }
+    setLigacao({ ...l, alvo: destino, confirmando: true });
+  }
+  const gestoDaLigacao = useRef({ soltarLigacao, noDesenho, cartaoSob, cancelarLigacao });
+  gestoDaLigacao.current = { soltarLigacao, noDesenho, cartaoSob, cancelarLigacao };
+  const arrastandoLigacao = !!ligacao && !ligacao.confirmando;
+  useEffect(() => {
+    if (!arrastandoLigacao) return;
+    const g = () => gestoDaLigacao.current;
+    const mover = (ev: PointerEvent) => {
+      const ponteiro = g().noDesenho(ev.clientX, ev.clientY), sob = g().cartaoSob(ev.clientX, ev.clientY);
+      setLigacao(l => l && !l.confirmando ? { ...l, ponteiro, alvo: sob === l.origem ? '' : sob } : l);
+    };
+    const soltar = (ev: PointerEvent) => g().soltarLigacao(g().cartaoSob(ev.clientX, ev.clientY));
+    const desistir = () => g().cancelarLigacao();
+    const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') desistir(); };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+    window.addEventListener('pointercancel', desistir);
+    window.addEventListener('keydown', tecla);
+    return () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+      window.removeEventListener('pointercancel', desistir);
+      window.removeEventListener('keydown', tecla);
+    };
+  }, [arrastandoLigacao]);
+  /**
+   * O Ligar da confirmação: a relação do gesto (relacaoDoGesto, os padrões do desktop) pelo mesmo criarRelacao do diálogo, que grava o
+   * mapa com a versão esperada e leva a matriz à revisão nova; o 409 do mapa mudado e a recusa das regras fecham a confirmação e viram o
+   * alerta, sem seta nova. A relação que o mapa mais novo já tem não se repete: a matriz passa à revisão dele.
+   */
+  async function ligarPeloGesto(motivo: string): Promise<void> {
+    const l = ligacao;
+    const o = l && cartaoDe(l.origem), d = l && cartaoDe(l.alvo);
+    if (!l?.confirmando || !o || !d) return;
+    const falhou = (erro: string) => { setLigacao(null); setErros([erro]); };
+    if (jaImpacta(lido, l.origem, l.alvo)) { setLigacao(null); setAviso(`${o.nome} já impacta ${d.nome}: a relação já está no desenho, nada mudou.`); return; }
+    const doMapa = mapaAtual?.documento.mapa;
+    if (!mapaAtual || !doMapa) { falhou('O mapa da aplicação não foi carregado.'); return; }
+    if (doMapa.relacoes.some(r => r.origem === l.origem && r.destino === l.alvo)) {
+      e.mudar(atual => ({ ...atual, matriz: { ...atual.matriz!, revisaoDoMapa: Math.max(atual.matriz!.revisaoDoMapa, mapaAtual.versao) } }));
+      setLigacao(null);
+      setAviso(`${o.nome} já impacta ${d.nome} no mapa r${mapaAtual.versao}: a matriz passa a essa revisão, e a seta entra com a revisão que você salvar.`);
+      return;
+    }
+    let relacao: Omit<RelacaoMatrix, 'id'>;
+    try { relacao = relacaoDoGesto(lido, doMapa, l.origem, l.alvo, motivo); }
+    catch (x) { falhou(x instanceof Error ? x.message : String(x)); return; }
+    const falha = await criarRelacao(relacao);
+    setLigacao(null);
+    if (falha) setErros([falha]);
   }
 
   // As setas: os pontos de saída e de chegada se repartem pela altura do cartão, na ordem vertical dos outros cartões.
@@ -196,6 +358,9 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     return { s, ...caminhoDaSeta({ ...posicoes[s.origem], altura: alturaDe(o) }, { ...posicoes[s.destino], altura: alturaDe(dd) },
       { indice: so.indexOf(s), total: so.length }, { indice: sd.indexOf(s), total: sd.length }) };
   });
+  const origemDaLigacao = ligacao ? cartaoDe(ligacao.origem) : undefined, alvoDaLigacao = ligacao?.alvo ? cartaoDe(ligacao.alvo) : undefined;
+  const comAltura = (c: CartaoDoDesenho) => ({ ...posicoes[c.componente], altura: alturaDe(c) });
+  const caminhoLigacao = ligacao && origemDaLigacao ? caminhoDaLigacao(comAltura(origemDaLigacao), ligacao.ponteiro, alvoDaLigacao && comAltura(alvoDaLigacao)) : null;
   const largura = Math.max(900, ...lido.cartoes.map(c => posicoes[c.componente].x + LARGURA_DO_CARTAO + 320));
   const altura = Math.max(640, ...lido.cartoes.map(c => posicoes[c.componente].y + alturaDe(c) + 160));
   const resolvidas = todasAvaliacoes.filter(a => resolvida(a.estado)).length;
@@ -208,7 +373,10 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     aoSelecionar={() => selecionar(c.componente)} aoEditar={() => { selecionar(c.componente); setDialogo({ componente: c.componente, abertura: Date.now() }); }}
     aoMover={p => d.mover(c.componente, p)} aoAlvo={lado => setAlvo(lado ? `${c.componente}:${lado}` : '')} aoSoltar={item => { setAlvo(''); soltar(c.componente, item); }}
     aoPorta={lado => { selecionar(c.componente); setModoEscolhido('editar'); setPaleta(true);
-      setAviso(lado === 'cima' ? `Escolha a layer na paleta para ligar a ${c.nome}.` : `Escolha a avaliação na paleta para ligar a ${c.nome}.`); }} />;
+      setAviso(lado === 'cima' ? `Escolha a layer na paleta para ligar a ${c.nome}.` : `Escolha a avaliação na paleta para ligar a ${c.nome}.`); }}
+    ligando={ligacao?.origem === c.componente} alvoDaLigacao={!!ligacao && ligacao.alvo === c.componente} aoLigar={ev => iniciarLigacao(c.componente, ev)}
+    aoPortaDeImpacto={() => { selecionar(c.componente); setDialogo({ componente: c.componente, abertura: Date.now() });
+      setAviso(`Pelo teclado, ligue ${c.nome} a outro impacto em “+ Impacto” no impacto; com o mouse, arraste a porta da direita até o outro cartão.`); }} />;
 
   return <section className="mx-desenho" aria-label="Desenho da matriz">
     <div className="mx-desenho-barra">
@@ -230,7 +398,8 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
     {aviso && <p role="status" className="mx-nota mx-desenho-aviso">{aviso}</p>}
     {erros.length > 0 && <div role="alert" className="mx-alerta mx-desenho-aviso">{erros.map(x => <p key={x}>{x}</p>)}</div>}
     <div className={`mx-desenho-quadro${paletaAberta ? ' mx-com-paleta' : ''}`}>
-      <div className="mx-desenho-area" ref={area}
+      <div className={`mx-desenho-area${navegando ? ' mx-navegando' : ''}${ligacao ? ' mx-ligando-impacto' : ''}`} ref={area}
+        onPointerDown={iniciarArrasteDoFundo} onPointerMove={arrastarOFundo} onPointerUp={terminarArrasteDoFundo} onPointerCancel={terminarArrasteDoFundo}
         onDragOver={ev => { const item = lerArraste(ev); if (item?.tipo === 'componente' && podeEditar) ev.preventDefault(); }}
         onDrop={ev => {
           const item = lerArraste(ev);
@@ -243,23 +412,34 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
           <div className="mx-desenho-pontos" aria-hidden="true" />
           <div className="mx-desenho-escala" style={{ width: largura, height: altura, transform: `scale(${zoom})` }}>
             <svg className="mx-desenho-setas" width={largura} height={altura} aria-hidden="true">
-              <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+              <defs><marker id={marcador} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+                <marker id={`${marcador}-ligacao`} className="mx-ponta-ligacao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
               {caminhos.map(c => <path key={c.s.relacao} d={c.d} markerEnd={`url(#${marcador})`} data-relacao={c.s.relacao} />)}
+              {caminhoLigacao && <path className="mx-ligacao" d={caminhoLigacao.d} markerEnd={`url(#${marcador}-ligacao)`} />}
             </svg>
             {caminhos.map(c => <span key={c.s.relacao} className="mx-seta-rotulo" aria-hidden="true" style={{ left: c.rotulo.x, top: c.rotulo.y }}>impacta</span>)}
+            {caminhoLigacao && <span className="mx-seta-rotulo mx-ligacao-rotulo" aria-hidden="true" style={{ left: caminhoLigacao.rotulo.x, top: caminhoLigacao.rotulo.y }}>impacta</span>}
             {lido.cartoes.map(c => cartaoVisto(c, 'quadro'))}
           </div>
+          {/* A confirmação fica fora da escala: o texto não encolhe com o zoom; abre ao lado do cartão alvo. */}
+          {ligacao?.confirmando && origemDaLigacao && alvoDaLigacao && <LigarImpacto key={`${ligacao.origem}>${ligacao.alvo}`} origem={origemDaLigacao.nome} destino={alvoDaLigacao.nome}
+            posicao={posicaoDaConfirmacao(comAltura(alvoDaLigacao), comAltura(origemDaLigacao), zoom, { x: area.current?.scrollLeft ?? 0, y: area.current?.scrollTop ?? 0,
+              largura: area.current?.clientWidth ?? 0, altura: Math.max(0, (area.current?.clientHeight ?? 0) - ALTURA_DO_RODAPE) })}
+            cancelar={cancelarLigacao} ligar={ligarPeloGesto} />}
         </div>
         {!lido.cartoes.length && <p className="mx-desenho-vazio">Nenhum impacto no desenho. {podeEditar ? 'Arraste um componente da paleta para criar o cartão.' : ''}</p>}
       </div>
       <ul className="mx-sr" aria-label="Setas do desenho">{lido.setas.map(s => <li key={s.relacao}>{cartaoDe(s.origem)?.nome} impacta {cartaoDe(s.destino)?.nome}</li>)}</ul>
       <div className="mx-desenho-rodape">
         <div className="mx-desenho-zoom" role="group" aria-label="Zoom do desenho">
-          <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= 0.5} onClick={() => setZoom(z => limitarZoom(z - 0.1))}>−</button>
+          <button type="button" aria-label="Diminuir o zoom" disabled={zoom <= ZOOM_MINIMO} onClick={() => aplicarZoom(proximoZoom(zoomAtual.current, -1))}>−</button>
           <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
-          <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= 1.5} onClick={() => setZoom(z => limitarZoom(z + 0.1))}>+</button>
+          <button type="button" aria-label="Aumentar o zoom" disabled={zoom >= ZOOM_MAXIMO} onClick={() => aplicarZoom(proximoZoom(zoomAtual.current, 1))}>+</button>
+          <span className="mx-desenho-zoom-divisa" aria-hidden="true" />
           <button type="button" onClick={ajustarAoQuadro}>⛶ Ajustar</button>
           <button type="button" onClick={() => { d.substituir(organizar(lido.cartoes, lido.setas, alturas)); setAviso(podeEditar ? 'Cartões organizados pela direção dos impactos. Revisar e salvar grava as posições.' : 'Cartões organizados só nesta aba.'); }}>☰ Organizar</button>
+          <span className="mx-desenho-zoom-divisa" aria-hidden="true" />
+          <span className="mx-desenho-dica"><i aria-hidden="true">✋</i><span>{DICA_DE_NAVEGACAO}</span></span>
         </div>
         <p className="mx-desenho-legenda" aria-label="Legenda do desenho"><span className="mx-legenda-impacto">Impacto</span><span className="mx-legenda-layer">Layer</span>
           <span className="mx-legenda-avaliacao">Avaliação</span><span className="mx-legenda-evidencia">Evidência</span><span className="mx-legenda-sem-decisao">Sem decisão</span></p>
@@ -280,17 +460,20 @@ export function DesenhoDaMatrix({ edicao: e, desenho: d, mapas, registros, histo
   </section>;
 }
 
-function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar, selecionado, login, alvo, registrar, aoSelecionar, aoEditar, aoMover, aoAlvo, aoSoltar, aoPorta }: {
+function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar, selecionado, login, alvo, registrar, aoSelecionar, aoEditar, aoMover, aoAlvo, aoSoltar, aoPorta,
+  ligando, alvoDaLigacao, aoLigar, aoPortaDeImpacto }: {
   cartao: CartaoDoDesenho; variante: 'quadro' | 'lista'; posicao: Posicao; zoom: number; modo: Modo; podeEditar: boolean; selecionado: boolean; login: string;
   alvo: string; registrar?: (el: HTMLElement | null) => void; aoSelecionar: () => void; aoEditar: () => void; aoMover: (p: Posicao) => void;
   aoAlvo: (lado: 'cima' | 'baixo' | '') => void; aoSoltar: (item: { tipo: Arrastavel; valor: string }) => void; aoPorta: (lado: 'cima' | 'baixo') => void;
+  /** A porta de impacto (à direita): a seta sai dela; o cartão sob a seta é o alvo destacado. */
+  ligando: boolean; alvoDaLigacao: boolean; aoLigar: (ev: EventoDePonteiro<HTMLButtonElement>) => void; aoPortaDeImpacto: () => void;
 }) {
   const inicio = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const ligadas = layersLigadas(c), semDecisao = layersSemDecisao(c), evidencias = chipsDeEvidencia(c), linha = linhaDoCartao(c);
   const movel = variante === 'quadro' && modo === 'editar' && podeEditar, editavel = podeEditar && modo === 'editar';
   const lado =(item: { tipo: Arrastavel } | null) => item?.tipo === 'layer' ? 'cima' : item?.tipo === 'avaliacao' || item?.tipo === 'evidencia' ? 'baixo' : '';
   return <article ref={registrar} tabIndex={0} aria-label={`Impacto ${c.nome}`} data-componente={c.componente}
-    className={`mx-cartao mx-cartao-${variante}${selecionado ? ' mx-selecionado' : ''}${movel ? ' mx-movel' : ''}`}
+    className={`mx-cartao mx-cartao-${variante}${selecionado ? ' mx-selecionado' : ''}${movel ? ' mx-movel' : ''}${variante === 'quadro' && alvoDaLigacao ? ' mx-alvo-da-ligacao' : ''}`}
     style={variante === 'quadro' ? { left: posicao.x, top: posicao.y } : undefined}
     onClick={aoSelecionar} onDoubleClick={aoEditar}
     onKeyDown={ev => {
@@ -339,7 +522,30 @@ function CartaoDoImpacto({ cartao: c, variante, posicao, zoom, modo, podeEditar,
     </div>
     {variante === 'quadro' && <button type="button" className={`mx-porta mx-porta-avaliacao${alvo === 'baixo' ? ' mx-alvo' : ''}`} aria-label={`Porta de baixo de ${c.nome}: ligar avaliação`}
       disabled={!podeEditar} onClick={ev => { ev.stopPropagation(); aoPorta('baixo'); }} />}
+    {/* A porta de impacto: arrastar dela até outro cartão liga o impacto; pelo teclado, o impacto abre no "+ Impacto". */}
+    {variante === 'quadro' && <button type="button" className={`mx-porta mx-porta-impacto${ligando ? ' mx-ligando' : ''}`}
+      aria-label={`Porta de impacto de ${c.nome}: arraste até outro cartão para ligar`} title={editavel ? 'Arraste até outro cartão para ligar o impacto' : undefined}
+      disabled={!editavel} onPointerDown={aoLigar} onClick={ev => { ev.stopPropagation(); if (ev.detail === 0) aoPortaDeImpacto(); }} />}
   </article>;
+}
+
+/** A confirmação "Ligar impacto" da proposta matriz-desenho v3: a frase da seta, o motivo opcional e os botões Cancelar e Ligar. */
+function LigarImpacto({ origem, destino, posicao, cancelar, ligar }: {
+  origem: string; destino: string; posicao: Posicao; cancelar: () => void; ligar: (motivo: string) => Promise<void>;
+}) {
+  const [motivo, setMotivo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const titulo = useId();
+  return <form className="mx-ligar" role="dialog" aria-labelledby={titulo} style={{ left: posicao.x, top: posicao.y, width: LARGURA_DA_CONFIRMACAO }}
+    onKeyDown={ev => { if (ev.key === 'Escape') { ev.preventDefault(); cancelar(); } }}
+    onSubmit={async ev => { ev.preventDefault(); setOcupado(true); await ligar(motivo); }}>
+    <h4 id={titulo}>Ligar impacto</h4>
+    <p><strong>{origem}</strong> impacta <strong>{destino}</strong>. A seta grava a relação no mapa.</p>
+    <input aria-label="Motivo (opcional)" autoFocus maxLength={500} placeholder={`Motivo (opcional): ${destino} depende de ${origem}`} value={motivo}
+      title={`O que muda em ${destino} quando ${origem} muda`} onChange={v => setMotivo(v.target.value)} />
+    <div className="mx-actions"><button type="button" onClick={cancelar}>Cancelar</button>
+      <button type="submit" className="mx-primary" disabled={ocupado}>Ligar</button></div>
+  </form>;
 }
 
 function PaletaDoDesenho({ componentes, layers, avaliacoes, evidencias, noDesenho, login, cadastrando, setCadastrando, selecionado, fechar, ativar, cadastrar }: {
@@ -376,7 +582,7 @@ function PaletaDoDesenho({ componentes, layers, avaliacoes, evidencias, noDesenh
     <section><div className="mx-paleta-secao"><h5>Evidências e artefatos</h5></div>
       <div className="mx-paleta-chips">{evidencias.filter(confere).map(x => <button type="button" key={x} {...arrastavel('evidencia', x)} className="mx-chip mx-chip-evidencia"
         aria-label={`Definir a evidência ${x}${destino}`} onClick={() => ativar('evidencia', x)}><i aria-hidden="true" />{x}</button>)}</div></section>
-    <p className="mx-paleta-ajuda">Arraste um componente para criar o cartão. A layer vai na porta de cima e a avaliação na de baixo: ligadas, viram chips. A seta liga só um impacto a outro. Duplo clique ou ✎ Editar abre o impacto.</p>
+    <p className="mx-paleta-ajuda">Arraste um componente para criar o cartão. A layer vai na porta de cima e a avaliação na de baixo: ligadas, viram chips. Arraste a porta da direita até outro cartão para ligar o impacto. Duplo clique ou ✎ Editar abre o impacto.</p>
   </aside>;
 }
 

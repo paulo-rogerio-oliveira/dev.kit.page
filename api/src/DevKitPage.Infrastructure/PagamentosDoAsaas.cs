@@ -19,13 +19,14 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 public sealed partial class Pagamentos
 {
-    public ConfiguracaoDoCheckoutV1 Configuracao()
+    public async Task<ConfiguracaoDoCheckoutV1> ConfiguracaoAsync(CancellationToken ct)
     {
         var asaasLigado = opcoesDoAsaas.Value.Configurado;
-        // No simulado aparecem as mesmas formas da venda real; o checkout simulado não cobra nenhuma.
+        // No simulado aparecem as mesmas formas da venda real; o checkout simulado não cobra nenhuma. (bugs-v9, item 3) As formas
+        // são as do teto da configuração que o admin não tirou da venda.
         return new ConfiguracaoDoCheckoutV1(
             Simulado: !asaasLigado && string.IsNullOrWhiteSpace(opcoes.Value.UrlDoCheckout),
-            Formas: asaasLigado ? RegrasDosPagamentos.FormasHabilitadas(opcoesDoAsaas.Value) : FormasDePagamentoV1.AVenda,
+            Formas: (await venda.OfertaAsync(ct)).Formas,
             ExigeDocumento: asaasLigado);
     }
 
@@ -58,12 +59,28 @@ public sealed partial class Pagamentos
         return null;
     }
 
-    private async Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutNoAsaasAsync(CheckoutV1 pedido, string plano, string periodicidade, decimal valor, CancellationToken ct)
+    private async Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutNoAsaasAsync(
+        CheckoutV1 pedido, string plano, string periodicidade, decimal valor, OfertaDoSite oferta, CancellationToken ct)
     {
         var cfg = opcoesDoAsaas.Value;
         var forma = RegrasDosPagamentos.Forma(pedido.Forma);
-        if (forma is null || !RegrasDosPagamentos.FormasHabilitadas(cfg).Contains(forma))
-            return FormaRecusada();
+        // A oferta já é o teto da configuração (FormasHabilitadas) menos o que o admin desligou (bugs-v9, item 3).
+        if (forma is null || !oferta.VendeForma(forma))
+            return FormaRecusada(oferta, forma);
+        // O Asaas Checkout recusa o cliente sem endereço e sem telefone (bugs-v9, confirmado no sandbox): o cartão exige o CEP, o
+        // número e o celular; o Pix, nenhum deles (o celular continua opcional nele). O formato do celular já foi conferido.
+        EnderecoNoAsaas? endereco = null;
+        if (forma == FormasDePagamentoV1.Cartao)
+        {
+            if (RegrasDosPagamentos.Cep(pedido.Cep) is not { } cep || RegrasDosPagamentos.NumeroDoEndereco(pedido.NumeroDoEndereco) is not { } numero)
+                return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido, "Informe o CEP e o número do endereço de cobrança.",
+                    CodigosDePagamentoV1.EnderecoInvalido);
+            if (RegrasDosPagamentos.Telefone(pedido.Telefone).Digitos.Length == 0)
+                return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido, "Informe o celular com DDD: o Asaas o exige no cartão.",
+                    CodigosDePagamentoV1.TelefoneObrigatorio);
+            endereco = new EnderecoNoAsaas(cep, numero);
+        }
+
         // O Asaas devolve o comprador do cartão ao site: sem o endereço dele, a página do cartão não abre.
         if (forma == FormasDePagamentoV1.Cartao && !RegrasDoEmail.SiteValido(conta.Value.UrlDoSite))
         {
@@ -87,7 +104,7 @@ public sealed partial class Pagamentos
         PixDaCompraV1? pix = null;
         try
         {
-            compra.ClienteExterno = (await ClienteAsync(nome, documento, email, telefone, ct)).Id;
+            compra.ClienteExterno = (await ClienteAsync(nome, documento, email, telefone, endereco, ct)).Id;
             if (forma == FormasDePagamentoV1.Cartao)
                 await AbrirCheckoutDoCartaoAsync(compra, agora, ct);
             else
@@ -109,9 +126,14 @@ public sealed partial class Pagamentos
             compra.UrlDaFatura, Simulado: false, plano, periodicidade, valor, compra.Codigo, forma, pix));
     }
 
-    private ResultadoDoGateway<CheckoutCriadoV1> FormaRecusada()
-        => ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
-            $"Escolha a forma de pagamento: {string.Join(", ", Configuracao().Formas)}.", CodigosDePagamentoV1.FormaDesabilitada);
+    /// <summary>A forma recusada: a que o site vende e está fora da oferta (o admin a desligou) é dita pelo nome, antes das que valem.</summary>
+    private static ResultadoDoGateway<CheckoutCriadoV1> FormaRecusada(OfertaDoSite oferta, string? pedida = null)
+    {
+        var forma = RegrasDaVenda.NormalizarForma(pedida);
+        var motivo = forma is not null && !oferta.VendeForma(forma) ? $"O {RegrasDaVenda.NomeDaForma(forma)} não está à venda no site agora. " : string.Empty;
+        return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Invalido,
+            $"{motivo}Escolha a forma de pagamento: {string.Join(", ", oferta.Formas)}.", CodigosDePagamentoV1.FormaDesabilitada);
+    }
 
     /// <summary>
     /// A página do cartão no Asaas Checkout, que contrata a assinatura: a primeira cobrança é hoje, e as outras o Asaas faz sozinho.
@@ -127,20 +149,25 @@ public sealed partial class Pagamentos
 
     /// <summary>
     /// O cliente do Asaas: o que já tem o CPF/CNPJ; senão o do e-mail, só quando o documento dele é o mesmo (não cobra outra
-    /// pessoa com o e-mail repetido); senão um novo — o Asaas aceita clientes duplicados, e a busca evita criá-los.
+    /// pessoa com o e-mail repetido); senão um novo — o Asaas aceita clientes duplicados, e a busca evita criá-los. No cartão
+    /// (<paramref name="endereco"/> não nulo), o novo já nasce com o endereço de cobrança, e o existente o recebe antes do
+    /// checkout: sem ele, o Asaas Checkout recusa o cliente. A falha dessa atualização impede a compra, como a do checkout.
     /// </summary>
-    private async Task<ClienteNoAsaas> ClienteAsync(string nome, string documento, string email, string telefone, CancellationToken ct)
+    private async Task<ClienteNoAsaas> ClienteAsync(string nome, string documento, string email, string telefone, EnderecoNoAsaas? endereco, CancellationToken ct)
     {
+        var celular = telefone.Length > 0 ? telefone : null;
         var existente = await asaas.ClientePorDocumentoAsync(documento, ct);
         if (existente is null && await asaas.ClientePorEmailAsync(email, ct) is { } porEmail && RegrasDosPagamentos.Documento(porEmail.CpfCnpj) == documento)
             existente = porEmail;
         if (existente is not null)
         {
             await SemAvisosDoAsaasAsync(existente, email, ct);
+            if (endereco is not null)
+                await asaas.AtualizarEnderecoAsync(existente.Id, endereco, celular, ct);
             return existente;
         }
 
-        return await asaas.CriarClienteAsync(new NovoClienteNoAsaas(nome, documento, email, telefone.Length > 0 ? telefone : null, email), ct);
+        return await asaas.CriarClienteAsync(new NovoClienteNoAsaas(nome, documento, email, celular, email, endereco), ct);
     }
 
     /// <summary>
@@ -209,6 +236,8 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
         var criado = await EnviarAsync<ClienteJson>(HttpMethod.Post, "customers", new
         {
             name = cliente.Nome, cpfCnpj = cliente.CpfCnpj, email = cliente.Email, mobilePhone = cliente.Celular, externalReference = cliente.ReferenciaExterna,
+            // O endereço de cobrança só no cartão: no Pix os dois ficam nulos e não vão no corpo.
+            postalCode = cliente.Endereco?.Cep, addressNumber = cliente.Endereco?.Numero,
             // Quem avisa da compra e da renovação é o site: sem isto, o Asaas manda os avisos dele ao mesmo e-mail.
             notificationDisabled = true,
         }, ct);
@@ -217,6 +246,10 @@ public sealed class ClienteDoAsaas(HttpClient http, IOptions<OpcoesDoAsaas> opco
 
     public Task DesligarNotificacoesAsync(string cliente, CancellationToken ct)
         => EnviarAsync<ClienteJson>(HttpMethod.Put, $"customers/{Uri.EscapeDataString(cliente)}", new { notificationDisabled = true }, ct);
+
+    public Task AtualizarEnderecoAsync(string cliente, EnderecoNoAsaas endereco, string? celular, CancellationToken ct)
+        => EnviarAsync<ClienteJson>(HttpMethod.Put, $"customers/{Uri.EscapeDataString(cliente)}",
+            new { postalCode = endereco.Cep, addressNumber = endereco.Numero, mobilePhone = celular }, ct);
 
     public async Task<CobrancaNoAsaas> CriarCobrancaAsync(NovaCobrancaNoAsaas cobranca, CancellationToken ct)
         => Cobranca(await EnviarAsync<CobrancaJson>(HttpMethod.Post, "payments", new

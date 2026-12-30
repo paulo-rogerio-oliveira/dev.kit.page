@@ -27,7 +27,8 @@ it('cliente anterior sem Matrix mantém o projeto e explica que o recurso está 
   const gravar = vi.spyOn(api, 'editarMatrix');
   renderizar('/projetos?slug=matrix&visao=impactos', tokenDoDev());
   expect(await screen.findByText(/Impactos indisponíveis neste servidor ou cliente anterior/)).toBeInTheDocument();
-  expect(screen.getByText('feature/demo')).toBeInTheDocument();
+  // (repo-e-matriz · item 9, proposta matriz-desenho v3) A aba Impactos não tem mais a linha da situação e do branch.
+  expect(screen.queryByText('feature/demo')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Ver recursos disponíveis' }));
   expect(screen.getByRole('navigation', { name: 'Recursos disponíveis' })).toHaveTextContent('Remote control');
   expect(gravar).not.toHaveBeenCalled();

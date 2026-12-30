@@ -9,7 +9,7 @@ import type {
   AcessosDoDesign, PapelDeAcessoAoDesign, ProjetoDeDesign, UsoDoDesign, VersaoDeDesign, Vitrine,
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
-  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma,
+  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma, FormaDeCompra, PlanoDoUsuario, VendaDoSite,
   AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
   EnvioDeEmail, EstadoDoEmail, Lead, LeadResumo, TotaisDosLeads,
 } from '../api/tipos';
@@ -140,6 +140,19 @@ export const precosDosPlanos: PrecoDoPlano[] = [
   { plano: 'pro', periodicidade: 'mensal', valor: 79, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
   { plano: 'pro', periodicidade: 'anual', valor: 790, moeda: 'BRL', alteradoEm: '2026-12-17T09:00:00Z' },
 ];
+
+/**
+ * (bugs-v9, item 3) A Venda no site (GET /api/planos/venda): os ligados e o teto. O que foi desligado tem o autor e a hora; o
+ * `permitidas` é o teto da configuração (Pagamentos:Asaas:Formas).
+ */
+export const vendaDoSite = (
+  planos: PlanoDoUsuario[] = ['basico', 'pro'], formas: FormaDeCompra[] = ['pix', 'cartao'], permitidas: FormaDeCompra[] = ['pix', 'cartao'],
+): VendaDoSite => ({
+  planos: (['basico', 'pro'] as const).map((id) => ({ id, ligado: planos.includes(id), permitido: true,
+    alteradoEm: planos.includes(id) ? null : '2026-12-29T10:00:00Z', alteradoPor: planos.includes(id) ? null : 'admin' })),
+  formas: (['pix', 'cartao'] as const).map((id) => ({ id, ligado: formas.includes(id), permitido: permitidas.includes(id),
+    alteradoEm: formas.includes(id) ? null : '2026-12-29T10:00:00Z', alteradoPor: formas.includes(id) ? null : 'admin' })),
+});
 
 /** (projeto sync) Os usuários da aba Planos do admin (GET /api/planos). */
 export const usuariosDosPlanos = (): UsuarioDoPlano[] => [
@@ -706,8 +719,15 @@ export const handlersPadrao = [
   // A API fora do modo demonstração (a de produção): nenhuma conta, e o login não mostra o aviso da prévia.
   http.get(`${API}/api/previa`, () => HttpResponse.json({ demonstracao: false, contas: [] })),
   // (projeto sync) Os planos: os preços são públicos; a lista, a troca de plano e os preços novos são do admin.
-  http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })),
+  http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos, aVenda: ['basico', 'pro'] })),
   http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json([])),
+  // (bugs-v9, item 3) A Venda no site: tudo à venda até o admin gravar; o PUT devolve o que ficou ligado.
+  http.get(`${API}/api/planos/venda`, () => HttpResponse.json(vendaDoSite())),
+  http.put(`${API}/api/planos/venda`, async ({ request }) => {
+    const corpo = (await request.json()) as { planos: PlanoDoUsuario[]; formas: FormaDeCompra[] };
+    escritas.push({ metodo: 'PUT', caminho: '/api/planos/venda', corpo });
+    return HttpResponse.json(vendaDoSite(corpo.planos, corpo.formas));
+  }),
   http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos())),
   http.put(`${API}/api/planos/precos`, async ({ request }) => {
     const corpo = (await request.json()) as { precos: { plano: string; periodicidade: string; valor: number }[] };

@@ -8,7 +8,7 @@ import {
 import { podeAbrir } from '../navegacao';
 import { entregues, navegador, observadores } from '../testes/navegador';
 import { renderizar } from '../testes/renderizar';
-import { API, downloads, escritas, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenValido } from '../testes/servidor';
+import { API, downloads, escritas, precosDosPlanos, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
 const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar'];
@@ -370,6 +370,18 @@ describe('Landing (landing-2, item 1)', () => {
     expect(within(precos).getByText('R$ 39/mês ou R$ 390/ano')).toBeInTheDocument();
     expect(within(precos).getByText('Básico')).toBeInTheDocument();
     expect(within(precos).getByText('Pro')).toBeInTheDocument();
+  });
+
+  it('(bugs-v9, item 3) o plano que o admin tirou da venda some da seção Planos; o outro fica com o preço', async () => {
+    servidor.use(http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos, aVenda: ['basico'] })));
+    renderizar('/');
+
+    const precos = within(screen.getByRole('region', { name: 'Planos' })).getByLabelText('Planos da assinatura individual');
+    expect(await within(precos).findByText('R$ 39/mês ou R$ 390/ano')).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(precos).queryByText('Pro')).not.toBeInTheDocument());
+    expect(within(precos).queryByText('Projetos e Design sincronizados e o Remote control.')).not.toBeInTheDocument();
+    expect(precos).not.toHaveTextContent('R$ 79');
+    expect(within(precos).getByText('Básico')).toBeInTheDocument();
   });
 
   it('(projeto sync) NEGATIVO: sem resposta da API de preços, a seção mostra os planos sem valor — nenhum preço inventado', async () => {
