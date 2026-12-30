@@ -1415,7 +1415,7 @@ export interface AcessosDoProjeto extends Omit<AcessosDoDesign, 'repositorio'> {
   nome: string;
 }
 
-/** O uso do teto do plano: a empresa de quem consulta, ou ele mesmo sem empresa. */
+/** O uso do teto por quem consulta: o que ele enviou e o teto de cada usuário do Pro (`plano` é o da empresa, e não muda o teto). */
 export interface UsoDoDesign {
   versoes: number;
   tetoDeVersoes: number;

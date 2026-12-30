@@ -122,7 +122,7 @@ public sealed record RespostaRecebidaV1(string Id, bool Repetida, DateTimeOffset
 /// <param name="Anexos">
 /// (campo novo, correções do board remoto) As IMAGENS que a fala cita — a versão de design gravada, a proposta que o agente
 /// mostrou —, já traduzidas pelo dev.kit no link estável da API de design (<c>/api/design/{projeto}/{tela}/v{n}</c>). A imagem que
-/// não chegou ao site (o teto do plano, a falha do envio) vem só com o <see cref="AnexoDaFalaV1.Aviso"/>. O dev.kit antigo não
+/// não chegou ao site (o teto do usuário, a falha do envio) vem só com o <see cref="AnexoDaFalaV1.Aviso"/>. O dev.kit antigo não
 /// o manda.
 /// </param>
 /// <param name="Sessao">

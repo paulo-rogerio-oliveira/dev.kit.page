@@ -296,7 +296,7 @@ public sealed class PlanoConfigurado
 }
 
 /// <summary>
-/// O design compartilhado (seção <c>Design</c>, US #669): onde as imagens ficam e o teto de cada plano. As imagens vão
+/// O design compartilhado (seção <c>Design</c>, US #669): onde as imagens ficam e o teto de cada usuário. As imagens vão
 /// para o Azure Blob Storage em produção (<see cref="Armazem"/> <c>blob</c>, com a conexão do Key Vault) e para uma pasta
 /// em desenvolvimento e nos testes.
 /// </summary>
@@ -319,22 +319,16 @@ public sealed class OpcoesDoDesign
     public string Conteiner { get; set; } = "design";
 
     /// <summary>
-    /// O teto por PLANO (o <c>Empresa.Plano</c>): quantas versões e quantos MB de imagens o espaço guarda. Ajustável aqui
-    /// sem código; o plano fora da lista usa o <see cref="TetoPadrao"/>, e quem não tem empresa também.
+    /// O teto de CADA usuário do Pro, com ou sem empresa: quantas versões e quantos MB de imagens ele pode ter enviado.
+    /// Ajustável aqui sem código.
     /// </summary>
-    public Dictionary<string, TetoDoDesign> Tetos { get; set; } = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Empresarial"] = new() { Versoes = 500, MegaBytes = 2048 },
-    };
-
-    /// <summary>O teto de quem não tem empresa e do plano fora de <see cref="Tetos"/>.</summary>
-    public TetoDoDesign TetoPadrao { get; set; } = new() { Versoes = 100, MegaBytes = 256 };
+    public TetoDoDesign TetoPorUsuario { get; set; } = new() { Versoes = 500, MegaBytes = 2048 };
 
     /// <summary>Quantos envios de versão um mesmo usuário faz por minuto; acima disto, 429 (a fila do dev.kit tenta depois).</summary>
     public int EnviosPorMinuto { get; set; } = 60;
 }
 
-/// <summary>O teto de um plano no design: a quantidade de versões e o tamanho das imagens.</summary>
+/// <summary>Um teto do design: a quantidade de versões e o tamanho das imagens.</summary>
 public sealed class TetoDoDesign
 {
     public int Versoes { get; set; }
