@@ -137,8 +137,11 @@ public interface IPagamentos
     /// </summary>
     Task<ResultadoDoGateway<CheckoutCriadoV1>> CheckoutAsync(CheckoutV1 pedido, string plano, string periodicidade, CancellationToken ct);
 
-    /// <summary>O que a página de compra precisa saber: simulado ou não, as formas habilitadas e se o documento é exigido.</summary>
-    ConfiguracaoDoCheckoutV1 Configuracao();
+    /// <summary>
+    /// O que a página de compra precisa saber: simulado ou não, as formas à venda (o teto da configuração menos as que o admin
+    /// desligou, bugs-v9) e se o documento é exigido.
+    /// </summary>
+    Task<ConfiguracaoDoCheckoutV1> ConfiguracaoAsync(CancellationToken ct);
 
     /// <summary>A compra pelo código (pagamento-asaas), para a tela acompanhar; nula quando não existe.</summary>
     Task<CompraV1?> CompraAsync(string codigo, CancellationToken ct);

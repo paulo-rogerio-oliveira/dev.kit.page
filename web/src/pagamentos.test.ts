@@ -1,4 +1,6 @@
-import { acessoAte, comoRenova, diaPorExtenso, documentoValido, limparDocumento, mascararDocumento, mascararTelefone, quandoExpira, telefoneValido } from './pagamentos';
+import {
+  acessoAte, cepValido, comoRenova, diaPorExtenso, documentoValido, limparDocumento, mascararCep, mascararDocumento, mascararTelefone, quandoExpira, telefoneValido,
+} from './pagamentos';
 
 // (pagamento-asaas, item 2) As regras do checkout no site: as mesmas da API (RegrasDosPagamentos), para o comprador corrigir antes.
 describe('Regras do checkout (pagamento-asaas)', () => {
@@ -64,8 +66,28 @@ describe('O que a compra diz antes de pagar (assinaturas-e-leads, item 6)', () =
     expect(acessoAte(periodicidade, new Date(inicio))).toBe(fim);
   });
 
-  it('no Pix nada é debitado sozinho; no cartão a cobrança se repete', () => {
+  it('no Pix nada é debitado sozinho; no cartão a cobrança se repete (o texto da proposta comprar v3)', () => {
     expect(comoRenova('pix', 'anual')).toBe('Cinco dias antes, enviamos o Pix do próximo ano por e-mail. Nada é debitado sozinho.');
-    expect(comoRenova('cartao', 'mensal')).toBe('Nesse dia, a renovação é cobrada sozinha no cartão, e assim a cada mês, até você cancelar.');
+    expect(comoRenova('cartao', 'mensal')).toBe('A renovação é automática no mesmo cartão; cancele quando quiser.');
+  });
+
+  it.each([
+    ['', ''],
+    ['0131', '0131'],
+    ['01310', '01310'],
+    ['013101', '01310-1'],
+    ['01310100', '01310-100'],
+    ['01310-100', '01310-100'],
+    ['013101009999', '01310-100'],
+    ['ab01310x100', '01310-100'],
+  ])('(bugs-v9) a máscara do CEP: %s → %s', (texto, mascarado) => {
+    expect(mascararCep(texto)).toBe(mascarado);
+  });
+
+  it('(bugs-v9) o CEP tem 8 dígitos', () => {
+    expect(cepValido('01310-100')).toBe(true);
+    expect(cepValido('01310100')).toBe(true);
+    expect(cepValido('01310-10')).toBe(false);
+    expect(cepValido('')).toBe(false);
   });
 });

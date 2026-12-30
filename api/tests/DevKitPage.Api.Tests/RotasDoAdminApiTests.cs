@@ -94,7 +94,7 @@ public sealed class RotasDoAdminApiTests : IDisposable
             Assert.False(r.Anonima || r.Politicas.Count == 0, $"{r.Chave} sem a política da automação."));
 
         // O teste enxerga as rotas que importam (se o prefixo mudar, ele não passa vazio).
-        foreach (var esperada in new[] { "GET /api/planos", "PUT /api/usuarios/{id:int}/plano", "PUT /api/planos/precos", "GET /api/empresas",
+        foreach (var esperada in new[] { "GET /api/planos", "PUT /api/usuarios/{id:int}/plano", "PUT /api/planos/precos", "GET /api/planos/venda", "PUT /api/planos/venda", "GET /api/empresas",
                      "GET /api/usuarios", "GET /api/catalogo/base/releases", "GET /api/dashboard/demonstracoes", "PUT /api/dashboard/erros/{id:long}/estado",
                      "GET /api/admin/empresas/{empresa:int}/contexto", "PUT /api/usuarios/{id:int}/recursos/{recurso}" })
             Assert.Contains(esperada, doAdmin.Select(r => r.Chave));

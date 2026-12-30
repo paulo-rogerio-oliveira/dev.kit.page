@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { vi } from 'vitest';
 import { renderizar } from '../testes/renderizar';
-import { API, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuariosDosPlanos } from '../testes/servidor';
+import { API, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuariosDosPlanos, vendaDoSite } from '../testes/servidor';
 import { lerPreco } from './Planos';
 
 const cartao = (plano: string) => screen.getByRole('region', { name: plano });
@@ -183,9 +183,92 @@ describe('Aba Planos do admin (projeto sync, item 2; proposta admin-planos v003)
       expect(within(screen.getByRole('navigation', { name: 'Localização' })).getByText(inicio)).toHaveAttribute('aria-current', 'page');
       expect(screen.queryByRole('heading', { level: 1, name: 'Planos' })).not.toBeInTheDocument();
       expect(pedidos).not.toContain('/api/planos');
+      expect(pedidos).not.toContain('/api/planos/venda');
     } finally {
       servidor.events.removeListener('request:start', ouvir);
     }
+  });
+
+  describe('a Venda no site (bugs-v9, item 3; proposta admin-planos v005)', () => {
+    const venda = () => within(screen.getByRole('region', { name: 'Venda no site' }));
+    const chave = async (nome: string) => venda().findByRole('switch', { name: nome });
+
+    it('mostra as chaves Básico, Pro, Pix e Cartão de crédito ligadas, com o Gravar e a nota', async () => {
+      renderizar('/planos', tokenValido());
+
+      expect(await chave('Básico')).toHaveAttribute('aria-checked', 'true');
+      for (const nome of ['Pro', 'Pix', 'Cartão de crédito']) expect(venda().getByRole('switch', { name: nome })).toHaveAttribute('aria-checked', 'true');
+      expect(within(venda().getByRole('group', { name: 'Planos' })).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Básico', 'Pro']);
+      expect(within(venda().getByRole('group', { name: 'Pagamento' })).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Pix', 'Cartão de crédito']);
+      expect(venda().getByText('Desligado some da landing e do /comprar, e a compra nova é recusada; quem já assina continua renovando.')).toBeInTheDocument();
+      expect(venda().getByRole('button', { name: 'Gravar a venda no site' })).toBeEnabled();
+      expect(venda().queryByText('fora da venda')).not.toBeInTheDocument();
+    });
+
+    it('desligar o Pro mostra "fora da venda", e o Gravar envia só os ligados e avisa', async () => {
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await chave('Pro'));
+      expect(venda().getByRole('switch', { name: 'Pro' })).toHaveAttribute('aria-checked', 'false');
+      expect(venda().getByRole('switch', { name: 'Pro' })).toHaveAccessibleDescription('fora da venda');
+      await userEvent.click(venda().getByRole('button', { name: 'Gravar a venda no site' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Venda no site gravada: Básico, Pix e Cartão de crédito à venda; Pro fora da venda.');
+      expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/planos/venda', corpo: { planos: ['basico'], formas: ['pix', 'cartao'] } }]);
+      expect(venda().getByText('fora da venda')).toBeInTheDocument();
+    });
+
+    it('NEGATIVO: sem nenhum plano ou sem nenhuma forma à venda, nada vai à API e o erro diz o porquê', async () => {
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await chave('Básico'));
+      await userEvent.click(venda().getByRole('switch', { name: 'Pro' }));
+      await userEvent.click(venda().getByRole('button', { name: 'Gravar a venda no site' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Deixe ao menos um plano à venda: sem nenhum, o site não teria o que vender.');
+
+      await userEvent.click(venda().getByRole('switch', { name: 'Pro' }));
+      await userEvent.click(venda().getByRole('switch', { name: 'Pix' }));
+      await userEvent.click(venda().getByRole('switch', { name: 'Cartão de crédito' }));
+      await userEvent.click(venda().getByRole('button', { name: 'Gravar a venda no site' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Deixe ao menos uma forma de pagamento à venda: sem nenhuma, ninguém conseguiria pagar.');
+      expect(escritas).toEqual([]);
+    });
+
+    it('a forma fora da configuração fica desligada e travada, e não vai no Gravar', async () => {
+      // A API devolve o teto também na resposta da gravação: o cartão continua não permitido.
+      servidor.use(
+        http.get(`${API}/api/planos/venda`, () => HttpResponse.json(vendaDoSite(['basico', 'pro'], ['pix', 'cartao'], ['pix']))),
+        http.put(`${API}/api/planos/venda`, async ({ request }) => {
+          const corpo = (await request.json()) as { planos: ('basico' | 'pro')[]; formas: ('pix' | 'cartao')[] };
+          escritas.push({ metodo: 'PUT', caminho: '/api/planos/venda', corpo });
+          return HttpResponse.json(vendaDoSite(corpo.planos, corpo.formas, ['pix']));
+        }),
+      );
+      renderizar('/planos', tokenValido());
+
+      const cartaoDeCredito = await chave('Cartão de crédito');
+      expect(cartaoDeCredito).toBeDisabled();
+      expect(cartaoDeCredito).toHaveAttribute('aria-checked', 'false');
+      expect(cartaoDeCredito).toHaveAccessibleDescription('fora da configuração');
+      await userEvent.click(venda().getByRole('button', { name: 'Gravar a venda no site' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Venda no site gravada: Básico, Pro e Pix à venda.');
+      expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/planos/venda', corpo: { planos: ['basico', 'pro'], formas: ['pix'] } }]);
+    });
+
+    it('a chave desligada antes aparece fora da venda ao abrir, e a recusa da API aparece como erro', async () => {
+      servidor.use(
+        http.get(`${API}/api/planos/venda`, () => HttpResponse.json(vendaDoSite(['basico'], ['pix', 'cartao']))),
+        http.put(`${API}/api/planos/venda`, () => HttpResponse.json({ detail: 'O Cartão de crédito não está habilitado na configuração do gateway.' }, { status: 400 })),
+      );
+      renderizar('/planos', tokenValido());
+
+      expect(await chave('Pro')).toHaveAttribute('aria-checked', 'false');
+      expect(venda().getByText('fora da venda')).toBeInTheDocument();
+      await userEvent.click(venda().getByRole('switch', { name: 'Pro' }));
+      await userEvent.click(venda().getByRole('button', { name: 'Gravar a venda no site' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('O Cartão de crédito não está habilitado na configuração do gateway.');
+    });
   });
 
   it('lê o preço digitado em reais', () => {

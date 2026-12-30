@@ -126,7 +126,7 @@ public sealed class Licencas(DevKitPageDb db, IOptions<OpcoesDeLicenca> opcoes, 
 public sealed partial class Pagamentos(
     DevKitPageDb db, IEnviosDeEmail envios, Microsoft.AspNetCore.Identity.IPasswordHasher<Usuario> hasher, IOptions<OpcoesDePagamento> opcoes, TimeProvider relogio,
     ILogger<Pagamentos> log, IPlanos planos, IGatewayAsaas asaas, IOptions<OpcoesDoAsaas> opcoesDoAsaas, IOptions<OpcoesDaConta> conta, IOptions<OpcoesDeLicenca> licencas,
-    IFilasDoPro filas, IRegistroDeLeads leads, IAssinaturas assinaturas)
+    IFilasDoPro filas, IRegistroDeLeads leads, IAssinaturas assinaturas, IVendaNoSite venda)
     : IPagamentos
 {
     public Task<bool> ProcessarAsync(AvisoDoGatewayV1 aviso, CancellationToken ct)
@@ -210,8 +210,19 @@ public sealed partial class Pagamentos(
             return recusa;
 
         // O boleto saiu da venda (assinaturas-e-leads, item 3), também no simulado: quem o pede precisa escolher outra forma.
+        var oferta = await venda.OfertaAsync(ct);
         if (RegrasDosPagamentos.Forma(pedido.Forma) == FormasDePagamentoV1.Boleto)
-            return FormaRecusada();
+            return FormaRecusada(oferta);
+
+        // (bugs-v9, item 3) O plano e a forma que o admin tirou da venda recusam a COMPRA NOVA, mesmo pedidos por uma tela antiga
+        // ou direto à API. A forma informada é conferida em qualquer modo; a ausente, só com o Asaas (que a exige, a seguir).
+        // Quem já assina não passa por aqui: a renovação, a troca da forma e o acesso continuam.
+        if (!oferta.VendePlano(plano))
+            return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Conflito,
+                $"O plano {RegrasDosPlanos.Titulo(plano)} não está à venda no site agora. Escolha o {string.Join(" ou o ", oferta.Planos.Select(RegrasDosPlanos.Titulo))}.",
+                VendaNoSiteV1.CodigoPlanoForaDaVenda);
+        if (!string.IsNullOrWhiteSpace(pedido.Forma) && (RegrasDosPagamentos.Forma(pedido.Forma) is not { } informada || !oferta.VendeForma(informada)))
+            return FormaRecusada(oferta, pedido.Forma);
 
         // O preço é SEMPRE o gravado pelo admin agora (projeto sync): a compra nova paga o de hoje e o contrata, e a renovação da
         // assinatura continua no valor contratado.
@@ -219,7 +230,7 @@ public sealed partial class Pagamentos(
             return ResultadoDoGateway<CheckoutCriadoV1>.Falhou(FalhaNoGateway.Conflito, "O preço deste plano ainda não foi definido. Tente de novo mais tarde.",
                 PlanosV1.CodigoPrecoIndefinido);
         if (opcoesDoAsaas.Value.Configurado)
-            return await CheckoutNoAsaasAsync(pedido, plano, periodicidade, preco.Valor, ct);
+            return await CheckoutNoAsaasAsync(pedido, plano, periodicidade, preco.Valor, oferta, ct);
 
         var valor = preco.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         var url = opcoes.Value.UrlDoCheckout;

@@ -16,12 +16,15 @@ export const DESCRICAO_DA_FORMA: Record<FormaDeCompra, string> = {
   cartao: 'Na página segura do Asaas, com cobrança automática. O cartão não passa pelo dev.kit.',
 };
 
-/** Como a assinatura renova, antes de pagar: no Pix nada é debitado sozinho; no cartão a cobrança se repete. */
+/**
+ * Como a assinatura renova, antes de pagar: no Pix nada é debitado sozinho; no cartão a cobrança se repete no mesmo cartão
+ * (o texto do cartão é o da proposta comprar v3, bugs-v9).
+ */
 export function comoRenova(forma: FormaDeCompra, periodicidade: PeriodicidadeDoPlano): string {
   const periodo = periodicidade === 'mensal' ? 'mês' : 'ano';
   return forma === 'pix'
     ? `Cinco dias antes, enviamos o Pix do próximo ${periodo} por e-mail. Nada é debitado sozinho.`
-    : `Nesse dia, a renovação é cobrada sozinha no cartão, e assim a cada ${periodo}, até você cancelar.`;
+    : 'A renovação é automática no mesmo cartão; cancele quando quiser.';
 }
 
 /** Até quando vai o acesso de quem paga em `inicio` (dd/mm/aaaa): a conta da API (PeriodoPago.Fim), um mês ou um ano pelo dia UTC, sem passar do fim do mês. */
@@ -109,6 +112,20 @@ export function telefoneValido(texto: string): boolean {
   const d = texto.replace(/\D/g, '');
   return d.length === 0 || d.length === 10 || d.length === 11;
 }
+
+/** (bugs-v9) A máscara do CEP enquanto digita: 00000-000, o hífen só depois do quinto dígito. */
+export function mascararCep(texto: string): string {
+  const d = texto.replace(/\D/g, '').slice(0, 8);
+  return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+/** O CEP tem os 8 dígitos, como RegrasDosPagamentos.Cep na API. */
+export function cepValido(texto: string): boolean {
+  return texto.replace(/\D/g, '').length === 8;
+}
+
+/** O tamanho máximo do número do endereço (RegrasDosPagamentos.TamanhoMaximoDoNumero na API). */
+export const TAMANHO_MAXIMO_DO_NUMERO = 10;
 
 /** "21/12/2026 às 23:59" (horário de Brasília) para a expiração do Pix; nulo sem data legível. */
 export function quandoExpira(iso: string | null | undefined): string | null {

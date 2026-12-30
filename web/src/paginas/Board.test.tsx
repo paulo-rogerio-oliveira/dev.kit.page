@@ -290,7 +290,14 @@ describe('Board remoto', () => {
       expect(orquestrador.getByText('Chat não aprova · decisões auditadas')).toBeInTheDocument();
       expect(document.querySelector('footer')).toBeNull();
       expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toBeEnabled();
-      expect(orquestrador.getByText('Mesma conversa do Board do dev.kit')).toBeInTheDocument();
+      // (repo-e-matriz · item 9, pedido do dev de 27/12 19:22) Sem a identidade no cabeçalho do chat: o avatar, o
+      // "Orquestrador" e o "Mesma conversa do Board do dev.kit" saíram; o selo e o Reiniciar continuam.
+      expect(orquestrador.queryByText('Mesma conversa do Board do dev.kit')).not.toBeInTheDocument();
+      expect(orquestrador.queryByText('Orquestrador', { selector: 'b' })).not.toBeInTheDocument();
+      expect(document.querySelector('.br-chat .br-chathead .br-logo')).toBeNull();
+      // O terminal e a linha das iterações nunca existiram no Board do site: nada a tirar, e nada aparece.
+      expect(screen.queryByText(/Terminal do Orquestrador/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/iteração\(ões\) disponíveis no combo/)).not.toBeInTheDocument();
       expect(chamadas.length).toBeGreaterThan(0);
       expect(chamadas.every(r => r.headers.has('Authorization'))).toBe(true);
       // (remote-control-v3) A única escrita sem clique é o handshake do catálogo dos atalhos: ele pede, não executa nada.
@@ -363,6 +370,92 @@ describe('Board remoto', () => {
     await userEvent.click(board.getByRole('checkbox', { name: /Mostrar concluídos \(2\)/ }));
     expect(board.getByRole('link', { name: 'Abrir Projeto em fechamento' })).toHaveTextContent('em fechamento · todos os itens integrados');
     expect(board.getByRole('link', { name: 'Abrir Projeto concluído' })).toHaveTextContent('incorporado ao projeto');
+  });
+
+  describe('card do projeto enxuto e Acompanhar (repo-e-matriz · item 9, proposta nd-board-com-dados v16)', () => {
+    const comProjetos = () => {
+      const foto = retrato();
+      foto.retrato.projetos = [
+        { ...foto.retrato.projetos![0], slug: 'alpha', nome: 'Projeto Alpha', artefatos: [] },
+        { slug: 'beta', nome: 'Projeto Beta', situacao: 'aguardando', ondaAtual: 1, itens: [{ numero: 1, titulo: 'Só planejado', onda: 1, situacao: 'planejado' }] },
+      ];
+      foto.retrato.fluxos = [
+        { id: 'a', nome: 'Task Alpha', etapa: 'Implementação', situacao: 'rodando', projeto: 'alpha' },
+        { id: 'c', nome: 'Task Avulsa', etapa: 'Implementação', situacao: 'rodando' },
+      ];
+      servidor.use(http.get(`${API}/api/remoto/maquinas/:id/retrato`, () => HttpResponse.json(foto)),
+        // O painel do pacote aberto pelo menu consulta o projeto no site: aqui ele ainda não sincronizou.
+        http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([])));
+    };
+
+    it('o card mostra só o ↗ Acompanhar e o ···; o pacote e o preview local ficam fora até o Ver pacote do menu', async () => {
+      responder(); comProjetos();
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      const card = within((await painel.findByRole('link', { name: 'Abrir Projeto Alpha' })).closest('.br-proj-card') as HTMLElement);
+      expect(card.getByRole('button', { name: 'Acompanhar Projeto Alpha' })).toBeEnabled();
+      expect(card.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Acompanhar Projeto Alpha', 'Mais ações de Projeto Alpha']);
+      expect(card.queryByRole('button', { name: 'Ver pacote do projeto' })).not.toBeInTheDocument();
+      expect(card.queryByRole('button', { name: 'Gerar pacote' })).not.toBeInTheDocument();
+      expect(card.queryByRole('region', { name: /Artefatos de/ })).not.toBeInTheDocument();
+      // O menu tem as demais ações que o site oferece, pelo teclado também.
+      card.getByRole('button', { name: 'Mais ações de Projeto Alpha' }).focus();
+      await userEvent.keyboard('{ArrowDown}');
+      const menu = within(card.getByRole('menu', { name: 'Mais ações de Projeto Alpha' }));
+      expect(menu.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Editar projeto', 'Ver pacote do projeto', 'Gerar pacote']);
+      expect(menu.getByRole('menuitem', { name: 'Editar projeto' })).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(card.getByRole('button', { name: 'Mais ações de Projeto Alpha' })).toHaveFocus();
+      expect(card.getByRole('button', { name: 'Recolher pacote' })).toBeInTheDocument();
+      // O mesmo item do menu recolhe; o projeto que a máquina não anuncia para pacote tem o Gerar desligado com o motivo.
+      await userEvent.click(card.getByRole('button', { name: 'Mais ações de Projeto Alpha' }));
+      await userEvent.click(card.getByRole('menuitem', { name: 'Recolher pacote' }));
+      expect(card.queryByRole('button', { name: 'Recolher pacote' })).not.toBeInTheDocument();
+      const beta = within((painel.getByRole('link', { name: 'Abrir Projeto Beta' })).closest('.br-proj-card') as HTMLElement);
+      await userEvent.click(beta.getByRole('button', { name: 'Mais ações de Projeto Beta' }));
+      expect(beta.getByRole('menuitem', { name: 'Gerar pacote' })).toBeDisabled();
+      expect(beta.getByRole('menuitem', { name: 'Gerar pacote' })).toHaveAttribute('title', 'Esta máquina não anunciou a geração de pacote para este projeto.');
+      await userEvent.keyboard('{Escape}');
+      expect(beta.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('↗ Acompanhar filtra o Executando pelo projeto, grava na URL e leva o foco; o projeto sem execução tem o vazio próprio', async () => {
+      responder(); comProjetos();
+      renderizar('/board', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      await painel.findByText('Task Avulsa');
+      await userEvent.click(painel.getByRole('button', { name: 'Acompanhar Projeto Alpha' }));
+      const executando = painel.getByRole('heading', { name: /^Executando · 1/ });
+      expect(executando).toHaveFocus();
+      expect(painel.getByRole('combobox', { name: 'Projetos em execução' })).toHaveValue('alpha');
+      expect(painel.getByText('Task Alpha')).toBeInTheDocument();
+      expect(painel.queryByText('Task Avulsa')).not.toBeInTheDocument();
+      // O projeto sem execução aberta: o mesmo filtro, com o vazio próprio e a opção dele no combo.
+      await userEvent.click(painel.getByRole('button', { name: 'Acompanhar Projeto Beta' }));
+      expect(painel.getByRole('combobox', { name: 'Projetos em execução' })).toHaveValue('beta');
+      expect(within(painel.getByRole('combobox', { name: 'Projetos em execução' })).getByRole('option', { name: 'Projeto Beta · 0' })).toBeInTheDocument();
+      expect(painel.getByText('Nenhuma execução deste projeto no período.')).toBeInTheDocument();
+      expect(painel.queryByText('Task Alpha')).not.toBeInTheDocument();
+      // O combo volta a Todos e tira o filtro da URL.
+      await userEvent.selectOptions(painel.getByRole('combobox', { name: 'Projetos em execução' }), '');
+      expect(painel.getByText('Task Alpha')).toBeInTheDocument();
+      expect(painel.getByText('Task Avulsa')).toBeInTheDocument();
+    });
+
+    it('quem chega pelo link do Acompanhar de Projetos abre o Executando já filtrado; o slug desconhecido mostra todos', async () => {
+      responder(); comProjetos();
+      const { unmount } = renderizar('/remote-control?aba=board&acompanhar=alpha', tokenDoDev());
+      const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
+      expect(await painel.findByText('Task Alpha')).toBeInTheDocument();
+      expect(painel.queryByText('Task Avulsa')).not.toBeInTheDocument();
+      await waitFor(() => expect(painel.getByRole('heading', { name: /^Executando · 1/ })).toHaveFocus());
+      unmount();
+      renderizar('/remote-control?aba=board&acompanhar=inexistente', tokenDoDev());
+      const outro = within(await screen.findByRole('complementary', { name: 'Board' }));
+      expect(await outro.findByText('Task Avulsa')).toBeInTheDocument();
+      expect(outro.getByText('Task Alpha')).toBeInTheDocument();
+      expect(outro.getByRole('combobox', { name: 'Projetos em execução' })).toHaveValue('');
+    });
   });
 
   // (runners · item 6, F10) As ondas que encerraram com item retirado por decisão humana (no retrato, ainda "planejado": limite
@@ -883,7 +976,9 @@ describe('Board remoto', () => {
       renderizar('/board', tokenDoDev());
       const painel = within(await screen.findByRole('complementary', { name: 'Board' }));
       expect(leituras).toBe(0);
-      await userEvent.click(await painel.findByRole('button', { name: 'Gerar pacote' }));
+      // (repo-e-matriz · item 9) O Gerar pacote mora no menu ··· do card: escolher abre o painel do pacote e pede.
+      await userEvent.click(await painel.findByRole('button', { name: 'Mais ações de Projeto de demonstração' }));
+      await userEvent.click(painel.getByRole('menuitem', { name: 'Gerar pacote' }));
       const card = within(await painel.findByRole('region', { name: 'Artefatos de Projeto de demonstração' }));
       const pedido = enviados.find(c => !JSON.parse(c.texto).conferir)!;
       // O mesmo comando projeto, com a ação no texto: o site não gera nada, quem gera é o dev.kit da máquina.

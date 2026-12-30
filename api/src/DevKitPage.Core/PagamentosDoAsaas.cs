@@ -170,6 +170,28 @@ public static class RegrasDosPagamentos
         return (soPontuacao && digitos.Length is 10 or 11, digitos);
     }
 
+    /// <summary>O tamanho máximo do número do endereço de cobrança.</summary>
+    public const int TamanhoMaximoDoNumero = 10;
+
+    /// <summary>
+    /// O CEP só com os 8 dígitos, ou nulo quando não é um: aceita a pontuação comum (hífen, ponto, espaço) e nada além. O Asaas
+    /// completa o logradouro, o bairro e a cidade por ele (confirmado no sandbox, bugs-v9).
+    /// </summary>
+    public static string? Cep(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto) || !texto.All(c => char.IsAsciiDigit(c) || c is '-' or '.' or ' '))
+            return null;
+        var digitos = new string(texto.Where(char.IsAsciiDigit).ToArray());
+        return digitos.Length == 8 ? digitos : null;
+    }
+
+    /// <summary>O número do endereço de cobrança sem os espaços das pontas (<c>1000</c>, <c>S/N</c>), ou nulo vazio ou longo demais.</summary>
+    public static string? NumeroDoEndereco(string? texto)
+    {
+        var limpo = (texto ?? string.Empty).Trim();
+        return limpo.Length is > 0 and <= TamanhoMaximoDoNumero && !limpo.Any(char.IsControl) ? limpo : null;
+    }
+
     /// <summary>A forma pedida, normalizada, quando é uma de <see cref="FormasDePagamentoV1.Todas"/>; senão nula.</summary>
     public static string? Forma(string? texto)
     {
@@ -196,6 +218,13 @@ public static class RegrasDosPagamentos
             .Select(t => t.ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
         return FormasDePagamentoV1.AVenda.Where(f => tipos.Contains(TipoDeCobranca(f))).ToArray();
     }
+
+    /// <summary>
+    /// (bugs-v9, item 3) O teto das formas da compra nova: com o Asaas configurado, as de <see cref="FormasHabilitadas"/>; sem ele
+    /// (o simulado), as de <see cref="FormasDePagamentoV1.AVenda"/>. O admin desliga dentro dele e nunca liga fora.
+    /// </summary>
+    public static IReadOnlyList<string> TetoDasFormas(OpcoesDoAsaas opcoes)
+        => opcoes.Configurado ? FormasHabilitadas(opcoes) : FormasDePagamentoV1.AVenda;
 
     /// <summary>O modo: <c>simulado</c> sem a chave; <c>sandbox</c> quando a URL base é a do sandbox; senão <c>producao</c>.</summary>
     public static string Modo(OpcoesDoAsaas opcoes)
@@ -371,7 +400,14 @@ public sealed class ErroDoAsaas(int? status, string mensagem) : Exception(mensag
 public sealed record ClienteNoAsaas(string Id, string? Nome, string? Email, string? CpfCnpj, string? ReferenciaExterna = null, bool SemNotificacoes = false);
 
 /// <summary>O cliente a criar no Asaas (<c>POST /v3/customers</c>).</summary>
-public sealed record NovoClienteNoAsaas(string Nome, string CpfCnpj, string Email, string? Celular, string? ReferenciaExterna);
+/// <param name="Endereco">O endereço de cobrança, que o cartão exige; nulo no Pix.</param>
+public sealed record NovoClienteNoAsaas(string Nome, string CpfCnpj, string Email, string? Celular, string? ReferenciaExterna, EnderecoNoAsaas? Endereco = null);
+
+/// <summary>
+/// O endereço de cobrança do cliente no Asaas: o <c>postalCode</c> (8 dígitos) e o <c>addressNumber</c>. O Asaas Checkout do
+/// cartão recusa o cliente sem eles; o logradouro, o bairro e a cidade o Asaas completa pelo CEP.
+/// </summary>
+public sealed record EnderecoNoAsaas(string Cep, string Numero);
 
 /// <summary>A cobrança a criar no Asaas (<c>POST /v3/payments</c>).</summary>
 public sealed record NovaCobrancaNoAsaas(string Cliente, string TipoDeCobranca, decimal Valor, DateOnly Vencimento, string Descricao, string ReferenciaExterna);
@@ -434,6 +470,12 @@ public interface IGatewayAsaas
 
     /// <summary><c>PUT /v3/customers/{id}</c> com <c>notificationDisabled</c>: o site é quem avisa, e o cliente não recebe em dobro.</summary>
     Task DesligarNotificacoesAsync(string cliente, CancellationToken ct);
+
+    /// <summary>
+    /// <c>PUT /v3/customers/{id}</c> com o <c>postalCode</c> e o <c>addressNumber</c> (e o <c>mobilePhone</c>, quando vem): o
+    /// cliente que já existia sem endereço, antes de abrir a página do cartão.
+    /// </summary>
+    Task AtualizarEnderecoAsync(string cliente, EnderecoNoAsaas endereco, string? celular, CancellationToken ct);
 
     /// <summary><c>GET /v3/payments?externalReference=</c>: a cobrança já criada com o código da compra, ou nula.</summary>
     Task<CobrancaNoAsaas?> CobrancaPorReferenciaAsync(string referencia, CancellationToken ct);

@@ -3,24 +3,79 @@ import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import { recursoDoCicloDosItens, type AcaoHumanaDoItem, type ImpactoDaDecisaoDoItem } from '../api/cicloDosItens';
 import type { ItemDoProjeto, Projeto } from '../api/projetos';
 import { formatar } from '../formatar';
+import { espelhoNoResumo, estadoDoItem } from './projetos/situacaoDoProjeto';
 
-const encerrado = (i: ItemDoProjeto) => !!i.decisaoHumana || ['concluido-manual', 'cancelado'].includes(i.situacao);
+export const encerrado = (i: ItemDoProjeto) => !!i.decisaoHumana || ['concluido-manual', 'cancelado'].includes(i.situacao);
 const podeDecidir = (p: Projeto) => ['dono', 'editor'].includes(p.papel ?? '') && p.situacao !== 'concluido';
 const rotulo = (acao: AcaoHumanaDoItem) => acao === 'cancelar-item' ? 'Cancelar item' : 'Concluir manualmente';
+const semCompatibilidade = 'Esta API ainda não oferece as decisões humanas de item. Atualize o serviço.';
+
+/**
+ * (repo-e-matriz · item 9) Por que a decisão humana não vale para o item agora — o motivo do Concluir manualmente e do
+ * Cancelar item desligados no menu ··· do card —, ou vazio. A compatibilidade da API é conferida ao escolher a ação.
+ */
+export function motivoSemDecisao(projeto: Projeto, item: ItemDoProjeto) {
+  if (!podeDecidir(projeto)) return 'Somente dono ou editor pode decidir em um projeto aberto.';
+  return encerrado(item) ? 'O item já foi encerrado pelo dev. Consulte o histórico no modal do item.' : '';
+}
+
+const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
+const papelDe = (p: Projeto) => p.papel === 'dono' ? 'Dono' : p.papel === 'editor' ? 'Editor' : p.papel === 'leitor' ? 'Leitor' : 'Acesso ainda não confirmado';
+
+/**
+ * (repo-e-matriz · item 9, pedido do dev de 27/12 19:08) O detalhamento do item, que saiu do painel ao lado das ondas e mora no
+ * modal do item (o mesmo do Editar): a situação, a sessão e a execução, os componentes, os repositórios, os dependentes, a
+ * proposta fixada e o histórico (o recibo da decisão humana). Só leitura: as decisões ficam no menu ··· do card.
+ */
+export function DetalheDoItem({ projeto, item }: { projeto: Projeto; item: ItemDoProjeto }) {
+  const recibo = item.decisaoHumana;
+  const sessoes = [...new Set((item.reservasDeEscrita?.reservas ?? []).map(r => r.sessao).filter(Boolean))];
+  const propostas = item.design?.propostas ?? [];
+  return <section className="projeto-item-detalhe" aria-label={`Detalhe do item ${item.numero}`}>
+    <h3>Detalhamento</h3>
+    <dl className="projeto-item-informacoes">
+      <div><dt>Situação</dt><dd>{recibo ? rotulo(recibo.acao) : item.situacao} · onda {item.onda}</dd></div>
+      <div><dt>Sessão e execução</dt><dd>{item.branch ? `Branch: ${item.branch}. ` : 'Sem branch registrado. '}
+        {sessoes.length ? `Sessão ${sessoes.join(', ')}.` : 'Sem sessão em execução.'}</dd></div>
+      {/* (boards-estados, item 5) O work item do item no espelho, que saiu do card: o tipo, o id e o estado configurado para a fase. */}
+      {item.workItemId > 0 && <div><dt>Work item</dt><dd title={espelhoNoResumo(projeto) ? 'Estado configurado no espelho para a fase do item.' : undefined}>
+        {item.tipo?.trim() || 'Work item'} #{item.workItemId}{espelhoNoResumo(projeto) && ` · ${estadoDoItem(item, projeto.estadosNoBoard)}`}</dd></div>}
+      <div><dt>Componentes</dt><dd>{item.componentes.join(', ') || 'Nenhum componente registrado'}</dd></div>
+      <div><dt>Repositórios</dt><dd>{(item.repositorios.length ? item.repositorios : projeto.repositorios).map(curto).join(' · ') || 'Os do projeto'}</dd></div>
+      <div><dt>Dependentes</dt><dd>{projeto.itens.filter(i => i.dependencias.includes(item.numero)).map(i => i.numero).join(', ') || 'Nenhum item depende deste no plano registrado'}</dd></div>
+      <div><dt>Proposta fixada</dt><dd>{propostas.length
+        ? propostas.map(r => `${r.projeto}/${r.tela}/v${r.versao}`).join(' · ')
+        : item.design?.alteraTela ? 'Proposta visual ausente' : 'Sem proposta visual vinculada'}</dd></div>
+      <div><dt>Seu papel</dt><dd>{papelDe(projeto)}</dd></div>
+      <div><dt>Histórico</dt><dd>{recibo ? `${formatar.dataHora(recibo.em)} · ${rotulo(recibo.acao)} · ${recibo.motivo}`
+        : `Nenhuma decisão registrada para este item; situação atual: ${item.situacao}.`}</dd></div>
+    </dl>
+    {recibo && <div className="projeto-item-recibo" role="status">
+      <strong>{recibo.acao === 'cancelar-item' ? 'Cancelado pelo dev' : 'Concluído pelo dev'}</strong>
+      <p>{recibo.motivo}</p><p>Autor: {recibo.autor} · {formatar.dataHora(recibo.em)}</p>
+      <p>Pedido: <code>{recibo.pedido}</code></p>
+      {recibo.paradaPendente && <p>Pedido de parada registrado. A parada física depende da confirmação do host; as reservas são preservadas até essa confirmação.</p>}
+    </div>}
+    <p className="projetos-nota">Concluir manualmente e Cancelar item (no menu ··· do card) são distintos de Integrado e Excluir item. Entrega, histórico e commits já integrados são preservados.</p>
+  </section>;
+}
 
 interface Confirmacao {
   acao: AcaoHumanaDoItem; motivo: string; pedido: string;
   original?: Projeto; impacto?: ImpactoDaDecisaoDoItem; erro: string;
 }
 
-/** Consumidor do contrato do item4: efeitos vêm da simulação; só um clique humano aplica a decisão. */
-export function DecisaoDoItem({ projeto, numero, token, atualizar }: {
-  projeto: Projeto; numero: number; token: string; atualizar: (projeto: Projeto) => void;
+/**
+ * Consumidor do contrato do item4: efeitos vêm da simulação; só um clique humano aplica a decisão. (repo-e-matriz · item 9)
+ * Aberto pela ação do menu ··· do card: ao montar, confere a compatibilidade da API e simula a ação escolhida; a confirmação
+ * aplica com o motivo. `fechar` sai sem gravar; `registrada` recebe o projeto com o recibo.
+ */
+export function DecisaoDoItem({ projeto, numero, acao, token, atualizar, fechar, registrada }: {
+  projeto: Projeto; numero: number; acao: AcaoHumanaDoItem; token: string; atualizar: (projeto: Projeto) => void;
+  fechar: () => void; registrada: (projeto: Projeto) => void;
 }) {
-  const [disponivel, setDisponivel] = useState(false);
-  const [aviso, setAviso] = useState('Conferindo acesso e compatibilidade…');
-  const [modal, setModal] = useState<Confirmacao | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [modal, setModal] = useState<Confirmacao>({ acao, motivo: '', pedido: '', erro: '' });
+  const [ocupado, setOcupado] = useState(true);
   const sequencia = useRef(0);
   const vivo = useRef(true);
   const atualizarRef = useRef(atualizar);
@@ -29,44 +84,37 @@ export function DecisaoDoItem({ projeto, numero, token, atualizar }: {
 
   useEffect(() => {
     vivo.current = true;
-    const vez = ++sequencia.current;
-    setDisponivel(false);
-    Promise.all([api.recursosDosProjetos(token), api.projetoComCicloDosItens(token, projeto.id)]).then(([recursos, atual]) => {
-      if (!vivo.current || sequencia.current !== vez) return;
-      atualizarRef.current(atual);
-      const compativel = recursos.recursos?.includes(recursoDoCicloDosItens) === true;
-      setDisponivel(compativel && podeDecidir(atual));
-      setAviso(!compativel ? 'Esta API ainda não oferece as decisões humanas de item. Atualize o serviço.'
-        : !podeDecidir(atual) ? 'Somente dono ou editor pode decidir em um projeto aberto.' : '');
-    }).catch(falha => {
-      if (vivo.current && sequencia.current === vez) setAviso(mensagemDaFalha(falha));
-    });
+    void preparar(acao);
     return () => { vivo.current = false; sequencia.current++; };
-  }, [token, projeto.id, numero]);
+    // A simulação inicial é só da ação escolhida no menu, ao abrir; a revisão seguinte é pedida pelo Reler e revisar.
+  }, []);
 
-  async function preparar(acao: AcaoHumanaDoItem, motivo = '') {
+  async function preparar(acaoEscolhida: AcaoHumanaDoItem, motivo = '') {
     const vez = ++sequencia.current;
     const pedido = crypto.randomUUID();
     setOcupado(true);
-    setModal({ acao, motivo, pedido, erro: '' });
+    setModal({ acao: acaoEscolhida, motivo, pedido, erro: '' });
     try {
+      const recursos = await api.recursosDosProjetos(token);
+      if (!vivo.current || sequencia.current !== vez) return;
+      if (recursos.recursos?.includes(recursoDoCicloDosItens) !== true) throw new ErroDaApi(426, semCompatibilidade);
       const atual = await api.projetoComCicloDosItens(token, projeto.id);
       if (!vivo.current || sequencia.current !== vez) return;
       atualizarRef.current(atual);
       const alvo = atual.itens.find(i => i.numero === numero);
       if (!podeDecidir(atual)) throw new ErroDaApi(403, 'Seu acesso não permite decidir. Releia o projeto.');
       if (!alvo || encerrado(alvo)) throw new ErroDaApi(409, 'O item já foi encerrado ou não está mais disponível. Consulte o recibo e o histórico.');
-      const impacto = await api.decidirItemDoProjeto(token, projeto.id, numero, { pedido, acao, versaoEsperada: atual.versao });
+      const impacto = await api.decidirItemDoProjeto(token, projeto.id, numero, { pedido, acao: acaoEscolhida, versaoEsperada: atual.versao });
       if (!vivo.current || sequencia.current !== vez) return;
       if (impacto.projeto.versao !== atual.versao) throw new ErroDaApi(409, 'O projeto mudou durante a simulação. Releia antes de confirmar.');
-      setModal({ acao, motivo, pedido, original: atual, impacto, erro: '' });
+      setModal({ acao: acaoEscolhida, motivo, pedido, original: atual, impacto, erro: '' });
     } catch (falha) {
-      if (vivo.current && sequencia.current === vez) setModal({ acao, motivo, pedido, erro: mensagemDaFalha(falha) });
+      if (vivo.current && sequencia.current === vez) setModal({ acao: acaoEscolhida, motivo, pedido, erro: mensagemDaFalha(falha) });
     } finally { if (vivo.current && sequencia.current === vez) setOcupado(false); }
   }
 
   async function confirmar() {
-    if (!modal?.impacto || !modal.original || ocupado || !modal.motivo.trim() || modal.motivo.length > 2000) return;
+    if (!modal.impacto || !modal.original || ocupado || !modal.motivo.trim() || modal.motivo.length > 2000) return;
     const decisao = modal;
     const original = modal.original;
     const vez = ++sequencia.current;
@@ -79,9 +127,7 @@ export function DecisaoDoItem({ projeto, numero, token, atualizar }: {
       });
       if (!vivo.current || sequencia.current !== vez) return;
       atualizarRef.current(resposta.projeto);
-      setDisponivel(podeDecidir(resposta.projeto));
-      setModal(null);
-      setAviso('Decisão registrada no recibo. A integração e a parada física continuam sendo conferidas separadamente.');
+      registrada(resposta.projeto);
     } catch (falha) {
       if (!vivo.current || sequencia.current !== vez) return;
       const erro = `${mensagemDaFalha(falha)} Releia e revise os efeitos antes de confirmar novamente.`;
@@ -89,51 +135,21 @@ export function DecisaoDoItem({ projeto, numero, token, atualizar }: {
       // Releitura não reaplica nem simula sozinha; o motivo continua no diálogo.
       try {
         const atual = await api.projetoComCicloDosItens(token, projeto.id);
-        if (vivo.current && sequencia.current === vez) {
-          atualizarRef.current(atual);
-          setDisponivel(podeDecidir(atual));
-        }
+        if (vivo.current && sequencia.current === vez) atualizarRef.current(atual);
       } catch { /* A falha original e o rascunho continuam visíveis; confirmar permanece bloqueado. */ }
     } finally { if (vivo.current && sequencia.current === vez) setOcupado(false); }
   }
 
-  function fechar() {
+  function sair() {
     if (ocupado) return;
     sequencia.current++;
-    setModal(null);
+    fechar();
   }
 
   if (!item) return <p role="status">Item não disponível no retrato atual.</p>;
-  const recibo = item.decisaoHumana;
-  return <section className="projeto-item-detalhe" aria-label={`Detalhe do item ${numero}`}>
-    <div className="projeto-item-cabecalho">
-      <div><h3>Item {numero} · {item.titulo}</h3><p>As ações são decisões humanas e não substituem a integração.</p></div>
-      <div className="projeto-item-acoes">
-        <button className="botao item-concluir" disabled={!disponivel || ocupado || encerrado(item)}
-          onClick={() => void preparar('concluir-manualmente')}>Concluir manualmente</button>
-        <button className="botao botao-perigo" disabled={!disponivel || ocupado || encerrado(item)}
-          onClick={() => void preparar('cancelar-item')}>Cancelar item</button>
-      </div>
-    </div>
-    {item.descricao && <p>{item.descricao}</p>}
-    <dl className="projeto-item-informacoes">
-      <div><dt>Situação</dt><dd>{recibo ? rotulo(recibo.acao) : item.situacao} · onda {item.onda}</dd></div>
-      <div><dt>Entrega parcial</dt><dd>{item.branch ? `Branch: ${item.branch}. ` : ''}Consulte Entregas e Histórico para verificar o trabalho preservado.</dd></div>
-      <div><dt>Dependentes</dt><dd>{projeto.itens.filter(i => i.dependencias.includes(numero)).map(i => i.numero).join(', ') || 'Nenhum item depende deste no plano registrado'}</dd></div>
-      <div><dt>Seu papel</dt><dd>{projeto.papel === 'dono' ? 'Dono' : projeto.papel === 'editor' ? 'Editor' : projeto.papel === 'leitor' ? 'Leitor' : 'Acesso ainda não confirmado'}</dd></div>
-    </dl>
-    {recibo && <div className="projeto-item-recibo" role="status">
-      <strong>{recibo.acao === 'cancelar-item' ? 'Cancelado pelo dev' : 'Concluído pelo dev'}</strong>
-      <p>{recibo.motivo}</p><p>Autor: {recibo.autor} · {formatar.dataHora(recibo.em)}</p>
-      <p>Pedido: <code>{recibo.pedido}</code></p>
-      {recibo.paradaPendente && <p>Pedido de parada registrado. A parada física depende da confirmação do host; as reservas são preservadas até essa confirmação.</p>}
-    </div>}
-    {aviso && <p role="status">{aviso}</p>}
-    <p className="projetos-nota">Concluir manualmente e Cancelar item são distintos de Integrado e Excluir item. Entrega, histórico e commits já integrados são preservados.</p>
-    {modal && <ConfirmacaoDoItem modal={modal} projeto={projeto} item={item} ocupado={ocupado} fechar={fechar}
-      motivo={texto => setModal(atual => atual ? { ...atual, motivo: texto } : atual)}
-      revisar={() => void preparar(modal.acao, modal.motivo)} confirmar={() => void confirmar()} />}
-  </section>;
+  return <ConfirmacaoDoItem modal={modal} projeto={projeto} item={item} ocupado={ocupado} fechar={sair}
+    motivo={texto => setModal(atual => ({ ...atual, motivo: texto }))}
+    revisar={() => void preparar(modal.acao, modal.motivo)} confirmar={() => void confirmar()} />;
 }
 
 function ConfirmacaoDoItem({ modal, projeto, item, ocupado, fechar, motivo, revisar, confirmar }: {

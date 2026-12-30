@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
@@ -20,8 +20,10 @@ const projeto: Projeto = { id: 7, slug: 'chat-recursos', nome: 'Chat com work it
   itens: [1, 2, 3].map(numero => ({ numero, titulo: `Item ${numero} da demonstração`, descricao: '', fluxo: 'Tela', repositorios: [], componentes: [], dependencias: [],
     onda: numero, workItemId: 0, situacao: 'planejado', tipo: 'item', prioridade: 0, horas: 0, branch: '' })) };
 
-function montar({ editar = true, registros = [], historicoDoDesenho, login = 'demonstracao', autor = 'demonstracao', repositorios, design = [] }: {
+function montar({ editar = true, registros = [], historicoDoDesenho, login = 'demonstracao', autor = 'demonstracao', repositorios, design = [], mapas }: {
   editar?: boolean; registros?: RevisaoMatrix[]; historicoDoDesenho?: () => Promise<RevisaoDoDesenhoMatrix[]>;
+  /** As revisões do mapa da aplicação (padrão: só a r1 do cenário). */
+  mapas?: (c: ReturnType<typeof cenarioDoDesenho>) => RevisaoMatrix[];
   /** O usuário logado e o autor do componente "Mensagens" no cenário: diferentes, é o que vê outra pessoa (o leitor). */
   login?: string; autor?: string;
   /** Os repositórios do projeto (a referência visual lista as telas do Design deles) e os projetos de design que a API devolve. */
@@ -31,7 +33,7 @@ function montar({ editar = true, registros = [], historicoDoDesenho, login = 'de
   const c = cenarioDoDesenho(autor, EM), matriz = c.matriz(1);
   vi.spyOn(api, 'historicoDoDesenho').mockImplementation(historicoDoDesenho ?? (async () => [{ versao: 1, autor: '1', em: EM, desenho: c.desenho }]));
   vi.spyOn(api, 'projetosDeDesign').mockResolvedValue(design);
-  render(<MemoryRouter><SessaoProvider><EditorMatrix alvo={{ documento: matriz, historico: [revisao(matriz)], mapa: [revisao(c.mapa)], registros }}
+  render(<MemoryRouter><SessaoProvider><EditorMatrix alvo={{ documento: matriz, historico: [revisao(matriz)], mapa: mapas ? mapas(c) : [revisao(c.mapa)], registros }}
     projeto={repositorios ? { ...projeto, repositorios } : projeto} token="token-ficticio" conta="demonstracao" editar={editar} visao="desenho" /></SessaoProvider></MemoryRouter>);
   return c;
 }
@@ -476,6 +478,251 @@ describe('desenho da matriz no Board', () => {
     expect(within(chat).getByLabelText('Avaliação visual · Desktop, Board · Falta implementar')).toHaveClass('mx-tom-warn');
     expect(textos(chat, '.mx-chip-evidencia')).toEqual(['ChatDaTaskTests', 'chat-da-task-servico.log', 'chat-da-task-devcli.log', 'Recaptura claro e escuro']);
     expect(screen.getByText(/1 de 5 avaliações conferidas/)).toBeInTheDocument();
+  });
+});
+
+/** A área com rolagem e tamanho (o jsdom não rola nem mede): devolve a rolagem atual. */
+function rolavel(el: HTMLElement, largura = 800, altura = 600) {
+  const r = { x: 0, y: 0 };
+  Object.defineProperty(el, 'scrollLeft', { configurable: true, get: () => r.x, set: (v: number) => { r.x = v; } });
+  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => r.y, set: (v: number) => { r.y = v; } });
+  Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => largura });
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => altura });
+  return r;
+}
+/** O elemento sob o ponteiro ao soltar a seta (o jsdom não tem elementFromPoint). */
+function sobOPonteiro(el: () => Element | null) {
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn(() => el()) });
+}
+const portaDeImpacto = (c: HTMLElement, nome: string) => within(c).getByRole('button', { name: `Porta de impacto de ${nome}: arraste até outro cartão para ligar` });
+/** Arrasta da porta de impacto da origem até o alvo (ou o fundo) e solta: o gesto do mouse. */
+function arrastarLigacao(origem: HTMLElement, nome: string, alvo: Element | null, soltar = true) {
+  sobOPonteiro(() => alvo ?? quadro());
+  fireEvent.pointerDown(portaDeImpacto(origem, nome), { button: 0, clientX: 560, clientY: 530, pointerId: 1 });
+  fireEvent.pointerMove(window, { clientX: 600, clientY: 400, pointerId: 1 });
+  if (soltar) fireEvent.pointerUp(window, { clientX: 600, clientY: 400, pointerId: 1 });
+}
+const setas = () => within(screen.getByRole('list', { name: 'Setas do desenho' })).queryAllByRole('listitem');
+
+describe('navegação e vínculo visual no desenho (repo-e-matriz · item 5, proposta matriz-desenho v3)', () => {
+  // O jsdom não tem PointerEvent: o do teste leva as coordenadas e o botão do MouseEvent, como o navegador.
+  const original = (window as unknown as { PointerEvent?: unknown }).PointerEvent;
+  beforeAll(() => {
+    if (original) return;
+    class EventoDePonteiro extends MouseEvent {
+      pointerId: number;
+      constructor(tipo: string, init: PointerEventInit = {}) { super(tipo, init); this.pointerId = init.pointerId ?? 1; }
+    }
+    (window as unknown as { PointerEvent: unknown }).PointerEvent = EventoDePonteiro;
+  });
+  afterAll(() => { (window as unknown as { PointerEvent?: unknown }).PointerEvent = original; });
+  afterEach(() => { delete (document as unknown as { elementFromPoint?: unknown }).elementFromPoint; });
+
+  it('a roda amplia no ponteiro sem rolar a página, para nos limites e não grava nada; os controles mostram a dica', async () => {
+    const editarDesenho = vi.spyOn(api, 'editarDesenho'), editarMatrix = vi.spyOn(api, 'editarMatrix');
+    montar();
+    await cartao('Chat da task');
+    const area = quadro(), r = rolavel(area), zoom = screen.getByRole('status', { name: 'Zoom' });
+    expect(within(screen.getByRole('group', { name: 'Zoom do desenho' })).getByText('Arraste o fundo para mover · roda: zoom no ponteiro')).toBeInTheDocument();
+    // fireEvent devolve false quando o evento foi impedido: a roda não rola a página.
+    expect(fireEvent.wheel(area, { deltaY: -100, clientX: 200, clientY: 100 })).toBe(false);
+    expect(zoom).toHaveTextContent('110%');
+    // O ponto (200, 100) do desenho continua sob o ponteiro.
+    expect(r).toEqual({ x: 20, y: 10 });
+    fireEvent.wheel(area, { deltaY: 100, clientX: 200, clientY: 100 });
+    expect(zoom).toHaveTextContent('100%');
+    expect(r).toEqual({ x: 0, y: 0 });
+    for (let i = 0; i < 7; i++) fireEvent.wheel(area, { deltaY: -100, clientX: 200, clientY: 100 });
+    expect(zoom).toHaveTextContent('150%');
+    expect(screen.getByRole('button', { name: 'Aumentar o zoom' })).toBeDisabled();
+    for (let i = 0; i < 12; i++) fireEvent.wheel(area, { deltaY: 100, clientX: 200, clientY: 100 });
+    expect(zoom).toHaveTextContent('50%');
+    // A rolagem lateral (sem movimento vertical) continua do navegador e não mexe no zoom.
+    expect(fireEvent.wheel(area, { deltaX: 80, deltaY: 0 })).toBe(true);
+    expect(zoom).toHaveTextContent('50%');
+    expect(screen.getByRole('button', { name: 'Revisar e salvar' })).toBeDisabled();
+    expect(editarDesenho).not.toHaveBeenCalled();
+    expect(editarMatrix).not.toHaveBeenCalled();
+  });
+
+  it('os botões − e + ampliam ancorados no centro da área visível', async () => {
+    montar();
+    await cartao('Chat da task');
+    const r = rolavel(quadro(), 800, 600);
+    await userEvent.click(screen.getByRole('button', { name: 'Aumentar o zoom' }));
+    expect(screen.getByRole('status', { name: 'Zoom' })).toHaveTextContent('110%');
+    expect(r).toEqual({ x: 40, y: 30 });
+  });
+
+  it('arrastar o fundo move a área, também no leitor; sobre o cartão não navega nem move o cartão', async () => {
+    montar({ editar: false });
+    const chat = await cartao('Chat da task');
+    await waitFor(() => expect(chat).toHaveStyle({ left: '16px' }));
+    const area = quadro(), r = rolavel(area), palco = area.querySelector<HTMLElement>('.mx-desenho-palco')!;
+    r.x = 30; r.y = 20;
+    fireEvent.pointerDown(palco, { button: 0, clientX: 400, clientY: 300, pointerId: 1 });
+    expect(area).toHaveClass('mx-navegando');
+    fireEvent.pointerMove(palco, { clientX: 340, clientY: 260, pointerId: 1 });
+    expect(r).toEqual({ x: 90, y: 60 });
+    fireEvent.pointerUp(palco, { clientX: 340, clientY: 260, pointerId: 1 });
+    expect(area).not.toHaveClass('mx-navegando');
+    fireEvent.pointerMove(palco, { clientX: 0, clientY: 0, pointerId: 1 });
+    expect(r).toEqual({ x: 90, y: 60 });
+    // Começar sobre um cartão não arrasta o fundo.
+    fireEvent.pointerDown(chat, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(chat, { clientX: 10, clientY: 10, pointerId: 1 });
+    expect(r).toEqual({ x: 90, y: 60 });
+    expect(chat).toHaveStyle({ left: '16px' });
+  });
+
+  it('a porta de impacto liga Campos a Mensagens: a seta tracejada, o alvo destacado e o Ligar gravam a relação pelo mesmo criarRelacao', async () => {
+    const gravar = simulacao();
+    montar();
+    const campos = await cartao('Campos e transição do work item'), mensagens = await cartao('Mensagens do Orquestrador às tasks');
+    // A origem estava selecionada: o arraste da porta tira a seleção (a proposta não a mostra durante o vínculo).
+    fireEvent.click(campos);
+    expect(campos).toHaveClass('mx-selecionado');
+    arrastarLigacao(campos, 'Campos e transição do work item', mensagens, false);
+    // Durante o arraste: a seta tracejada com a pílula "impacta", a porta acesa e o alvo destacado; nada gravado.
+    expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).not.toBeNull();
+    expect(quadro().querySelector('.mx-ligacao-rotulo')).toHaveTextContent('impacta');
+    expect(portaDeImpacto(campos, 'Campos e transição do work item')).toHaveClass('mx-ligando');
+    expect(mensagens).toHaveClass('mx-alvo-da-ligacao');
+    expect(campos).not.toHaveClass('mx-alvo-da-ligacao');
+    expect(campos).not.toHaveClass('mx-selecionado');
+    expect(mensagens).not.toHaveClass('mx-selecionado');
+    fireEvent.pointerUp(window, { clientX: 600, clientY: 400, pointerId: 1 });
+    expect(campos).not.toHaveClass('mx-selecionado');
+    const dialogo = screen.getByRole('dialog', { name: 'Ligar impacto' }), d = within(dialogo);
+    expect(dialogo).toHaveTextContent('Campos e transição do work item impacta Mensagens do Orquestrador às tasks. A seta grava a relação no mapa.');
+    expect(d.getByLabelText('Motivo (opcional)')).toHaveAttribute('placeholder', 'Motivo (opcional): Mensagens do Orquestrador às tasks depende de Campos e transição do work item');
+    expect(d.getByLabelText('Motivo (opcional)')).toHaveFocus();
+    // A seta tracejada fica no alvo enquanto a confirmação está aberta.
+    expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).not.toBeNull();
+    expect(gravar).not.toHaveBeenCalled();
+    await userEvent.type(d.getByLabelText('Motivo (opcional)'), 'a fila leva o anexo lido');
+    await userEvent.click(d.getByRole('button', { name: 'Ligar' }));
+    await waitFor(() => expect(gravar).toHaveBeenCalledTimes(2));
+    expect(gravar.mock.calls.map(x => [x[1].versaoEsperada, x[1].documento.tipo, x[2]])).toEqual([[1, 'mapa', false], [1, 'mapa', true]]);
+    expect(gravar.mock.calls[1][1].documento.mapa!.relacoes.at(-1)).toEqual({ id: 'campos-mensagens', origem: 'campos', destino: 'mensagens', layers: ['servico', 'devcli'],
+      gatilho: 'lê o anexo sem mudar o estado', motivo: 'a fila leva o anexo lido', propagacao: 'entrega o work item ao agente',
+      verificacao: 'Conferir Mensagens do Orquestrador às tasks quando Campos e transição do work item muda.' });
+    await waitFor(() => expect(setas()).toHaveLength(4));
+    expect(setas().at(-1)).toHaveTextContent('Campos e transição do work item impacta Mensagens do Orquestrador às tasks');
+    expect(screen.queryByRole('dialog', { name: 'Ligar impacto' })).not.toBeInTheDocument();
+    expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).toBeNull();
+    expect(mensagens).not.toHaveClass('mx-alvo-da-ligacao');
+    expect(screen.getByText(/^Relação Campos e transição do work item → Mensagens do Orquestrador às tasks gravada no mapa r2\./)).toBeInTheDocument();
+    expect(screen.getByText(/^dev\.kit · mapa r2 · /)).toBeInTheDocument();
+  });
+
+  it('sem motivo, o Ligar grava a frase da seta como motivo', async () => {
+    const gravar = simulacao();
+    montar();
+    arrastarLigacao(await cartao('Campos e transição do work item'), 'Campos e transição do work item', await cartao('Mensagens do Orquestrador às tasks'));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Ligar impacto' })).getByRole('button', { name: 'Ligar' }));
+    await waitFor(() => expect(gravar).toHaveBeenCalledTimes(2));
+    expect(gravar.mock.calls[1][1].documento.mapa!.relacoes.at(-1)).toMatchObject({ motivo: 'Campos e transição do work item impacta Mensagens do Orquestrador às tasks.' });
+  });
+
+  it('409 ao ligar (o mapa mudou em outro cliente): o alerta diz para reler, a confirmação fecha e nenhuma seta nem revisão do mapa entra', async () => {
+    const gravar = vi.spyOn(api, 'editarMatrix').mockRejectedValue(new ErroDaApi(409, 'Conflict'));
+    montar();
+    arrastarLigacao(await cartao('Campos e transição do work item'), 'Campos e transição do work item', await cartao('Mensagens do Orquestrador às tasks'));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Ligar impacto' })).getByRole('button', { name: 'Ligar' }));
+    expect(await screen.findByText('O mapa mudou em outro cliente: releia a aplicação antes de ligar.')).toBeInTheDocument();
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect(gravar.mock.calls[0][1]).toMatchObject({ versaoEsperada: 1 });
+    expect(screen.queryByRole('dialog', { name: 'Ligar impacto' })).not.toBeInTheDocument();
+    expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).toBeNull();
+    expect(setas()).toHaveLength(3);
+    expect(screen.getByText(/^dev\.kit · mapa r1 · /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revisar e salvar' })).toBeDisabled();
+  });
+
+  it('Cancelar, Esc na confirmação ou no arraste, soltar no fundo, no próprio cartão ou num impacto que o desenho já tem: nada é gravado', async () => {
+    const gravar = vi.spyOn(api, 'editarMatrix');
+    montar();
+    const campos = await cartao('Campos e transição do work item'), mensagens = await cartao('Mensagens do Orquestrador às tasks');
+    const nada = () => {
+      expect(screen.queryByRole('dialog', { name: 'Ligar impacto' })).not.toBeInTheDocument();
+      expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).toBeNull();
+      expect(mensagens).not.toHaveClass('mx-alvo-da-ligacao');
+      expect(setas()).toHaveLength(3);
+    };
+    arrastarLigacao(campos, 'Campos e transição do work item', mensagens);
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Ligar impacto' })).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('Ligação cancelada: o desenho não mudou.')).toBeInTheDocument();
+    nada();
+    arrastarLigacao(campos, 'Campos e transição do work item', mensagens);
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Ligar impacto' }), { key: 'Escape' });
+    nada();
+    // Esc ainda no arraste.
+    arrastarLigacao(campos, 'Campos e transição do work item', mensagens, false);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    nada();
+    fireEvent.pointerUp(window, { clientX: 600, clientY: 400, pointerId: 1 });
+    expect(screen.queryByRole('dialog', { name: 'Ligar impacto' })).not.toBeInTheDocument();
+    // Soltar no fundo e no próprio cartão.
+    arrastarLigacao(campos, 'Campos e transição do work item', null);
+    expect(screen.getByText('Ligação cancelada: solte a seta sobre outro cartão para ligar o impacto.')).toBeInTheDocument();
+    nada();
+    arrastarLigacao(campos, 'Campos e transição do work item', campos);
+    expect(campos).not.toHaveClass('mx-alvo-da-ligacao');
+    nada();
+    // O impacto que o desenho já tem não se repete.
+    const chat = await cartao('Chat da task');
+    arrastarLigacao(chat, 'Chat da task', await cartao('Contratos e sincronização de projetos'));
+    expect(screen.getByText('Chat da task já impacta Contratos e sincronização de projetos: a relação já está no desenho, nada mudou.')).toBeInTheDocument();
+    nada();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('a origem sem layer ligada é recusada com o motivo ao ligar: a confirmação fecha e nada é gravado', async () => {
+    const gravar = vi.spyOn(api, 'editarMatrix');
+    montar();
+    await userEvent.click(await screen.findByRole('button', { name: 'Adicionar Prontidão da matriz e disparo ao desenho' }));
+    arrastarLigacao(await cartao('Prontidão da matriz e disparo'), 'Prontidão da matriz e disparo', await cartao('Mensagens do Orquestrador às tasks'));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Ligar impacto' })).getByRole('button', { name: 'Ligar' }));
+    expect(screen.getByText('Ligue uma layer em Prontidão da matriz e disparo antes de relacioná-lo: a relação vale nas layers ligadas da origem.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Ligar impacto' })).not.toBeInTheDocument();
+    expect(gravar).not.toHaveBeenCalled();
+  });
+
+  it('a relação que só o mapa mais novo tem: o Ligar leva a matriz a essa revisão, sem gravar outra relação', async () => {
+    const gravar = vi.spyOn(api, 'editarMatrix');
+    montar({ mapas: c => [revisao(c.mapa), revisao({ ...c.mapa, mapa: { ...c.mapa.mapa!, relacoes: [...c.mapa.mapa!.relacoes, { id: 'campos-mensagens', origem: 'campos',
+      destino: 'mensagens', layers: ['servico'], gatilho: 'lê o anexo', motivo: 'a fila leva o anexo', propagacao: 'entrega ao agente', verificacao: 'Log da entrega' }] } }, 2)] });
+    arrastarLigacao(await cartao('Campos e transição do work item'), 'Campos e transição do work item', await cartao('Mensagens do Orquestrador às tasks'));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Ligar impacto' })).getByRole('button', { name: 'Ligar' }));
+    expect(screen.getByText(/^Campos e transição do work item já impacta Mensagens do Orquestrador às tasks no mapa r2: a matriz passa a essa revisão/)).toBeInTheDocument();
+    expect(screen.getByText(/^dev\.kit · mapa r2 · /)).toBeInTheDocument();
+    await waitFor(() => expect(setas()).toHaveLength(4));
+    expect(gravar).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Revisar e salvar' })).toBeEnabled();
+  });
+
+  it('o leitor não liga: a porta de impacto fica desligada e o arraste não começa', async () => {
+    montar({ editar: false });
+    const chat = await cartao('Chat da task');
+    expect(portaDeImpacto(chat, 'Chat da task')).toBeDisabled();
+    sobOPonteiro(() => null);
+    fireEvent.pointerDown(portaDeImpacto(chat, 'Chat da task'), { button: 0, clientX: 300, clientY: 300, pointerId: 1 });
+    expect(quadro().querySelector('.mx-desenho-setas path.mx-ligacao')).toBeNull();
+  });
+
+  it('em Execução a porta de impacto fica desligada; no Editar, ativá-la pelo teclado abre o impacto com o caminho do "+ Impacto"', async () => {
+    montar();
+    const chat = await cartao('Chat da task');
+    await userEvent.click(screen.getByRole('button', { name: '▶ Execução' }));
+    expect(portaDeImpacto(chat, 'Chat da task')).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: '✎ Editar' }));
+    expect(portaDeImpacto(chat, 'Chat da task')).toBeEnabled();
+    // O clique do teclado (Enter/Espaço) chega sem detalhe de ponteiro.
+    fireEvent.click(portaDeImpacto(chat, 'Chat da task'), { detail: 0 });
+    await act(async () => {});
+    expect(screen.getByRole('dialog', { name: 'Chat da task' })).toBeInTheDocument();
+    expect(screen.getByText(/^Pelo teclado, ligue Chat da task a outro impacto em “\+ Impacto” no impacto/)).toBeInTheDocument();
   });
 });
 

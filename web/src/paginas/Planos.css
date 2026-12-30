@@ -27,6 +27,30 @@
 .seletor-de-plano-nota { display: block; margin-top: 4px; color: var(--texto-2); font-size: 0.8rem; }
 .plano-alterado { color: var(--texto-2); font-size: 0.85rem; white-space: nowrap; }
 
+/* (bugs-v9, item 3; proposta admin-planos v005) O cartão Venda no site: o título, a nota e o Gravar; os grupos Planos e Pagamento
+   com as chaves (interruptores) em linha. As medidas e as cores são as da proposta v005 (o HTML dela), em px: o título 15px, a nota
+   12px, o título com peso 700, o rótulo do grupo 10px, o nome da chave 14px, o "fora da venda" 11px, a chave ligada #c8261c e o Gravar 13px.
+   O .painel separa os filhos por 28px: as margens negativas deixam o cartão a 14px dos cartões dos planos e do aviso, como na v005. */
+.cartao.venda-no-site { display: flex; flex-direction: column; gap: 14px; margin: -28px 0 -14px; padding: 16px 22px; border-color: #e3e6eb; border-radius: 14px; }
+.venda-no-site-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.painel .venda-no-site-topo h2 { margin: 0 0 2px; font-size: 15px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
+.venda-no-site-nota { margin: 0; color: #596475; font-size: 12px; line-height: 1.35; }
+.venda-no-site-topo .botao { flex: none; height: auto; min-height: 0; padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.venda-no-site-topo .botao.botao-escuro { border: 1px solid #20252e; background: transparent; color: #20252e; }
+.venda-no-site-chaves { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 56px; }
+.venda-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.venda-grupo-rotulo { color: #8a93a0; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.venda-chave { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; }
+.venda-chave-nome { display: flex; flex-direction: column; line-height: 1.2; }
+.venda-chave-nome strong { font-size: 14px; }
+.venda-chave-nome small { display: block; color: #8a93a0; font-size: 11px; }
+.interruptor { position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: #d5d9e0; cursor: pointer; transition: background 0.15s; }
+.interruptor[aria-checked='true'] { background: #c8261c; }
+.interruptor-botao { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--superficie); box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: left 0.15s; }
+.interruptor[aria-checked='true'] .interruptor-botao { left: 18px; }
+.interruptor:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.interruptor:disabled { cursor: default; opacity: 0.6; }
+
 @media (max-width: 1100px) {
   .planos-cartoes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .plano-cartao-admin { grid-column: 1 / -1; }

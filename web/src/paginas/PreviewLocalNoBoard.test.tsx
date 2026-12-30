@@ -28,6 +28,8 @@ describe('preview local pelo Board', () => {
       http.get(`${API}/api/remoto/maquinas/:id/decisoes`, () => HttpResponse.json([])),
       http.get(`${API}/api/remoto/maquinas/:id/conversa`, () => HttpResponse.json({ comandos: [], respostas: [], ultimoEvento: 0 })),
       http.get(`${API}/api/remoto/conversa/eventos`, () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
+      // O "Ver pacote do projeto" lê os resumos dos projetos do site; o preview local vem do retrato da máquina.
+      http.get(`${API}/api/projetos/resumos`, () => HttpResponse.json([])),
       http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
         const pedido = await request.json() as Record<string, unknown>;
         if (pedido.tipo === 'projeto') {
@@ -40,9 +42,12 @@ describe('preview local pelo Board', () => {
     );
     renderizar('/board', tokenDoDev());
     const board = within(screen.getByRole('complementary', { name: 'Board' }));
+    // (repo-e-matriz · item 9) O pacote e o preview local ficam fora do card até o "Ver pacote do projeto" do menu ···.
+    await userEvent.click(await board.findByRole('button', { name: 'Mais ações de Projeto demo' }));
+    await userEvent.click(board.getByRole('menuitem', { name: 'Ver pacote do projeto' }));
     const card = within(await board.findByRole('region', { name: 'Preview local site, geração 3' }));
     await userEvent.click(card.getByRole('button', { name: 'Iniciar preview no host' }));
-    expect(await board.findByRole('alert')).toHaveTextContent('Envio não confirmado');
+    await waitFor(() => expect(board.getAllByRole('alert').some(a => a.textContent?.includes('Envio não confirmado'))).toBe(true));
     await userEvent.click(card.getByRole('button', { name: 'Iniciar preview no host' }));
     await waitFor(() => expect(pedidos).toHaveLength(2));
     expect(pedidos[1]).toEqual(pedidos[0]);
