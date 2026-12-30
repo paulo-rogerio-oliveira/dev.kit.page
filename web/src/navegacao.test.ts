@@ -21,6 +21,13 @@ describe('Destinos e retorno seguro', () => {
     expect(destinoDa(tokenDoDev(), '/dashboard')).toBe('/conta');
     expect(destinoDa(tokenValido(), '/empresa/conhecimento')).toBe('/dashboard');
   });
+  it.each([tokenValido(), tokenDoGestor(), tokenDoDev(), tokenDoDevBasico()])('(termos, item 3) as páginas institucionais abrem para $papel, sem entrar no menu', sessao => {
+    for (const caminho of ['/termos', '/sobre']) {
+      expect(podeAbrir(sessao, caminho)).toBe(true);
+      expect(destinoDoCaminho(caminho)).toBeUndefined();
+    }
+    expect(destinoDa(sessao, '/termos#privacidade')).toBe('/termos#privacidade');
+  });
   it('leva cada perfil ao seu início — o usuário à Minha conta —, também sem retorno e com retorno inválido', () => {
     expect(inicioDaSessao(tokenDoDev())).toBe('/conta');
     expect(inicioDaSessao(tokenDoDevBasico())).toBe('/conta');

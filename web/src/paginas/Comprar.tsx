@@ -5,8 +5,10 @@ import type {
   CheckoutCriado, ConfiguracaoDoCheckout, DadosDeCobranca, FormaDeCompra, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, SituacaoDaCompra,
 } from '../api/tipos';
 import { AguardandoPagamento, PixDaCobranca, useAcompanharCompra } from '../componentes/Cobranca';
+import { LinkEmNovaAba } from '../componentes/LinkEmNovaAba';
 import { TelaDeAcesso } from '../componentes/TelaDeAcesso';
 import { Topo } from '../componentes/Topo';
+import { ROTA_DOS_TERMOS } from '../navegacao';
 import {
   acessoAte, cepValido, comoRenova, DESCRICAO_DA_FORMA, documentoValido, FORMAS_DE_PAGAMENTO, limparDocumento, mascararCep, mascararDocumento, mascararTelefone,
   NOME_DA_FORMA, SITUACOES_ENCERRADAS, TAMANHO_MAXIMO_DO_NUMERO, telefoneValido,
@@ -275,7 +277,10 @@ export function Comprar() {
           {config.simulado && configuracao && <p className="nota-do-formulario">Ambiente de demonstração: o pagamento é simulado e nada é cobrado.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
           <button className="botao botao-primario botao-grande" type="submit" disabled={enviando} aria-describedby="resumo-da-compra">{enviando ? 'Abrindo o pagamento…' : 'Ir para o pagamento'}</button>
-          <p className="nota-do-formulario centralizada">Pagamento seguro pelo Asaas</p>
+          {/* (termos, item 3; proposta comprar v010) Em outra aba: o formulário preenchido fica como está. */}
+          <p className="nota-do-formulario centralizada">
+            Ao continuar, você aceita os <LinkEmNovaAba className="link-do-formulario" para={ROTA_DOS_TERMOS}>Termos de uso</LinkEmNovaAba>. Pagamento seguro pelo Asaas.
+          </p>
         </form>
       )}
     </TelaDeAcesso>

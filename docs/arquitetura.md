@@ -43,6 +43,9 @@ O SQL Server tem os seus scripts em `api/scripts/sqlserver` (ver *Base embarcada
 
 ## A landing (US #283)
 
+As páginas públicas `/termos` e `/sobre` (projeto *termos*, item 3) e o rodapé comum com a landing estão em
+[institucional-conteudo.md](institucional-conteudo.md): o texto, o código que comprova cada afirmação e a origem dos números.
+
 A landing é a página de venda. **Desde o landing-2 (item 1)** ela abre pelo argumento *Autonomia de agente, controle de
 desenvolvedor.*: o menu Por que o dev.kit · Modos de uso · Recursos · Planos com Entrar e **Testar grátis** (o download),
 o hero com o **vídeo de uso** no primeiro enquadramento (`VideoDoHero`: a moldura clara, a legenda e o Pausar abaixo

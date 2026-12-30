@@ -46,6 +46,22 @@ describe('Compra individual (US #425)', { timeout: 30_000 }, () => {
     expect(screen.getByLabelText('Plano').closest('form')).not.toHaveTextContent(/R\$/);
   });
 
+  it('(termos, item 3) cita os Termos de uso, em outra aba, sem perder o formulário', async () => {
+    renderizar('/comprar');
+    await userEvent.type(screen.getByLabelText('Nome'), 'Rui');
+    await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
+
+    const link = screen.getByRole('link', { name: 'Termos de uso (abre em nova aba)' });
+    expect(link.closest('p')).toHaveTextContent('Ao continuar, você aceita os Termos de uso (abre em nova aba). Pagamento seguro pelo Asaas.');
+    expect(link).toHaveAttribute('href', '/termos');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await userEvent.click(link);
+    expect(screen.getByLabelText('Nome')).toHaveValue('Rui');
+    expect(screen.getByLabelText('E-mail')).toHaveValue('rui@solo.com');
+    expect(escritas).toEqual([]);
+  });
+
   it('(projeto sync) o link antigo ?plano=individual-anual continua: é o Básico anual', async () => {
     renderizar('/comprar?plano=individual-anual');
     expect(screen.getByLabelText('Plano')).toHaveValue('basico-anual');

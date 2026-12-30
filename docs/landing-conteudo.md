@@ -41,9 +41,10 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
   o teste grátis; pedir demonstração saiu do topo, do hero e da chamada final e ficou só como o contato para empresas.
 - *Testar grátis = download com login (new-direction, item 8):* o topo, o hero, os planos e a chamada final são o MESMO
   botão (`useDownloadDoDevKit`). Logado, baixa direto o alias `/api/versoes/ultima/download` com o token da sessão; sem
-  login, abre o "Baixar o dev.kit" — Criar cadastro (nome, e-mail e o aceite LGPD; `POST /api/conta/cadastro`, o link vai
-  por e-mail) ou Já tenho conta · Entrar — e, depois do cadastro, a confirmação "Confira o seu e-mail" (propostas
-  nd-baixar-cadastro v2 e nd-baixar-confirmacao v2): a resposta da API é a mesma quando o envio falha, e a página não
+  login, abre o "Baixar o dev.kit" — Criar cadastro (nome, e-mail e o aceite, que leva aos Termos de uso e à Política
+  de privacidade em nova aba; `POST /api/conta/cadastro`, o link vai por e-mail) ou Já tenho conta · Entrar — e, depois do
+  cadastro, a confirmação "Confira o seu e-mail" (propostas nd-baixar-cadastro v2 e nd-baixar-confirmacao v2): a resposta
+  da API é a mesma quando o envio falha, e a página não
   afirma que ele saiu.
 - *A conta de teste só baixa pelo e-mail (assinaturas-e-leads, itens 4 e 6):* logada, o botão vira **Enviar o link para o meu
   e-mail**, e a confirmação diz se ele saiu. O link abre `/baixar?token=…`, com a versão, o botão que baixa e, no link
@@ -56,7 +57,9 @@ fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) s�
   cartão do teste grátis, em Planos — sem o endereço para copiar, que sem o token daria 401.
 - *Rodapé completo:* "sem seção sem caminho" — o rodapé lista toda seção fora do menu, inclusive Fale com a gente,
   Catálogo e Empresas, que a proposta home-motivos-e-modos v002 não mostrava no recorte dela; a disposição é a da
-  proposta (a marca à esquerda e os links na mesma faixa, quebrando à direita).
+  proposta (a marca à esquerda e os links na mesma faixa, quebrando à direita). Desde o projeto *termos* (item 3) ele é o
+  `RodapePublico`, com Início, Sobre nós e Termos de uso no fim, os mesmos links das páginas institucionais
+  ([institucional-conteudo.md](institucional-conteudo.md)).
 - *Orçamento do vídeo:* o mp4 da vitrine usa `-crf 34` (com 33 ficava a menos de 1 KB do teto de 1,5 MiB).
 
 ### Promessas do argumento novo e onde elas moram

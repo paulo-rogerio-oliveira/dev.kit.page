@@ -40,7 +40,7 @@ const artigoDoInicio = (nome: string) => (/^Minha /.test(nome) ? 'a' : 'o');
  * O menu do site logado por perfil (usuário, gestor e admin): o perfil no topo, os destinos agrupados na ordem do
  * perfil, e a trilha e o voltar partindo do início do perfil. No celular, a mesma navegação numa gaveta.
  */
-export function Topo({ secao, children }: { secao: string; children?: ReactNode }) {
+export function Topo({ secao, children }: { secao?: string; children?: ReactNode }) {
   const { sessao, sair } = useSessao();
   const local = useLocation();
   const [aberto, setAberto] = useState(false);

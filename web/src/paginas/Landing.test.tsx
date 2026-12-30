@@ -11,7 +11,7 @@ import { renderizar } from '../testes/renderizar';
 import { API, downloads, escritas, precosDosPlanos, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
-const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar'];
+const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar', '/termos', '/sobre'];
 const ROTAS_COM_LOGIN = ['/remote-control'];
 /** O teste grátis é um BOTÃO desde o new-direction (item 8): o zip exige o login, e um link direto não levaria o token. */
 const dialogo = () => screen.getByRole('dialog', { name: 'Baixar o dev.kit' });
@@ -241,13 +241,14 @@ describe('Landing (landing-2, item 1)', () => {
     expect(container.querySelector('main')).toHaveAttribute('id', 'conteudo-principal');
   });
 
-  it('o rodapé leva a toda seção fora do menu e ao login, e não explica o dashboard', () => {
+  it('o rodapé leva a toda seção fora do menu, ao login e às páginas institucionais, e não explica o dashboard', () => {
     const { container } = renderizar('/');
 
     const rodape = within(container.querySelector('footer')!).getByRole('navigation', { name: 'Rodapé' });
     expect(within(rodape).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Por que uma fábrica', 'O que você recebe', 'Como ajuda', 'Plataforma', 'Remote control', 'Como funciona', 'Conceitos', 'Fábrica agêntica', 'Catálogo',
       'Comparativo', 'Integrações', 'Segurança', 'Empresas', 'Fale com a gente', 'Perguntas', 'Entrar',
+      'Início', 'Sobre nós', 'Termos de uso',
     ]);
     expect(container.querySelector('footer')).toHaveTextContent('desenvolvido por Paulo Rogério');
     expect(container).not.toHaveTextContent(/dashboard/i);
@@ -442,7 +443,7 @@ describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, ite
     expect(within(dialogo()).getByRole('tab', { name: 'Já tenho conta · Entrar' })).toHaveAttribute('aria-selected', 'false');
     expect(within(dialogo()).getByLabelText('Nome')).toHaveFocus();
     expect(within(dialogo()).getByLabelText('E-mail')).toBeInTheDocument();
-    expect(within(dialogo()).getByRole('checkbox', { name: /Concordo em receber o link e os avisos do teste\. Os dados seguem a política de privacidade \(LGPD\)\./ })).not.toBeChecked();
+    expect(within(dialogo()).getByRole('checkbox', { name: /^Li e aceito os Termos de uso .*e a Política de privacidade .*, e concordo em receber o link e os avisos do teste\.$/ })).not.toBeChecked();
     expect(dialogo()).toHaveTextContent('14 dias grátis · Windows · o link vale por 24 h');
     expect(downloads).toEqual([]);
     expect(entregues.arquivos).toEqual([]);
@@ -470,6 +471,36 @@ describe('o teste grátis é o download do dev.kit com LOGIN (new-direction, ite
     expect(within(dialogo()).getByLabelText('E-mail')).toHaveValue(longo);
     expect(within(dialogo()).getByRole('tab', { name: 'Criar cadastro' })).toHaveAttribute('aria-selected', 'true');
     expect(downloads).toEqual([]);
+  });
+
+  it('(termos, item 3) o aceite leva aos termos e à privacidade em outra aba, sem perder o que foi digitado nem marcar o aceite', async () => {
+    renderizar('/');
+    await userEvent.click(await pronto());
+    await userEvent.type(within(dialogo()).getByLabelText('Nome'), 'Ana');
+    await userEvent.type(within(dialogo()).getByLabelText('E-mail'), 'ana@x.com');
+
+    for (const [nome, destino] of [['Termos de uso', '/termos'], ['Política de privacidade', '/termos#privacidade']]) {
+      const link = within(dialogo()).getByRole('link', { name: `${nome} (abre em nova aba)` });
+      expect(link).toHaveAttribute('href', destino);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      await userEvent.click(link);
+    }
+    expect(within(dialogo()).getByLabelText('Nome')).toHaveValue('Ana');
+    expect(within(dialogo()).getByLabelText('E-mail')).toHaveValue('ana@x.com');
+    expect(within(dialogo()).getByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('(termos, item 3) NEGATIVO: sem o aceite, o cadastro não é enviado', async () => {
+    renderizar('/');
+    await userEvent.click(await pronto());
+    await userEvent.type(within(dialogo()).getByLabelText('Nome'), 'Ana');
+    await userEvent.type(within(dialogo()).getByLabelText('E-mail'), 'ana@x.com');
+    await userEvent.click(within(dialogo()).getByRole('button', { name: 'Enviar o link de download' }));
+
+    expect(within(dialogo()).getByRole('checkbox')).toBeInvalid();
+    expect(screen.queryByRole('dialog', { name: 'Confira o seu e-mail' })).toBeNull();
+    expect(escritas).toEqual([]);
   });
 
   it('a recusa do cadastro (o limite por IP) aparece no diálogo, sem ir à confirmação', async () => {
