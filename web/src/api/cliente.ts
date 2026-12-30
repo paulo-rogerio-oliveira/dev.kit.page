@@ -13,6 +13,7 @@ import type {
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
   AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
   AssinaturaDaConta, EnvioDoLink, FormaDeCompra, LinkDeDownload, RenovacaoDoPlano, TrocaDaForma,
+  EnvioDaNovidade, Novidade,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
@@ -576,6 +577,14 @@ export const api = {
   /** `para` só para o admin sem e-mail cadastrado; o teste dos outros vai para o e-mail deles. */
   testarEmail: (token: string, para?: string) => chamar<EnvioDeEmail>('/api/admin/email/teste', { metodo: 'POST', corpo: para ? { para } : {}, token }),
   reenviarEmail: (token: string, id: number) => chamar<EnvioDeEmail>(`/api/admin/email/envios/${id}/reenviar`, { metodo: 'POST', token }),
+
+  // (termos, item 4) As novidades por versão — só do admin; o site lê as visíveis em /api/novidades.
+  novidadesDoAdmin: (token: string, signal?: AbortSignal) => chamar<Novidade[]>('/api/admin/novidades', { token, signal }),
+  criarNovidade: (token: string, envio: EnvioDaNovidade) => chamar<Novidade>('/api/admin/novidades', { metodo: 'POST', corpo: envio, token }),
+  alterarNovidade: (token: string, id: number, envio: EnvioDaNovidade) =>
+    chamar<Novidade>(`/api/admin/novidades/${id}`, { metodo: 'PUT', corpo: envio, token }),
+  excluirNovidade: (token: string, id: number, revisao: number) =>
+    chamar<Novidade>(`/api/admin/novidades/${id}?revisao=${revisao}`, { metodo: 'DELETE', token }),
 
   // Os planos Básico e Pro (projeto sync): os preços são públicos (a landing, a compra, a conta e o cartão do recurso Pro);
   // a lista dos usuários, a troca de plano e a gravação dos preços são do admin (403 para o gestor e o usuário).

@@ -369,6 +369,26 @@ public static partial class RegrasDeVersao
             .Select(g => (g.First().Release, g.Key))
             .ToArray();
 
+    /// <summary>
+    /// As versões que saíram (termos, item 4), da mais nova para a mais velha, com o número menor da tag: a v9 e a v9.1 são duas, e a
+    /// v9.1.2 é a 9.1. Vale a PRIMEIRA publicação de cada uma: a correção que sai depois não muda a data em que a versão saiu.
+    /// </summary>
+    public static IReadOnlyList<VersaoPublicada> Publicadas(IEnumerable<Candidata> releases)
+        => releases
+            .Where(r => !r.Prerelease && !r.Rascunho && Versao(r.Tag) is not null)
+            .Select(r => (Numero: Numero(r.Tag!), r.PublicadaEm))
+            .GroupBy(r => r.Numero)
+            .OrderByDescending(g => g.Key)
+            .Select(g => new VersaoPublicada(g.Key, g.Min(r => r.PublicadaEm)))
+            .ToArray();
+
+    /// <summary>O número da tag que a <see cref="Versao"/> já aceitou.</summary>
+    private static NumeroDaVersao Numero(string tag)
+    {
+        var lido = Tag().Match(tag.Trim());
+        return NumeroDaVersao.Criar(lido.Groups[1].Value, lido.Groups[2].Value)!.Value;
+    }
+
     /// <summary>Os itens de lista (<c>- </c>, <c>* </c>, <c>+ </c>) do corpo da release, sem markdown, no máximo <see cref="MaximoDeDestaques"/>.</summary>
     public static IReadOnlyList<string> Destaques(string? corpo)
         => (corpo ?? string.Empty)
@@ -410,7 +430,7 @@ public static partial class RegrasDeVersao
         return achado.Success ? achado.Value.ToLowerInvariant() : null;
     }
 
-    [GeneratedRegex(@"^[vV](\d{1,9})(?:\.\d{1,9}){0,3}$")]
+    [GeneratedRegex(@"^[vV](\d{1,9})(?:\.(\d{1,9})(?:\.\d{1,9}){0,2})?$")]
     private static partial Regex Tag();
 
     [GeneratedRegex(@"^\[[ xX]\]\s*")]

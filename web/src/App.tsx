@@ -27,6 +27,7 @@ import { Planos } from './paginas/Planos';
 import { PagamentosAdmin } from './paginas/PagamentosAdmin';
 import { Leads } from './paginas/Leads';
 import { Email } from './paginas/Email';
+import { NovidadesAdmin } from './paginas/NovidadesAdmin';
 import { PRODUTOS_NO_PRO, RecursoDoPro } from './componentes/Plano';
 import { Documentacao } from './paginas/Documentacao';
 import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
@@ -140,6 +141,8 @@ export function App() {
       <Route path="/email" element={<RotaProtegida soAdmin><Email /></RotaProtegida>} />
       {/* A página das releases do básico (US #425) virou a aba Releases do /catalogo (US #461): o link antigo leva para lá. */}
       <Route path="/catalogo-base" element={<RotaProtegida soAdmin><Navigate to="/catalogo?aba=releases" replace /></RotaProtegida>} />
+      {/* (termos, item 4) O cadastro das novidades por versão — só do admin. */}
+      <Route path="/novidades/gerenciar" element={<RotaProtegida soAdmin><NovidadesAdmin /></RotaProtegida>} />
       <Route path="/empresa/usuarios" element={<RotaProtegida soGestor><EmpresaUsuarios /></RotaProtegida>} />
       <Route path="/empresa/catalogo" element={<RotaProtegida soGestor><EmpresaCatalogo /></RotaProtegida>} />
       <Route path="/empresa/conhecimento" element={<RotaProtegida daEmpresa><EmpresaConhecimento /></RotaProtegida>} />

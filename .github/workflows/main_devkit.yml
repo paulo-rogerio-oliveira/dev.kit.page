@@ -11,7 +11,7 @@ on:
     inputs:
       aplicar_sql:
         # Desligado por padrão: os scripts são idempotentes, mas mexem na base de produção (docs/publicacao-azure.md).
-        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario, ComprasDePagamento, EnviosDeEmail, LinksDeDownload, PeriodoPago, Assinaturas, Leads, TrocasDeForma, CiDosRepositorios, ProjetoEmOutraMaquina, VendaNoSite) antes do deploy'
+        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario, ComprasDePagamento, EnviosDeEmail, LinksDeDownload, PeriodoPago, Assinaturas, Leads, TrocasDeForma, CiDosRepositorios, ProjetoEmOutraMaquina, VendaNoSite, Novidades) antes do deploy'
         type: boolean
         default: false
 
@@ -296,6 +296,13 @@ jobs:
         with:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/VendaNoSite.sql
+
+      # As Novidades por versão (termos, item 4): a tabela Novidades, aditiva; sem ela, só as rotas de Novidades respondem 503.
+      - name: Novidades.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Novidades.sql
 
   deploy:
     runs-on: [ self-hosted, Windows ]

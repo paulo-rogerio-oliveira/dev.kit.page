@@ -277,6 +277,12 @@ public interface IReleasesDoDevKit
     /// <summary>As releases estáveis com o zip, da versão mais nova para a mais velha (em cache por poucos minutos); nulo quando indisponível.</summary>
     Task<IReadOnlyList<ReleaseDoDevKit>?> EstaveisAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Os números das versões que saíram, com o menor (a v9 e a v9.1 são duas), da mesma lista e do mesmo cache das estáveis; nulo quando
+    /// indisponível.
+    /// </summary>
+    Task<IReadOnlyList<VersaoPublicada>?> PublicadasAsync(CancellationToken ct);
+
     /// <summary>Abre o zip da release em streaming; nulo quando o GitHub não o entrega.</summary>
     Task<PacoteAberto?> AbrirPacoteAsync(ReleaseDoDevKit release, CancellationToken ct);
 
