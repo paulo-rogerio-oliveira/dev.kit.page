@@ -75,6 +75,15 @@ public sealed class OpcoesDeDemonstracao
     public int LimitePorMinuto { get; set; } = 5;
 }
 
+/// <summary>Os leads do admin (seção <c>Leads</c>, assinaturas-e-leads, item 5).</summary>
+public sealed class OpcoesDeLeads
+{
+    public const string Secao = "Leads";
+
+    /// <summary>Por quantos dias sem atividade o lead é guardado (LGPD): depois disso o expurgo diário o apaga. A conta e a compra ficam.</summary>
+    public int RetencaoDias { get; set; } = 365;
+}
+
 /// <summary>O painel empresarial (seção <c>Painel</c>, US #381).</summary>
 public sealed class OpcoesDoPainel
 {
@@ -220,8 +229,9 @@ public sealed class OpcoesDaProvisao
     public int MaximoDeFilasPorUsuario { get; set; } = 1;
 
     /// <summary>
-    /// Os planos da empresa (<c>Empresa.Plano</c>) que liberam a provisão sem a permissão do admin — o tier de assinatura,
-    /// quando existir. Vazio: só a permissão libera.
+    /// Os planos da empresa (<c>Empresa.Plano</c>) que liberam a provisão INTEIRA, com os aplicativos, sem a permissão do admin.
+    /// Vazio: só a permissão libera. Não vale para a empresa individual de quem compra pelo site: o texto do plano dela não
+    /// vence, e a compra do Pro libera só a fila (<see cref="RegrasDoPeriodoPago.ProCompradoEmVigor"/>).
     /// </summary>
     public string[] PlanosQueLiberam { get; set; } = [];
 
@@ -411,27 +421,55 @@ public sealed class OpcoesDaConta
     /// </summary>
     public string UrlDoSite { get; set; } = string.Empty;
 
-    /// <summary>Por quantas horas o link de definir a senha vale (uso único).</summary>
+    /// <summary>Por quantas horas os links do e-mail valem: o de definir a senha (uso único) e o de baixar o teste.</summary>
     public int ValidadeDoLinkHoras { get; set; } = 24;
+
+    /// <summary>A validade que vale: a configurada, nunca menos de uma hora.</summary>
+    public int HorasDoLink => Math.Max(1, ValidadeDoLinkHoras);
+
+    /// <summary>Quantos downloads um link do teste começa dentro da validade: a sobra é para o interrompido recomeçar.</summary>
+    public int DownloadsPorLink { get; set; } = 5;
+
+    /// <summary>O teto que vale: o configurado, nunca menos de um.</summary>
+    public int DownloadsDoLink => Math.Max(1, DownloadsPorLink);
 
     /// <summary>Quantos pedidos anônimos da conta (adesão, link, senha, checkout) um mesmo IP faz por minuto; acima, 429.</summary>
     public int LimitePorMinuto { get; set; } = 10;
 }
 
 /// <summary>
-/// O envio de e-mail (seção <c>Email</c>, US #425) por SMTP. Sem <see cref="Host"/>, nada sai: o e-mail vai para o
-/// log (desenvolvimento) — a senha do SMTP vem do Key Vault, como o segredo do JWT.
+/// O envio de e-mail (seção <c>Email</c>, US #425) por SMTP. Sem <see cref="Host"/>, nada sai: em Development o e-mail
+/// vai inteiro para o log; fora dele o envio fica registrado como falha, e o <c>/health</c> de Production, Degraded.
 /// </summary>
 public sealed class OpcoesDeEmail
 {
     public const string Secao = "Email";
 
+    public const string RemetentePadrao = "dev.kit <nao-responda@devkit.app>";
+
+    /// <summary>A porta do SMTP com TLS direto (RFC 8314).</summary>
+    public const int PortaDoTlsDireto = 465;
+
     public string Host { get; set; } = string.Empty;
     public int Porta { get; set; } = 587;
+
+    /// <summary>Exige o STARTTLS nas portas sem TLS direto; <c>false</c> manda sem cifrar (só um servidor local).</summary>
     public bool Ssl { get; set; } = true;
+
+    /// <summary>TLS desde o primeiro byte. Ausente, a porta decide: na <see cref="PortaDoTlsDireto"/>, sim; nas outras, não.</summary>
+    public bool? TlsDireto { get; set; }
+
     public string Usuario { get; set; } = string.Empty;
     public string Senha { get; set; } = string.Empty;
-    public string Remetente { get; set; } = "dev.kit <nao-responda@devkit.app>";
+
+    /// <summary>O padrão só mostra o formato: com ele o envio não está configurado (<see cref="RegrasDoEmail.FaltasDoSmtp"/>).</summary>
+    public string Remetente { get; set; } = RemetentePadrao;
+
+    /// <summary>Quanto esperar pelo servidor SMTP em cada tentativa (de 1 a 60 s): quem pediu o e-mail espera a primeira.</summary>
+    public int TempoLimiteSegundos { get; set; } = 20;
+
+    /// <summary>Por quantos dias o registro de cada envio (o destinatário e a situação) fica guardado.</summary>
+    public int RetencaoDias { get; set; } = 90;
 }
 
 /// <summary>
@@ -454,6 +492,12 @@ public sealed class OpcoesDeLicenca
 
     /// <summary>A partir de qual dia da licença atual a renovação vale: antes disto, a renovação é recusada (409).</summary>
     public int RenovaAPartirDoDia { get; set; } = 7;
+
+    /// <summary>
+    /// Os dias de atraso do pagamento (assinaturas-e-leads, item 2) em que o acesso pago continua depois do fim do período: a
+    /// licença renova e o Pro abre. 0 corta no fim do período.
+    /// </summary>
+    public int ToleranciaDoPagamentoDias { get; set; } = RegrasDoPeriodoPago.DiasDeTolerancia;
 }
 
 /// <summary>
@@ -478,6 +522,78 @@ public sealed class OpcoesDePagamento
 
     /// <summary>O portal do gateway onde o cliente gerencia a assinatura (o "Gerenciar assinatura" da /conta).</summary>
     public string UrlDoPortal { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// O gateway Asaas (seção <c>Pagamentos:Asaas</c>, pagamento-asaas — docs/pagamentos-asaas.md). A <see cref="ApiKey"/> e o
+/// <see cref="TokenDoWebhook"/> são SEGREDOS: app settings do App Service (<c>Pagamentos__Asaas__ApiKey</c>), Key Vault ou
+/// user-secrets em desenvolvimento — nunca num appsettings versionado, num log ou numa resposta. Sem a chave, o checkout
+/// continua SIMULADO (o de desenvolvimento e o do e2e), como antes.
+/// </summary>
+public sealed class OpcoesDoAsaas
+{
+    public const string Secao = "Pagamentos:Asaas";
+
+    /// <summary>A URL do sandbox do Asaas, o padrão: uma chave de produção sem a URL de produção é recusada (401), e não cobra.</summary>
+    public const string UrlDoSandbox = "https://api-sandbox.asaas.com/v3";
+
+    /// <summary>A URL de produção do Asaas.</summary>
+    public const string UrlDeProducao = "https://api.asaas.com/v3";
+
+    /// <summary>A URL base da API v3 — parametrizável para simular (sandbox) ou cobrar (produção).</summary>
+    public string BaseUrl { get; set; } = UrlDoSandbox;
+
+    /// <summary>A chave de API (o header <c>access_token</c>). <b>Segredo.</b> Vazia: o checkout é o simulado.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// O token que o Asaas manda no header <c>asaas-access-token</c> de cada webhook (o <c>authToken</c> do cadastro do
+    /// webhook, 32 a 255 caracteres). <b>Segredo.</b> Vazio: o webhook do Asaas recusa tudo (401).
+    /// </summary>
+    public string TokenDoWebhook { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Os <c>billingType</c> habilitados, separados por vírgula: <c>PIX</c> e <c>CREDIT_CARD</c> (o padrão, os dois). Um
+    /// <c>BOLETO</c> que ainda esteja na configuração é ignorado: ele saiu da venda. Texto, e não lista, para a app setting
+    /// <c>Pagamentos__Asaas__Formas</c> substituir o padrão em vez de somar a ele.
+    /// </summary>
+    public string Formas { get; set; } = "PIX,CREDIT_CARD";
+
+    /// <summary>Em quantos dias, contados de hoje (horário de Brasília), a cobrança vence.</summary>
+    public int DiasDeVencimento { get; set; } = 3;
+
+    /// <summary>Por quantos minutos a página do cartão (Asaas Checkout) fica aberta; o Asaas aceita de 10 a 1440.</summary>
+    public int MinutosDoCheckout { get; set; } = 60;
+
+    /// <summary>O tempo máximo de cada chamada ao Asaas.</summary>
+    public int TimeoutSegundos { get; set; } = 30;
+
+    /// <summary>O <c>User-Agent</c> das chamadas (obrigatório nas contas Asaas criadas a partir de 13/06/2024).</summary>
+    public string UserAgent { get; set; } = "dev.kit.page/1.0";
+
+    /// <summary>O Asaas está ligado (há chave)? Sem ela, o checkout é o simulado.</summary>
+    public bool Configurado => !string.IsNullOrWhiteSpace(ApiKey);
+}
+
+/// <summary>
+/// A renovação da assinatura pelo Pix (seção <c>Renovacao</c>, assinaturas-e-leads, item 3). O último aviso sai no fim da
+/// tolerância, que é a do acesso: <see cref="OpcoesDeLicenca.ToleranciaDoPagamentoDias"/>.
+/// </summary>
+public sealed class OpcoesDaRenovacao
+{
+    public const string Secao = "Renovacao";
+
+    /// <summary>Quantos dias antes do fim do período sai o primeiro aviso; 0 o desliga.</summary>
+    public int DiasDoAviso { get; set; } = 5;
+
+    /// <summary>Por quantos dias o link do e-mail abre a renovação, contados do envio: quem deixou vencer ainda paga por ele.</summary>
+    public int DiasDoLink { get; set; } = 30;
+
+    /// <summary>A validade que vale: a configurada, nunca menos de um dia.</summary>
+    public int ValidadeDoLinkDias => Math.Max(1, DiasDoLink);
+
+    /// <summary>De quantos em quantos minutos a rotina roda (1 a 60).</summary>
+    public int IntervaloMinutos { get; set; } = 5;
 }
 
 /// <summary>A base embarcada (seção <c>Banco</c>): o provider é configuração, não código.</summary>

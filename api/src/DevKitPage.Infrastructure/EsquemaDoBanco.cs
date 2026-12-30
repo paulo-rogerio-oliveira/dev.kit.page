@@ -38,6 +38,9 @@ public sealed class EsquemaDoBanco
     /// <summary>O que o banco não tem do modelo; vazio quando está completo (ou ainda não foi verificado).</summary>
     public IReadOnlyList<FaltaNoEsquema> Faltas { get; private set; } = [];
 
+    /// <summary>A tabela existia na verificação da subida? O recurso novo pergunta antes de se anunciar.</summary>
+    public bool TemATabela(string tabela) => !Faltas.Any(f => f.Coluna is null && f.Tabela == tabela);
+
     /// <summary>A frase do que falta, para o log, o <c>/health</c> e a mensagem do erro; vazia quando nada falta.</summary>
     public string Descrever()
         => Faltas.Count == 0
@@ -46,6 +49,10 @@ public sealed class EsquemaDoBanco
               + (_sqlite
                   ? "No SQLite, a migration que traz isso não está em vigor: reinicie a API, que aplica as que faltam no __EFMigrationsHistory (se ele já registra a migration, tire-a de lá antes)."
                   : "Aplique os scripts indicados de api/scripts/sqlserver (são idempotentes) e reinicie a API.");
+
+    /// <summary>As tabelas pedidas que a verificação da subida achou faltando, inteiras ou com uma coluna a menos.</summary>
+    public IReadOnlyList<FaltaNoEsquema> FaltasDe(IReadOnlyCollection<string> tabelas)
+        => Faltas.Where(f => tabelas.Contains(f.Tabela, StringComparer.OrdinalIgnoreCase)).ToArray();
 
     /// <summary>Compara o modelo com o banco e registra o que falta: no Azure SQL, com o script que o traz; no SQLite, sem script.</summary>
     public async Task VerificarAsync(DevKitPageDb db, ILogger log, CancellationToken ct = default)

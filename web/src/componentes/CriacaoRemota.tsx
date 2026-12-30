@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
-import type { CatalogoRemoto, ComandoRemoto, ConversaRemota, MaquinaRemota, NovoDesignRemoto, NovoProjetoRemoto, TipoDeCriacao } from '../api/remoto';
+import { recursoDoModelo, type CatalogoRemoto, type ComandoRemoto, type ConversaRemota, type MaquinaRemota, type NovoDesignRemoto, type NovoProjetoRemoto,
+  type TipoDeCriacao } from '../api/remoto';
 import type { UsoDoDesign } from '../api/tipos';
 import type { AcaoNoProjetoRemoto, OrigemDoArtefato, OrigensDoPacote } from '../api/projetos';
 import type { OperacaoDoPreviewRemoto } from '../api/artefatosLocais';
 import type { ConversaDaMaquina } from './useConversaRemota';
+import { produtosOferecidos, type ProdutoDoUsuario } from '../api/produtos';
 import { tiposDeCriacao } from './useCatalogoRemoto';
 import { useSessao } from '../sessao';
 
@@ -197,26 +199,95 @@ function Rodape({ criacao, pronto }: { criacao: CriacaoDoBoard; pronto: boolean 
   </>;
 }
 
+/** Os agentes pelo nome que o dev.kit mostra; o que não está aqui aparece como a máquina o enviou. */
+const nomesDosAgentes: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', kiro: 'Kiro', kimi: 'Kimi', glm: 'GLM' };
+
 /**
- * O formulário do NOVO PROJETO: nome, os repositórios do catálogo da máquina (o handshake do item 1), a definição e o
- * compartilhamento. Nasce em rascunho no dev.kit — o plano, a aprovação e o disparo continuam lá.
+ * Os modelos que a máquina enviou no catálogo, na forma que a API aceita. O agente sozinho (`claude`) não entra: para o dev.kit
+ * ele é escolha pendente, e o projeto nasceria sem poder iniciar.
+ */
+export function modelosDoCatalogo(catalogo: CatalogoRemoto | null) {
+  return [...new Set(catalogo?.agentes ?? [])].filter(a => /^[a-z][a-z0-9-]*:[A-Za-z0-9._/[\]-]+$/.test(a)).map(valor => {
+    const [cli, modelo] = [valor.slice(0, valor.indexOf(':')), valor.slice(valor.indexOf(':') + 1)];
+    return { valor, rotulo: catalogo?.modelos?.find(m => m.valor === valor)?.rotulo
+      ?? `${nomesDosAgentes[cli] ?? cli} · ${/^[a-z]+(\[|$)/.test(modelo) ? modelo.charAt(0).toUpperCase() + modelo.slice(1) : modelo}` };
+  });
+}
+
+/**
+ * A API aceita o modelo no Novo projeto? Conferido na rota a cada abertura do formulário. `nao` é a API anterior (sem o sinal ou
+ * sem a rota): o formulário fica como antes dela. `falhou` deixa tentar de novo, e criar sem o modelo continua possível.
+ */
+function useModeloNoNovoProjeto() {
+  const { sessao, sair } = useSessao();
+  const [estado, setEstado] = useState<'conferindo' | 'sim' | 'nao' | 'falhou'>('conferindo');
+  const [tentativa, setTentativa] = useState(0);
+  useEffect(() => {
+    if (!sessao) return;
+    let vivo = true;
+    setEstado('conferindo');
+    api.recursosDosProjetos(sessao.token).then(r => { if (vivo) setEstado(r?.recursos?.includes(recursoDoModelo) ? 'sim' : 'nao'); }).catch(falha => {
+      if (!vivo) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
+      else setEstado(falha instanceof ErroDaApi && falha.status === 404 ? 'nao' : 'falhou');
+    });
+    return () => { vivo = false; };
+  }, [sessao, sair, tentativa]);
+  return { estado, conferir: () => setTentativa(t => t + 1) };
+}
+
+/**
+ * O formulário do NOVO PROJETO: nome, os repositórios e os produtos (new-direction, item 10) do catálogo da máquina (o
+ * handshake do item 1), o modelo do projeto (funcionamento-workflow, item 7), a definição e o compartilhamento. Nasce em rascunho no
+ * dev.kit — o plano, a aprovação e o disparo continuam lá.
  */
 export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao: CriacaoDoBoard; catalogo: CatalogoRemoto | null; recebidoEm: string | null }) {
-  const { sessao } = useSessao();
+  const { sessao, sair } = useSessao();
   const comEmpresa = Boolean(sessao?.empresa);
   const repositorios = catalogo?.repositorios ?? [];
   const [nome, setNome] = useState('');
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [definicao, setDefinicao] = useState('');
   const [nivel, setNivel] = useState<'usuario' | 'time' | 'empresa'>(comEmpresa ? 'empresa' : 'usuario');
-  const pronto = nome.trim().length > 0 && escolhidos.length > 0;
+  // (new-direction, item 10) Os produtos das Rules da máquina: as Rules dos marcados entram na execução dos itens.
+  // (new-sync, item 11) Com eles, os produtos da página Produtos que ainda não chegaram à máquina.
+  const [doSite, setDoSite] = useState<ProdutoDoUsuario[] | null>(null);
+  const [falhaDoSite, setFalhaDoSite] = useState('');
+  const token = sessao?.token;
+  useEffect(() => {
+    if (!token) return;
+    const c = new AbortController();
+    api.produtos(token, c.signal).then(lidos => { if (!c.signal.aborted) setDoSite(lidos); }).catch(falha => {
+      if (c.signal.aborted) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) sair('expirou');
+      else setFalhaDoSite(mensagemDaFalha(falha));
+    });
+    return () => c.abort();
+  }, [token, sair]);
+  const produtos = produtosOferecidos(catalogo?.produtos ?? [], doSite ?? []);
+  const [produtosMarcados, setProdutosMarcados] = useState<string[]>([]);
+  // O modelo começa vazio e é exigido quando dá para escolher: a API o aceita, e a máquina enviou os dela e diz que o aplica. O
+  // dev.kit anterior ao campo também envia os agentes, mas ignoraria a escolha: para ele o formulário é o de antes, com o aviso.
+  const suporte = useModeloNoNovoProjeto();
+  const modelos = modelosDoCatalogo(catalogo);
+  const aplicaModelo = !!catalogo?.recursos?.includes(recursoDoModelo);
+  const comModelo = suporte.estado === 'sim' && aplicaModelo && modelos.length > 0;
+  const [marcado, setMarcado] = useState('');
+  const modelo = modelos.some(m => m.valor === marcado) ? marcado : '';
+  const pronto = nome.trim().length > 0 && escolhidos.length > 0 && suporte.estado !== 'conferindo' && (!comModelo || modelo !== '');
   function alternar(repositorio: string) {
     setEscolhidos(atual => atual.includes(repositorio) ? atual.filter(r => r !== repositorio) : [...atual, repositorio]);
+  }
+  function alternarProduto(produto: string) {
+    setProdutosMarcados(atual => atual.includes(produto) ? atual.filter(p => p !== produto) : [...atual, produto]);
   }
   return <Dialogo titulo="Novo projeto no dev.kit" id="br-novo-projeto" fechar={criacao.fechar}>
     <form onSubmit={e => {
       e.preventDefault();
-      if (pronto) void criacao.criar('projeto', { nome: nome.trim(), repositorios: escolhidos, ...(definicao.trim() ? { definicao: definicao.trim() } : {}), nivel });
+      if (pronto) void criacao.criar('projeto', {
+        nome: nome.trim(), repositorios: escolhidos, ...(definicao.trim() ? { definicao: definicao.trim() } : {}), nivel,
+        ...(produtosMarcados.length ? { produtos: produtosMarcados } : {}), ...(comModelo ? { modelo } : {}),
+      });
     }}>
       <p>{criacao.maquina?.nome || 'Máquina'} · o dev.kit cria pelo mesmo caminho do <code>devcli projeto --criar</code>. O projeto nasce em rascunho: o plano, a aprovação e o disparo seguem no dev.kit.</p>
       <label>Nome<input type="text" value={nome} maxLength={200} required onChange={e => setNome(e.target.value)} /></label>
@@ -228,6 +299,31 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
         <span className="br-dica">{repositorios.length
           ? `Catálogo de ${recebidoEm ? new Date(recebidoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} · Atualizar no chat traz os repositórios novos.`
           : 'O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).'}</span>
+      </fieldset>
+      {suporte.estado === 'conferindo' && <p role="status">Conferindo os modelos da máquina…</p>}
+      {comModelo && <div className="br-campo">
+        <label>Modelo do projeto
+          <select value={modelo} required aria-describedby="br-modelo-dica" onChange={e => setMarcado(e.target.value)}>
+            <option value="">Escolha o modelo</option>
+            {modelos.map(m => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
+          </select>
+        </label>
+        <span className="br-dica" id="br-modelo-dica">Usado em todos os itens e na finalização.</span>
+      </div>}
+      {suporte.estado === 'sim' && !comModelo && <p className="br-aviso-do-modelo" role="status">
+        {aplicaModelo ? 'Esta máquina não enviou modelos' : 'O dev.kit desta máquina ainda não recebe o modelo pelo site'}: o modelo do projeto será escolhido no dev.kit.</p>}
+      {suporte.estado === 'falhou' && <p className="br-aviso-do-modelo" role="alert">Não foi possível conferir os modelos. Sem a escolha, o modelo do projeto será escolhido no dev.kit.{' '}
+        <button type="button" className="br-btn" onClick={suporte.conferir}>Tentar novamente</button></p>}
+      <fieldset>
+        <legend>Produtos (da máquina e do site)</legend>
+        {produtos.map(p => <label key={p.nome} className="br-opcao">
+          <input type="checkbox" checked={produtosMarcados.includes(p.nome)} onChange={() => alternarProduto(p.nome)} />
+          {`${p.nome} · ${p.rules} ${p.rules === 1 ? 'Rule' : 'Rules'}${p.soNoSite ? ' · do site' : ''}`}
+        </label>)}
+        <span className="br-dica">{produtos.length
+          ? `As Rules dos produtos marcados entram na execução dos itens; nenhum marcado, só as Rules gerais.${produtos.some(p => p.soNoSite) ? ' Os do site chegam à máquina ao sincronizar.' : ''}`
+          : doSite ? 'Nenhum produto cadastrado: crie na página Produtos do site ou no dev.kit (tela Rules).' : falhaDoSite ? '' : 'Lendo os produtos do site…'}</span>
+        {falhaDoSite && <span className="br-dica" role="status">Não foi possível ler os produtos do site. {falhaDoSite}</span>}
       </fieldset>
       <label>Definição (opcional)<textarea value={definicao} maxLength={3000} onChange={e => setDefinicao(e.target.value)} /></label>
       <label>Compartilhamento

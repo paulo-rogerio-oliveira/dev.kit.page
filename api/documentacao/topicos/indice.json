@@ -1,0 +1,147 @@
+{
+  "$schema": "./indice.schema.json",
+  "versao": 1,
+  "topicos": [
+    {
+      "id": "projetos-e-ondas",
+      "titulo": "Projetos e ondas",
+      "descricao": "Como um pedido vira projeto: plano em ondas, itens com fluxo e agente, branch do projeto e do item, integração de cada item e a finalização única.",
+      "categoria": "recurso",
+      "caminho": "recursos/projetos-e-ondas.md"
+    },
+    {
+      "id": "matriz-de-impacto",
+      "titulo": "Matriz de impacto",
+      "descricao": "Mapa de componentes e layers e a matriz de obrigações por item: quem altera o quê, o critério, a evidência esperada e a avaliação de cada obrigação.",
+      "categoria": "recurso",
+      "caminho": "recursos/matriz-de-impacto.md"
+    },
+    {
+      "id": "design-e-propostas",
+      "titulo": "Design e propostas",
+      "descricao": "O projeto de design do repositório: telas capturadas de verdade, propostas visuais como versões novas, a aprovação e a recaptura na entrega.",
+      "categoria": "recurso",
+      "caminho": "recursos/design-e-propostas.md"
+    },
+    {
+      "id": "com-voce",
+      "titulo": "Com você",
+      "descricao": "O painel da janela principal com o que espera por você: cards das tasks, a vista por projeto, os contadores e a pesquisa.",
+      "categoria": "recurso",
+      "caminho": "recursos/com-voce.md"
+    },
+    {
+      "id": "cherry-pick",
+      "titulo": "Cherry-pick",
+      "descricao": "Aplicar commits escolhidos num branch de destino e enviar, pela janela ou pelo devcli, simulando antes e tratando conflitos.",
+      "categoria": "recurso",
+      "caminho": "recursos/cherry-pick.md"
+    },
+    {
+      "id": "automacao",
+      "titulo": "Automação",
+      "descricao": "Gatilhos e agendamentos: tasks que rodam sozinhas no horário, agentes acionados por eventos da task e o disparo por comentário no work item.",
+      "categoria": "recurso",
+      "caminho": "recursos/automacao.md"
+    },
+    {
+      "id": "horas",
+      "titulo": "Horas",
+      "descricao": "Lançamento das horas nos work items, rateadas pelos turnos do agente ou item a item, com jornada e granularidade configuráveis.",
+      "categoria": "recurso",
+      "caminho": "recursos/horas.md"
+    },
+    {
+      "id": "rules",
+      "titulo": "Rules",
+      "descricao": "Os padrões do time que entram no prompt das tasks: stack, repositório, obrigatória, impacto e o campo Produto, que marca a regra de produto.",
+      "categoria": "recurso",
+      "caminho": "recursos/rules.md"
+    },
+    {
+      "id": "artefatos-e-previa",
+      "titulo": "Artefatos e prévia",
+      "descricao": "A pasta de entrega da task: pedido, resumo item a item, logs, diffs e capturas, conferidos pelo devcli, e a prévia dos artefatos.",
+      "categoria": "recurso",
+      "caminho": "recursos/artefatos-e-previa.md"
+    },
+    {
+      "id": "devcli",
+      "titulo": "devcli",
+      "descricao": "O braço de linha de comando do dev.kit: as mesmas ações das telas, que simulam por padrão e só gravam com --aplicar, com contrato e saída JSON.",
+      "categoria": "recurso",
+      "caminho": "recursos/devcli.md"
+    },
+    {
+      "id": "orquestrador",
+      "titulo": "Orquestrador",
+      "descricao": "O agente do chat que recebe o pedido, escolhe o fluxo pelo propósito, abre tasks e projetos e consulta esta documentação pelo tópico.",
+      "categoria": "recurso",
+      "caminho": "recursos/orquestrador.md"
+    },
+    {
+      "id": "fluxo-simples",
+      "titulo": "Fluxo simples",
+      "descricao": "Executa o pedido com autonomia, sem nota nem fechamento: para tarefas autônomas rápidas. Envia só o branch da task.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/fluxo-simples.md",
+      "identidade": "basico:fluxo-simples"
+    },
+    {
+      "id": "fluxo-dev",
+      "titulo": "Dev",
+      "descricao": "Você conduz a task: cada comando passa por você, o envio é avaliado e o fechamento espera a sua aprovação. O antigo Executar com o agente.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/dev.md",
+      "identidade": "basico:dev"
+    },
+    {
+      "id": "fluxo-tarefa-avaliada",
+      "titulo": "Tarefa avaliada",
+      "descricao": "Implementa a orientação com autonomia, avalia o envio e fecha no objetivo cumprido. A antiga tarefa avulsa, com a mesma identidade.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/tarefa-avaliada.md",
+      "identidade": "basico:tarefa-avulsa"
+    },
+    {
+      "id": "fluxo-design",
+      "titulo": "design",
+      "descricao": "Captura as telas e propõe o design; só implementa depois que você aprova a proposta.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/design.md",
+      "identidade": "basico:design"
+    },
+    {
+      "id": "fluxo-tela",
+      "titulo": "Tela",
+      "descricao": "Implementa uma tela: a proposta na nota mínima abre a implementação, com recaptura e avaliação de código e visual.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/tela.md",
+      "identidade": "basico:tela"
+    },
+    {
+      "id": "fluxo-implementar-item-de-projeto",
+      "titulo": "implementar item de projeto",
+      "descricao": "Só em projeto: implementa, avalia e integra o item no branch do projeto; CI final e PR ficam com a finalização única.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/implementar-item-de-projeto.md",
+      "identidade": "basico:implementar-item-de-projeto"
+    },
+    {
+      "id": "fluxo-implementar-tela-de-projeto",
+      "titulo": "implementar tela de projeto",
+      "descricao": "Só em projeto: implementa a proposta fixada no plano, avalia código e recaptura e integra no branch do projeto.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/implementar-tela-de-projeto.md",
+      "identidade": "basico:implementar-tela-de-projeto"
+    },
+    {
+      "id": "fluxo-fechamento-do-projeto",
+      "titulo": "Fechamento do projeto",
+      "descricao": "Só em projeto: fecha o projeto completo uma única vez, com CI verde no SHA final e uma PR por repositório.",
+      "categoria": "fluxo",
+      "caminho": "fluxos/fechamento-do-projeto.md",
+      "identidade": "basico:fechamento-do-projeto"
+    }
+  ]
+}

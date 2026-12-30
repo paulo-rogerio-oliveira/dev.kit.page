@@ -69,7 +69,10 @@ public sealed partial class CatalogoApiTests : IDisposable
         await cliente.GetAsync("/api/versoes/ultima");
 
         Assert.Equal("v136", ultima.Tag);
-        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync("/api/versoes/2/download")).StatusCode); // catalogo-v2 não é a versão 2
+        // catalogo-v2 não é a versão 2 do app; o download do app exige o login desde o new-direction (item 8): o anônimo é 401.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/api/versoes/2/download")).StatusCode);
+        var dev = (await _api.UsuarioAsync(await _api.AdminAsync(), "ana.dev", Papeis.Dev)).Cliente;
+        Assert.Equal(HttpStatusCode.NotFound, (await dev.GetAsync("/api/versoes/2/download")).StatusCode);
         Assert.Single(_api.GitHub.Pedidos, p => p.Endereco.GetLeftPart(UriPartial.Path) == GitHubDeMentira.Api + "/releases");
         Assert.Single(_api.GitHub.Pedidos, p => p.Endereco.GetLeftPart(UriPartial.Path) == GitHubDeMentira.ApiDoCatalogo + "/releases");
         Assert.Contains(_api.GitHub.Pedidos, p => p.Endereco.GetLeftPart(UriPartial.Path) == GitHubDeMentira.ApiDoCatalogo + "/releases/assets/52");

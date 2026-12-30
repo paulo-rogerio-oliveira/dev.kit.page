@@ -11,13 +11,18 @@ on:
     inputs:
       aplicar_sql:
         # Desligado por padrão: os scripts são idempotentes, mas mexem na base de produção (docs/publicacao-azure.md).
-        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario) antes do deploy'
+        description: 'Aplicar os scripts SQL do controle remoto (Remoto, Provisao, Conversa, Decisoes, Push, CatalogoRemoto, ClienteDaMaquina, BoardRemoto, ArtefatosDosProjetos, ConversaDaTask, Matrix, CatalogoGit, DisparoDoProjeto, PlanosDoUsuario, ComprasDePagamento, EnviosDeEmail, LinksDeDownload, PeriodoPago, Assinaturas, Leads, TrocasDeForma, CiDosRepositorios, ProjetoEmOutraMaquina) antes do deploy'
         type: boolean
         default: false
 
+# Todos os jobs rodam no RUNNER LOCAL (self-hosted, Windows), que persiste entre os runs: o SDK do .NET vai para o
+# tool cache dele (DOTNET_INSTALL_DIR), as publicações para o TEMP do job (RUNNER_TEMP, limpo a cada job, e não o
+# DOTNET_ROOT, onde a sobra de um deploy iria no pacote do seguinte) e o login do az para um perfil do job
+# (AZURE_CONFIG_DIR), sem tocar no ~/.azure de quem roda o runner. Pré-requisitos na máquina: pwsh 7, o Azure CLI
+# e o Git for Windows (o bash da pré-checagem das app settings).
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       contents: read #This is required for actions/checkout
 
@@ -26,23 +31,27 @@ jobs:
 
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           global-json-file: api/global.json
 
       # Não há projeto na raiz: publica só a API (a solução traria os projetos de teste junto).
       - name: dotnet publish
-        run: dotnet publish api/src/DevKitPage.Api/DevKitPage.Api.csproj -c Release -o ${{env.DOTNET_ROOT}}/myapp
+        run: dotnet publish api/src/DevKitPage.Api/DevKitPage.Api.csproj -c Release -o ${{ runner.temp }}/myapp
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: .net-app
-          path: ${{env.DOTNET_ROOT}}/myapp
+          path: ${{ runner.temp }}/myapp
+          # Só passa o pacote ao job deploy deste run: o armazenamento de artifact é cobrado, e o padrão seria 90 dias.
+          retention-days: 1
 
   # O worker da provisão como WebJob CONTÍNUO do mesmo App Service: publicado à parte e posto em
   # App_Data/jobs/continuous/provisao no deploy. A identidade dele é a atribuída ao usuário do Provisao__IdentidadeClientId.
   worker:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       contents: read
 
@@ -51,34 +60,46 @@ jobs:
 
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
         with:
           global-json-file: api/global.json
 
       - name: dotnet publish (worker da provisão)
         run: dotnet publish api/src/DevKitPage.Provisao/DevKitPage.Provisao.csproj -c Release -o ${{ runner.temp }}/provisao
 
-      # O run.cmd (Windows), o run.sh (Linux) e o settings.job (uma instância só) do WebJob.
+      # O run.cmd (Windows), o run.sh (Linux) e o settings.job (uma instância só) do WebJob. Em pwsh: o runner é Windows,
+      # e o .gitattributes mantém o run.sh em LF mesmo no checkout dele.
       - name: Arquivos do WebJob
+        shell: pwsh
         run: |
-          cp api/src/DevKitPage.Provisao/webjob/run.cmd api/src/DevKitPage.Provisao/webjob/run.sh api/src/DevKitPage.Provisao/webjob/settings.job ${{ runner.temp }}/provisao/
-          test -f ${{ runner.temp }}/provisao/DevKitPage.Provisao.dll
+          $destino = Join-Path $env:RUNNER_TEMP 'provisao'
+          Copy-Item api/src/DevKitPage.Provisao/webjob/run.cmd, api/src/DevKitPage.Provisao/webjob/run.sh, api/src/DevKitPage.Provisao/webjob/settings.job -Destination $destino
+          if (-not (Test-Path (Join-Path $destino 'DevKitPage.Provisao.dll'))) { throw 'DevKitPage.Provisao.dll ausente na publicação do worker.' }
 
       - name: Upload do WebJob
         uses: actions/upload-artifact@v4
         with:
           name: webjob-provisao
           path: ${{ runner.temp }}/provisao
+          retention-days: 1
 
   # O deploy não passa à frente da configuração: lê as app settings do App Service (só os nomes vão ao log) e falha se
   # faltar o que a API ou o WebJob recusam na subida em Production. Sem ela verde, nem o sql nem o deploy rodam.
   configuracao:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       id-token: write
       contents: read
 
     steps:
       - uses: actions/checkout@v4
+
+      # O azure/login gravaria no ~/.azure de quem roda o runner (e o limparia no fim): o perfil é do job.
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -88,6 +109,8 @@ jobs:
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_CA745059D6B646EDA77935884FD64538 }}
 
       - name: Pré-checagem das app settings
+        # O bash do Git for Windows: o script já trata o \r da saída do az e o MSYS_NO_PATHCONV.
+        shell: bash
         run: bash api/scripts/azure/conferir-app-settings.sh --app devkit
 
   # Opcional e DESLIGADO por padrão: só no disparo manual com aplicar_sql. Os scripts são idempotentes e vão na ordem
@@ -96,13 +119,18 @@ jobs:
   sql:
     needs: configuracao
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.aplicar_sql }}
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     permissions:
       id-token: write
       contents: read
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -199,8 +227,71 @@ jobs:
           connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
           path: api/scripts/sqlserver/PlanosDoUsuario.sql
 
+      # As compras pelo gateway Asaas (pagamento-asaas, item 1): a tabela ComprasDePagamento, aditiva.
+      - name: ComprasDePagamento.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ComprasDePagamento.sql
+
+      # Os envios de e-mail (assinaturas-e-leads, item 1): a tabela EnviosDeEmail, aditiva; a API nova não envia sem ela.
+      - name: EnviosDeEmail.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/EnviosDeEmail.sql
+
+      # O link de baixar o teste (assinaturas-e-leads, item 4): a tabela LinksDeDownload, aditiva; sem ela o e-mail do cadastro não sai.
+      - name: LinksDeDownload.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/LinksDeDownload.sql
+
+      # O período pago (assinaturas-e-leads, item 2): colunas em Usuarios e ComprasDePagamento, aditivas; vem depois das duas tabelas.
+      - name: PeriodoPago.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/PeriodoPago.sql
+
+      # A assinatura (assinaturas-e-leads, item 3): quatro tabelas e colunas em Usuarios e ComprasDePagamento, aditivas; vem depois das duas.
+      - name: Assinaturas.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Assinaturas.sql
+
+      # Os leads (assinaturas-e-leads, item 5): duas tabelas e a carga do que já existe; vem depois das tabelas que a carga lê.
+      - name: Leads.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/Leads.sql
+
+      # A troca da forma de pagamento (assinaturas-e-leads, item 11): uma tabela e colunas em FormasDaAssinatura e ComprasDePagamento, aditivas; vem depois da assinatura.
+      - name: TrocasDeForma.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/TrocasDeForma.sql
+
+      # O CI dos repositórios (funcionamento-workflow, item 3): a tabela CiDosRepositorios, aditiva.
+      - name: CiDosRepositorios.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/CiDosRepositorios.sql
+
+      # O projeto em outra máquina (new-sync, item 8): quatro tabelas e a descrição do item sem o limite de 2.000; vem depois do Us693.sql, já aplicado.
+      - name: ProjetoEmOutraMaquina.sql
+        uses: azure/sql-action@v2.3
+        with:
+          connection-string: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          path: api/scripts/sqlserver/ProjetoEmOutraMaquina.sql
+
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, Windows ]
     needs: [build, worker, configuracao, sql]
     # A configuração conferida é obrigatória. O sql pulado (o padrão) não segura o deploy; o sql que falhou, sim.
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.worker.result == 'success' && needs.configuracao.result == 'success' && needs.sql.result != 'failure' }}
@@ -209,6 +300,18 @@ jobs:
       contents: read #This is required for actions/checkout
 
     steps:
+      # Sem checkout, a pasta do job no runner local guardaria o que outro run deixou nela (o checkout do CI, o pacote do
+      # deploy anterior): o package '.' tem de ser só o deste deploy.
+      - name: Pasta do job limpa
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Force | Remove-Item -Recurse -Force
+
+      - name: Perfil do az só deste job
+        shell: pwsh
+        run: |
+          "AZURE_CONFIG_DIR=$(Join-Path $env:RUNNER_TEMP 'azure')" >> $env:GITHUB_ENV
+
       - name: Download artifact from build job
         uses: actions/download-artifact@v4
         with:

@@ -281,8 +281,54 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .botao-escuro:disabled { color: var(--texto-2); background: var(--superficie-2); cursor: default; }
 .baixar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 22px; }
 .baixar-nota { color: var(--texto-mudo); font-size: 0.9rem; }
-.baixar-endereco { flex-basis: 100%; color: var(--texto-mudo); font-size: 0.85rem; }
-.baixar-endereco code { user-select: all; word-break: break-all; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto-2); }
+.baixar-falha {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; max-width: min(560px, calc(100vw - 32px)); margin: 0;
+  padding: 12px 16px; border-radius: 10px; border: 1px solid var(--erro); background: var(--superficie); color: var(--erro); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+}
+
+/* O "Baixar o dev.kit" (new-direction, item 8; propostas nd-baixar-cadastro v2 e nd-baixar-confirmacao v2). */
+.dialogo-baixar-fundo {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(32, 37, 46, 0.45);
+}
+.dialogo-baixar {
+  position: relative; width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 28px 32px; border-radius: 16px;
+  background: var(--superficie); color: var(--texto); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+.dialogo-baixar h2 { margin: 0 44px 8px 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; }
+.dialogo-baixar-texto { margin: 0 0 20px; color: var(--texto-2); font-size: 0.9375rem; line-height: 1.45; }
+.dialogo-baixar-fechar {
+  position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; cursor: pointer;
+  border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie-2); color: var(--texto);
+}
+.dialogo-baixar-fechar:hover { background: var(--primaria-tinta); }
+.dialogo-baixar-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 22px; border-radius: 10px; background: var(--superficie-2); }
+.dialogo-baixar-abas button {
+  min-height: 38px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--texto-2); font: inherit; cursor: pointer;
+}
+.dialogo-baixar-abas button[aria-selected='true'] { background: var(--superficie); color: var(--texto); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.dialogo-baixar-formulario { display: flex; flex-direction: column; gap: 14px; }
+.dialogo-baixar-formulario label { gap: 7px; }
+.dialogo-baixar-formulario input:not([type='checkbox']) { width: 100%; padding: 0 14px; font-size: 0.9375rem; }
+.dialogo-baixar-aceite { display: grid; grid-template-columns: 1fr; gap: 10px; font-weight: 600; font-size: 0.84rem; line-height: 1.42; }
+.dialogo-baixar-aceite input { width: 20px; height: 20px; margin: 0 0 0 4px; }
+.dialogo-baixar-nota { margin: -4px 0 0; text-align: center; color: var(--texto-2); font-size: 0.875rem; }
+.dialogo-baixar-visto {
+  display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 18px; border-radius: 50%;
+  background: var(--sucesso-tinta, #eaf5ee); color: var(--sucesso, #246a3b);
+}
+.dialogo-baixar-pendente { background: var(--alerta-tinta); color: var(--alerta); }
+.dialogo-baixar:focus { outline: none; }
+.dialogo-baixar-para { margin: 0 0 18px; color: var(--texto-2); font-size: 0.9375rem; line-height: 1.45; }
+.dialogo-baixar-email { display: block; margin-top: 8px; color: var(--texto); font-weight: 700; overflow-wrap: anywhere; }
+.dialogo-baixar-orientacao { margin: 0 0 22px; color: var(--texto-2); font-size: 0.9375rem; line-height: 1.45; }
+.dialogo-baixar-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dialogo-baixar-secundario { min-height: 42px; border-radius: 8px; background: var(--superficie-2); font-weight: 500; }
+.dialogo-baixar-secundario:hover:not(:disabled) { background: var(--primaria-tinta); }
+.dialogo-baixar-secundario:disabled { color: var(--texto-mudo); opacity: 0.7; }
+@media (max-width: 480px) {
+  .dialogo-baixar { padding: 24px 20px; }
+  .dialogo-baixar-acoes { grid-template-columns: 1fr; }
+}
 
 /* A MOLDURA clara (componente Janela, US #467): a do vídeo do hero — a landing é inteira clara desde o landing-2. */
 .janela { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.12); overflow: hidden; }
@@ -644,6 +690,21 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .nome-e-login { display: inline-flex; flex-direction: column; gap: 2px; }
 .nome-e-login small { color: var(--texto-2); font-size: 0.78rem; }
 .nome-e-login .insignia { align-self: flex-start; }
+.ci-ao-encerrar strong { font-weight: 700; overflow-wrap: anywhere; }
+/* (funcionamento-workflow, item 7) O catálogo com o CI: o selo, a data e as ações numa linha só, e quem cede é a descrição. */
+.tabela-do-ci td { vertical-align: top; }
+.ci-ao-encerrar { min-width: 136px; }
+.tabela-do-ci .codigo { align-self: flex-start; }
+.tabela-do-ci .insignia, .tabela-do-ci td:nth-child(3) small { white-space: nowrap; }
+.tabela-do-ci .acoes { flex-wrap: nowrap; }
+@media (max-width: 640px) {
+  /* No celular a linha vira um bloco, com as ações à vista (como a tabela dos modos). */
+  .tabela-do-ci thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tabela-do-ci, .tabela-do-ci tbody { display: block; }
+  .tabela-do-ci tbody tr { display: grid; gap: 10px; padding: 16px; border-bottom: 1px solid var(--grade); }
+  .tabela-do-ci tbody tr:last-child { border-bottom: 0; }
+  .tabela-do-ci tbody td { display: block; min-width: 0; padding: 0 !important; border: 0; }
+}
 
 /* O selo (badge): uma pílula pequena com a cor da variante. */
 .insignia {
@@ -973,7 +1034,20 @@ body { background: var(--pagina); -webkit-font-smoothing: antialiased; }
   .conta > .secao-do-plano { grid-column: 2; grid-row: 2 / span 2; }
   .conta > .secao-do-contexto { grid-column: 1 / -1; }
   .conta > .secao-da-provisao { grid-column: 1 / -1; }
+  /* (assinaturas-e-leads, item 7) Com a Assinatura à direita, o Plano desce para a linha inteira. A última linha ao lado dela é a
+     que estica: os dois cartões da esquerda ficam juntos. */
+  .painel.conta-com-assinatura { grid-template-rows: auto auto 1fr; row-gap: 30.5px; }
+  .conta-com-assinatura > .secao-da-assinatura { grid-column: 2; grid-row: 2 / span 2; }
+  .conta-com-assinatura > .secao-do-plano, .conta-com-assinatura > .secao-da-licenca { grid-column: 1 / -1; grid-row: auto; }
 }
+.dados-da-conta dd { min-width: 0; overflow-wrap: anywhere; }
+.dados-da-conta > .aviso { margin: 0 0 16px; }
+.dados-da-conta > .aviso:focus { outline: none; }
+@media (max-width: 600px) { .dados-da-conta dl { column-gap: 12px; } }
+.conta .cartao.secao-da-licenca h2 { margin-bottom: 16px; }
+.provisao-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.conta .cartao .provisao-topo h2 { margin: 0; }
+@media (max-width: 600px) { .provisao-topo { flex-direction: column; align-items: flex-start; } }
 
 /* A fila do controle remoto na conta (controle remoto v2, item 4; proposta conta v12; só a situação desde a v30 do
    remote-control-v3, item 5): o recurso e o histórico. */
@@ -1057,6 +1131,18 @@ label.opcao-da-retirada { flex-direction: row; align-items: flex-start; gap: 8px
 .divisor::before, .divisor::after { content: ''; flex: 1; height: 1px; background: var(--borda); }
 .centralizada { text-align: center; }
 .tela-de-acesso .topo + .acesso { padding-top: 24px; }
+/* A prévia de demonstração (projeto previa-completa): só com a API no modo demonstração, abaixo do formulário de login. */
+.acesso-formulario:has(.aviso-de-previa) { flex-direction: column; align-items: center; gap: 20px; }
+.aviso-de-previa {
+  width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 12px; padding: 24px 28px;
+  border: 1px dashed var(--marca); border-radius: 20px; background: var(--superficie);
+}
+.aviso-de-previa h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 800; }
+.contas-de-previa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.contas-de-previa li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.contas-de-previa li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conta-de-previa-credencial { font-size: 0.85rem; color: var(--texto-2); overflow-wrap: anywhere; }
+.conta-de-previa-descricao { font-size: 0.8rem; color: var(--texto-mudo); }
 @media (max-width: 959px) {
   .acesso-itens, .acesso-rodape { display: none; }
   .acesso-texto { font-size: 1rem; }

@@ -8,4 +8,12 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 
+  <!-- O executor do worker com o provedor simulado, as MESMAS classes (sem cópia): da compra do Pro ao comando aceito. O projeto
+       do worker não é referenciado: o appsettings.json dele disputaria a saída com o da API. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\DevKitPage.Provisao\ExecutorDaProvisao.cs" Link="Worker\ExecutorDaProvisao.cs" />
+    <Compile Include="..\..\src\DevKitPage.Provisao\OpcoesDoWorker.cs" Link="Worker\OpcoesDoWorker.cs" />
+    <Compile Include="..\..\src\DevKitPage.Provisao\ProvedorSimulado.cs" Link="Worker\ProvedorSimulado.cs" />
+  </ItemGroup>
+
 </Project>

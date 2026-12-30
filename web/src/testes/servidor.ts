@@ -5,11 +5,13 @@ import type { ReferenciaDeProposta } from '../api/projetos';
 import type {
   CatalogoNomeado, ColaboradorResumo, Conta, ConvencaoDaEmpresa, DemonstracaoResumo, EmpresaDoGestor, EmpresaResumo, GrupoDeErroDetalhe, GrupoDeErroResumo,
   ItemDaEmpresa, ItemEditavel, LoginResponse, MaquinaResumo, Pagina, EventoDoLog, PedidoDeDemonstracao, QualidadeResposta, QuantidadeResposta,
-  EstadoDoRelato, RelatoDetalhe, RelatoResumo, RelatorioDePublicacao, ReleaseDoCatalogo, RepositorioDaEmpresa, RoiResposta, UsuarioDaEmpresa, UsuarioEditado, UsuarioNovo, UsuarioResumo, VersaoDoDevKit,
+  EstadoDoRelato, RelatoDetalhe, RelatoResumo, RenovacaoDoPlano, RelatorioDePublicacao, ReleaseDoCatalogo, RepositorioDaEmpresa, RoiResposta, UsuarioDaEmpresa, UsuarioEditado, UsuarioNovo, UsuarioResumo, VersaoDoDevKit,
   AcessosDoDesign, PapelDeAcessoAoDesign, ProjetoDeDesign, UsoDoDesign, VersaoDeDesign, Vitrine,
   AnexoDoItem, DetalheDaLicenca, DiferencasDoItem, HistoricoDoItem, UtilidadeResposta,
   EventoDaProvisao, FilaDoUsuario, PermissaoDeProvisao, RecursoProvisionado,
-  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano,
+  PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma,
+  AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
+  EnvioDeEmail, EstadoDoEmail, Lead, LeadResumo, TotaisDosLeads,
 } from '../api/tipos';
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
@@ -371,6 +373,28 @@ export const contaIndividual: Conta = {
   ...conta, login: 'rui@solo.com', nome: 'Rui', email: 'rui@solo.com', empresa: 'Rui', individual: true, urlGerenciarAssinatura: 'https://gateway.test/portal',
 };
 
+/** A assinatura da Ana no cartão, em dia: os dados das propostas (assinaturas-e-leads, item 7). */
+export const assinaturaNoCartao = (mudancas: Partial<AssinaturaDaConta> = {}): AssinaturaDaConta => ({
+  situacao: 'ativa', plano: 'pro', periodicidade: 'mensal', valor: 79, forma: 'cartao', acessoAte: '2027-01-23T23:59:59Z', proximaCobranca: '2027-01-23',
+  finalDoCartao: '8829', canceladaEm: null, cobrancaEnviadaEm: null, proximoAvisoEm: null, bandeiraDoCartao: 'VISA', troca: null, urlDaFatura: null, ...mudancas,
+});
+
+/** A mesma assinatura no Pix, antes do primeiro e-mail de cobrança. */
+export const assinaturaNoPix = (mudancas: Partial<AssinaturaDaConta> = {}): AssinaturaDaConta =>
+  assinaturaNoCartao({ forma: 'pix', finalDoCartao: null, bandeiraDoCartao: null, proximoAvisoEm: '2027-01-18', ...mudancas });
+
+/** A troca para o cartão que espera o cartão na página do Asaas. */
+export const trocaAberta = (mudancas: Partial<TrocaDaForma> = {}): TrocaDaForma => ({
+  situacao: 'aberta', de: 'pix', para: 'cartao', valor: 79, iniciadaEm: '2026-12-24T12:00:00Z', primeiraCobranca: '2027-01-23',
+  url: 'https://sandbox.asaas.com/checkoutSession/show?id=abc', expiraEm: '2026-12-24T18:00:00Z', encerradaEm: null, ...mudancas,
+});
+
+/** A conta individual de quem assina o Pro. */
+export const contaAssinante = (assinatura: AssinaturaDaConta | null = assinaturaNoCartao(), mudancas: Partial<Conta> = {}): Conta => ({
+  ...conta, login: 'ana.souza', email: 'ana.souza@example.com', empresa: 'Ana Souza', individual: true, loginObrigatorio: false, plano: 'pro',
+  recursos: RECURSOS_DO_PRO, pagoAte: '2027-01-23T23:59:59Z', proPagoAte: '2027-01-23T23:59:59Z', assinatura, testeAte: null, ...mudancas,
+});
+
 /** A empresa do gestor e os usuários dela. */
 export const empresaDoGestor: EmpresaDoGestor = {
   id: 4, nome: 'Empresa A', plano: 'Empresarial', assentos: 10, assentosOcupados: 3, codigoDeAdesao: 'DK-7QH4-M2XA', loginObrigatorio: null, loginObrigatorioEfetivo: false,
@@ -547,18 +571,143 @@ export const pedidosRecebidos: PedidoDeDemonstracao[] = [];
 /** As requisições que chegaram ao servidor de mentira (para conferir os filtros). */
 export const requisicoes: URL[] = [];
 
+// ----- pagamento-asaas: o gateway Asaas falso (o contrato de docs/pagamentos-asaas.md) -----
+
+/** O ambiente sem a chave de API: o checkout simulado. */
+export const ambienteSimulado: AmbienteDoGateway = {
+  gateway: 'asaas', modo: 'simulado', baseUrl: 'https://api-sandbox.asaas.com/v3', chaveConfigurada: false, webhookConfigurado: false,
+  formas: ['pix', 'boleto', 'cartao'], diasDeVencimento: 3, rotaDoWebhook: '/api/pagamentos/asaas/webhook',
+};
+export const ambienteSandbox: AmbienteDoGateway = { ...ambienteSimulado, modo: 'sandbox', chaveConfigurada: true, webhookConfigurado: true };
+
+export const PIX_COPIA_E_COLA = '00020101021226820014br.gov.bcb.pix2560qrpix-h.bradesco.com.br/9d36b84f-c70b-478f-b95c-12729b90ca255204000053039865406790.005802BR5905ASAAS6009JOINVILLE62070503***6304ABCD';
+export const LINHA_DIGITAVEL = '00190000090275928800021932978170187890000005000';
+
+/** A resposta do checkout do Asaas falso em cada forma (o código da compra é 32 hexadecimais). */
+export function checkoutDoAsaas(forma: FormaDePagamento, codigo = 'c0ffee00c0ffee00c0ffee00c0ffee00'): CheckoutCriado {
+  return {
+    url: `https://sandbox.asaas.com/i/pay_${forma}`, simulado: false, plano: 'pro', periodicidade: 'anual', valor: 790, compra: codigo, forma,
+    pix: forma === 'pix' ? { qrCodeBase64: CAPTURA_PNG, copiaECola: PIX_COPIA_E_COLA, expiraEm: '2026-12-21T23:59:59-03:00' } : null,
+    boleto: forma === 'boleto' ? { linhaDigitavel: LINHA_DIGITAVEL, url: 'https://sandbox.asaas.com/b/pdf/pay_boleto', vencimento: '2026-12-21' } : null,
+  };
+}
+
+export const REENVIO_DA_COMPRA = 'Pedido recebido. Se ainda der para reenviar, o e-mail sai para o endereço informado na compra: a espera é de um minuto entre um envio e outro, e cada compra tem até 5 reenvios. Se ele não chegar, fale com o suporte.';
+
+/** A compra como o polling a vê (GET /api/pagamentos/compras/{codigo}). */
+export function compraNoAsaas(codigo: string, forma: FormaDePagamento, situacao: SituacaoDaCompra): Compra {
+  return {
+    codigo, situacao, forma, plano: 'pro', periodicidade: 'anual', valor: 790, criadaEm: '2026-12-18T12:00:00Z',
+    pagaEm: situacao === 'paga' ? '2026-12-18T12:05:00Z' : null, vencimento: '2026-12-21', urlDaFatura: `https://sandbox.asaas.com/i/pay_${forma}`,
+    pixCopiaECola: forma === 'pix' ? PIX_COPIA_E_COLA : null, boleto: null,
+    ...(situacao === 'paga' ? { acessoAte: '2027-12-18', ativacao: 'ativada', email: 'enviado' } as const : {}),
+  };
+}
+
+export const chavesPixDoAsaas = (): ChavePix[] => [
+  { id: 'chave-1', chave: 'b1c2d3e4-0000-4000-8000-000000000001', tipo: 'EVP', situacao: 'ACTIVE', criadaEm: '2026-12-10T10:00:00Z' },
+];
+
+export const comprasDoAdminNoAsaas = (): CompraDoAdmin[] => [
+  { codigo: 'a'.repeat(32), email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', valor: 790, forma: 'pix',
+    situacao: 'pendente', cobranca: 'pay_pix_1', criadaEm: '2026-12-18T12:00:00Z', pagaEm: null },
+  { codigo: 'b'.repeat(32), email: 'ana@solo.com', nome: 'Ana Solo', plano: 'basico', periodicidade: 'mensal', valor: 39, forma: 'boleto',
+    situacao: 'paga', cobranca: 'pay_boleto_2', criadaEm: '2026-12-17T12:00:00Z', pagaEm: '2026-12-17T15:00:00Z' },
+];
+
+// ----- assinaturas-e-leads, item 8: os leads e a situação do e-mail (docs/arquitetura.md) -----
+
+/** Os leads da proposta admin-leads v2: a compra iniciada, a falha do e-mail e o que pediu só a demonstração. */
+export const leadsDoAdmin = (): LeadResumo[] => [
+  { id: 1, nome: 'Ana Souza', email: 'ana.souza@example.com', empresa: null, etapa: 'iniciou-compra', etapaTitulo: 'Iniciou a compra', etapaEm: '2026-12-23T03:20:00Z',
+    origem: 'google', campanha: 'lancamento', situacao: 'em-contato', primeiroContatoEm: '2026-12-20T12:12:00Z' },
+  { id: 4, nome: 'Diego Alves', email: 'diego@example.com', empresa: null, etapa: 'email-falhou', etapaTitulo: 'E-mail falhou', etapaEm: '2026-12-22T14:15:00Z',
+    origem: null, campanha: null, situacao: 'novo', primeiroContatoEm: '2026-12-22T14:14:00Z' },
+  { id: 5, nome: 'Elisa Rocha', email: 'elisa@example.com', empresa: 'Empresa Exemplo', etapa: 'pediu-demonstracao', etapaTitulo: 'Pediu demonstração', etapaEm: '2026-12-21T19:30:00Z',
+    origem: 'indicação', campanha: null, situacao: 'em-contato', primeiroContatoEm: '2026-12-21T19:30:00Z' },
+];
+
+export const leadDaAna = (): Lead => ({
+  ...leadsDoAdmin()[0], midia: 'cpc', site: null, anotacao: 'Pediu para falar na segunda.',
+  etapas: [
+    { etapa: 'pediu-demonstracao', titulo: 'Pediu demonstração', em: null },
+    { etapa: 'pediu-teste', titulo: 'Pediu o teste', em: '2026-12-20T12:12:00Z' },
+    { etapa: 'email-falhou', titulo: 'E-mail falhou', em: null },
+    { etapa: 'email-enviado', titulo: 'E-mail enviado', em: '2026-12-20T12:12:00Z' },
+    { etapa: 'abriu-link', titulo: 'Abriu o link', em: '2026-12-20T12:20:00Z' },
+    { etapa: 'baixou', titulo: 'Baixou', em: '2026-12-20T12:21:00Z' },
+    { etapa: 'entrou', titulo: 'Entrou no dev.kit', em: '2026-12-20T13:05:00Z' },
+    { etapa: 'iniciou-compra', titulo: 'Iniciou a compra', em: '2026-12-23T03:20:00Z' },
+    { etapa: 'comprou', titulo: 'Comprou', em: null },
+    { etapa: 'cancelou', titulo: 'Cancelou', em: null },
+  ],
+  aceites: [{ tipo: 'teste', cobre: 'Receber o link e os avisos do teste.', em: '2026-12-20T15:12:00Z' }],
+  autorizaMarketing: false, ultimaAtividadeEm: '2026-12-23T03:20:00Z',
+});
+
+export const totaisDosLeads = (): TotaisDosLeads => ({
+  total: 50,
+  etapas: [
+    { etapa: 'pediu-demonstracao', titulo: 'Pediu demonstração', total: 4 }, { etapa: 'pediu-teste', titulo: 'Pediu o teste', total: 48 },
+    { etapa: 'email-falhou', titulo: 'E-mail falhou', total: 1 }, { etapa: 'email-enviado', titulo: 'E-mail enviado', total: 47 },
+    { etapa: 'abriu-link', titulo: 'Abriu o link', total: 35 }, { etapa: 'baixou', titulo: 'Baixou', total: 31 },
+    { etapa: 'entrou', titulo: 'Entrou no dev.kit', total: 22 }, { etapa: 'iniciou-compra', titulo: 'Iniciou a compra', total: 9 },
+    { etapa: 'comprou', titulo: 'Comprou', total: 6 }, { etapa: 'cancelou', titulo: 'Cancelou', total: 0 },
+  ],
+  origens: ['direto', 'google', 'indicação'],
+});
+
+export const envioDeEmail = (mudanca: Partial<EnvioDeEmail> = {}): EnvioDeEmail => ({
+  id: 1, para: 'ana.souza@example.com', tipo: 'compra', situacao: 'enviado', tentativas: 1, erro: null, criadoEm: '2026-12-23T03:21:00Z',
+  ultimaTentativaEm: '2026-12-23T03:21:00Z', proximaTentativaEm: null, enviadoEm: '2026-12-23T03:21:00Z', ...mudanca,
+});
+
+/** O estado da proposta admin-email v2: um enviado, uma falha definitiva e uma que a API ainda vai repetir. */
+export const estadoDoEmail = (mudanca: Partial<EstadoDoEmail> = {}): EstadoDoEmail => {
+  const itens = [
+    envioDeEmail(),
+    envioDeEmail({ id: 2, para: 'diego@example.com', tipo: 'cadastro', situacao: 'falhou', tentativas: 5, erro: 'Caixa de entrada inexistente', enviadoEm: null }),
+    envioDeEmail({ id: 3, para: 'bruno@example.com', tipo: 'cadastro', situacao: 'falhou', tentativas: 3, erro: 'O servidor SMTP não respondeu em 30 s.',
+      proximaTentativaEm: '2026-12-23T04:20:00Z', enviadoEm: null }),
+  ];
+  return {
+    configuracao: { pronta: true, servidor: true, credenciais: true, remetente: true, site: true, faltas: [] },
+    ultimoTeste: envioDeEmail({ id: 9, para: 'admin@example.com', tipo: 'teste', enviadoEm: '2026-12-22T13:58:00Z' }),
+    falhasSemNovaTentativa: 1, envios: { itens, total: itens.length, numeroDaPagina: 1, tamanho: 20 }, ...mudanca,
+  };
+};
+
+/** A recusa da API com o `codigo`, como o ProblemDetails dela. */
+export const recusa = (status: number, codigo: string, detail: string) => HttpResponse.json({ detail, codigo }, { status });
+
+/** A renovação pelo Pix como o link do e-mail a abre (POST /api/pagamentos/renovacao/abrir). */
+export const renovacaoAberta = (mudancas: Partial<RenovacaoDoPlano> = {}): RenovacaoDoPlano => ({
+  situacao: 'aberta', plano: 'pro', periodicidade: 'mensal', valor: 79, acessoAte: '2027-01-23', novoAcessoAte: '2027-02-23',
+  compra: 'd'.repeat(32), vencimento: '2027-01-23', pix: { qrCodeBase64: CAPTURA_PNG, copiaECola: PIX_COPIA_E_COLA, expiraEm: null }, ...mudancas,
+});
+
 export const handlersPadrao = [
+  // (assinaturas-e-leads, item 8) Os leads e o e-mail do admin.
+  http.get(`${API}/api/admin/leads`, () => HttpResponse.json({ itens: leadsDoAdmin(), total: 3, numeroDaPagina: 1, tamanho: 20 })),
+  http.get(`${API}/api/admin/leads/totais`, () => HttpResponse.json(totaisDosLeads())),
+  http.get(`${API}/api/admin/leads/:id`, ({ params }) => (params.id === '1' ? HttpResponse.json(leadDaAna())
+    : HttpResponse.json({ detail: 'Lead não encontrado.' }, { status: 404 }))),
+  http.get(`${API}/api/admin/email`, () => HttpResponse.json(estadoDoEmail())),
   http.post(`${API}/api/auth/login`, async ({ request }) => {
     const { login, senha } = (await request.json()) as { login: string; senha: string };
     if (login === 'admin' && senha === 'certa') return HttpResponse.json(tokenValido());
     if (login === 'admin' && senha === 'inicial') return HttpResponse.json(tokenValido(true));
     if (login === 'gestor.a' && senha === 'certa') return HttpResponse.json(tokenDoGestor());
     if (login === 'ana.dev' && senha === 'certa') return HttpResponse.json(tokenDoDev());
+    if (login === 'bia.demo' && senha === 'certa') return HttpResponse.json(tokenDoDevBasico());
     return HttpResponse.json({ detail: 'Login ou senha inválidos.' }, { status: 401 });
   }),
   http.post(`${API}/api/auth/trocar-senha`, () => HttpResponse.json(tokenValido())),
+  // A API fora do modo demonstração (a de produção): nenhuma conta, e o login não mostra o aviso da prévia.
+  http.get(`${API}/api/previa`, () => HttpResponse.json({ demonstracao: false, contas: [] })),
   // (projeto sync) Os planos: os preços são públicos; a lista, a troca de plano e os preços novos são do admin.
   http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })),
+  http.get(`${API}/api/planos/sem-periodo`, () => HttpResponse.json([])),
   http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos())),
   http.put(`${API}/api/planos/precos`, async ({ request }) => {
     const corpo = (await request.json()) as { precos: { plano: string; periodicidade: string; valor: number }[] };
@@ -573,7 +722,7 @@ export const handlersPadrao = [
     const corpo = (await request.json()) as { plano: 'basico' | 'pro' };
     escritas.push({ metodo: 'PUT', caminho: `/api/usuarios/${params.id}/plano`, corpo });
     const usuario = usuariosDosPlanos().find((u) => u.id === Number(params.id))!;
-    return HttpResponse.json({ ...usuario, plano: corpo.plano, recursos: corpo.plano === 'pro' ? RECURSOS_DO_PRO : [], alteradoEm: '2026-12-17T10:30:00Z', alteradoPor: 'admin' });
+    return HttpResponse.json({ ...usuario, plano: corpo.plano, recursos: corpo.plano === 'pro' ? RECURSOS_DO_PRO : [], alteradoEm: '2026-12-17T10:30:00Z', alteradoPor: 'admin', proPagoAte: null });
   }),
   http.get(`${API}/api/dashboard/maquinas`, () => HttpResponse.json(maquinas)),
   http.get(`${API}/api/dashboard/quantidade`, ({ request }) => {
@@ -673,11 +822,29 @@ export const handlersPadrao = [
     cadastros.gestores.push({ empresa: String(params.id), login });
     return HttpResponse.json({ id: 12, login, senhaInicial: 'DkSENHA1234a1' }, { status: 201 });
   }),
-  // US #405: a versão do dev.kit; o download é anônimo desde a US #425 (guarda o Authorization para o teste
-  // conferir que nenhum foi mandado).
+  // US #405: a versão do dev.kit (anônima). O zip EXIGE o login desde o new-direction (item 8): sem o Bearer, 401 (guarda
+  // o Authorization de cada pedido para o teste conferir o que foi mandado).
   http.get(`${API}/api/versoes/ultima`, () => HttpResponse.json(versao)),
   http.get(`${API}/api/versoes/:versao/download`, ({ request }) => {
     downloads.push(request.headers.get('Authorization'));
+    if (!request.headers.get('Authorization')) return new HttpResponse(null, { status: 401 });
+    return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
+      headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-136.zip' },
+    });
+  }),
+  // assinaturas-e-leads: o link de download do e-mail. O token diz o caso; o padrão é o link que ainda vale.
+  http.post(`${API}/api/versoes/link`, ({ request }) => {
+    escritas.push({ metodo: 'POST', caminho: '/api/versoes/link', corpo: request.headers.get('Authorization') });
+    return HttpResponse.json({ mensagem: 'Enviamos o link de download para bia@demo.com. Ele vale 24 horas.', enviado: true }, { status: 202 });
+  }),
+  http.post(`${API}/api/versoes/link/:acao`, async ({ request, params }) => {
+    const corpo = (await request.json()) as { token: string };
+    escritas.push({ metodo: 'POST', caminho: `/api/versoes/link/${params.acao}`, corpo });
+    if (params.acao === 'reenviar') return HttpResponse.json({ mensagem: 'Se o link for do dev.kit, outro chega em instantes ao mesmo e-mail.' }, { status: 202 });
+    if (corpo.token === 'vencido') return recusa(410, 'link-vencido', 'Este link venceu.');
+    if (corpo.token === 'esgotado') return recusa(410, 'link-esgotado', 'O limite de downloads deste link acabou.');
+    if (corpo.token !== 'bom') return recusa(404, 'link-invalido', 'Este link não é válido.');
+    if (params.acao === 'abrir') return HttpResponse.json({ valeAte: '2026-12-24T03:36:00Z', downloadsRestantes: 5 });
     return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
       headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename=devkit-136.zip' },
     });
@@ -768,6 +935,13 @@ export const handlersPadrao = [
     if (corpo.email === 'ana@outra.com') return HttpResponse.json({ detail: 'Este e-mail já está cadastrado em outra empresa. Fale com o gestor dela.' }, { status: 409 });
     return HttpResponse.json({ mensagem: `Pronto: enviamos para ${corpo.email} o link para definir a senha (vale 24 horas).` }, { status: 202 });
   }),
+  // new-direction, item 8: o cadastro curto (a mesma resposta exista ou não o e-mail; o "recusado" simula o 429 do IP).
+  http.post(`${API}/api/conta/cadastro`, async ({ request }) => {
+    const corpo = (await request.json()) as { nome: string; email: string; aceite: boolean };
+    escritas.push({ metodo: 'POST', caminho: '/api/conta/cadastro', corpo });
+    if (corpo.email === 'recusado@x.com') return HttpResponse.json({ detail: 'Muitos pedidos deste endereço. Tente de novo em um minuto.' }, { status: 429 });
+    return HttpResponse.json({ mensagem: `Enviamos o link de download para ${corpo.email}. Ele vale 24 horas.` }, { status: 202 });
+  }),
   http.post(`${API}/api/conta/link`, async ({ request }) => {
     escritas.push({ metodo: 'POST', caminho: '/api/conta/link', corpo: await request.json() });
     return HttpResponse.json({ mensagem: 'Se o e-mail tiver uma conta, o link para definir a senha chega em instantes.' }, { status: 202 });
@@ -797,6 +971,9 @@ export const handlersPadrao = [
   }),
   // US #491: o catálogo de repositórios e as convenções da empresa.
   http.get(`${API}/api/empresa/repositorios`, () => HttpResponse.json(repositoriosDaEmpresa)),
+  // (funcionamento-workflow, item 7) Por padrão, a API ANTERIOR às capacidades novas: as telas ficam como antes. Quem as testa, serve.
+  http.get(`${API}/api/repositorios/ci`, () => HttpResponse.json({ title: 'Not Found' }, { status: 404 })),
+  http.get(`${API}/api/projetos/recursos`, () => HttpResponse.json({ title: 'Not Found' }, { status: 404 })),
   http.post(`${API}/api/empresa/repositorios`, async ({ request }) => {
     const corpo = (await request.json()) as { origem: string; descricao: string };
     escritas.push({ metodo: 'POST', caminho: '/api/empresa/repositorios', corpo });
@@ -855,6 +1032,19 @@ export const handlersPadrao = [
     escritas.push({ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo });
     return HttpResponse.json({ url: `/compra-concluida?simulado=1&plano=${corpo.plano}`, simulado: true });
   }),
+  // (pagamento-asaas) Por padrão o gateway NÃO está configurado: o checkout é o simulado de antes. Os testes do Asaas trocam
+  // estes handlers (servidor.use) pelos de handlersDoAsaas.
+  http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas: ['pix', 'cartao'], exigeDocumento: false })),
+  http.get(`${API}/api/pagamentos/compras/:codigo`, () => HttpResponse.json({ detail: 'Compra não encontrada.' }, { status: 404 })),
+  http.post(`${API}/api/pagamentos/compras/:codigo/reenviar-email`, ({ request }) => {
+    escritas.push({ metodo: 'POST', caminho: new URL(request.url).pathname, corpo: null });
+    return HttpResponse.json({ mensagem: REENVIO_DA_COMPRA }, { status: 202 });
+  }),
+  http.get(`${API}/api/admin/pagamentos`, () => HttpResponse.json(ambienteSimulado)),
+  http.get(`${API}/api/admin/pagamentos/compras`, () => HttpResponse.json([])),
+  http.get(`${API}/api/admin/pagamentos/assinaturas`, () => HttpResponse.json([])),
+  http.get(`${API}/api/admin/pagamentos/chaves-pix`, () =>
+    HttpResponse.json({ detail: 'O Asaas não está configurado.', codigo: 'gateway-nao-configurado' }, { status: 503 })),
   // US #602: os relatos — a lista filtra por estado e categoria como a API (o escopo do gestor é da API, não daqui).
   http.get(`${API}/api/relatos`, ({ request }) => {
     const url = new URL(request.url);
@@ -977,6 +1167,8 @@ export const handlersPadrao = [
   http.get(`${API}/api/remoto/maquinas`, () => HttpResponse.json([])),
   // (controle-v4, item 2) Os últimos artefatos dos projetos do card: nenhum, por padrão; o cenário dos links responde os seus.
   http.get(`${API}/api/projetos/artefatos`, () => HttpResponse.json([])),
+  // (new-sync, item 11) Os produtos do usuário: nenhum, por padrão; a página Produtos e o Novo projeto respondem os seus.
+  http.get(`${API}/api/produtos`, () => HttpResponse.json([])),
   http.post(`${API}/api/remoto/comandos`, async ({ request }) => {
     const pedido = await request.json() as { id: string; maquinaId: string; tipo: string; texto: string; dispositivo: string };
     return HttpResponse.json({ ...pedido, estado: 'na-fila', criadoEm: new Date().toISOString(),

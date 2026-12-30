@@ -84,11 +84,15 @@ public static class SituacoesDoItem
 /// global, nulo na skill sem a marcação e nos outros tipos — o editor do Board mostra com ele a resolução no repositório. Campo
 /// opcional do v1: o cliente anterior o ignora.
 /// </param>
+/// <param name="Produto">
+/// (projeto new-direction · item 9) O produto da Rule (a regra de produto); vazio na Rule comum e nos outros tipos. Campo
+/// opcional do v1: o cliente anterior o ignora.
+/// </param>
 public sealed record ItemEditavelV1(
     long Id, string Tipo, string Nome, string Descricao, string Categoria, string Hash, int VersaoPublicada, string Situacao,
     DateTimeOffset AlteradoEm, string AlteradoPor, IReadOnlyList<string> Dependencias, string? Conteudo,
     string? Catalogo = null, string? Escopo = null, string? Stack = null, bool RuleDeImpacto = false,
-    IReadOnlyList<string>? RepositoriosDoPacote = null);
+    IReadOnlyList<string>? RepositoriosDoPacote = null, string? Produto = null);
 
 /// <summary>
 /// Para onde vai um item (US #687) — a classificação do git.kit (<c>ClassificacaoDoCatalogo</c>) vista do site: o item do

@@ -15,6 +15,9 @@ public interface IProvisao
     /// <summary>Se o usuário pode provisionar, e de onde vem a liberação (a permissão do admin ou o plano).</summary>
     Task<PermissaoDeProvisaoV1> PermissaoAsync(int usuarioId, CancellationToken ct);
 
+    /// <summary>O que o usuário pode agora: tudo, só acompanhar a fila (o Pro comprado) ou nada. É o que cada rota confere.</summary>
+    Task<LiberacaoDaProvisao> LiberacaoAsync(int usuarioId, CancellationToken ct);
+
     /// <summary>Os recursos do usuário, os mais novos primeiro (os removidos também: é o histórico do que custou).</summary>
     Task<IReadOnlyList<RecursoProvisionadoV1>> RecursosAsync(int usuarioId, CancellationToken ct);
 
@@ -25,7 +28,10 @@ public interface IProvisao
     /// Pede a fila na região (validada antes). IDEMPOTENTE: com a cota cheia, devolve a fila ativa que já existe, sem criar
     /// outra (o <c>Novo</c> falso) — o duplo clique e o reenvio não duplicam recurso pago.
     /// </summary>
-    Task<ResultadoDaGestao<PedidoAceito>> PedirFilaAsync(int usuarioId, string autor, string regiao, CancellationToken ct);
+    /// <param name="soSemNenhuma">
+    /// Só cria quando o usuário não tem NENHUMA fila ativa, mesmo que a cota permita outra: a renovação do plano não soma fila.
+    /// </param>
+    Task<ResultadoDaGestao<PedidoAceito>> PedirFilaAsync(int usuarioId, string autor, string regiao, CancellationToken ct, bool soSemNenhuma = false);
 
     /// <summary>O uso da cota de cada tipo de aplicativo e o custo estimado do mês, com o alerta e o bloqueio.</summary>
     Task<CotaDaProvisaoV1> CotaAsync(int usuarioId, CancellationToken ct);
@@ -47,6 +53,39 @@ public interface IProvisao
     /// <paramref name="codigo"/> do segundo fator (403 com <see cref="ProvisaoV1.CodigoSegundoFator"/> sem ele ou errado).
     /// </summary>
     Task<ResultadoDaGestao<PedidoAceito>> RemoverAsync(int usuarioId, string autor, long id, string? codigo, CancellationToken ct);
+}
+
+/// <summary>
+/// A fila do controle remoto de quem comprou o Pro (assinaturas-e-leads, item 10), pedida sem a liberação do admin pelo mesmo
+/// <see cref="IProvisao.PedirFilaAsync"/>, na região padrão e com o pagamento como autor da auditoria.
+/// </summary>
+public interface IFilasDoPro
+{
+    /// <summary>
+    /// Pede a fila do comprador, se ele não tem nenhuma ativa. NUNCA lança por falha do pedido: a compra já está gravada, e a
+    /// falha fica no log até a próxima <see cref="ConferirAsync"/>. Verdadeiro quando a fila nasceu agora.
+    /// </summary>
+    Task<bool> PedirAsync(int usuarioId, CancellationToken ct);
+
+    /// <summary>
+    /// A conferência periódica: pede a fila de todo Pro comprado em vigor (<see cref="RegrasDoPeriodoPago.ProCompradoEmVigor"/>)
+    /// sem fila ativa. A que falhou de vez no worker continua ativa: não é pedida de novo, espera o Repetir. Devolve quantas pediu.
+    /// </summary>
+    Task<int> ConferirAsync(CancellationToken ct);
+}
+
+/// <summary>A liberação da provisão de um usuário.</summary>
+/// <param name="Origem">Uma de <see cref="ProvisaoV1.OrigensDaLiberacao"/>.</param>
+/// <param name="SoAFila">
+/// Vem da compra do Pro: ele acompanha e repete a fila, que nasce sozinha. Criar e remover recursos, e os aplicativos pagos,
+/// continuam dependendo do admin.
+/// </param>
+public sealed record LiberacaoDaProvisao(string Origem, bool SoAFila)
+{
+    public bool Liberada => Origem != ProvisaoV1.OrigemNenhuma;
+
+    /// <summary>A liberação do admin (ou do plano configurado da empresa): todas as rotas.</summary>
+    public bool Completa => Liberada && !SoAFila;
 }
 
 /// <summary>O pedido gravado: o recurso e se ele nasceu agora (202) ou já existia (200).</summary>

@@ -42,6 +42,11 @@ public sealed record PoliticaDoProjetoV1(string Slug, string Politica, int Revis
 /// (<see cref="NivelNoBoard"/>, <see cref="EstadosNoBoard"/>) e a marca de disparo (<see cref="DisparadoEm"/>) são
 /// opcionais: o cliente antigo que não os envia não apaga o valor gravado.
 /// </summary>
+/// <param name="CiDosRepositorios">
+/// (campo novo, funcionamento-workflow item 3) O CI usado em cada repositório do projeto, com a hora da leitura e o que mudou
+/// (<see cref="CiDosRepositoriosV1.RecursoNoProjeto"/>). Ausente preserva o gravado; a lista vazia remove. Na leitura, o projeto
+/// sem ele não leva a propriedade: o JSON é o de antes.
+/// </param>
 public sealed record EnvioDeProjetoV1(
     string Slug, string Nome, string? Nivel, string? Time, IReadOnlyList<string> Repositorios, string Branch,
     bool SemanaConvertida, string Definicao, IReadOnlyList<string> Anexos, bool Autonomia, int Paralelismo,
@@ -51,7 +56,10 @@ public sealed record EnvioDeProjetoV1(
     string? BaseDoBranch = null, string? FluxoPadrao = null, string? Agente = null, string? Modelo = null,
     IReadOnlyList<ModeloDoProjetoV1>? Modelos = null, PoliticaDoProjetoV1? PoliticaDeFinalizacao = null,
     string? SkillDoPacote = null, IReadOnlyList<OpcaoDeSkillDoPacoteV1>? SkillsDoPacote = null,
-    string? ConfiguracaoDoPacote = null, string? NivelNoBoard = null, EstadosNoBoardV1? EstadosNoBoard = null, DateTimeOffset? DisparadoEm = null)
+    string? ConfiguracaoDoPacote = null, string? NivelNoBoard = null, EstadosNoBoardV1? EstadosNoBoard = null, DateTimeOffset? DisparadoEm = null,
+    IReadOnlyList<string>? Produtos = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CiNoProjetoV1>? CiDosRepositorios = null)
 {
     /// <summary>Origem interna da rota de edição; não pode ser definida por um snapshot HTTP.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -68,7 +76,10 @@ public sealed record ProjetoV1(
     string? BaseDoBranch = null, string? FluxoPadrao = null, string? Agente = null, string? Modelo = null,
     IReadOnlyList<ModeloDoProjetoV1>? Modelos = null, PoliticaDoProjetoV1? PoliticaDeFinalizacao = null,
     string? SkillDoPacote = null, IReadOnlyList<OpcaoDeSkillDoPacoteV1>? SkillsDoPacote = null,
-    string? ConfiguracaoDoPacote = null, string? NivelNoBoard = null, EstadosNoBoardV1? EstadosNoBoard = null, DateTimeOffset? DisparadoEm = null)
+    string? ConfiguracaoDoPacote = null, string? NivelNoBoard = null, EstadosNoBoardV1? EstadosNoBoard = null, DateTimeOffset? DisparadoEm = null,
+    IReadOnlyList<string>? Produtos = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CiNoProjetoV1>? CiDosRepositorios = null)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? ItensDoGrafo { get; init; }
@@ -87,9 +98,15 @@ public static class ProjetosV1
     public const int TamanhoMaximoDoBranch = 250;
     public const int TamanhoMaximoDaDefinicao = 20000;
     public const int TamanhoMaximoDoTexto = 2000;
+
+    /// <summary>(new-sync, item 8) A descrição do item leva o planejamento inteiro dele; os outros textos seguem no limite geral.</summary>
+    public const int TamanhoMaximoDaDescricaoDoItem = 20000;
     public const int MaximoDeRepositorios = 20;
     public const int MaximoDeItens = 100;
     public const int MaximoDeAnexos = 50;
+
+    /// <summary>(new-direction, item 10) Quantos produtos (o Produto das Rules) um projeto leva.</summary>
+    public const int MaximoDeProdutos = 20;
     public const int ParalelismoMaximo = 8;
 
     /// <summary>O nome de um estado do espelho: o System.State do Azure Boards é um campo texto de até 255.</summary>

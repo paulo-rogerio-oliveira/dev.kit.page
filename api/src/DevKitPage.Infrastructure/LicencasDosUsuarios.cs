@@ -14,7 +14,9 @@ namespace DevKitPage.Infrastructure;
 /// </summary>
 public sealed class LicencasDosUsuarios(DevKitPageDb db, TimeProvider relogio, IOptions<OpcoesDeLicenca> licencas) : ILicencasDosUsuarios
 {
-    private int DiasDoTeste => licencas.Value.TrialDias;
+    /// <summary>A licença como a renovação a vê: os mesmos dias do teste e a mesma tolerância do pagamento.</summary>
+    private LicencaDoUsuario Atual(Usuario usuario)
+        => RegrasDeLicenca.Licenca(usuario, usuario.Empresa, licencas.Value.TrialDias, licencas.Value.ToleranciaDoPagamentoDias);
 
     public async Task<ResultadoDaGestao<DetalheDaLicencaV1>> DetalheAsync(int usuarioId, CancellationToken ct)
         => await db.Usuarios.AsNoTracking().Include(u => u.Empresa).FirstOrDefaultAsync(u => u.Id == usuarioId, ct) is { } usuario
@@ -29,7 +31,7 @@ public sealed class LicencasDosUsuarios(DevKitPageDb db, TimeProvider relogio, I
             return ResultadoDaGestao<PreviaDeLicencaV1>.Falhou(FalhaNaGestao.Recusada, recusa);
 
         var agora = relogio.GetUtcNow();
-        var atual = RegrasDeLicenca.Licenca(usuario, usuario.Empresa, DiasDoTeste);
+        var atual = Atual(usuario);
         var (validaAte, semPrazo) = RegrasDeLicenca.NovaValidade(definicao, atual, agora);
         var tipo = Tipo(definicao, atual);
         int? dias = validaAte is { } fim ? RegrasDeLicenca.DiasAte(fim, agora) : null;
@@ -48,7 +50,7 @@ public sealed class LicencasDosUsuarios(DevKitPageDb db, TimeProvider relogio, I
             return ResultadoDaGestao<DetalheDaLicencaV1>.Falhou(FalhaNaGestao.Recusada, recusa);
 
         var agora = relogio.GetUtcNow();
-        var atual = RegrasDeLicenca.Licenca(usuario, usuario.Empresa, DiasDoTeste);
+        var atual = Atual(usuario);
         var (validaAte, semPrazo) = RegrasDeLicenca.NovaValidade(definicao, atual, agora);
         var tipo = Tipo(definicao, atual);
         usuario.LicencaValidaAteUtc = validaAte?.UtcDateTime;
@@ -118,7 +120,7 @@ public sealed class LicencasDosUsuarios(DevKitPageDb db, TimeProvider relogio, I
 
         var ultimoUso = (await GestaoDeUsuarios.UltimosUsosAsync(db, usuario.Id, ct)).GetValueOrDefault(usuario.Id);
         return new DetalheDaLicencaV1(usuario.Id, usuario.Login, usuario.Nome, usuario.EhAdmin ? Papeis.Admin : usuario.Papel, usuario.Empresa?.Nome,
-            GestaoDeUsuarios.Licenca(usuario, agora, ultimoUso == default ? null : ultimoUso, DiasDoTeste), historico);
+            GestaoDeUsuarios.Licenca(usuario, agora, ultimoUso == default ? null : ultimoUso, licencas.Value), historico);
     }
 
     private static string Dias(int dias) => dias == 1 ? "1 dia" : $"{dias} dias";

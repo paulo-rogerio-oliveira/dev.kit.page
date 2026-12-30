@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroDaApi } from '../../api/cliente';
-import type { ItemDoProjeto, Projeto } from '../../api/projetos';
+import { TAMANHO_MAXIMO_DA_DESCRICAO_DO_ITEM, type ItemDoProjeto, type Projeto } from '../../api/projetos';
 import { useSessao } from '../../sessao';
 import { fluxoDoItem } from '../OndasDoProjeto';
 
@@ -65,7 +65,7 @@ export function EditorDoItem({ projeto, item, fechar, salvo, tratar }: {
       <p className="projetos-nota">{item ? `${item.titulo} · Onda ${item.onda} · Planejado` : 'Acrescentar ao plano do projeto'}</p>
       <fieldset disabled={ocupado}>
         <label>Título<input required maxLength={200} value={titulo} onChange={e => setTitulo(e.target.value)} /></label>
-        <label>Descrição<textarea rows={3} maxLength={2000} value={descricao} onChange={e => setDescricao(e.target.value)} /></label>
+        <label>Descrição<textarea rows={3} maxLength={TAMANHO_MAXIMO_DA_DESCRICAO_DO_ITEM} value={descricao} onChange={e => setDescricao(e.target.value)} /></label>
         <div className="projeto-editor-pares">
           <label>Fluxo<select value={fluxo} onChange={e => setFluxo(e.target.value)}>{fluxos.map(f => <option key={f} value={f}>{f ? fluxoDoItem(opcoes, { ...opcoes.itens[0], fluxo: f }) : 'Padrão do projeto'}</option>)}</select></label>
           <label>Agente e modelo<select value={modelo} onChange={e => setModelo(e.target.value)}>{modelos.map(m => <option key={m} value={m}>{m === '\n' ? 'Sem modelo selecionado' : m.replace('\n', ' · ')}</option>)}</select></label>

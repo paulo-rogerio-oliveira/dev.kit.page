@@ -81,7 +81,7 @@ public enum RecusaDaRenovacao
     /// </summary>
     SemEmpresa,
 
-    /// <summary>A assinatura da empresa foi cancelada no gateway (402).</summary>
+    /// <summary>A assinatura foi cancelada e o período pago terminou (402).</summary>
     AssinaturaCancelada,
 
     /// <summary>A licença atual ainda não chegou ao dia da renovação (409).</summary>
@@ -150,16 +150,24 @@ public static partial class RegrasDeLicenca
     /// </para>
     /// </summary>
     public static RecusaDaRenovacao Avaliar(
-        Usuario usuario, Empresa? empresa, ConteudoDaLicenca? atual, DateTimeOffset agora, int aPartirDoDia, int diasDoTeste = DiasDoTeste)
+        Usuario usuario, Empresa? empresa, ConteudoDaLicenca? atual, DateTimeOffset agora, int aPartirDoDia, int diasDoTeste = DiasDoTeste,
+        int diasDeTolerancia = RegrasDoPeriodoPago.DiasDeTolerancia)
     {
         if (usuario.BloqueadoPeloAdmin)
             return RecusaDaRenovacao.UsuarioBloqueado;
-        var licenca = Licenca(usuario, empresa, diasDoTeste);
+        var licenca = Licenca(usuario, empresa, diasDoTeste, diasDeTolerancia);
         if (licenca.Revogada)
             return RecusaDaRenovacao.LicencaRevogada;
+        var cancelada = empresa?.AssinaturaCanceladaEmUtc is not null;
         if (licenca.ValidaAte is { } fim && fim <= agora)
-            return empresa is null && !licenca.DefinidaPeloAdmin ? RecusaDaRenovacao.TesteEncerrado : RecusaDaRenovacao.LicencaVencida;
-        if (empresa?.AssinaturaCanceladaEmUtc is not null)
+        {
+            if (cancelada && !licenca.DefinidaPeloAdmin && usuario.PagoAteUtc is not null)
+                return RecusaDaRenovacao.AssinaturaCancelada;
+            return empresa is null && !licenca.DefinidaPeloAdmin && usuario.PagoAteUtc is null ? RecusaDaRenovacao.TesteEncerrado : RecusaDaRenovacao.LicencaVencida;
+        }
+
+        // Cancelada, a licença segue até o fim do que foi pago (assinaturas-e-leads, item 3); sem período pago, para na hora.
+        if (cancelada && (empresa is not { Individual: true } || usuario.PagoAteUtc is not { } pago || Utc(pago) <= agora))
             return RecusaDaRenovacao.AssinaturaCancelada;
         if (atual is { Tipo: TiposDeLicenca.Assinatura } && !NaJanela(atual.EmitidaEm, atual.ValidaAte, agora, aPartirDoDia)
             && !AlteradaDepois(usuario, empresa, atual.EmitidaEm))
@@ -180,11 +188,12 @@ public static partial class RegrasDeLicenca
 
     /// <summary>
     /// A licença do usuário: a conta de administração não tem prazo; a revogação e a validade do admin valem antes do
-    /// contrato da empresa; sem nada definido, a renovação segue como antes (sem data-limite, a situação automática) — menos
+    /// contrato da empresa, e os dois antes do período pago (que vale com a tolerância do atraso, e só fora do plano
+    /// empresarial, onde quem paga é a empresa); sem nada definido, a renovação segue como antes (sem data-limite, a situação automática) — menos
     /// para o usuário sem empresa, que é o do TESTE: a validade dele é o fim do teste, <paramref name="diasDoTeste"/> dias
     /// depois do cadastro (o "começo da licença" do histórico).
     /// </summary>
-    public static LicencaDoUsuario Licenca(Usuario usuario, Empresa? empresa, int diasDoTeste = DiasDoTeste)
+    public static LicencaDoUsuario Licenca(Usuario usuario, Empresa? empresa, int diasDoTeste = DiasDoTeste, int diasDeTolerancia = RegrasDoPeriodoPago.DiasDeTolerancia)
     {
         if (usuario.EhAdmin || usuario.Papel == Papeis.Admin)
             return new LicencaDoUsuario(TiposDaLicencaDoUsuario.Admin, null, SemPrazo: true, Revogada: false, DefinidaPeloAdmin: false);
@@ -200,6 +209,8 @@ public static partial class RegrasDeLicenca
             return new LicencaDoUsuario(tipo, Utc(doAdmin), false, false, DefinidaPeloAdmin: true);
         if (empresa?.ContratoAteUtc is { } contrato)
             return new LicencaDoUsuario(tipo, Utc(contrato), false, false, DefinidaPeloAdmin: false);
+        if (usuario.PagoAteUtc is { } pago && empresa is null or { Individual: true })
+            return new LicencaDoUsuario(tipo, Utc(RegrasDoPeriodoPago.ComTolerancia(pago, RegrasDoPeriodoPago.Tolerancia(usuario.RenovacaoEncerrada, diasDeTolerancia))), false, false, false);
         if (empresa is null)
             return new LicencaDoUsuario(tipo, FimDoTeste(usuario.CriadoEmUtc, diasDoTeste), false, false, false);
         return new LicencaDoUsuario(tipo, null, false, false, false);
@@ -285,7 +296,7 @@ public static partial class RegrasDeLicenca
     public static string Descrever(DateTimeOffset? validaAte, bool semPrazo, string tipo)
         => semPrazo ? $"sem prazo · {tipo}" : $"validade até {validaAte!.Value.UtcDateTime:dd/MM/yyyy} · {tipo}";
 
-    /// <summary>O admin mudou a licença do usuário (ou o contrato da empresa) DEPOIS da emissão da licença apresentada.</summary>
+    /// <summary>O admin ou um pagamento mudou a licença do usuário (ou o contrato da empresa) DEPOIS da emissão da licença apresentada.</summary>
     private static bool AlteradaDepois(Usuario usuario, Empresa? empresa, DateTimeOffset emitidaEm)
         => (usuario.LicencaAlteradaEmUtc is { } doUsuario && Utc(doUsuario) > emitidaEm)
            || (empresa?.AlteradaEmUtc is { } daEmpresa && Utc(daEmpresa) > emitidaEm);
@@ -312,6 +323,12 @@ public static class RegrasDaConta
     /// <summary>O e-mail como se compara e se guarda: sem espaços e em minúsculas.</summary>
     public static string Email(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
+    /// <summary>
+    /// A pessoa já tem uma senha que conhece: ela a definiu, já entrou, ou recebeu uma temporária do admin. A conta criada pela
+    /// adesão, pelo cadastro ou pela compra nasce com uma que ninguém sabe.
+    /// </summary>
+    public static bool TemSenha(Usuario usuario) => usuario.SenhaDefinidaEmUtc is not null || usuario.UltimoLoginEmUtc is not null || usuario.DeveTrocarSenha;
+
     /// <summary>Os erros por campo da adesão; vazio quando ela pode seguir.</summary>
     public static Dictionary<string, string[]> Validar(AdesaoV1? adesao)
     {
@@ -332,7 +349,44 @@ public static class RegrasDaConta
         return erros;
     }
 
-    /// <summary>O token do link de definir a senha (vai no e-mail) e o hash dele (vai para o banco) — a mesma geração da chave da máquina.</summary>
+    /// <summary>Os erros por campo do cadastro avulso (new-direction, item 8); vazio quando ele pode seguir.</summary>
+    public static Dictionary<string, string[]> Validar(CadastroV1? cadastro)
+    {
+        var erros = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (cadastro is null)
+        {
+            erros["cadastro"] = ["O corpo do pedido é obrigatório."];
+            return erros;
+        }
+
+        var nome = (cadastro.Nome ?? string.Empty).Trim();
+        if (nome.Length == 0)
+            erros["nome"] = ["Informe o seu nome."];
+        else if (nome.Length > ValidadorDeUsuario.TamanhoMaximoDoNome)
+            erros["nome"] = [$"O nome tem até {ValidadorDeUsuario.TamanhoMaximoDoNome} caracteres."];
+        var email = Email(cadastro.Email);
+        if (email.Length is 0 or > ValidadorDeDemonstracao.TamanhoMaximoDoEmail || !ValidadorDeDemonstracao.EmailValido(email))
+            erros["email"] = ["Informe um e-mail válido."];
+        if (!cadastro.Aceite)
+            erros["aceite"] = ["Confirme que concorda em receber o link e os avisos do teste."];
+        return erros;
+    }
+
+    /// <summary>
+    /// A resposta do cadastro avulso: a MESMA exista ou não o e-mail (new-direction, item 8) — quem já tem conta recebe o
+    /// link no e-mail dele, e a tela não revela nada a quem só digitou o endereço.
+    /// </summary>
+    public static string CadastroFeito(string email, int horas)
+        => $"Enviamos o link de download para {Email(email)}. Ele vale {horas} horas.";
+
+    /// <summary>
+    /// O link de BAIXAR do e-mail do cadastro (assinaturas-e-leads, item 4): a página <c>/baixar</c> do site com o token dela. Abrir
+    /// a página não baixa nada; o download sai do botão, que manda o token no corpo de <c>POST /api/versoes/link/download</c>.
+    /// </summary>
+    public static string LinkDoDownload(string urlDoSite, string token)
+        => $"{(urlDoSite ?? string.Empty).TrimEnd('/')}/baixar?token={Uri.EscapeDataString(token)}";
+
+    /// <summary>O token de um link do e-mail (vai na mensagem) e o hash dele (vai para o banco) — a mesma geração da chave da máquina.</summary>
     public static (string Token, string Hash) TokenDoLink() => ChaveDeMaquina.Gerar();
 
     /// <summary>O link do e-mail: a raiz do site (sem barra no fim) e o token na query.</summary>

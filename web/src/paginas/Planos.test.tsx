@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { vi } from 'vitest';
 import { renderizar } from '../testes/renderizar';
-import { API, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido } from '../testes/servidor';
+import { API, escritas, servidor, tokenDoDev, tokenDoGestor, tokenValido, usuariosDosPlanos } from '../testes/servidor';
 import { lerPreco } from './Planos';
 
 const cartao = (plano: string) => screen.getByRole('region', { name: plano });
@@ -46,6 +47,89 @@ describe('Aba Planos do admin (projeto sync, item 2; proposta admin-planos v003)
     expect(await screen.findByRole('status')).toHaveTextContent('Plano de bia.demo alterado para Pro.');
     expect(within(tabela().getByRole('group', { name: 'Plano de bia.demo' })).getByRole('button', { name: 'Pro' })).toHaveAttribute('aria-pressed', 'true');
     expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/usuarios/2/plano', corpo: { plano: 'pro' } }]);
+  });
+
+  describe('o Pro de quem o comprou (assinaturas-e-leads, item 12)', () => {
+    const PERGUNTA = 'Dar o Pro sem prazo a gestor.a? O Pro pago vale até 23/01/2027 e passa a não vencer. '
+      + 'Voltar ao período pago não é automático. Se houver assinatura, ela continua, e a cobrança também.';
+    const comProComprado = () => servidor.use(http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos()
+      .map((u) => (u.login === 'gestor.a' ? { ...u, alteradoPor: 'pagamento', proPagoAte: '2027-01-23T23:59:59+00:00' } : u)))));
+    const doGestor = async (plano: string) => within(await tabela().findByRole('group', { name: 'Plano de gestor.a' })).getByRole('button', { name: plano });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('confirmar envia o PUT e avisa que ficou sem prazo; clicar de novo não faz mais nada', async () => {
+      const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      comProComprado();
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Pro'));
+
+      expect(confirmar).toHaveBeenCalledExactlyOnceWith(PERGUNTA);
+      expect(await screen.findByRole('status')).toHaveTextContent('O Pro de gestor.a ficou sem prazo. A assinatura, se houver, continua sendo cobrada.');
+      const enviado = [{ metodo: 'PUT', caminho: '/api/usuarios/3/plano', corpo: { plano: 'pro' } }];
+      expect(escritas).toEqual(enviado);
+      expect(await doGestor('Pro')).toHaveAttribute('aria-pressed', 'true');
+
+      // Agora é o Pro do admin, sem prazo: o mesmo clique não pergunta nem envia.
+      await userEvent.click(await doGestor('Pro'));
+      expect(confirmar).toHaveBeenCalledTimes(1);
+      expect(escritas).toEqual(enviado);
+    });
+
+    it('NEGATIVO: cancelar não envia nem avisa', async () => {
+      const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      comProComprado();
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Pro'));
+
+      expect(confirmar).toHaveBeenCalledTimes(1);
+      expect(escritas).toEqual([]);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('passar o Pro comprado ao Básico continua sem pergunta', async () => {
+      const confirmar = vi.spyOn(window, 'confirm');
+      comProComprado();
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Básico'));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Plano de gestor.a alterado para Básico.');
+      expect(confirmar).not.toHaveBeenCalled();
+      expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/usuarios/3/plano', corpo: { plano: 'basico' } }]);
+    });
+
+    it('o Pro comprado antes de o fim ser gravado (item 8) é mantido com confirmação; cancelar não envia', async () => {
+      const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      servidor.use(http.get(`${API}/api/planos`, () => HttpResponse.json(usuariosDosPlanos()
+        .map((u) => (u.login === 'gestor.a' ? { ...u, alteradoPor: 'pagamento', proPagoAte: null } : u)))));
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Pro'));
+      expect(confirmar).toHaveBeenCalledExactlyOnceWith('Manter o Pro de gestor.a sem prazo? O fim do período pago não foi gravado, e o Pro só termina quando você mudar o plano.');
+      expect(escritas).toEqual([]);
+
+      confirmar.mockReturnValue(true);
+      await userEvent.click(await doGestor('Pro'));
+      expect(await screen.findByRole('status')).toHaveTextContent('O Pro de gestor.a foi mantido, sem prazo.');
+      expect(escritas).toEqual([{ metodo: 'PUT', caminho: '/api/usuarios/3/plano', corpo: { plano: 'pro' } }]);
+
+      // Decidido: o mesmo clique não pergunta de novo.
+      await userEvent.click(await doGestor('Pro'));
+      expect(confirmar).toHaveBeenCalledTimes(2);
+    });
+
+    it('NEGATIVO: sem Pro comprado, clicar no plano que já vale não pergunta nem envia', async () => {
+      const confirmar = vi.spyOn(window, 'confirm');
+      renderizar('/planos', tokenValido());
+
+      await userEvent.click(await doGestor('Pro'));
+      await userEvent.click(within(tabela().getByRole('group', { name: 'Plano de bia.demo' })).getByRole('button', { name: 'Básico' }));
+
+      expect(confirmar).not.toHaveBeenCalled();
+      expect(escritas).toEqual([]);
+    });
   });
 
   it('grava os preços de um plano (mensal e anual) e mostra o aviso', async () => {

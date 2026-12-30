@@ -1,10 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ErroDaApi } from '../api/cliente';
-import type { PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano } from '../api/tipos';
+import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
+import type {
+  CheckoutCriado, ConfiguracaoDoCheckout, FormaDeCompra, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, SituacaoDaCompra,
+} from '../api/tipos';
+import { AguardandoPagamento, PixDaCobranca, useAcompanharCompra } from '../componentes/Cobranca';
 import { TelaDeAcesso } from '../componentes/TelaDeAcesso';
 import { Topo } from '../componentes/Topo';
+import {
+  acessoAte, comoRenova, DESCRICAO_DA_FORMA, documentoValido, FORMAS_DE_PAGAMENTO, limparDocumento, mascararDocumento, mascararTelefone, NOME_DA_FORMA,
+  SITUACOES_ENCERRADAS, telefoneValido,
+} from '../pagamentos';
 import { NOME_DO_PLANO, precoCompleto, precoDe, usePrecosDosPlanos } from '../planos';
+import './Pagamentos.css';
 
 /**
  * As opções da compra individual, na ordem do seletor (projeto sync): o plano (Básico ou Pro) e a periodicidade. O valor
@@ -31,36 +39,117 @@ export function rotuloDaOpcao(opcao: (typeof PLANOS_INDIVIDUAIS)[number], precos
 }
 
 /**
- * A compra individual (US #425, /comprar): o e-mail e o plano vão ao checkout do gateway — a API devolve a URL dele
- * (ou a do checkout SIMULADO, sem gateway configurado, que vai direto à compra concluída). A conta nasce quando o
- * gateway avisa o pagamento: o link de definir a senha chega por e-mail. Na tela dividida da marca (versão 5).
- * (projeto sync) Os planos Básico e Pro, com os preços gravados pelo admin.
+ * Sem resposta da configuração do checkout, a tela é a mesma do simulado (as duas formas, o documento opcional): a API confere
+ * tudo de novo e, com o Asaas configurado, recusa o que faltar com a mensagem dela.
+ */
+const CONFIGURACAO_PADRAO: ConfiguracaoDoCheckout = { simulado: true, formas: [...FORMAS_DE_PAGAMENTO], exigeDocumento: false };
+
+/** As formas da configuração que o site vende (o boleto, se vier listado, não); sem nenhuma, todas, e a API confere. */
+function formasAVenda(config: ConfiguracaoDoCheckout): readonly FormaDeCompra[] {
+  const formas = FORMAS_DE_PAGAMENTO.filter((f) => config.formas.includes(f));
+  return formas.length > 0 ? formas : FORMAS_DE_PAGAMENTO;
+}
+
+/** A cobrança em andamento: a resposta do checkout e a situação que o polling traz. */
+interface Cobranca {
+  checkout: CheckoutCriado;
+  codigo: string;
+  forma: FormaDeCompra;
+  situacao: SituacaoDaCompra;
+  /** O cartão: se o navegador abriu a página do Asaas sozinho (senão o botão faz isso). */
+  abriuSozinho: boolean;
+}
+
+/**
+ * A compra individual (US #425, /comprar), na tela dividida da marca (versão 5), com os planos Básico e Pro e os preços
+ * gravados pelo admin (projeto sync).
+ *
+ * (pagamento-asaas, item 2) Com o gateway Asaas configurado, pede os dados da cobrança — nome, e-mail, CPF/CNPJ (máscara e
+ * dígitos verificadores) e telefone opcional — e a forma: o Pix mostra o QR Code e o copia e cola com a expiração; o cartão
+ * abre a página hospedada do Asaas (os dados do cartão não passam pelo dev.kit). A tela acompanha a situação da compra e vai à
+ * compra concluída quando paga; vencida, estornada ou cancelada, explica e oferece gerar uma cobrança nova. Sem gateway
+ * configurado, o checkout SIMULADO de antes continua: vai direto à compra concluída.
+ *
+ * (assinaturas-e-leads, item 6; propostas comprar v7 e comprar-mobile v3) Sem boleto. Antes de pagar, o resumo diz o valor, até
+ * quando vai o acesso e como renova, e muda com a forma escolhida.
  */
 export function Comprar() {
   const [parametros] = useSearchParams();
   const navegar = useNavigate();
   const precos = usePrecosDosPlanos();
+  const [configuracao, setConfiguracao] = useState<ConfiguracaoDoCheckout | null>(null);
   const [email, setEmail] = useState('');
   const [nome, setNome] = useState('');
+  const [documento, setDocumento] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [forma, setForma] = useState<FormaDeCompra>('pix');
   const [plano, setPlano] = useState<string>(() => opcaoDaUrl(parametros.get('plano')).valor);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [cobranca, setCobranca] = useState<Cobranca | null>(null);
   const escolhida = opcaoDaUrl(plano);
-  const semPreco = precos !== null && precoDe(precos, escolhida.plano, escolhida.periodicidade) === null;
+  const preco = precoDe(precos, escolhida.plano, escolhida.periodicidade);
+  const config = configuracao ?? CONFIGURACAO_PADRAO;
+  const formas = formasAVenda(config);
 
-  async function comprar(evento: FormEvent) {
-    evento.preventDefault();
+  useEffect(() => {
+    const controle = new AbortController();
+    api.configuracaoDoCheckout(controle.signal)
+      .then((c) => {
+        setConfiguracao(c);
+        setForma((atual) => (formasAVenda(c).includes(atual) ? atual : formasAVenda(c)[0]));
+      })
+      .catch(() => { /* Sem a configuração, vale a tela do simulado (CONFIGURACAO_PADRAO). */ });
+    return () => controle.abort();
+  }, []);
+
+  /** A conferência antes de enviar: a API repete tudo, isto só evita a ida e volta. */
+  function conferir(): string | null {
+    if (config.exigeDocumento && !limparDocumento(documento)) return 'Informe o CPF ou o CNPJ de quem paga.';
+    if (limparDocumento(documento) && !documentoValido(documento)) return 'O CPF ou o CNPJ não confere: revise os dígitos.';
+    if (!telefoneValido(telefone)) return 'O telefone tem o DDD e 8 ou 9 dígitos, ou fica em branco.';
+    return null;
+  }
+
+  async function comprar(evento?: FormEvent) {
+    evento?.preventDefault();
     setErro('');
+    const problema = conferir();
+    if (problema) { setErro(problema); return; }
     setEnviando(true);
     try {
-      const checkout = await api.checkout(email.trim(), nome.trim(), escolhida.plano, escolhida.periodicidade);
-      if (checkout.simulado) navegar(checkout.url);
-      else window.location.assign(checkout.url);
+      const checkout = await api.checkout(email.trim(), nome.trim(), escolhida.plano, escolhida.periodicidade, {
+        documento: documento.trim(),
+        telefone: telefone.trim(),
+        // No simulado a forma é ignorada pela API: o corpo fica o de antes.
+        ...(configuracao && !configuracao.simulado ? { forma } : {}),
+      });
+      if (checkout.simulado) { navegar(checkout.url); return; }
+      if (!checkout.compra) { window.location.assign(checkout.url); return; }
+      let abriuSozinho = false;
+      if (forma === 'cartao') {
+        // O cartão é pago na página do Asaas, numa aba nova: esta acompanha a situação. Bloqueada a aba, o botão a abre.
+        const aba = window.open(checkout.url, '_blank');
+        if (aba) { aba.opener = null; abriuSozinho = true; }
+      }
+      setCobranca({ checkout, codigo: checkout.compra, forma, situacao: 'pendente', abriuSozinho });
     } catch (falha) {
-      setErro(falha instanceof ErroDaApi ? falha.message : 'Não foi possível falar com a API. Tente de novo.');
+      setErro(falha instanceof ErroDaApi ? mensagemDaFalha(falha) : 'Não foi possível falar com a API. Tente de novo.');
     } finally {
       setEnviando(false);
     }
+  }
+
+  const codigo = cobranca?.situacao === 'pendente' ? cobranca.codigo : null;
+  const falhaDoAcompanhamento = useAcompanharCompra(codigo, (fim) => {
+    if (fim !== 'nao-encontrada' && fim.situacao === 'paga') { navegar(`/compra-concluida?compra=${encodeURIComponent(fim.codigo)}`); return; }
+    const situacao = fim === 'nao-encontrada' ? 'cancelada' : fim.situacao;
+    setCobranca((atual) => (atual && atual.codigo === codigo ? { ...atual, situacao } : atual));
+  });
+
+  function voltar() {
+    setCobranca(null);
+    setErro('');
   }
 
   return (
@@ -69,35 +158,125 @@ export function Comprar() {
       rotulo="Assinatura individual"
       titulo="Assine o dev.kit e leve o seu time de agentes."
       destaque="time de agentes"
-      texto="Para uma pessoa: a licença se renova sozinha pelo login, e você cancela quando quiser."
-      itens={['Básico: o dev.kit na sua máquina', 'Pro: Projetos e Design sincronizados e o Remote control', 'Cancele quando quiser, sem fidelidade']}
+      texto="Para uma pessoa: no cartão, a renovação é automática; no Pix, enviamos a cobrança por e-mail. Cancele quando quiser."
+      itens={['Básico: o dev.kit na sua máquina', 'Pro: Projetos e Design sincronizados e o Remote control', 'Pix ou cartão de crédito']}
     >
-      <form className="cartao formulario formulario-de-acesso" onSubmit={comprar} aria-labelledby="titulo-comprar">
-        <div className="formulario-cabecalho">
-          <h1 id="titulo-comprar">Assinar o dev.kit</h1>
-          <p>Escolha o plano e siga para o pagamento.</p>
-        </div>
-        <label>
-          Plano
-          <select value={escolhida.valor} onChange={(e) => setPlano(e.target.value)} aria-describedby="preco-do-plano">
-            {PLANOS_INDIVIDUAIS.map((p) => <option key={p.valor} value={p.valor}>{rotuloDaOpcao(p, precos)}</option>)}
-          </select>
-        </label>
-        <p id="preco-do-plano" className="nota-do-formulario">
-          {semPreco ? 'O valor do plano aparece no pagamento.' : 'O valor é o da tabela de preços do dev.kit; a renovação segue o preço vigente.'}
-        </p>
-        <label>
-          E-mail
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" required autoComplete="email" />
-        </label>
-        <label>
-          Nome
-          <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={100} placeholder="Seu nome completo" autoComplete="name" />
-        </label>
-        {erro && <p className="erro" role="alert">{erro}</p>}
-        <button className="botao botao-primario botao-grande" type="submit" disabled={enviando}>{enviando ? 'Abrindo o pagamento…' : 'Ir para o pagamento'}</button>
-        <p className="nota-do-formulario centralizada">Pagamento seguro · cancele quando quiser</p>
-      </form>
+      {cobranca ? (
+        <PainelDaCobranca cobranca={cobranca} falha={falhaDoAcompanhamento} gerando={enviando} erro={erro}
+          gerarDeNovo={() => void comprar()} voltar={voltar} />
+      ) : (
+        <form className="cartao formulario formulario-de-acesso formulario-de-compra" onSubmit={comprar} aria-labelledby="titulo-comprar">
+          <div className="formulario-cabecalho">
+            <h1 id="titulo-comprar">Assinar o dev.kit</h1>
+            <p>Escolha o plano, informe os dados da cobrança e a forma de pagamento.</p>
+          </div>
+          <label>
+            Plano
+            <select value={escolhida.valor} onChange={(e) => setPlano(e.target.value)}>
+              {PLANOS_INDIVIDUAIS.map((p) => <option key={p.valor} value={p.valor}>{rotuloDaOpcao(p, precos)}</option>)}
+            </select>
+          </label>
+          <label>
+            Nome
+            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={100} placeholder="Seu nome completo" autoComplete="name"
+              required={config.exigeDocumento} />
+          </label>
+          <label>
+            E-mail
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com.br" required autoComplete="email" />
+          </label>
+          <div className="campos-lado-a-lado">
+            <label>
+              {config.exigeDocumento ? 'CPF ou CNPJ' : 'CPF ou CNPJ (opcional)'}
+              <input value={documento} onChange={(e) => setDocumento(mascararDocumento(e.target.value))} placeholder="000.000.000-00"
+                inputMode="text" autoComplete="off" required={config.exigeDocumento} maxLength={18}
+                aria-invalid={limparDocumento(documento).length >= 11 && !documentoValido(documento) ? true : undefined} />
+            </label>
+            <label>
+              Telefone (opcional)
+              <input type="tel" value={telefone} onChange={(e) => setTelefone(mascararTelefone(e.target.value))} placeholder="(11) 98765-4321"
+                autoComplete="tel" maxLength={15} />
+            </label>
+          </div>
+          <fieldset className="formas-de-pagamento">
+            <legend>Forma de pagamento</legend>
+            {formas.map((f) => (
+              <label key={f} className={`forma-de-pagamento${forma === f ? ' escolhida' : ''}`}>
+                <input type="radio" name="forma" value={f} checked={forma === f} onChange={() => setForma(f)} />
+                <span className="forma-nome">{NOME_DA_FORMA[f]}</span>
+                <small className="forma-descricao">{DESCRICAO_DA_FORMA[f]}</small>
+              </label>
+            ))}
+          </fieldset>
+          <p id="resumo-da-compra" className="resumo-da-compra" aria-live="polite">
+            <strong>{preco === null ? 'Acesso' : `${precoCompleto(preco)} hoje, com acesso`} até {acessoAte(escolhida.periodicidade)}.</strong>
+            {' '}{comoRenova(forma, escolhida.periodicidade)}
+            {precos !== null && preco === null && ' O valor do plano aparece no pagamento.'}
+          </p>
+          {config.simulado && configuracao && <p className="nota-do-formulario">Ambiente de demonstração: o pagamento é simulado e nada é cobrado.</p>}
+          {erro && <p className="erro" role="alert">{erro}</p>}
+          <button className="botao botao-primario botao-grande" type="submit" disabled={enviando} aria-describedby="resumo-da-compra">{enviando ? 'Abrindo o pagamento…' : 'Ir para o pagamento'}</button>
+          <p className="nota-do-formulario centralizada">Pagamento seguro pelo Asaas</p>
+        </form>
+      )}
     </TelaDeAcesso>
+  );
+}
+
+/** O que pagar e como: o Pix (o QR Code e o copia e cola) ou o cartão (a página do Asaas), com a situação ao vivo. */
+function PainelDaCobranca({ cobranca, falha, gerando, erro, gerarDeNovo, voltar }: {
+  cobranca: Cobranca;
+  falha: string;
+  gerando: boolean;
+  erro: string;
+  gerarDeNovo: () => void;
+  voltar: () => void;
+}) {
+  const { checkout, forma, situacao } = cobranca;
+  const encerrada = SITUACOES_ENCERRADAS.includes(situacao);
+  const valor = typeof checkout.valor === 'number' ? precoCompleto(checkout.valor) : null;
+  const plano = checkout.plano && checkout.periodicidade ? `${NOME_DO_PLANO[checkout.plano]} ${checkout.periodicidade}` : null;
+
+  return (
+    <section className="cartao formulario formulario-de-acesso painel-da-cobranca" aria-labelledby="titulo-cobranca">
+      <div className="formulario-cabecalho">
+        <h1 id="titulo-cobranca">{forma === 'pix' ? 'Pague com Pix' : 'Pague com cartão'}</h1>
+        <p>{[plano, valor].filter(Boolean).join(' · ') || 'Assinatura do dev.kit'}</p>
+      </div>
+
+      {encerrada ? (
+        <div className="aviso cobranca-encerrada" role="alert">
+          <strong>{situacao === 'vencida' ? 'A cobrança venceu sem pagamento.' : situacao === 'estornada' ? 'O pagamento foi estornado.' : 'A cobrança foi cancelada.'}</strong>
+          {' '}Gere uma cobrança nova para assinar: os dados ficam preenchidos.
+        </div>
+      ) : (
+        <>
+          <AguardandoPagamento falha={falha} />
+          {forma === 'cartao' ? (
+            <div className="cartao-hospedado">
+              <p>{cobranca.abriuSozinho
+                ? 'Abrimos a página segura do Asaas numa aba nova. Conclua o pagamento lá; os dados do cartão não passam pelo dev.kit.'
+                : 'O pagamento com cartão é na página segura do Asaas; os dados do cartão não passam pelo dev.kit.'}</p>
+              <a className="botao botao-primario botao-grande" href={checkout.url} target="_blank" rel="noopener noreferrer">
+                {cobranca.abriuSozinho ? 'Abrir de novo a página do cartão' : 'Pagar com cartão no Asaas'}
+              </a>
+            </div>
+          ) : checkout.pix ? <PixDaCobranca pix={checkout.pix} /> : (
+            // Sem o QR (a conta sem chave Pix, por exemplo), a fatura do Asaas mostra o Pix.
+            <div className="fatura-hospedada">
+              <p>O Pix está na fatura do Asaas.</p>
+              <a className="botao botao-primario botao-grande" href={checkout.url} target="_blank" rel="noopener noreferrer">Abrir a fatura no Asaas</a>
+            </div>
+          )}
+        </>
+      )}
+
+      {erro && <p className="erro" role="alert">{erro}</p>}
+
+      <div className="acoes-da-cobranca">
+        {encerrada && <button className="botao botao-primario" type="button" onClick={gerarDeNovo} disabled={gerando}>{gerando ? 'Gerando…' : 'Gerar nova cobrança'}</button>}
+        <button className="botao botao-fantasma" type="button" onClick={voltar}>{encerrada ? 'Mudar a forma de pagamento' : 'Voltar e mudar a forma'}</button>
+      </div>
+    </section>
   );
 }
