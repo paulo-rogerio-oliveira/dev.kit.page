@@ -1,24 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { AcaoHumanaDoItem } from '../api/cicloDosItens';
 import type { ItemDoProjeto, Projeto } from '../api/projetos';
 import { EditorDoItem } from './projetos/EditorDoItem';
-import { DecisaoDoItem } from './DecisaoDoItem';
+import { DecisaoDoItem, motivoSemDecisao } from './DecisaoDoItem';
+import { MenuDeAcoes } from './MenuDeAcoes';
 import { useSessao } from '../sessao';
-import { espelhoNoResumo, estadoDoItem } from './projetos/situacaoDoProjeto';
-
-/**
- * (boards-estados, item 5) O work item do item no espelho: o tipo, o id e, com espelho, o estado configurado para a fase do
- * item (o board pode ter sido mexido à mão: o site mostra a configuração, não lê o estado do board).
- */
-function WorkItemDoItem({ projeto, item }: { projeto: Projeto; item: ItemDoProjeto }) {
-  if (item.workItemId <= 0) return null;
-  const estado = espelhoNoResumo(projeto) ? estadoDoItem(item, projeto.estadosNoBoard) : '';
-  return <span title={estado ? 'Estado configurado no espelho para a fase do item.' : undefined}>
-    {item.tipo?.trim() || 'Work item'} #{item.workItemId}{estado && ` · ${estado}`}</span>;
-}
+import { destinoDoAcompanhar } from './projetos/acompanhar';
 
 const estados: Record<string, string> = { planejado: 'Planejado', rodando: 'Rodando', integrado: 'Integrado', falhou: 'Falhou', pergunta: 'Pergunta',
   'concluido-manual': 'Concluído pelo dev', cancelado: 'Cancelado pelo dev' };
-const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
 export function fluxoDoItem(projeto: Projeto, item: ItemDoProjeto) {
   const valor = item.fluxo || projeto.fluxoPadrao || '';
   const nome = valor.startsWith('ref:') ? valor.slice(4).split('@')[0].split(':').slice(1).join(':').replace(/-/g, ' ') : valor;
@@ -26,54 +17,67 @@ export function fluxoDoItem(projeto: Projeto, item: ItemDoProjeto) {
 }
 
 /**
- * As ondas do plano. (boards-estados, item 5) A onda atual só é destacada com o projeto em andamento (nula antes do disparo).
- * O card do item é o compacto da proposta: situação, Editar, título e a linha das dependências e do work item, que abre os
- * detalhes (fluxo, modelo, repositórios e branch) sem acrescentar linha. A barra dos itens (filtro, busca e + Item) vem
- * depois das ondas, como a composição da proposta, sem perder função.
+ * As ondas do plano. (repo-e-matriz · item 9, proposta projeto-ondas v4 e pedidos do dev de 27/12 18:59, 19:03 e 19:08) A aba é
+ * só as ondas e os cards, sem resumo, agrupadores nem textos acessórios: cada card tem o estado, o menu ··· (Concluir
+ * manualmente e Cancelar item), o título, o ✎ Editar e o ↗ Acompanhar. O clique no card (ou no título, pelo teclado) abre o
+ * MESMO modal do Editar, que reúne o detalhamento do item; o painel de detalhamento ao lado saiu, como a busca e os filtros.
+ * O + Novo item mora no ··· das ações do projeto e chega aqui pelo parâmetro `item=novo`. A onda atual só é destacada com o
+ * projeto em andamento (nula antes do disparo).
  */
 export function OndasDoProjeto({ projeto, itens, ondaAtual, salvo, tratar }: {
   projeto: Projeto; itens: ItemDoProjeto[]; ondaAtual: number | null; salvo: (p: Projeto) => void; tratar: (e: unknown) => string;
 }) {
   const { sessao } = useSessao();
-  const [selecionado, setSelecionado] = useState<number | null>(null);
-  const [filtro, setFiltro] = useState('');
-  const [busca, setBusca] = useState('');
+  const [consulta, setConsulta] = useSearchParams();
   const [editor, setEditor] = useState<ItemDoProjeto | 'novo' | null>(null);
+  const [decisao, setDecisao] = useState<{ numero: number; acao: AcaoHumanaDoItem } | null>(null);
   const [mensagem, setMensagem] = useState('');
   const editar = ['dono', 'editor'].includes(projeto.papel ?? '') && !['fechando', 'concluido'].includes(projeto.situacao);
-  const visiveis = itens.filter(i => (!filtro || i.situacao === filtro) && `${i.numero} ${i.titulo}`.toLocaleLowerCase().includes(busca.toLocaleLowerCase()));
   const ondas = [...new Set(itens.map(i => i.onda))].sort((a, b) => a - b);
+  const pedidoDoNovo = editar && consulta.get('item') === 'novo';
+  const consultaAtual = useRef(consulta);
+  consultaAtual.current = consulta;
+  useEffect(() => {
+    if (!pedidoDoNovo) return;
+    setEditor('novo');
+    const q = new URLSearchParams(consultaAtual.current); q.delete('item'); setConsulta(q, { replace: true });
+  }, [pedidoDoNovo, setConsulta]);
+  const abrir = (i: ItemDoProjeto) => { setMensagem(''); setEditor(i); };
+  // O clique em qualquer parte do card abre o modal; os botões e o link dele fazem só o que dizem.
+  const noCard = (e: MouseEvent, i: ItemDoProjeto) => { if (!(e.target as HTMLElement).closest('button, a, [role=menu]')) abrir(i); };
   return <div className="projeto-ondas-painel">
     {mensagem && <p role="status">{mensagem}</p>}
-    {visiveis.length === 0 && <p role="status">{itens.length ? 'Nenhum item corresponde aos filtros.' : 'Ainda sem itens no plano.'}</p>}
-    <div className="projeto-ondas">{ondas.filter(o => visiveis.some(i => i.onda === o)).map(onda => <section className="projeto-onda" key={onda} aria-label={`Onda ${onda}`} aria-current={onda === ondaAtual ? 'step' : undefined}>
-      <h3>Onda {onda}<small>{itens.filter(i => i.onda === onda && i.situacao === 'integrado').length} de {itens.filter(i => i.onda === onda).length}</small></h3>
-      {visiveis.filter(i => i.onda === onda).map(i => <div className="projeto-item" key={i.numero}>
-        <div className="projeto-item-topo"><span className={`projeto-situacao ${i.situacao}`}>{estados[i.situacao] ?? i.situacao}</span>
-          {editar && <button className="botao botao-fantasma" disabled={i.situacao !== 'planejado'} onClick={() => setEditor(i)} aria-label={`Editar item ${i.numero}`}>Editar ↗</button>}</div>
-        <h4><button className="projeto-item-seletor" aria-pressed={selecionado === i.numero}
-          onClick={() => setSelecionado(i.numero)}>{i.numero} · {i.titulo}</button></h4>
-        <details className="projeto-item-detalhes">
-          <summary>{i.dependencias.length ? <span>Depende de: {i.dependencias.join(', ')}</span> : i.workItemId <= 0 && 'Sem dependências'}
-            {i.dependencias.length > 0 && i.workItemId > 0 && ' · '}<WorkItemDoItem projeto={projeto} item={i} />
-            <span className="somente-leitor"> · detalhes do item {i.numero}</span></summary>
-          <p title={i.fluxo || projeto.fluxoPadrao || ''}>{fluxoDoItem(projeto, i)}</p>
-          <span className="projeto-situacao">{i.agente && i.modelo ? `${i.agente} · ${i.modelo}` : 'Sem modelo selecionado'}</span>
-          <p>{(i.repositorios.length ? i.repositorios : projeto.repositorios).map(curto).join(' · ')}</p>
-          {i.branch && <code>{i.branch}</code>}
-        </details>
-      </div>)}
+    {itens.length === 0 && <p role="status">Ainda sem itens no plano.</p>}
+    <div className="projeto-ondas">{ondas.map(onda => <section className="projeto-onda" key={onda} aria-label={`Onda ${onda}`} aria-current={onda === ondaAtual ? 'step' : undefined}>
+      <h3>Onda {onda}</h3>
+      {itens.filter(i => i.onda === onda).map(i => {
+        const semDecisao = motivoSemDecisao(projeto, i);
+        const editavel = editar && i.situacao === 'planejado';
+        return <div className="projeto-item" key={i.numero} onClick={e => noCard(e, i)}
+          title="Abre o item no modal: os campos e o detalhamento (situação, execução, componentes, repositórios, proposta e histórico).">
+          <div className="projeto-item-topo"><span className={`projeto-situacao ${i.situacao}`}>{estados[i.situacao] ?? i.situacao}</span>
+            <MenuDeAcoes rotulo={`Mais ações do item ${i.numero}`} acoes={(['concluir-manualmente', 'cancelar-item'] as const).map(acao => ({
+              rotulo: acao === 'cancelar-item' ? 'Cancelar item' : 'Concluir manualmente', perigo: acao === 'cancelar-item',
+              desabilitada: !!semDecisao, motivo: semDecisao || (acao === 'cancelar-item'
+                ? 'Retira o trabalho restante após confirmação com motivo; entrega e histórico são preservados.'
+                : 'Revisa o efeito nas ondas e confirma com motivo; não conta como integrado.'),
+              aoEscolher: () => { setMensagem(''); setDecisao({ numero: i.numero, acao }); },
+            }))} /></div>
+          <h4><button type="button" className="projeto-item-seletor" onClick={() => abrir(i)}>{i.numero} · {i.titulo}</button></h4>
+          <div className="projeto-item-acoes-do-card">
+            {editar && <button type="button" className="botao botao-fantasma" disabled={!editavel} onClick={() => abrir(i)} aria-label={`Editar item ${i.numero}`}
+              title={editavel ? 'Abre o item no modal Editar; salvar não dispara.' : 'Só o item planejado é editável; o clique no card abre o detalhamento.'}><span aria-hidden="true">✎</span> Editar</button>}
+            <Link className="projeto-item-acompanhar" to={destinoDoAcompanhar(projeto.slug)} aria-label={`Acompanhar item ${i.numero}`}
+              title="Abre o Executando do Board filtrado pelo projeto, com as execuções deste item."><span aria-hidden="true">↗</span> Acompanhar</Link>
+          </div>
+        </div>;
+      })}
     </section>)}</div>
-    {/* Depois das ondas no DOM também: a ordem do Tab e do leitor de tela é a mesma da tela. */}
-    <div className="projeto-filtros-itens" role="group" aria-label="Filtrar itens">
-      {['', 'planejado', 'rodando', 'integrado'].map(f => <button key={f} className="botao botao-fantasma" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
-        {f ? estados[f] : 'Todos'} · {itens.filter(i => !f || i.situacao === f).length}</button>)}
-      <input aria-label="Buscar item" placeholder="Buscar item…" value={busca} onChange={e => setBusca(e.target.value)} />
-      {editar && <button className="botao botao-fantasma" onClick={() => setEditor('novo')}>+ Item</button>}
-    </div>
-    {selecionado !== null && sessao && <DecisaoDoItem key={`${projeto.id}-${selecionado}`} projeto={projeto} numero={selecionado}
-      token={sessao.token} atualizar={salvo} />}
-    {editor && <EditorDoItem projeto={projeto} item={editor === 'novo' ? null : editor} fechar={() => setEditor(null)} tratar={tratar}
+    {editor && <EditorDoItem key={editor === 'novo' ? 'novo' : editor.numero} projeto={projeto} item={editor === 'novo' ? null : editor}
+      editavel={editor === 'novo' ? editar : editar && editor.situacao === 'planejado'} fechar={() => setEditor(null)} tratar={tratar}
       salvo={p => { salvo(p); setEditor(null); setMensagem('Item salvo. O plano aguarda aprovação; nenhuma execução foi disparada.'); }} />}
+    {decisao && sessao && <DecisaoDoItem key={`${projeto.id}-${decisao.numero}-${decisao.acao}`} projeto={projeto} numero={decisao.numero}
+      acao={decisao.acao} token={sessao.token} atualizar={salvo} fechar={() => setDecisao(null)}
+      registrada={() => { setDecisao(null); setMensagem('Decisão registrada no recibo. A integração e a parada física continuam sendo conferidas separadamente.'); }} />}
   </div>;
 }
