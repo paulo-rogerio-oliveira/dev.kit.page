@@ -477,7 +477,7 @@ export function NovoProjetoNoBoard({ criacao, catalogo, recebidoEm }: { criacao:
 }
 
 /**
- * O formulário do NOVO PROJETO DE DESIGN: o repositório do catálogo e o USO do teto de versões do plano (regra de impacto
+ * O formulário do NOVO PROJETO DE DESIGN: o repositório do catálogo e o USO do teto de versões do usuário (regra de impacto
  * #25). A criação não grava versão, mas com o teto cheio as versões seguintes do projeto serão recusadas no envio — o site avisa.
  */
 export function NovoDesignNoBoard({ criacao, catalogo }: { criacao: CriacaoDoBoard; catalogo: CatalogoRemoto | null }) {
@@ -509,8 +509,8 @@ export function NovoDesignNoBoard({ criacao, catalogo }: { criacao: CriacaoDoBoa
       </label>
       {!repositorios.length && <p>O catálogo da máquina ainda não trouxe repositórios: use Atualizar no chat (o handshake).</p>}
       {uso && <div className={`br-uso${cheio ? ' br-cheio' : ''}`} role={cheio ? 'alert' : undefined}>
-        <span>Teto do plano {uso.plano}: {uso.versoes} de {uso.tetoDeVersoes} versões de design.</span>
-        {cheio && <span> O teto está cheio: o projeto é criado, mas as versões novas dele serão recusadas no envio até liberar espaço (apague versões antigas ou fale com o gestor).</span>}
+        <span>Você já enviou {uso.versoes} de {uso.tetoDeVersoes} versões de design.</span>
+        {cheio && <span> O teto está cheio: o projeto é criado, mas as versões que você enviar serão recusadas até você apagar versões suas.</span>}
         <div className="br-bar" role="progressbar" aria-label="Uso do teto de versões" aria-valuenow={uso.versoes} aria-valuemin={0} aria-valuemax={uso.tetoDeVersoes}>
           <i style={{ width: `${Math.min(100, uso.tetoDeVersoes ? uso.versoes / uso.tetoDeVersoes * 100 : 0)}%` }} />
         </div>

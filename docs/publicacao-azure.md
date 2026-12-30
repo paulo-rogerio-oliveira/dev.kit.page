@@ -260,9 +260,10 @@ permissões vigentes não exigem cadastro de participação em equipe. As rotas 
 Rode também `api/scripts/sqlserver/Us669.sql` (idempotente): cria `ProjetosDeDesign`, `TelasDeDesign` e
 `VersoesDeDesign`. As IMAGENS não vão para o banco: crie uma Storage Account (ou use a existente) e configure na API
 `Design__Armazem=blob` e o segredo `Design__ConexaoDoBlob` (a connection string, do Key Vault); o contêiner
-`Design__Conteiner` (padrão `design`) é criado privado na primeira gravação. O teto por plano é ajustável sem código
-(`Design__Tetos__Empresarial__Versoes`, `Design__Tetos__Empresarial__MegaBytes`, `Design__TetoPadrao__*`). Sem o
-`Design__Armazem=blob`, as imagens vão para a pasta `Design__Pasta` do contêiner da API — e se perdem a cada nova revisão.
+`Design__Conteiner` (padrão `design`) é criado privado na primeira gravação. O teto de cada usuário do Pro é
+ajustável sem código (`Design__TetoPorUsuario__Versoes`, padrão 500, e `Design__TetoPorUsuario__MegaBytes`, padrão 2048):
+o espaço no Storage cresce com o número de usuários do Pro. Sem o `Design__Armazem=blob`, as imagens vão para a pasta
+`Design__Pasta` do contêiner da API — e se perdem a cada nova revisão.
 
 ### Painel de utilidade, licença por usuário, empresa e editor de artefato (US #687)
 

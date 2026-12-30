@@ -3,8 +3,8 @@ namespace DevKitPage.Contracts.V1;
 /// <summary>
 /// Os planos do USUÁRIO (projeto sync, item 1): o Básico é o dev.kit na máquina, sem nada no site; o Pro abre o controle remoto
 /// (o Board remoto, a conversa, as decisões, o push e o vínculo da máquina), os Projetos e o Design — e a sincronização deles.
-/// O plano é do usuário, e não da empresa: o <c>Empresa.Plano</c> continua sendo o teto do design. O admin acessa tudo,
-/// qualquer que seja o plano dele.
+/// O plano é do usuário, e não da empresa; o teto do design também é de cada usuário. O admin acessa tudo, qualquer que seja o
+/// plano dele.
 /// </summary>
 public static class PlanosV1
 {

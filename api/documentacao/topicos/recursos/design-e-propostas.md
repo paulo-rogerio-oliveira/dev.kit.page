@@ -43,7 +43,7 @@ O `devcli design` **não aprova** proposta. A aprovação é o portão humano do
 - A captura é feita pela janela ou pela URL, nunca da tela inteira, e com dados temporários de demonstração, nunca de produção.
 - A recaptura da tela implementada é exclusiva do implementador. Os avaliadores comparam a proposta com a implementação e devolvem lacunas.
 - O PNG do design não vai para o Git: a PR leva os links.
-- No envio ao site, um 409 é conflito, um 400 ou 413 é recusa pelo teto do plano, e um 403 (sem papel) deixa a versão pendente.
+- No envio ao site, um 409 é conflito, um 400 é dado inválido, um 413 é o teto do usuário (500 versões ou 2 GB enviados por ele; apagar uma versão sua abre a vaga), e um 403 (sem papel) deixa a versão pendente.
 
 ## Fonte no código
 

@@ -183,7 +183,7 @@ export function DesignCompartilhado({ token, comEmpresa, tratar, repositorio, do
             ))}
           </div>
         )}
-        {uso && <UsoDoTeto uso={uso} />}
+        {uso && <UsoDoTeto uso={uso} comEmpresa={comEmpresa} />}
       </div>
 
       {projeto && <AcessoAoDesign token={token} projeto={projeto} tratar={tratar} />}
@@ -271,16 +271,17 @@ function papelNaTela(versoes: VersaoDeDesign[], versao: VersaoDeDesign): PapelNa
   return versoes.some((v) => v.tipo === 'proposta' && v.numero < versao.numero) ? 'recaptura' : 'captura';
 }
 
-/** "37 de 500 versões · 48 MB de 2 GB — plano Empresarial", com a barra do mais usado dos dois. */
-function UsoDoTeto({ uso }: { uso: UsoDoDesign }) {
+/** "As suas versões: 148 de 500 · 212 MB de 2 GB", com a barra do mais usado dos dois e a nota de que o teto é só de quem consulta. */
+function UsoDoTeto({ uso, comEmpresa }: { uso: UsoDoDesign; comEmpresa: boolean }) {
   const fracao = Math.min(1, Math.max(uso.versoes / Math.max(1, uso.tetoDeVersoes), uso.bytes / Math.max(1, uso.tetoDeBytes)));
   const tamanho = (bytes: number) => bytes >= 1024 ** 3 ? `${formatar.decimal(bytes / 1024 ** 3).replace(',0', '')} GB` : formatar.megabytes(bytes).replace(',0', '');
   return (
     <div className="design-uso">
-      <span>{uso.versoes} de {uso.tetoDeVersoes} versões · {tamanho(uso.bytes)} de {tamanho(uso.tetoDeBytes)} — plano {uso.plano}</span>
-      <span className="trilho" role="progressbar" aria-label="Uso do teto do plano" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fracao * 100)}>
+      <span><strong>As suas versões: {uso.versoes} de {uso.tetoDeVersoes}</strong> · {tamanho(uso.bytes)} de {tamanho(uso.tetoDeBytes)}</span>
+      <span className="trilho" role="progressbar" aria-label="Uso das suas versões" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fracao * 100)}>
         <span className={`barra${fracao >= 1 ? ' barra-cheia' : ''}`} style={{ width: `${fracao * 100}%` }} />
       </span>
+      <span>Do seu plano Pro.{comEmpresa ? ' O que os colegas enviam não conta aqui.' : ''}</span>
     </div>
   );
 }

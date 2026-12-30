@@ -58,7 +58,8 @@ public sealed record VersaoDeDesignV1(
 /// <summary>A resposta do envio: o projeto, a tela e a versão gravada — <see cref="Nova"/> falso é o reenvio do mesmo PNG.</summary>
 public sealed record VersaoEnviadaV1(long Projeto, string Repositorio, string Tela, VersaoDeDesignV1 Versao, bool Nova);
 
-/// <summary>O uso do teto do plano por quem consulta: a empresa dele, ou ele mesmo sem empresa.</summary>
+/// <summary>O uso do teto por quem consulta: as versões e os bytes que ELE enviou, e o teto de cada usuário do Pro.</summary>
+/// <param name="Plano">O plano da empresa dele, ou <c>individual</c> sem empresa (o dev.kit instalado o lê); não muda o teto.</param>
 public sealed record UsoDoDesignV1(int Versoes, int TetoDeVersoes, long Bytes, long TetoDeBytes, string Plano);
 
 /// <summary>
