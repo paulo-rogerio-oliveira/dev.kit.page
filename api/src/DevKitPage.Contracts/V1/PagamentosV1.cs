@@ -46,6 +46,12 @@ public static class CodigosDePagamentoV1
     /// <summary>400: CPF/CNPJ ausente ou com dígitos verificadores inválidos.</summary>
     public const string DocumentoInvalido = "documento-invalido";
 
+    /// <summary>400 (bugs-v9): o cartão sem o CEP (8 dígitos) ou sem o número do endereço de cobrança.</summary>
+    public const string EnderecoInvalido = "endereco-invalido";
+
+    /// <summary>400 (bugs-v9): o cartão sem o celular, que o Asaas Checkout exige do cliente; no Pix ele continua opcional.</summary>
+    public const string TelefoneObrigatorio = "telefone-obrigatorio";
+
     /// <summary>502: o Asaas não respondeu, ou recusou o pedido — a mensagem diz o porquê, nunca a chave.</summary>
     public const string GatewayIndisponivel = "gateway-indisponivel";
 

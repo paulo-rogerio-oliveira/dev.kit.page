@@ -115,15 +115,26 @@ public sealed record DadosDoAvisoV1(string? Email, string? Nome, string? Assinat
 /// (campo novo, pagamento-asaas) O CPF ou o CNPJ do comprador, com ou sem pontuação — obrigatório e validado pelos dígitos
 /// verificadores quando o gateway Asaas está configurado; no checkout simulado, opcional (validado se vier).
 /// </param>
-/// <param name="Telefone">(campo novo, pagamento-asaas) O celular com DDD (10 ou 11 dígitos), opcional.</param>
+/// <param name="Telefone">
+/// (campo novo, pagamento-asaas) O celular com DDD (10 ou 11 dígitos): opcional no Pix e no simulado; obrigatório no CARTÃO com o
+/// Asaas configurado (bugs-v9), porque o Asaas Checkout recusa o cliente sem telefone.
+/// </param>
 /// <param name="Forma">
 /// (campo novo, pagamento-asaas) Uma de <see cref="FormasDePagamentoV1.AVenda"/> — obrigatória com o Asaas configurado, e
 /// habilitada em <c>Pagamentos:Asaas:Formas</c>; sem efeito no checkout simulado. O boleto é recusado nos dois.
 /// </param>
 /// <param name="Origem">(campo novo, assinaturas-e-leads) De onde a visita veio; opcional.</param>
+/// <param name="Cep">
+/// (campo novo, bugs-v9) O CEP do endereço de cobrança (8 dígitos, com ou sem hífen): obrigatório no CARTÃO com o Asaas
+/// configurado, porque o Asaas Checkout recusa o cliente sem endereço; ignorado no Pix e no checkout simulado.
+/// </param>
+/// <param name="NumeroDoEndereco">
+/// (campo novo, bugs-v9) O número do endereço de cobrança (até 10 caracteres, ex.: <c>1000</c> ou <c>S/N</c>), com o
+/// <see cref="Cep"/>. Nenhum dado do cartão passa pela API: o cartão é digitado na página do Asaas.
+/// </param>
 public sealed record CheckoutV1(
     string Email, string? Nome, string Plano, string? Periodicidade = null, string? Documento = null, string? Telefone = null, string? Forma = null,
-    OrigemDaVisitaV1? Origem = null);
+    OrigemDaVisitaV1? Origem = null, string? Cep = null, string? NumeroDoEndereco = null);
 
 /// <summary>Para onde o site leva o comprador: o checkout do gateway, ou o simulado (sem gateway configurado).</summary>
 /// <param name="Url">

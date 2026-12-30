@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import type { FormaDePagamento, SituacaoDaCompra } from '../api/tipos';
 import { acessoAte } from '../pagamentos';
 import { renderizar } from '../testes/renderizar';
-import { API, checkoutDoAsaas, compraNoAsaas, escritas, PIX_COPIA_E_COLA, servidor } from '../testes/servidor';
+import { API, checkoutDoAsaas, compraNoAsaas, escritas, PIX_COPIA_E_COLA, precosDosPlanos, servidor } from '../testes/servidor';
 
 // O polling da situação a cada 30 ms nos testes (4 s na tela): o mesmo laço, sem esperar o relógio de verdade.
 vi.mock('../pagamentos', async (original) => ({ ...(await original<typeof import('../pagamentos')>()), INTERVALO_DO_POLLING_MS: 30 }));
@@ -53,6 +53,55 @@ describe('Compra individual (US #425)', { timeout: 30_000 }, () => {
 });
 
 /**
+ * (bugs-v9, item 3) O que o admin tirou da venda não aparece no /comprar: o plano some do seletor e do painel (aVenda de
+ * /api/planos/precos), a forma some das opções e do painel (as formas de /api/pagamentos/configuracao).
+ */
+describe('Compra só do que está à venda (bugs-v9, item 3)', { timeout: 30_000 }, () => {
+  const comVenda = (aVenda: string[], formas: FormaDePagamento[] = ['pix', 'cartao']) => servidor.use(
+    http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos, aVenda })),
+    http.get(`${API}/api/pagamentos/configuracao`, () => HttpResponse.json({ simulado: true, formas, exigeDocumento: false })),
+  );
+  const painel = () => within(screen.getByRole('region', { name: 'dev.kit' }));
+
+  it('o Pro desligado sai do seletor e do painel, e o link do Pro cai no Básico', async () => {
+    comVenda(['basico']);
+    renderizar('/comprar?plano=pro-anual');
+
+    await vi.waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Básico mensal · R$ 39,00/mês', 'Básico anual · R$ 390,00/ano']));
+    expect(screen.getByLabelText('Plano')).toHaveValue('basico-mensal');
+    expect(painel().getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Básico: o dev.kit na sua máquina', 'Pix ou cartão de crédito']);
+    expect(painel().queryByText(/^Pro:/)).not.toBeInTheDocument();
+  });
+
+  it('o cartão desligado sai das formas e do painel; o envio leva o Básico, nunca o Pro desligado', async () => {
+    comVenda(['basico'], ['pix']);
+    renderizar('/comprar?plano=pro-mensal');
+
+    await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Forma de pagamento' })).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['pix']));
+    expect(await painel().findByText('Pagamento por Pix')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Cartão de crédito/);
+    // NEGATIVO: o texto do painel não fala do cartão fora da venda.
+    expect(painel().getByText('Para uma pessoa: no Pix, enviamos a cobrança por e-mail. Cancele quando quiser.')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'dev.kit' })).queryByText(/cartão/i)).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
+    await userEvent.type(screen.getByLabelText('Nome'), 'Rui');
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
+    expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo: { email: 'rui@solo.com', nome: 'Rui', plano: 'basico', periodicidade: 'mensal', origem: {} } }]);
+  });
+
+  it('NEGATIVO: a API anterior, sem o aVenda, mostra os dois planos — a API confere na compra', async () => {
+    servidor.use(http.get(`${API}/api/planos/precos`, () => HttpResponse.json({ precos: precosDosPlanos })));
+    renderizar('/comprar');
+
+    await vi.waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(4));
+    expect(painel().getByText('Pro: Projetos e Design sincronizados e o Remote control')).toBeInTheDocument();
+  });
+});
+
+/**
  * (pagamento-asaas, item 2) O checkout com o gateway Asaas configurado: os dados de cobrança, as duas formas, o polling da
  * situação e a cobrança nova depois de vencida — contra o Asaas falso do servidor de testes (o contrato de docs/pagamentos-asaas.md).
  */
@@ -81,7 +130,10 @@ describe('Checkout pelo Asaas (pagamento-asaas, item 2)', { timeout: 30_000 }, (
     return { consultas, checkouts: () => checkouts };
   }
 
-  async function preencher({ documento = '52998224725', telefone = '11987654321', forma }: { documento?: string; telefone?: string; forma?: string } = {}) {
+  /** Os dados do formulário; no cartão, também o CEP e o número do endereço de cobrança (bugs-v9), salvo quando vêm vazios. */
+  async function preencher({ documento = '52998224725', telefone = '11987654321', forma, cep = '01310100', numero = '1000' }: {
+    documento?: string; telefone?: string; forma?: string; cep?: string; numero?: string;
+  } = {}) {
     await userEvent.selectOptions(await screen.findByLabelText('Plano'), 'pro-anual');
     await userEvent.type(screen.getByLabelText('Nome'), 'Rui Solo');
     await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
@@ -89,6 +141,10 @@ describe('Checkout pelo Asaas (pagamento-asaas, item 2)', { timeout: 30_000 }, (
     if (documento) await userEvent.type(campo, documento);
     if (telefone) await userEvent.type(screen.getByLabelText('Telefone (opcional)'), telefone);
     if (forma) await userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${forma}`) }));
+    if (forma?.startsWith('Cartão')) {
+      if (cep) await userEvent.type(screen.getByLabelText('CEP'), cep);
+      if (numero) await userEvent.type(screen.getByLabelText('Número'), numero);
+    }
   }
 
   it('pede nome, e-mail, CPF/CNPJ com máscara, telefone opcional e a forma — só Pix e cartão, mesmo com o boleto na configuração', async () => {
@@ -182,13 +238,140 @@ describe('Checkout pelo Asaas (pagamento-asaas, item 2)', { timeout: 30_000 }, (
     await screen.findByRole('option', { name: 'Pro mensal · R$ 79,00/mês' });
     expect(resumo()).toHaveTextContent(`R$ 79,00 hoje, com acesso até ${acessoAte('mensal')}. Cinco dias antes, enviamos o Pix do próximo mês por e-mail. Nada é debitado sozinho.`);
 
+    // (bugs-v9) O resumo do cartão é o da proposta comprar v3.
     await userEvent.click(screen.getByRole('radio', { name: /^Cartão de crédito/ }));
-    expect(resumo()).toHaveTextContent('a renovação é cobrada sozinha no cartão, e assim a cada mês, até você cancelar.');
+    expect(resumo()).toHaveTextContent(`R$ 79,00 hoje no cartão, com acesso até ${acessoAte('mensal')}. A renovação é automática no mesmo cartão; cancele quando quiser.`);
     expect(resumo()).not.toHaveTextContent(/Pix|Nada é debitado/);
 
     await userEvent.selectOptions(screen.getByLabelText('Plano'), 'pro-anual');
-    expect(resumo()).toHaveTextContent(`R$ 790,00 hoje, com acesso até ${acessoAte('anual')}.`);
-    expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toHaveAccessibleDescription(/a cada ano, até você cancelar/);
+    expect(resumo()).toHaveTextContent(`R$ 790,00 hoje no cartão, com acesso até ${acessoAte('anual')}.`);
+    expect(screen.getByRole('button', { name: 'Ir para o pagamento' })).toHaveAccessibleDescription(/automática no mesmo cartão; cancele quando quiser/);
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Pix/ }));
+    expect(resumo()).toHaveTextContent(`R$ 790,00 hoje, com acesso até ${acessoAte('anual')}. Cinco dias antes`);
+  });
+
+  it('(bugs-v9) o CEP com máscara e o Número aparecem só com o cartão escolhido, obrigatórios, com a nota do endereço', async () => {
+    asaas();
+    renderizar('/comprar');
+
+    await screen.findByRole('group', { name: 'Forma de pagamento' });
+    // NEGATIVO: no Pix não há endereço.
+    expect(screen.queryByLabelText('CEP')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Número')).not.toBeInTheDocument();
+    expect(screen.queryByText('Endereço de cobrança do titular, pedido pelo Asaas no cartão.')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Cartão de crédito/ }));
+    const cep = screen.getByLabelText('CEP');
+    expect(cep).toBeRequired();
+    expect(cep).toHaveAttribute('placeholder', '00000-000');
+    expect(screen.getByLabelText('Número')).toBeRequired();
+    expect(screen.getByLabelText('Número')).toHaveAttribute('placeholder', 'Nº do endereço de cobrança');
+    expect(cep).toHaveAccessibleDescription('Endereço de cobrança do titular, pedido pelo Asaas no cartão.');
+    await userEvent.type(cep, '01310100');
+    expect(cep).toHaveValue('01310-100');
+    await userEvent.type(cep, '99');
+    expect(cep).toHaveValue('01310-100'); // não passa dos 8 dígitos
+
+    // De volta ao Pix, os campos saem; no cartão de novo, o que foi digitado continua.
+    await userEvent.click(screen.getByRole('radio', { name: /^Pix/ }));
+    expect(screen.queryByLabelText('CEP')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /^Cartão de crédito/ }));
+    expect(screen.getByLabelText('CEP')).toHaveValue('01310-100');
+  });
+
+  it('(bugs-v9; rótulo da comprar v4) no cartão o telefone perde o "(opcional)" e é obrigatório; no Pix volta a ser opcional', async () => {
+    asaas();
+    renderizar('/comprar');
+
+    await screen.findByRole('group', { name: 'Forma de pagamento' });
+    expect(screen.getByLabelText('Telefone (opcional)')).not.toBeRequired();
+    await userEvent.click(screen.getByRole('radio', { name: /^Cartão de crédito/ }));
+    expect(screen.queryByLabelText('Telefone (opcional)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Telefone')).toBeRequired();
+    await userEvent.click(screen.getByRole('radio', { name: /^Pix/ }));
+    expect(screen.getByLabelText('Telefone (opcional)')).not.toBeRequired();
+  });
+
+  it('(bugs-v9) NEGATIVO: cartão sem o celular não chega à API', async () => {
+    asaas();
+    renderizar('/comprar');
+    await preencher({ forma: 'Cartão de crédito', telefone: '' });
+    const formulario = screen.getByRole('button', { name: 'Ir para o pagamento' }).closest('form')!;
+    formulario.noValidate = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe o celular com DDD: o Asaas o exige no cartão.');
+    expect(escritas).toEqual([]);
+  });
+
+  it('(bugs-v9) cartão: o CEP e o número do endereço vão à API com a forma', async () => {
+    asaas();
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      renderizar('/comprar');
+      await preencher({ forma: 'Cartão de crédito', cep: '01310100', numero: 'S/N' });
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+      await screen.findByRole('heading', { name: 'Pague com cartão' });
+      expect(escritas).toEqual([{ metodo: 'POST', caminho: '/api/pagamentos/checkout', corpo: {
+        email: 'rui@solo.com', nome: 'Rui Solo', plano: 'pro', periodicidade: 'anual', documento: '529.982.247-25', telefone: '(11) 98765-4321', forma: 'cartao',
+        cep: '01310-100', numeroDoEndereco: 'S/N', origem: {},
+      } }]);
+    } finally {
+      abrir.mockRestore();
+    }
+  });
+
+  it('(bugs-v9) NEGATIVO: o Pix segue sem o telefone, que continua opcional nele', async () => {
+    asaas();
+    renderizar('/comprar');
+    await preencher({ forma: 'Pix', telefone: '' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    await screen.findByRole('heading', { name: 'Pague com Pix' });
+    expect(Object.keys(escritas[0].corpo as object)).not.toContain('telefone');
+  });
+
+  it('(bugs-v9) NEGATIVO: o Pix não manda o endereço, nem o que foi digitado antes no cartão', async () => {
+    asaas();
+    renderizar('/comprar');
+    await preencher({ forma: 'Cartão de crédito' });
+    await userEvent.click(screen.getByRole('radio', { name: /^Pix/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    await screen.findByRole('heading', { name: 'Pague com Pix' });
+    expect(escritas[0].corpo).toMatchObject({ forma: 'pix' });
+    expect(Object.keys(escritas[0].corpo as object)).not.toContain('cep');
+    expect(Object.keys(escritas[0].corpo as object)).not.toContain('numeroDoEndereco');
+  });
+
+  it.each([
+    ['sem o CEP', { cep: '' }],
+    ['com o CEP incompleto', { cep: '0131010' }],
+    ['sem o número', { numero: '' }],
+    ['com o número só de espaços', { numero: '   ' }],
+  ])('(bugs-v9) NEGATIVO: cartão %s não chega à API', async (_caso, endereco) => {
+    asaas();
+    renderizar('/comprar');
+    await preencher({ forma: 'Cartão de crédito', ...endereco });
+    const formulario = screen.getByRole('button', { name: 'Ir para o pagamento' }).closest('form')!;
+    formulario.noValidate = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe o CEP e o número do endereço de cobrança.');
+    expect(escritas).toEqual([]);
+  });
+
+  it('(bugs-v9) a recusa do endereço pela API (400 endereco-invalido): a mensagem dela', async () => {
+    asaas();
+    servidor.use(http.post(`${API}/api/pagamentos/checkout`, () => HttpResponse.json(
+      { detail: 'Informe o CEP e o número do endereço de cobrança.', codigo: 'endereco-invalido' }, { status: 400 })));
+    renderizar('/comprar');
+    await preencher({ forma: 'Cartão de crédito' });
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe o CEP e o número do endereço de cobrança.');
   });
 
   it('cartão: abre a página hospedada do Asaas numa aba nova e acompanha a situação até paga', async () => {
@@ -304,6 +487,9 @@ describe('Checkout pelo Asaas (pagamento-asaas, item 2)', { timeout: 30_000 }, (
     await userEvent.type(screen.getByLabelText('E-mail'), 'rui@solo.com');
     await userEvent.type(screen.getByLabelText('CPF ou CNPJ (opcional)'), '52998224725');
     await userEvent.click(screen.getByRole('radio', { name: /^Cartão/ }));
+    // (bugs-v9) No simulado o endereço aparece com o cartão, mas não é exigido nem vai à API.
+    expect(screen.getByLabelText('CEP')).not.toBeRequired();
+    expect(screen.getByLabelText('Telefone (opcional)')).not.toBeRequired();
     await userEvent.click(screen.getByRole('button', { name: 'Ir para o pagamento' }));
 
     expect(await screen.findByRole('heading', { name: 'Compra concluída' })).toBeInTheDocument();
