@@ -7,6 +7,9 @@ export const ROTA_DO_REMOTE_CONTROL = '/remote-control';
 export const ROTA_ANTIGA_DO_BOARD = '/board';
 /** (new-direction, item 6) A aba Documentação: o índice por tópico e o conteúdo, só com login. */
 export const ROTA_DA_DOCUMENTACAO = '/documentacao';
+/** (termos, item 3) As páginas institucionais, públicas: abrem com e sem login. */
+export const ROTA_DOS_TERMOS = '/termos';
+export const ROTA_DO_SOBRE = '/sobre';
 
 /**
  * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
@@ -105,7 +108,7 @@ export function destinoDoCaminho(caminho: string) {
 export function podeAbrir(sessao: LoginResponse, caminho: string): boolean {
   const destino = destinoDoCaminho(caminho);
   if (destino) return !('papeis' in destino) || (destino.papeis as readonly string[]).includes(papelDaNavegacao(sessao));
-  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/baixar', '/renovar', '/catalogo-base'].includes(caminho);
+  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/baixar', '/renovar', ROTA_DOS_TERMOS, ROTA_DO_SOBRE, '/catalogo-base'].includes(caminho);
 }
 
 /** Aceita somente rotas conhecidas, sem normalização para outro host ou rota. */

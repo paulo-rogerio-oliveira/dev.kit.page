@@ -3,10 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, codigoDaFalha, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { EnvioDoLink, LoginResponse, VersaoDoDevKit } from '../api/tipos';
 import { salvarArquivo } from '../arquivos';
+import { LINK_DA_PRIVACIDADE } from '../conteudo/institucional';
 import { formatar } from '../formatar';
+import { ROTA_DOS_TERMOS } from '../navegacao';
 import { planoDaSessao } from '../planos';
 import { papelDa, useSessao } from '../sessao';
 import { CaixaDoDialogo } from './CaixaDoDialogo';
+import { LinkEmNovaAba } from './LinkEmNovaAba';
 
 /** O que a página sabe da última versão: ainda perguntando, a versão, ou indisponível (o 503 da API). */
 export type EstadoDaVersao = { tipo: 'carregando' } | { tipo: 'pronta'; versao: VersaoDoDevKit } | { tipo: 'indisponivel' };
@@ -373,7 +376,12 @@ function DialogoDoDownload({ etapaInicial, quemPediu, aviso, fechar, aoEntrar }:
               </label>
               <label className="dialogo-baixar-aceite">
                 <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} required />
-                <span>Concordo em receber o link e os avisos do teste. Os dados seguem a política de privacidade (LGPD).</span>
+                {/* (termos, item 3; proposta baixar-cadastro v002) Em outra aba: o que já foi digitado fica no diálogo. */}
+                <span>
+                  Li e aceito os <LinkEmNovaAba className="link-do-formulario" para={ROTA_DOS_TERMOS}>Termos de uso</LinkEmNovaAba>
+                  {' e a '}<LinkEmNovaAba className="link-do-formulario" para={LINK_DA_PRIVACIDADE}>Política de privacidade</LinkEmNovaAba>
+                  , e concordo em receber o link e os avisos do teste.
+                </span>
               </label>
               {erro && <p className="erro" role="alert">{erro}</p>}
               <button className="botao botao-primario botao-grande" type="submit" disabled={enviando}>

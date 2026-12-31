@@ -110,7 +110,7 @@
 .mx-desenho-rodape { position:absolute; left:14px; right:14px; bottom:14px; z-index:3; display:flex; flex-wrap:wrap-reverse; align-items:center; gap:8px 12px; pointer-events:none; }
 .mx-desenho-zoom-divisa { flex:none; width:1px; height:18px; margin:0 4px; background:var(--borda); }
 .mx-desenho-dica { display:inline-flex; align-items:center; gap:6px; padding:0 6px 0 2px; color:var(--mx-muted); font-size:12px; white-space:nowrap; }
-.mx-desenho-dica > i { font-style:normal; color:var(--dz-layer-ponto); }
+.mx-desenho-dica > i { font-style:normal; }
 .mx-com-paleta .mx-desenho-rodape { right:276px; }
 .mx-desenho-zoom,.mx-desenho-legenda { pointer-events:auto; display:inline-flex; align-items:center; border:1px solid var(--borda); border-radius:8px; background:#fff; box-shadow:0 1px 2px rgb(16 24 40 / .05); }
 .mx-desenho-zoom { gap:2px; padding:3px 6px; }

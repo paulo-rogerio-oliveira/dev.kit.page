@@ -39,7 +39,7 @@
 .venda-no-site-topo .botao.botao-escuro { border: 1px solid #20252e; background: transparent; color: #20252e; }
 .venda-no-site-chaves { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 56px; }
 .venda-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-.venda-grupo-rotulo { color: #8a93a0; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.venda-grupo-rotulo { color: #596475; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .venda-chave { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; }
 .venda-chave-nome { display: flex; flex-direction: column; line-height: 1.2; }
 .venda-chave-nome strong { font-size: 14px; }

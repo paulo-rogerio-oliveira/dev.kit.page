@@ -15,6 +15,8 @@ import { Comprar } from './paginas/Comprar';
 import { CompraConcluida } from './paginas/CompraConcluida';
 import { Baixar } from './paginas/Baixar';
 import { Renovar } from './paginas/Renovar';
+import { Termos } from './paginas/Termos';
+import { Sobre } from './paginas/Sobre';
 import { EmpresaUsuarios } from './paginas/EmpresaUsuarios';
 import { EmpresaCatalogo } from './paginas/EmpresaCatalogo';
 import { EmpresaConhecimento } from './paginas/EmpresaConhecimento';
@@ -30,7 +32,7 @@ import { Email } from './paginas/Email';
 import { NovidadesAdmin } from './paginas/NovidadesAdmin';
 import { PRODUTOS_NO_PRO, RecursoDoPro } from './componentes/Plano';
 import { Documentacao } from './paginas/Documentacao';
-import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
+import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL, ROTA_DO_SOBRE, ROTA_DOS_TERMOS } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
@@ -127,6 +129,9 @@ export function App() {
       {/* (assinaturas-e-leads, item 6) As páginas dos links dos e-mails: o download do teste e a renovação pelo Pix. */}
       <Route path="/baixar" element={<Baixar />} />
       <Route path="/renovar" element={<Renovar />} />
+      {/* (termos, item 3) As páginas institucionais: abrem com e sem login. */}
+      <Route path={ROTA_DOS_TERMOS} element={<Termos />} />
+      <Route path={ROTA_DO_SOBRE} element={<Sobre />} />
       <Route path="/trocar-senha" element={<RotaProtegida permiteTrocaPendente><TrocarSenha /></RotaProtegida>} />
       <Route path="/conta" element={<RotaProtegida><Conta /></RotaProtegida>} />
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />

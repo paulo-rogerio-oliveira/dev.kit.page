@@ -1,0 +1,65 @@
+/* As páginas institucionais e o rodapé delas (projeto termos, item 3; propostas termos-de-uso v001 e sobre-nos v005). */
+.pagina-institucional { flex: 1; width: 100%; max-width: 1132px; margin: 0 auto; padding: 48px 40px 56px; }
+.pagina-institucional h1 { margin: 4px 0 8px; font-size: 2.6rem; font-weight: 900; letter-spacing: -0.03em; }
+.institucional-subtitulo { margin: 0 0 28px; max-width: 720px; color: var(--texto-2); line-height: 1.55; }
+/* O foco que o link leva ao título ou à seção é só o ponto de partida do teclado: eles não são controles. */
+.pagina-institucional :is(h1, h2):focus, .landing :is(h1, .secao):focus { outline: none; }
+
+.termos-corpo { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; }
+.termos-indice { position: sticky; top: 24px; }
+.termos-indice ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+.termos-indice a { display: block; padding: 7px 12px; border-radius: 8px; color: var(--texto-2); text-decoration: none; font-size: 0.9rem; }
+.termos-indice a:hover { background: var(--superficie-2); color: var(--texto); }
+.termos-indice a[aria-current] { background: var(--marca-tinta); color: var(--primaria); font-weight: 700; }
+.termos-indice a:focus-visible { outline-offset: -2px; }
+.cartao.termos-texto { padding: 32px 36px; }
+.termos-texto h2 { margin: 26px 0 8px; font-size: 1.2rem; font-weight: 800; scroll-margin-top: 0; }
+.termos-texto h2:first-of-type { margin-top: 0; }
+.termos-texto p, .termos-texto li { color: var(--texto-2); line-height: 1.65; }
+.cartao.termos-texto p { margin: 0 0 10px; line-height: 1.65; }
+.termos-texto ul { margin: 0 0 10px; padding-left: 20px; }
+.termos-texto a { font-weight: 700; }
+
+.sobre-corpo { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; align-items: start; }
+.cartao.sobre-pessoa { padding: 36px 28px; text-align: center; }
+.sobre-iniciais {
+  display: grid; place-items: center; width: 104px; height: 104px; margin: 0 auto 18px; border-radius: 50%;
+  background: var(--marca-tinta); color: var(--primaria); font-size: 2rem; font-weight: 900;
+}
+.sobre-pessoa h2 { margin: 0 0 4px; font-size: 1.3rem; font-weight: 800; line-height: 1.25; }
+.cartao.sobre-pessoa p { margin: 0 0 20px; }
+.sobre-texto { display: grid; gap: 18px; }
+.sobre-texto .cartao { padding: 26px 30px; }
+.sobre-texto h2 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 800; }
+.sobre-texto .cartao p { line-height: 1.65; }
+.sobre-texto .cartao .sobre-cargo { margin-bottom: 10px; color: var(--texto); font-size: 1.05rem; font-weight: 700; }
+.sobre-texto .ctas { margin-top: 16px; }
+.sobre-numeros { list-style: none; margin: 16px 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sobre-numeros li { padding: 16px 18px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie-2); }
+.sobre-numeros strong { display: block; font-size: 1.6rem; font-weight: 900; letter-spacing: -0.02em; }
+.sobre-numeros span { color: var(--texto-2); font-size: 0.88rem; }
+.sobre-argumentos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sobre-argumentos li { color: var(--texto-2); line-height: 1.55; }
+.sobre-argumentos strong { color: var(--texto); }
+
+.rodape.rodape-institucional {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 40px;
+  color: var(--texto); font-size: 0.92rem; text-align: left;
+}
+
+@media (max-width: 900px) {
+  .termos-corpo, .sobre-corpo { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .termos-indice { position: static; }
+  .termos-indice a { padding: 10px 12px; }
+}
+@media (max-width: 700px) {
+  .pagina-institucional { padding-top: 28px; padding-bottom: 36px; }
+  .pagina-institucional h1 { font-size: 2rem; }
+  .cartao.termos-texto, .sobre-texto .cartao { padding: 22px 20px; }
+}
+/* As margens mudam junto com as do topo (estilo.css). */
+@media (max-width: 560px) {
+  .pagina-institucional { padding-left: 16px; padding-right: 16px; }
+  .rodape.rodape-institucional { padding: 20px 16px; }
+  .sobre-numeros { grid-template-columns: minmax(0, 1fr); }
+}

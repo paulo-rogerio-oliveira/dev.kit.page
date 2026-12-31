@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BaixarDevKit, useDownloadDoDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
 import { Cta } from '../componentes/Cta';
 import { FormularioDeDemonstracao } from '../componentes/FormularioDeDemonstracao';
+import { RodapePublico } from '../componentes/RodapePublico';
 import { Secao } from '../componentes/Secao';
 import { VideoDoHero } from '../componentes/VideoDoHero';
 import {
@@ -11,6 +12,7 @@ import {
   SEGURANCA, VIDEO_DO_HERO,
 } from '../conteudo/landing';
 import { precoCurto, precoDe, useOfertaDosPlanos } from '../planos';
+import { useRolagemDaRota } from '../rolagem';
 
 /**
  * (projeto sync) Os preços do Básico e do Pro no cartão Individual, lidos de /api/planos/precos — sem valor fixo no código.
@@ -71,10 +73,12 @@ const CLASSE_DA_DURACAO = { Curta: 'duracao-curta', Normal: 'duracao-normal', M�
  * grátis por 14 dias e Por que o dev.kit e a nota) → por que uma fábrica → o que você recebe → por que o dev.kit (os
  * sete motivos) → os modos de uso → como ajuda → as seções preservadas (plataforma, Remote control, como funciona, recursos
  * em cartões, conceitos, fábrica agêntica, catálogo, comparativo, integrações, segurança, empresas, planos, Fale com a
- * gente e FAQ) → a chamada final → rodapé (as seções que não estão no menu). O texto vem de conteudo/landing.ts, na
+ * gente e FAQ) → a chamada final → rodapé (as seções que não estão no menu e os links institucionais). O texto vem de conteudo/landing.ts, na
  * ordem de SECOES; cada promessa tem o dono conferido em docs/landing-conteudo.md.
  */
 export function Landing() {
+  // Quem chega por um link do site (o Fale com a gente das páginas institucionais, o Início do rodapé) vê a seção ou o começo.
+  useRolagemDaRota();
   // O menu das seções na tela estreita (proposta home-mobile v003): abaixo de 1100px ele some da barra e abre pelo botão.
   const [menuAberto, setMenuAberto] = useState(false);
   // A última versão, lida uma vez: o teste grátis do topo, do hero, dos planos e da chamada final é o mesmo download.
@@ -417,15 +421,10 @@ export function Landing() {
         </section>
       </main>
 
-      <footer className="rodape">
-        <div className="rodape-marca"><Marca /><span>{CABECALHOS.rodape}</span></div>
-        <nav aria-label="Rodapé">
-          <ul>
-            {RODAPE.map((id) => <li key={id}><a href={`#${id}`}>{rotuloDaSecao(id)}</a></li>)}
-            <li><Link to="/login">Entrar</Link></li>
-          </ul>
-        </nav>
-      </footer>
+      <RodapePublico marca={<Marca />}>
+        {RODAPE.map((id) => <li key={id}><a href={`#${id}`}>{rotuloDaSecao(id)}</a></li>)}
+        <li><Link to="/login">Entrar</Link></li>
+      </RodapePublico>
       {download.dialogo}
     </div>
   );
