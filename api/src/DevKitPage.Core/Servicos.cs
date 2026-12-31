@@ -235,11 +235,12 @@ public interface IGestaoDeUsuarios
 
 /// <summary>
 /// Uma release estável do dev.kit com o pacote (US #405), já lida do GitHub e com a versão do dev.kit
-/// (<see cref="RegrasDeVersao"/>). O <see cref="AssetId"/> é o que o download pede ao GitHub.
+/// (<see cref="RegrasDeVersao"/>). O <see cref="AssetId"/> é o que o download pede ao GitHub. As
+/// <see cref="Novidades"/> são a lista completa do corpo (<see cref="RegrasDeVersao.Novidades"/>); nula ou vazia sem itens.
 /// </summary>
 public sealed record ReleaseDoDevKit(
     int Versao, string Tag, string Nome, DateTimeOffset PublicadaEm, IReadOnlyList<string> Destaques,
-    long AssetId, string NomeDoPacote, long TamanhoBytes, string? Sha256);
+    long AssetId, string NomeDoPacote, long TamanhoBytes, string? Sha256, IReadOnlyList<Contracts.V1.NovidadeV1>? Novidades = null);
 
 /// <summary>
 /// O pacote aberto para o download: o conteúdo em STREAMING (nada é bufferizado na API) e o tamanho,

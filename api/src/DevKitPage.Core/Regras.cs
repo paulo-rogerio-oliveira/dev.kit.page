@@ -324,7 +324,8 @@ public static class ValidadorDeUsuario
 /// <summary>
 /// A versão do dev.kit a partir das GitHub Releases (US #405) — regra pura, sem HTTP. A tag <c>vNNN</c> é o
 /// número do dev.kit; a legada <c>vX.Y.Z</c> vale X; prerelease, rascunho e tag ilegível ficam de fora. Os
-/// destaques são os itens de lista do corpo da release, sem markdown.
+/// destaques são os itens de lista do corpo da release, sem markdown e CURTOS (a página de download e a landing); as
+/// novidades são os mesmos itens INTEIROS, com o título em negrito separado do texto (o setup do dev.kit).
 /// </summary>
 public static partial class RegrasDeVersao
 {
@@ -333,6 +334,15 @@ public static partial class RegrasDeVersao
 
     /// <summary>O tamanho máximo de um destaque.</summary>
     public const int TamanhoMaximoDoDestaque = 200;
+
+    /// <summary>
+    /// O TETO DE SEGURANÇA das novidades completas (<see cref="Novidades"/>): não é um corte editorial — a seção de uma
+    /// versão tem perto de 15 itens —, é o limite para um corpo de release anômalo não virar uma resposta enorme.
+    /// </summary>
+    public const int MaximoDeNovidades = 50;
+
+    /// <summary>O teto de segurança do título e do texto de uma novidade; acima dele, o corte com "…".</summary>
+    public const int TamanhoMaximoDaNovidade = 2000;
 
     /// <summary>
     /// A versão do dev.kit da tag: <c>v136</c> é 136, a legada <c>v1.2.3</c> é 1. Nula para a tag ilegível
@@ -371,27 +381,63 @@ public static partial class RegrasDeVersao
 
     /// <summary>Os itens de lista (<c>- </c>, <c>* </c>, <c>+ </c>) do corpo da release, sem markdown, no máximo <see cref="MaximoDeDestaques"/>.</summary>
     public static IReadOnlyList<string> Destaques(string? corpo)
+        => ItensDeLista(corpo)
+            .Select(SemMarkdown)
+            .Where(l => l.Length > 0)
+            .Take(MaximoDeDestaques)
+            .ToArray();
+
+    /// <summary>
+    /// As novidades COMPLETAS do corpo da release: os mesmos itens de lista dos <see cref="Destaques"/>, mas inteiros e
+    /// com o título separado — o trecho em negrito do começo (<c>- **Título**: texto</c>) é o título, e o resto, sem o
+    /// separador, é o texto. Item sem negrito no começo fica só com o texto. Sem HTML, imagem nem marcação de link (o
+    /// link fica com o texto dele). Só o teto de segurança: <see cref="MaximoDeNovidades"/> itens e
+    /// <see cref="TamanhoMaximoDaNovidade"/> caracteres por campo. Corpo sem itens de lista dá a lista vazia.
+    /// </summary>
+    public static IReadOnlyList<NovidadeV1> Novidades(string? corpo)
+        => ItensDeLista(corpo)
+            .Select(Novidade)
+            .Where(n => n.Titulo.Length > 0 || n.Texto.Length > 0)
+            .Take(MaximoDeNovidades)
+            .ToArray();
+
+    /// <summary>O texto de um item sem a marcação: caixa de seleção, imagem, link (fica o texto), ênfase, código e HTML.</summary>
+    public static string SemMarkdown(string texto)
+        => Cortar(Limpo(Caixa().Replace(texto, string.Empty)), TamanhoMaximoDoDestaque);
+
+    /// <summary>Os itens de lista do corpo (<c>- </c>, <c>* </c>, <c>+ </c>), sem o marcador, na ordem.</summary>
+    private static IEnumerable<string> ItensDeLista(string? corpo)
         => (corpo ?? string.Empty)
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Split('\n')
             .Select(l => l.Trim())
             .Where(l => l.Length > 2 && (l[0] is '-' or '*' or '+') && l[1] == ' ')
-            .Select(l => SemMarkdown(l[2..]))
-            .Where(l => l.Length > 0)
-            .Take(MaximoDeDestaques)
-            .ToArray();
+            .Select(l => l[2..]);
 
-    /// <summary>O texto de um item sem a marcação: caixa de seleção, imagem, link (fica o texto), ênfase, código e HTML.</summary>
-    public static string SemMarkdown(string texto)
+    /// <summary>Um item das novidades: o negrito do começo é o título; sem ele, o item inteiro é o texto.</summary>
+    private static NovidadeV1 Novidade(string item)
     {
-        var limpo = Caixa().Replace(texto, string.Empty);
-        limpo = Imagem().Replace(limpo, string.Empty);
+        var semCaixa = Caixa().Replace(item.Trim(), string.Empty);
+        if (TituloEmNegrito().Match(semCaixa) is not { Success: true } achado)
+            return new NovidadeV1(string.Empty, Cortar(Limpo(semCaixa), TamanhoMaximoDaNovidade));
+
+        // "**Título:** texto" também vale: o separador de dentro do negrito não fica no título.
+        var titulo = Limpo(achado.Groups["titulo"].Value).TrimEnd(':', ' ', '—', '–');
+        return new NovidadeV1(Cortar(titulo, TamanhoMaximoDaNovidade), Cortar(Limpo(achado.Groups["texto"].Value), TamanhoMaximoDaNovidade));
+    }
+
+    /// <summary>O texto sem imagem, link (fica o texto), HTML, ênfase e código, e com os espaços normalizados.</summary>
+    private static string Limpo(string texto)
+    {
+        var limpo = Imagem().Replace(texto, string.Empty);
         limpo = Link().Replace(limpo, "$1");
         limpo = Html().Replace(limpo, string.Empty);
         limpo = limpo.Replace("**", string.Empty, StringComparison.Ordinal).Replace("__", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal);
-        limpo = Espacos().Replace(limpo, " ").Trim();
-        return limpo.Length <= TamanhoMaximoDoDestaque ? limpo : limpo[..TamanhoMaximoDoDestaque].TrimEnd() + "…";
+        return Espacos().Replace(limpo, " ").Trim();
     }
+
+    private static string Cortar(string texto, int maximo)
+        => texto.Length <= maximo ? texto : texto[..maximo].TrimEnd() + "…";
 
     /// <summary>O SHA-256 do <c>digest</c> do asset (<c>sha256:…</c>) em hex minúsculo; nulo quando não é um.</summary>
     public static string? Sha256DoDigest(string? digest)
@@ -415,6 +461,10 @@ public static partial class RegrasDeVersao
 
     [GeneratedRegex(@"^\[[ xX]\]\s*")]
     private static partial Regex Caixa();
+
+    /// <summary>O negrito do começo do item e o resto, sem o separador (<c>:</c>, <c>—</c>, <c>–</c>, <c>-</c>) que vem depois.</summary>
+    [GeneratedRegex(@"^(?<marca>\*\*|__)(?<titulo>.+?)\k<marca>\s*(?:[:—–-](?=\s|$)\s*)?(?<texto>.*)$")]
+    private static partial Regex TituloEmNegrito();
 
     [GeneratedRegex(@"!\[[^\]]*\]\([^)]*\)")]
     private static partial Regex Imagem();

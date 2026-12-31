@@ -378,7 +378,8 @@ public static class Endpoints
                 return Indisponivel();
             return Results.Ok(new VersaoV1(
                 ultima.Versao, ultima.Tag, ultima.Nome, ultima.PublicadaEm, ultima.Destaques, ultima.TamanhoBytes, ultima.Sha256,
-                $"/api/versoes/{ultima.Versao}/download", await EndpointsDaUs425.LoginObrigatorioAsync(http, quem, maquinas, contas, ct)));
+                $"/api/versoes/{ultima.Versao}/download", await EndpointsDaUs425.LoginObrigatorioAsync(http, quem, maquinas, contas, ct),
+                ultima.Novidades ?? []));
         }).AllowAnonymous();
 
         grupo.MapGet("/{versao:int}/download", (int versao, HttpContext http, IReleasesDoDevKit releases, CancellationToken ct)

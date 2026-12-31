@@ -335,7 +335,12 @@ versão e baixam o pacote PELA API — nunca pelo GitHub —, porque o token do 
 cliente:
 - `GET /api/versoes/ultima` (anônima) devolve a `VersaoV1`: o número do dev.kit, a tag, a data, até 5
   destaques (os itens de lista do corpo da release, sem markdown), o tamanho e o SHA-256 do zip (o
-  `digest` do asset ou o `<zip>.sha256` publicado ao lado), a `urlDownload` e o `loginObrigatorio`.
+  `digest` do asset ou o `<zip>.sha256` publicado ao lado), a `urlDownload` e o `loginObrigatorio`. O campo
+  aditivo `novidades: [{ titulo, texto }]` traz os MESMOS itens de lista inteiros (`RegrasDeVersao.Novidades`): o
+  negrito do começo (`- **Título**: texto`) é o título e o resto, sem o separador, o texto; sem HTML, imagem nem
+  marcação de link, e só com o teto de segurança de 50 itens e 2.000 caracteres por campo. É o que o setup do dev.kit
+  mostra no modo Atualizar, igual à janela Novidades do app; os `destaques` curtos ficam para a página de download e
+  a landing, e o cliente antigo, que não conhece o campo, o ignora.
 - `GET /api/versoes/{versao}/download` exigia o usuário na US #405; **desde a US #425 é ANÔNIMO** (a
   reversão: quem baixa começa o trial de 14 dias na primeira abertura), limitado por IP pela
   `PoliticaDoDownload` (`Atualizacao:DownloadsPorHora`, padrão 20, 429 acima). Segue um **proxy em streaming**: o `ReleasesDoDevKit` pede

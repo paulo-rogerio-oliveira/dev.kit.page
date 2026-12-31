@@ -27,6 +27,11 @@ public sealed class VersoesApiTests : IDisposable
         Assert.Equal((136, "v136", "dev.kit 136"), (versao.Versao, versao.Tag, versao.Nome)); // a v137 é prerelease; o rascunho e a "nightly" ficam de fora
         Assert.Equal(new DateTimeOffset(2026, 10, 9, 18, 0, 0, TimeSpan.Zero), versao.PublicadaEm);
         Assert.Equal(new[] { "\"Precisa de você\" no Board", "Aviso de nova versão no app" }, versao.Destaques);
+        // As novidades COMPLETAS (o setup do dev.kit), no campo novo e aditivo: o negrito do começo é o título.
+        Assert.Contains("\"novidades\":[{\"titulo\":", texto, StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { new NovidadeV1("\"Precisa de você\"", "no Board"), new NovidadeV1(string.Empty, "Aviso de nova versão no app") },
+            versao.Novidades);
         Assert.Equal((200_000L, GitHubDeMentira.Sha256), (versao.TamanhoBytes, versao.Sha256));
         Assert.Equal(("/api/versoes/136/download", false), (versao.UrlDownload, versao.LoginObrigatorio));
         // O token foi ao GitHub, e nada dele (nem o endereço do GitHub) volta ao cliente.

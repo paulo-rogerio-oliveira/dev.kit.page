@@ -186,7 +186,7 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
                     ?? (lista.Count == 0 ? await Sha256DoArquivoAsync(cfg, r, zip, ct) : null);
                 lista.Add(new ReleaseDoDevKit(
                     versao, r.TagName!, string.IsNullOrWhiteSpace(r.Name) ? r.TagName! : r.Name.Trim(), r.PublishedAt ?? DateTimeOffset.MinValue,
-                    RegrasDeVersao.Destaques(r.Body), zip.Id, zip.Name!, zip.Size, sha));
+                    RegrasDeVersao.Destaques(r.Body), zip.Id, zip.Name!, zip.Size, sha, RegrasDeVersao.Novidades(r.Body)));
             }
 
             return new Lidas(lista, []);

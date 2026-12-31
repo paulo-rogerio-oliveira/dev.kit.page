@@ -15,6 +15,21 @@ namespace DevKitPage.Contracts.V1;
 /// <param name="Sha256">O SHA-256 do zip em hex minúsculo (o <c>digest</c> do asset ou o <c>&lt;zip&gt;.sha256</c>); nulo quando a release não o tem.</param>
 /// <param name="UrlDownload">A rota da API que entrega o zip (autenticada).</param>
 /// <param name="LoginObrigatorio">A política de login do app — a mesma de <c>GET /api/auth/politica</c>.</param>
+/// <param name="Novidades">
+/// As novidades COMPLETAS da release — o que o setup do dev.kit mostra no modo Atualizar, igual à janela Novidades do
+/// app: cada item de lista do corpo, com o negrito do começo como título e o resto como texto, sem o corte dos
+/// <paramref name="Destaques"/>; só o teto de segurança de <c>RegrasDeVersao.MaximoDeNovidades</c> itens e
+/// <c>RegrasDeVersao.TamanhoMaximoDaNovidade</c> caracteres. Campo ADITIVO: o cliente que não o conhece o ignora, e
+/// os destaques continuam iguais para a página de download e a landing. Vazio quando o corpo não tem itens de lista.
+/// </param>
 public sealed record VersaoV1(
     int Versao, string Tag, string Nome, DateTimeOffset PublicadaEm, IReadOnlyList<string> Destaques,
-    long TamanhoBytes, string? Sha256, string UrlDownload, bool LoginObrigatorio);
+    long TamanhoBytes, string? Sha256, string UrlDownload, bool LoginObrigatorio, IReadOnlyList<NovidadeV1>? Novidades = null);
+
+/// <summary>
+/// Um item das novidades da release (<see cref="VersaoV1.Novidades"/>), em texto puro — sem HTML, imagem nem marcação
+/// de link (o link fica só com o texto dele).
+/// </summary>
+/// <param name="Titulo">O trecho em negrito do começo do item (<c>- **Título**: texto</c>); vazio quando o item não o tem.</param>
+/// <param name="Texto">O resto do item, sem o separador (<c>:</c>, <c>—</c>, <c>–</c>, <c>-</c>) que vinha depois do título.</param>
+public sealed record NovidadeV1(string Titulo, string Texto);
