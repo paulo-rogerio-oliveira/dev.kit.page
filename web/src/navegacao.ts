@@ -29,6 +29,8 @@ export const destinos = [
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
   // (assinaturas-e-leads, item 8) Os leads e a situação do e-mail: só do admin.
   { caminho: '/leads', nome: 'Leads', papeis: ['admin'], grupo: 'gestao' },
+  // (termos, item 4) O que cada versão traz: só o admin escreve.
+  { caminho: '/novidades/gerenciar', nome: 'Novidades', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/planos', nome: 'Planos', papeis: ['admin'], grupo: 'gestao' },

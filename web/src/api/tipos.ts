@@ -1523,3 +1523,32 @@ export interface RecorteDoLog {
   detalhe?: string;
   harness?: Harness | null;
 }
+
+// ----- As novidades por versão (termos, item 4) -----
+
+export type TipoDoItemDaNovidade = 'novo' | 'melhoria' | 'correcao';
+
+/** Calculada pela API com as versões publicadas: sem release, a mais nova que saiu e as anteriores. */
+export type SituacaoDaNovidade = 'vai-sair' | 'em-producao' | 'ja-saiu';
+
+/** Um item do que muda, em texto simples. */
+export interface ItemDaNovidade { tipo: TipoDoItemDaNovidade; texto: string }
+
+/** A novidade de uma versão para o admin (GET /api/admin/novidades). `noSite` falso é o rascunho. */
+export interface Novidade {
+  id: number;
+  versao: string;
+  titulo: string;
+  previsao: string | null;
+  itens: ItemDaNovidade[];
+  noSite: boolean;
+  situacao: SituacaoDaNovidade;
+  saiuEm: string | null;
+  /** A revisão do cadastro: volta na alteração e na exclusão, e a velha recebe 409 com o `atual`. */
+  revisao: number;
+  alteradaEm: string;
+  alteradaPor: string;
+}
+
+/** O cadastro inteiro: sem revisão ao criar, com a lida ao alterar. */
+export interface EnvioDaNovidade { versao: string; titulo: string; previsao: string; itens: ItemDaNovidade[]; noSite: boolean; revisao?: number }

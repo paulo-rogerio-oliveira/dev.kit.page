@@ -353,6 +353,8 @@ public sealed class LinkDeDownloadApiTests : IDisposable
         public Task<PacoteAberto?> AbrirPacoteAsync(ReleaseDoDevKit release, CancellationToken ct)
             => Task.FromResult(Modo == Falha.Indisponivel ? null : new PacoteAberto(Modo == Falha.NoMeio ? new Quebrado() : new MemoryStream(Zip), Zip.Length, new MemoryStream()));
 
+        public Task<IReadOnlyList<VersaoPublicada>?> PublicadasAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<VersaoPublicada>?>(null);
+
         public Task<IReadOnlyList<ReleaseDoCatalogo>?> CatalogosAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ReleaseDoCatalogo>?>(null);
 
         public Task<ManifestoDoCatalogoV1?> ManifestoAsync(ReleaseDoCatalogo release, CancellationToken ct) => Task.FromResult<ManifestoDoCatalogoV1?>(null);

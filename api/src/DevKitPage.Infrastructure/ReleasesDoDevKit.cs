@@ -47,9 +47,11 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
     private static readonly SemaphoreSlim UmaConsulta = new(1, 1);
 
     /// <summary>A lista lida de uma vez: as releases do app e as do catálogo, cada uma pela sua regra de tag.</summary>
-    private sealed record Lidas(IReadOnlyList<ReleaseDoDevKit> Estaveis, IReadOnlyList<ReleaseDoCatalogo> Catalogos);
+    private sealed record Lidas(IReadOnlyList<ReleaseDoDevKit> Estaveis, IReadOnlyList<ReleaseDoCatalogo> Catalogos, IReadOnlyList<VersaoPublicada> Publicadas);
 
     public async Task<IReadOnlyList<ReleaseDoDevKit>?> EstaveisAsync(CancellationToken ct) => (await LidasAsync(false, ct))?.Estaveis;
+
+    public async Task<IReadOnlyList<VersaoPublicada>?> PublicadasAsync(CancellationToken ct) => (await LidasAsync(false, ct))?.Publicadas;
 
     public async Task<IReadOnlyList<ReleaseDoCatalogo>?> CatalogosAsync(CancellationToken ct) => (await LidasAsync(true, ct))?.Catalogos;
 
@@ -171,11 +173,9 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
 
             var releases = await resposta.Content.ReadFromJsonAsync<ReleaseDoGitHub[]>(Json, ct) ?? [];
             if (catalogo)
-                return new Lidas([], await CatalogosAsync(cfg, releases, ct));
-            var estaveis = RegrasDeVersao.Estaveis(
-                    releases.Where(r => Pacote(r) is not null),
-                    r => new RegrasDeVersao.Candidata(r.TagName, r.Prerelease, r.Draft, r.PublishedAt))
-                .ToList();
+                return new Lidas([], await CatalogosAsync(cfg, releases, ct), []);
+            var comPacote = releases.Where(r => Pacote(r) is not null).ToArray();
+            var estaveis = RegrasDeVersao.Estaveis(comPacote, Candidata).ToList();
 
             var lista = new List<ReleaseDoDevKit>(estaveis.Count);
             foreach (var (r, versao) in estaveis)
@@ -189,7 +189,7 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
                     RegrasDeVersao.Destaques(r.Body), zip.Id, zip.Name!, zip.Size, sha));
             }
 
-            return new Lidas(lista, []);
+            return new Lidas(lista, [], RegrasDeVersao.Publicadas(comPacote.Select(Candidata)));
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException
                                        || (ex is TaskCanceledException && !ct.IsCancellationRequested))
@@ -288,6 +288,8 @@ public sealed class ReleasesDoDevKit(HttpClient http, IOptions<OpcoesDeAtualizac
         pedido.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         return pedido;
     }
+
+    private static RegrasDeVersao.Candidata Candidata(ReleaseDoGitHub release) => new(release.TagName, release.Prerelease, release.Draft, release.PublishedAt);
 
     /// <summary>O pacote da release: o primeiro <c>.zip</c> (o <c>.sha256</c> e outros anexos ficam de fora).</summary>
     private static AssetDoGitHub? Pacote(ReleaseDoGitHub release)

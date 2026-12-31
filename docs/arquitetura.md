@@ -493,6 +493,23 @@ cada etapa. É uma cópia para o acompanhamento, sem chave estrangeira: excluí-
 
 Tabelas novas: migration `Leads` (com a carga) e `api/scripts/sqlserver/Leads.sql`.
 
+**Novidades por versão (termos, item 4).** A tabela `Novidades` tem uma linha por versão do dev.kit, escrita pelo admin: o título, os
+itens (`novo`, `melhoria` ou `correcao`), a previsão opcional e se aparece no site.
+- **A versão** é `9` ou `9.1`, comparada como número (a 9.10 vem depois da 9.9; a 9.0 é a 9) e única.
+- **A situação** é calculada das releases do GitHub, a mesma lista e o mesmo cache de `/api/versoes/ultima` (`IReleasesDoDevKit.PublicadasAsync`),
+  e nunca editada: `vai-sair` sem release estável com o pacote, `em-producao` na mais nova que saiu e `ja-saiu` nas anteriores. A tag vale pelo
+  número maior e menor (`v9.1.2` é a 9.1), com a data da primeira publicação.
+- **Não regride.** Toda leitura grava o que viu: a data em que a versão saiu (`SaiuEmUtc`) e se outra mais nova, com ou sem novidade escrita, já
+  saiu (`Superada`). Com o GitHub fora do ar, ou sem resposta em 5 s, vale o gravado. O número da versão que já saiu não muda (400).
+- **Edição ao mesmo tempo:** `Revisao` é o token de concorrência. A alteração ou a exclusão com a revisão velha recebe 409 com o `atual`; ver a
+  versão publicada não muda a revisão.
+- **As rotas:** `GET /api/novidades` (anônima) traz só as marcadas para o site, sem o autor, e a previsão só na que vai sair. `/api/admin/novidades`
+  (`Seguranca.PoliticaAdmin`) lista todas, cria (`POST`), altera (`PUT /{id}`) e exclui (`DELETE /{id}?revisao=`). O texto com HTML é recusado.
+  Sem a tabela, só estas rotas respondem 503 (`TabelasDoRecurso`).
+- **No site**, a página **Novidades** (`/novidades/gerenciar`, só do admin): a lista com a situação e, ao lado, o cadastro da versão.
+
+Tabela nova: migration `Novidades` e `api/scripts/sqlserver/Novidades.sql`.
+
 **Catálogos nomeados: o site publica (US #461).** O site passa a ser a FONTE de publicação dos catálogos,
 inclusive do básico — é a única forma de "editar pelo site, gerar o manifesto e republicar" sem duas fontes de
 `catalogo-vN`. Em `EndpointsDeCatalogos.cs`, no padrão do `EndpointsDaUs425`:

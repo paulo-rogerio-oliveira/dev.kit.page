@@ -12,6 +12,7 @@ import type {
   PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma, FormaDeCompra, PlanoDoUsuario, VendaDoSite,
   AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
   EnvioDeEmail, EstadoDoEmail, Lead, LeadResumo, TotaisDosLeads,
+  EnvioDaNovidade, Novidade,
 } from '../api/tipos';
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
@@ -699,7 +700,43 @@ export const renovacaoAberta = (mudancas: Partial<RenovacaoDoPlano> = {}): Renov
   compra: 'd'.repeat(32), vencimento: '2027-01-23', pix: { qrCodeBase64: CAPTURA_PNG, copiaECola: PIX_COPIA_E_COLA, expiraEm: null }, ...mudancas,
 });
 
+/** (termos, item 4) As novidades da proposta admin-novidades v1: a que vai sair (rascunho), a em produção e a que já saiu. */
+export const novidadesDoAdmin = (): Novidade[] => [
+  {
+    id: 9, versao: '9', titulo: 'Mais perto de quem usa', previsao: 'janeiro de 2027', noSite: false, situacao: 'vai-sair', saiuEm: null,
+    itens: [{ tipo: 'novo', texto: 'Relatos na sua conta.' }, { tipo: 'melhoria', texto: 'Design por usuário do Pro.' }, { tipo: 'correcao', texto: 'A digitação não trava mais.' }],
+    revisao: 3, alteradaEm: '2026-12-30T16:40:00Z', alteradaPor: 'admin',
+  },
+  {
+    id: 8, versao: '8', titulo: 'Projetos em mais de uma máquina', previsao: null, noSite: true, situacao: 'em-producao', saiuEm: '2026-12-15T18:00:00Z',
+    itens: [{ tipo: 'novo', texto: 'O projeto abre em outra máquina.' }, { tipo: 'melhoria', texto: 'O plano mostra as ondas.' }],
+    revisao: 1, alteradaEm: '2026-12-20T12:15:00Z', alteradaPor: 'admin',
+  },
+  {
+    id: 7, versao: '7', titulo: 'Finalização única', previsao: null, noSite: true, situacao: 'ja-saiu', saiuEm: '2026-12-01T18:00:00Z',
+    itens: [{ tipo: 'melhoria', texto: 'A entrega fecha num passo só.' }],
+    revisao: 1, alteradaEm: '2026-12-05T21:02:00Z', alteradaPor: 'admin',
+  },
+];
+
 export const handlersPadrao = [
+  // (termos, item 4) As novidades por versão do admin.
+  http.get(`${API}/api/admin/novidades`, () => HttpResponse.json(novidadesDoAdmin())),
+  http.post(`${API}/api/admin/novidades`, async ({ request }) => {
+    const corpo = (await request.json()) as EnvioDaNovidade;
+    escritas.push({ metodo: 'POST', caminho: '/api/admin/novidades', corpo });
+    return HttpResponse.json({ ...corpo, id: 10, previsao: corpo.previsao || null, situacao: 'vai-sair', saiuEm: null, revisao: 1, alteradaEm: '2026-12-30T17:00:00Z', alteradaPor: 'admin' }, { status: 201 });
+  }),
+  http.put(`${API}/api/admin/novidades/:id`, async ({ request, params }) => {
+    const corpo = (await request.json()) as EnvioDaNovidade;
+    escritas.push({ metodo: 'PUT', caminho: `/api/admin/novidades/${params.id}`, corpo });
+    const antes = novidadesDoAdmin().find((n) => n.id === Number(params.id))!;
+    return HttpResponse.json({ ...antes, ...corpo, previsao: corpo.previsao || null, revisao: corpo.revisao! + 1 });
+  }),
+  http.delete(`${API}/api/admin/novidades/:id`, ({ request, params }) => {
+    escritas.push({ metodo: 'DELETE', caminho: `/api/admin/novidades/${params.id}${new URL(request.url).search}`, corpo: null });
+    return HttpResponse.json(novidadesDoAdmin().find((n) => n.id === Number(params.id)));
+  }),
   // (assinaturas-e-leads, item 8) Os leads e o e-mail do admin.
   http.get(`${API}/api/admin/leads`, () => HttpResponse.json({ itens: leadsDoAdmin(), total: 3, numeroDaPagina: 1, tamanho: 20 })),
   http.get(`${API}/api/admin/leads/totais`, () => HttpResponse.json(totaisDosLeads())),

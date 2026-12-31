@@ -602,6 +602,10 @@ idempotentes, NESTA ordem (o `Conversa.sql` depende das tabelas dos dois primeir
     workflows. Aplique antes da API com `/api/planos/venda`; é aditivo e não muda nada existente. Sem ele, a landing, o
     `/comprar` e o checkout seguem vendendo tudo, e só a gravação da Venda no site responde 409 apontando este script;
     aplicado depois, reinicie a API. O contrato está em [pagamentos-asaas.md](pagamentos-asaas.md).
+25. `Novidades.sql` — as novidades por versão (termos, item 4): a tabela `Novidades` (o que cada versão traz, se aparece no site,
+    quando saiu e quem alterou). Nasce vazia. Vai nos **dois** workflows. Aplique antes da API com `/api/novidades`; é aditivo e não
+    muda nada existente. Sem ele, só `/api/novidades` e `/api/admin/novidades` respondem 503 (ao admin, com o nome deste script);
+    aplicado depois, reinicie a API. A regra da situação está em [arquitetura.md](arquitetura.md).
 
 **O que o remote-control-v3 acrescenta ao banco** são só os passos 6 e 7 (as tabelas `CatalogosRemotos`,
 `ClientesDaMaquina` e `AssercoesDoCliente`). Os itens 4 (ver e criar projeto e design pelo site) e 5 (a fila criada pela
@@ -621,7 +625,7 @@ congelada no teste `Todo_script_da_pasta_vai_no_job_sql_salvo_os_anteriores_ao_c
 ambiente nas Configurações) são do git.kit e não mudam o banco nem a API.
 
 ```bash
-for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma CiDosRepositorios ProjetoEmOutraMaquina VendaNoSite; do
+for s in Remoto Provisao Conversa Decisoes Push CatalogoRemoto ClienteDaMaquina BoardRemoto ArtefatosDosProjetos ConversaDaTask Matrix CatalogoGit DisparoDoProjeto PlanosDoUsuario ComprasDePagamento EnviosDeEmail LinksDeDownload PeriodoPago Assinaturas Leads TrocasDeForma CiDosRepositorios ProjetoEmOutraMaquina VendaNoSite Novidades; do
   sqlcmd -S <servidor>.database.windows.net -d <base> --authentication-method ActiveDirectoryDefault -b -I -i api/scripts/sqlserver/$s.sql || break
 done
 ```

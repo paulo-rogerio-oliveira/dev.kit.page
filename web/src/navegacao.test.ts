@@ -57,7 +57,7 @@ describe('Destinos e retorno seguro', () => {
     [tokenDoDev(), [['Trabalho', ['Projetos', 'Produtos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]]],
     [tokenDoGestor(), [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
       ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
-    [tokenValido(), [['Administração', ['Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos']],
+    [tokenValido(), [['Administração', ['Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos']],
       ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
   ] as const)('agrupa o menu na ordem do perfil (%#), só com o que podeAbrir autoriza', (sessao, esperado) => {
     const menu = menuDaSessao(sessao);
@@ -95,6 +95,12 @@ describe('Destinos e retorno seguro', () => {
       expect(podeAbrir(tokenDoDevBasico(), caminho)).toBe(false);
     }
     for (const caminho of ['/empresas', '/usuarios', '/planos']) expect(podeAbrir(tokenDoGestor(), caminho)).toBe(false);
+    // (termos, item 4) O cadastro das novidades é só do admin.
+    for (const sessao of [tokenDoDev(), tokenDoDevBasico(), tokenDoGestor()]) {
+      expect(podeAbrir(sessao, '/novidades/gerenciar')).toBe(false);
+      expect(menuDaSessao(sessao).flatMap(g => g.destinos.map(d => d.nome))).not.toContain('Novidades');
+    }
+    expect(podeAbrir(tokenValido(), '/novidades/gerenciar')).toBe(true);
     for (const caminho of ['/empresa/conhecimento', '/empresa/usuarios', '/empresa/catalogo']) expect(podeAbrir(tokenValido(), caminho)).toBe(false);
     expect(podeAbrir(tokenValido(), '/planos')).toBe(true);
   });
