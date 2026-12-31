@@ -43,14 +43,16 @@ test('o gestor audita e edita o catálogo de repositórios e as convenções em 
   ])
     expect((await request.put(`${API}/api/empresa/convencoes`, { data, headers: doGestor })).ok()).toBeTruthy();
 
-  // 2. O gestor entra e audita o catálogo: caminho, descrição, autor e data.
+  // 2. O gestor entra e audita o catálogo: caminho, descrição, o CI (que o dev.kit ainda não leu), autor e data.
   await page.goto('/login');
   await page.getByLabel('Login').fill(gestor);
   await page.getByLabel('Senha').fill(NOVA_SENHA);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL(/\/(dashboard|conta)$/);
   await page.goto('/empresa/conhecimento');
-  await expect(page.getByText('https://github.com/acme/vendas-api')).toBeVisible();
+  const linha = page.getByRole('row').filter({ hasText: 'github.com/acme/vendas-api' });
+  await expect(linha).toContainText('API de vendas (.NET 8)');
+  await expect(linha).toContainText('Ainda sem leitura');
   await page.screenshot({ path: 'test-results/capturas/60-conhecimento-repositorios.png', fullPage: true });
 
   // 3. Corrige uma descrição pelo formulário.

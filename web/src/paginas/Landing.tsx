@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BaixarDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BaixarDevKit, useDownloadDoDevKit, useUltimaVersao } from '../componentes/BaixarDevKit';
 import { Cta } from '../componentes/Cta';
 import { FormularioDeDemonstracao } from '../componentes/FormularioDeDemonstracao';
 import { Secao } from '../componentes/Secao';
@@ -10,14 +10,15 @@ import {
   O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLANOS_DO_USUARIO, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
   SEGURANCA, VIDEO_DO_HERO,
 } from '../conteudo/landing';
-import { precoCurto, precoDe, usePrecosDosPlanos } from '../planos';
+import { precoCurto, precoDe, useOfertaDosPlanos } from '../planos';
 
 /**
  * (projeto sync) Os preços do Básico e do Pro no cartão Individual, lidos de /api/planos/precos — sem valor fixo no código.
- * Sem resposta da API (ou sem o preço gravado), o plano aparece sem o valor.
+ * Sem resposta da API (ou sem o preço gravado), o plano aparece sem o valor. (bugs-v9, item 3) Só os planos à venda: o que o
+ * admin desligou some do cartão.
  */
 function PrecosDosPlanos() {
-  const precos = usePrecosDosPlanos();
+  const { precos, aVenda } = useOfertaDosPlanos();
   const texto = (plano: 'basico' | 'pro') => {
     const mensal = precoDe(precos, plano, 'mensal');
     const anual = precoDe(precos, plano, 'anual');
@@ -25,7 +26,7 @@ function PrecosDosPlanos() {
   };
   return (
     <dl className="precos-dos-planos" aria-label="Planos da assinatura individual">
-      {PLANOS_DO_USUARIO.map((p) => (
+      {PLANOS_DO_USUARIO.filter((p) => aVenda.includes(p.id)).map((p) => (
         <div key={p.id} className={`preco-do-plano preco-do-plano-${p.id}`}>
           <dt>{p.nome}</dt>
           <dd>{p.texto}{texto(p.id) && <strong className="preco-do-plano-valor"> {texto(p.id)}</strong>}</dd>
@@ -78,6 +79,11 @@ export function Landing() {
   const [menuAberto, setMenuAberto] = useState(false);
   // A última versão, lida uma vez: o teste grátis do topo, do hero, dos planos e da chamada final é o mesmo download.
   const versao = useUltimaVersao();
+  // O download exige o login (new-direction, item 8): logado baixa direto (a conta de teste recebe o link no e-mail); sem login
+  // abre o cadastro curto. Os e-mails antigos (/?baixar=1) abrem o diálogo no Entrar; o link inválido (/?baixar=cadastro), no cadastro.
+  const [parametros] = useSearchParams();
+  const baixar = parametros.get('baixar');
+  const download = useDownloadDoDevKit({ abrirAoCarregar: baixar === '1' ? 'entrar' : baixar === 'cadastro' ? 'cadastro' : null });
   return (
     <div className="pagina landing">
       {/* A âncora do conteúdo é a do site inteiro (o FocoDaRota do App dá esse id a todo <main>, e o Topo pula para ele). */}
@@ -90,7 +96,7 @@ export function Landing() {
           </ul>
           <div className="nav-acoes">
             <Link className="link-entrar" to="/login">Entrar</Link>
-            <BaixarDevKit estado={versao} texto={CHAMADAS.topo} variante="chamada" />
+            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.topo} textoPeloEmail="Enviar o link" variante="chamada" />
             <button type="button" className="botao-do-menu" aria-controls="menu-da-landing" aria-expanded={menuAberto}
               aria-label={menuAberto ? 'Fechar o menu' : 'Abrir o menu'} onClick={() => setMenuAberto((aberto) => !aberto)}>
               <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
@@ -116,7 +122,7 @@ export function Landing() {
           </div>
           <div className="hero-acoes">
             <div className="ctas">
-              <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" seta />
+              <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} variante="chamada" seta />
               <Cta para={CHAMADAS.porQue.destino} variante="secundario">{CHAMADAS.porQue.rotulo}</Cta>
             </div>
             <p className="hero-nota">{HERO.nota}</p>
@@ -379,7 +385,7 @@ export function Landing() {
                 <p>{plano.resumo}</p>
                 <ul>{plano.itens.map((item) => <li key={item}>{item}</li>)}</ul>
                 {plano.id === 'individual' && <PrecosDosPlanos />}
-                {plano.id === 'teste' && <BaixarDevKit estado={versao} texto={CHAMADAS.testar} />}
+                {plano.id === 'teste' && <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} />}
                 {plano.id === 'individual' && <Cta para="/comprar">Assinar o individual</Cta>}
                 {plano.id === 'empresas' && <Cta para={CHAMADAS.faleConosco.destino} variante="secundario">{CHAMADAS.faleConosco.rotulo}</Cta>}
               </li>
@@ -405,7 +411,7 @@ export function Landing() {
         <section id="comecar" className="secao cta-final" aria-labelledby="titulo-comecar">
           <h2 id="titulo-comecar"><ComDestaque texto={CABECALHOS.ctaFinal.titulo} destaque={CABECALHOS.ctaFinal.destaque} /></h2>
           <div className="ctas">
-            <BaixarDevKit estado={versao} texto={CHAMADAS.testar} variante="chamada" />
+            <BaixarDevKit estado={versao} download={download} texto={CHAMADAS.testar} variante="chamada" />
             <Cta para={CHAMADAS.planos.destino} variante="secundario">{CHAMADAS.planos.rotulo}</Cta>
           </div>
         </section>
@@ -420,6 +426,7 @@ export function Landing() {
           </ul>
         </nav>
       </footer>
+      {download.dialogo}
     </div>
   );
 }

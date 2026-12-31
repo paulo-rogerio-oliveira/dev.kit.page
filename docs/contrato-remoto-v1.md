@@ -350,12 +350,30 @@ caminho do `devcli` e responde `concluido` (com o slug ou o projeto de design) o
 
 | Tipo | Formulário (`texto`) | No dev.kit |
 |---|---|---|
-| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
+| `projeto` | `{ "nome", "repositorios": [nomes do catálogo], "definicao"?, "nivel"?, "produtos"?, "modelo"?, "repositoriosNovos"? }` | `devcli projeto --criar`: nasce em **rascunho**; o plano, a aprovação e o disparo seguem no dev.kit |
 | `design` | `{ "repositorio": nome do catálogo }` | `devcli design --repo`: abre (ou cria) o projeto do repositório, sem gravar nem enviar versão |
 
 - Os repositórios são **nomes do catálogo** (`repositorios[].nome`): o dev.kit só aceita os que conhece e recusa o resto.
 - Tetos: nome e repositório até 200 caracteres; até 20 repositórios; definição até 3000; `nivel` é `usuario`, `time` ou
   `empresa` (vazio é o padrão do `devcli`). Contam no `Remoto:ComandosPorHora`, como a mensagem.
+- **Modelo do projeto (funcionamento-workflow, item 3):** `modelo` é opcional e só no formato `cli` ou `cli:modelo` (como
+  `claude:opus`), até 200 caracteres; outro formato é **400**, antes da fila. Vem dos `agentes` do catálogo da máquina, e quem
+  confere se ela o tem é o dev.kit. Sem o campo, o pedido é o de antes. O site só o manda à API que anuncia
+  `modelo-no-novo-projeto-v1` em `GET /api/projetos/recursos` (o dev.kit lê o mesmo sinal no heartbeat, seção 1), e então
+  exige a escolha entre os `cli:modelo` dos `agentes`: só o `cli`, sem o modelo, é escolha pendente no dev.kit e não é
+  oferecido. A máquina também precisa dizer que aplica o modelo, com o mesmo nome em `recursos` do catálogo dela (5.2): o
+  dev.kit anterior ao campo envia os `agentes` e o ignoraria. Sem esse sinal, ou sem nenhum modelo, o formulário vai sem o
+  campo e avisa que o modelo será escolhido no dev.kit.
+- **Repositório novo no projeto (repo-e-matriz, item 3):** `repositoriosNovos` é opcional: `[{ "dono", "nome", "publico"?,
+  "semReadme"?, "descricao"? }]` (`RepositorioNovoRemotoV1`), os repositórios que o dev.kit da máquina CRIA no GitHub, pelo gh
+  dela, ao confirmar o projeto, e que entram nele como os do catálogo. A API confere ANTES da fila as regras do GitHub (dono com
+  letras, dígitos e hífen, até 39, sem começar por hífen; nome com letras, dígitos, ponto, hífen e sublinhado, até 100, sem `.`,
+  `..` nem `.git` no fim), o repetido, a descrição até 500 e o teto de 20 somado aos `repositorios`; fora disso é **400**. Com
+  repositório novo, `repositorios` pode vir vazio. O site só o manda à API que anuncia `repositorio-novo-no-projeto-v1` em
+  `GET /api/projetos/recursos` e à máquina que anuncia o mesmo nome em `recursos` do catálogo (5.2), com os `donos` do gh dela;
+  sem o sinal da máquina, o "+ Criar repositório" some com a explicação, e sem o da API o formulário é o de antes. O dev.kit
+  confere tudo antes de criar o primeiro: a falha de um (o nome que já existe, o gh sem login, o dono sem permissão) não cria
+  o projeto, e o `recusado` traz o motivo, que o site mostra no diálogo — que espera o desfecho aberto.
 - Depois de criar, o dev.kit republica o catálogo com o `comandoId` da criação: o site relê a lista sem outro handshake.
 - **Aprovar, disparar e retomar pelo site (boards-estados, item 5):** o `texto` do `projeto` com
   `{ "acao": "aprovar" | "disparar" | "retomar", "projeto": slug, "item"? }` (`DisparoDeProjetoRemoto`) é o pedido
@@ -389,6 +407,8 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
 | `ComandoNovoV1` e `MensagemDaFilaV1` | `fluxo` (id), `agente` (`cli` ou `cli:modelo`), `parametros` (`{ NOME: valor }`) | O fluxo escolhido no `/` do chat, com o chip de modelo e os de parâmetro. Só na `mensagem`; `agente` e `parametros` só com `fluxo`. O texto continua com o contexto escrito (`Modelo: …`, `Parâmetro NOME: …`). O dev.kit monta `devcli processo-iniciar --fluxo <id> --param NOME=valor --agente cli:modelo`, validado pelo próprio `processo-iniciar` (simulação). A mensagem sem fluxo sai sem esses campos. |
 | `CatalogoRemotoV1.fluxos[]` | `id`, `parametros` (`nome`, `rotulo`, `tipo` = `texto`/`lista`/`sim-nao`, `opcoes`, `usuario`, `obrigatorio`, `padrao`), `agentePadrao` | O que os chips do fluxo pedem. |
 | `CatalogoRemotoV1` | `agentes`, `membros` | Os `cli:modelo` da máquina e os membros do time (o parâmetro de usuário). Até 200 cada. |
+| `CatalogoRemotoV1` | `recursos` | (funcionamento-workflow, item 7) O que o dev.kit da máquina sabe executar nos pedidos do site, pelos nomes das capacidades da API: `modelo-no-novo-projeto-v1` diz que ele aplica o `modelo` do Novo projeto. Ausente é o dev.kit antigo. Letras, dígitos e hífen; até 200 entradas; nome desconhecido é aceito. |
+| `CatalogoRemotoV1` | `donos` | (repo-e-matriz, item 3) Os donos do GitHub em que a conta do gh da máquina pode criar o repositório novo (a conta, depois as organizações): o seletor Dono do "Criar repositório" do Board. Só vai com `repositorio-novo-no-projeto-v1` em `recursos`; ausente ou vazio (o gh sem login), o dono é digitado. Cada um nas regras do GitHub (letras, dígitos e hífen, até 39); até 200; fora disso é **400**. |
 | `DesignNoCatalogoV1` | `miniatura` | O link da última versão enviada (`/api/design/...`): a miniatura do card de Design do painel. |
 | `FalaDoDevKitV1` / `FalaRemotaV1` | `anexos` (`titulo`, `url`?, `aviso`?) | As imagens da fala: o dev.kit traduz o `[GITKIT:DESIGN]`/`[GITKIT:IMAGEM]` no link estável da versão ANTES de sanitizar. Sem link (o teto do plano, o envio pendente), vai o `aviso`. Até 10. O site mostra a miniatura e abre o modal. |
 | `DecisaoPendenteV1` | `dispensada` | O card fechado no site. |
@@ -417,6 +437,12 @@ Campos novos, **todos opcionais**: o dev.kit e o site antigos seguem como antes 
   `integrar-item` segue pelo `aprovar` do snapshot.
 - **Azure SQL:** a tabela `PendenciasDispensadas` e as colunas `ComandosRemotos.Contexto`, `FalasRemotas.Anexos` e
   `RespostasDasDecisoes.Dispositivo` vêm de `api/scripts/sqlserver/BoardRemoto.sql` (idempotente). Sem configuração nova.
+
+## Projeto em outra máquina e produtos do usuário
+
+Dois recursos entram no fim de `HeartbeatRecebidoV1.recursos`: `estado-do-projeto-v1` e `produtos-do-usuario-v1`. São das rotas dos
+projetos, e não da fila: rotas, limites e recusas em [contrato-projeto-em-outra-maquina.md](contrato-projeto-em-outra-maquina.md).
+A API que ainda não tem as tabelas deles no banco não os anuncia.
 
 ## Cancelar o turno ativo de qualquer chat
 

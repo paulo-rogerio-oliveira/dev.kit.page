@@ -5,6 +5,8 @@ import { liberaRecurso } from './planos';
 export const ROTA_DO_REMOTE_CONTROL = '/remote-control';
 /** O caminho antigo do Board do site: os links, as notificações e o app instalado continuam chegando por ele. */
 export const ROTA_ANTIGA_DO_BOARD = '/board';
+/** (new-direction, item 6) A aba Documentação: o índice por tópico e o conteúdo, só com login. */
+export const ROTA_DA_DOCUMENTACAO = '/documentacao';
 
 /**
  * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
@@ -15,12 +17,20 @@ export const ROTA_ANTIGA_DO_BOARD = '/board';
 export const destinos = [
   { caminho: ROTA_DO_REMOTE_CONTROL, nome: 'Remote control', grupo: 'trabalho', recurso: 'controle-remoto' },
   { caminho: '/projetos', nome: 'Projetos', grupo: 'trabalho', recurso: 'projetos' },
+  // (new-sync, item 11) Os produtos do usuário e as Rules deles: cada perfil vê só os próprios.
+  { caminho: '/produtos', nome: 'Produtos', grupo: 'trabalho', recurso: 'projetos' },
   { caminho: '/design', nome: 'Design', grupo: 'trabalho', recurso: 'design' },
   { caminho: '/catalogo', nome: 'Catálogo', papeis: ['admin', 'gestor'], grupo: 'trabalho' },
+  // (new-direction, item 6) A documentação do produto por tópico: todo perfil e plano logado, nunca anônima (GET /api/docs).
+  { caminho: ROTA_DA_DOCUMENTACAO, nome: 'Documentação', grupo: 'trabalho' },
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
+  // (assinaturas-e-leads, item 8) Os leads e a situação do e-mail: só do admin.
+  { caminho: '/leads', nome: 'Leads', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresas', nome: 'Empresas', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/usuarios', nome: 'Usuários', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/planos', nome: 'Planos', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/pagamentos', nome: 'Pagamentos', papeis: ['admin'], grupo: 'gestao' },
+  { caminho: '/email', nome: 'E-mail', papeis: ['admin'], grupo: 'gestao' },
   { caminho: '/empresa/usuarios', nome: 'Usuários da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/catalogo', nome: 'Catálogo da empresa', papeis: ['gestor'], grupo: 'gestao' },
   { caminho: '/empresa/conhecimento', nome: 'Repositórios e convenções', papeis: ['gestor'], grupo: 'gestao' },
@@ -32,8 +42,9 @@ export type GrupoDoMenu = (typeof destinos)[number]['grupo'];
 
 /** O perfil que o topo mostra: o papel dev é o Usuário. */
 export const PERFIS: Record<Papel, { rotulo: string; grupos: readonly GrupoDoMenu[]; inicio: string; ordem?: readonly string[] }> = {
-  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control.
-  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/design', ROTA_DO_REMOTE_CONTROL] },
+  // A ordem do Trabalho do usuário é a da proposta navegacao-usuario v006: Projetos, Design e Remote control; os Produtos entram
+  // depois dos Projetos (proposta produtos v001), e a Documentação vem por último (proposta nd-documentacao v2).
+  dev: { rotulo: 'Usuário', grupos: ['trabalho', 'gestao', 'conta'], inicio: '/conta', ordem: ['/projetos', '/produtos', '/design', ROTA_DO_REMOTE_CONTROL, ROTA_DA_DOCUMENTACAO] },
   gestor: { rotulo: 'Gestor', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
   admin: { rotulo: 'Admin', grupos: ['gestao', 'trabalho', 'conta'], inicio: '/dashboard' },
 };
@@ -92,7 +103,7 @@ export function destinoDoCaminho(caminho: string) {
 export function podeAbrir(sessao: LoginResponse, caminho: string): boolean {
   const destino = destinoDoCaminho(caminho);
   if (destino) return !('papeis' in destino) || (destino.papeis as readonly string[]).includes(papelDaNavegacao(sessao));
-  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/catalogo-base'].includes(caminho);
+  return ['/', '/aderir', '/definir-senha', '/comprar', '/compra-concluida', '/baixar', '/renovar', '/catalogo-base'].includes(caminho);
 }
 
 /** Aceita somente rotas conhecidas, sem normalização para outro host ou rota. */

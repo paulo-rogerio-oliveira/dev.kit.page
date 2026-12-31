@@ -2,7 +2,7 @@ using DevKitPage.Contracts.V1;
 
 namespace DevKitPage.Core;
 
-/// <summary>O plano que vale para um usuário agora: o do cadastro, e se ele é o admin (que acessa tudo).</summary>
+/// <summary>O plano que vale para um usuário agora (<see cref="RegrasDoPeriodoPago.Vigente"/>), e se ele é o admin (que acessa tudo).</summary>
 public sealed record PlanoDoUsuario(int UsuarioId, string Plano, bool EhAdmin)
 {
     /// <summary>Os recursos liberados (<see cref="PlanosV1.Recursos"/>).</summary>
@@ -25,7 +25,16 @@ public interface IPlanos
     /// <summary>Os usuários com o papel, a empresa, o plano e a última troca — a aba Planos do admin.</summary>
     Task<IReadOnlyList<UsuarioDoPlanoV1>> ListarAsync(CancellationToken ct);
 
-    /// <summary>Troca o plano de um usuário, com a auditoria (quando e quem); o admin não troca o próprio.</summary>
+    /// <summary>
+    /// Quem comprou antes de o fim do período ser gravado (assinaturas-e-leads, item 2) e espera a decisão do admin: nada muda
+    /// sozinho. Sai da lista quando o admin define a licença ou o plano, ou quando a pessoa compra de novo.
+    /// </summary>
+    Task<IReadOnlyList<CompradorSemPeriodoV1>> SemPeriodoAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Troca o plano de um usuário, com a auditoria (quando e quem); o admin não troca o próprio. O Pro dado aqui não vence, nem
+    /// para quem tem um Pro comprado no prazo: ele passa a ser o do admin, e o período pago e as compras ficam como estão.
+    /// </summary>
     Task<ResultadoDaGestao<UsuarioDoPlanoV1>> AlterarAsync(int usuarioId, string? plano, int quem, string autor, CancellationToken ct);
 
     /// <summary>Os preços gravados; <paramref name="comAutor"/> traz o login de quem gravou (só para o admin).</summary>
@@ -83,19 +92,16 @@ public static class RegrasDosPlanos
         return PlanosV1.NormalizarPeriodicidade(periodicidade) is { } p ? (conhecido, p) : null;
     }
 
-    /// <summary>O plano que a compra aprovada dá ao usuário novo: o do aviso do gateway quando conhecido; senão, o Básico.</summary>
-    public static string DaCompra(string? planoDoAviso)
-        => DoCheckout(planoDoAviso, null)?.Plano ?? PlanosV1.Basico;
-
     /// <summary>
-    /// O plano que a RECOMPRA aprovada dá a quem já tem conta: só o plano NOMEADO no aviso (<c>basico</c>, <c>pro</c>) — o valor
-    /// antigo <c>individual-*</c> e o aviso sem plano não mexem no atual —, e nunca um rebaixamento: quem está no Pro (dado pelo
-    /// admin ou comprado) continua no Pro; rebaixar é só do admin. Nulo quando o plano atual fica.
+    /// O plano e o período que o pagamento aprovado comprou: os do aviso quando conhecidos; senão, o Básico e o mensal — um aviso
+    /// incompleto nunca libera mais do que se sabe que foi pago.
     /// </summary>
-    public static string? DaRecompra(string? planoDoAviso, string planoAtual)
+    public static (string Plano, string Periodicidade) DaCompra(string? planoDoAviso, string? periodicidade)
     {
-        if (PlanosV1.Normalizar(planoDoAviso) is not { } nomeado)
-            return null;
-        return nomeado == PlanosV1.Pro || planoAtual != PlanosV1.Pro ? nomeado : null;
+        var conhecida = PlanosV1.NormalizarPeriodicidade(periodicidade);
+        return DoCheckout(planoDoAviso, conhecida) ?? (PlanosV1.Basico, conhecida ?? PlanosV1.Mensal);
     }
+
+    /// <summary>O nome do plano nos textos para a pessoa.</summary>
+    public static string Titulo(string plano) => plano == PlanosV1.Pro ? "Pro" : "Básico";
 }

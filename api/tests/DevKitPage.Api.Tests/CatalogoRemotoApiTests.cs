@@ -129,6 +129,93 @@ public sealed class CatalogoRemotoApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, semModelos.StatusCode);
     }
 
+    /// <summary>
+    /// (new-direction, item 10) Os PRODUTOS das Rules da máquina vão e voltam com o catálogo; sem eles (o dev.kit antigo) o
+    /// catálogo vale, e o produto fora da lista branca ou com contagem negativa é recusado com 400 (Rule 27).
+    /// </summary>
+    [Fact]
+    public async Task Os_produtos_vao_e_voltam_e_o_produto_invalido_e_recusado()
+    {
+        var ana = await DevAsync("ana");
+        (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat())).EnsureSuccessStatusCode();
+        var comProdutos = Catalogo() with
+        {
+            Produtos = [new ProdutoNoCatalogoV1("UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", 3), new ProdutoNoCatalogoV1("dev.kit", 4)],
+        };
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", comProdutos)).EnsureSuccessStatusCode();
+
+        var lido = (await ana.GetFromJsonAsync<CatalogoDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/catalogo"))!.Catalogo;
+        Assert.Equal([("UAU 2.0 — Fiscal e NFS-e Nacional (Reforma Tributária)", 3), ("dev.kit", 4)], lido.Produtos!.Select(p => (p.Nome, p.Rules)));
+
+        foreach (var errado in new[] { new ProdutoNoCatalogoV1("<script>", 1), new ProdutoNoCatalogoV1(new string('a', 81), 1), new ProdutoNoCatalogoV1("dev.kit", -1) })
+        {
+            var recusa = await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(1)) with { Produtos = [errado] });
+            Assert.Equal(HttpStatusCode.BadRequest, recusa.StatusCode);
+            Assert.Contains("produtos[0]", await recusa.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)))).StatusCode);
+    }
+
+    /// <summary>
+    /// (funcionamento-workflow, item 7) A máquina diz o que sabe executar, e o site lê: é assim que ele não pede o modelo ao dev.kit
+    /// que o ignoraria. O dev.kit de hoje, sem o campo, segue aceito e volta sem ele; o recurso que a API não conhece também passa.
+    /// </summary>
+    [Fact]
+    public async Task Os_recursos_da_maquina_vao_e_voltam_o_dev_kit_antigo_segue_sem_eles_e_o_nome_invalido_e_recusado()
+    {
+        var ana = await DevAsync("ana");
+        (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat())).EnsureSuccessStatusCode();
+        async Task<CatalogoRemotoV1> LerAsync() => (await ana.GetFromJsonAsync<CatalogoDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/catalogo"))!.Catalogo;
+
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo() with { Agentes = ["claude:opus"] })).EnsureSuccessStatusCode();
+        Assert.Null((await LerAsync()).Recursos);
+
+        string[] recursos = [CriacaoRemotaV1.RecursoModelo, "capacidade-futura-v1"];
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(1)) with { Recursos = recursos })).EnsureSuccessStatusCode();
+        Assert.Equal(recursos, (await LerAsync()).Recursos);
+
+        foreach (var errado in new[] { "", "com espaço", "<script>", new string('a', RemotoV1.TamanhoMaximoDoId + 1) })
+        {
+            var recusa = await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Recursos = [errado] });
+            Assert.Equal((errado, HttpStatusCode.BadRequest), (errado, recusa.StatusCode));
+        }
+        var cheia = Enumerable.Range(0, RemotoV1.MaximoNoCatalogo + 1).Select(i => $"r-{i}").ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Recursos = cheia })).StatusCode);
+        Assert.Equal(recursos, (await LerAsync()).Recursos);
+    }
+
+    /// <summary>
+    /// (repo-e-matriz, item 3) A máquina que cria repositório pelo site anuncia o recurso e os DONOS do gh (o seletor Dono do Board):
+    /// vão e voltam como vieram; o dev.kit antigo, sem eles, segue aceito e volta sem eles; o dono fora da regra do GitHub ou a lista
+    /// acima do teto é recusado com 400, e o catálogo gravado não muda.
+    /// </summary>
+    [Fact]
+    public async Task Os_donos_do_gh_e_o_recurso_do_repositorio_novo_vao_e_voltam_e_o_dono_invalido_e_recusado()
+    {
+        var ana = await DevAsync("ana");
+        (await ana.PostAsJsonAsync("/api/remoto/heartbeat", Heartbeat())).EnsureSuccessStatusCode();
+        async Task<CatalogoRemotoV1> LerAsync() => (await ana.GetFromJsonAsync<CatalogoDaMaquinaV1>($"/api/remoto/maquinas/{Maquina}/catalogo"))!.Catalogo;
+
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo())).EnsureSuccessStatusCode();
+        Assert.Null((await LerAsync()).Donos);
+
+        string[] donos = ["paulo-rogerio-oliveira", "acme"];
+        var comDonos = Catalogo(Gerado.AddMinutes(1)) with { Recursos = [CriacaoRemotaV1.RecursoRepositorioNovo], Donos = donos };
+        (await ana.PutAsJsonAsync("/api/remoto/catalogo", comDonos)).EnsureSuccessStatusCode();
+        var lido = await LerAsync();
+        Assert.Equal(donos, lido.Donos);
+        Assert.Equal(["repositorio-novo-no-projeto-v1"], lido.Recursos);
+
+        foreach (var errado in new[] { "", "-acme", "com espaço", "acme/app", "<script>", new string('a', 40) })
+        {
+            var recusa = await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Donos = [errado] });
+            Assert.Equal((errado, HttpStatusCode.BadRequest), (errado, recusa.StatusCode));
+        }
+        var cheia = Enumerable.Range(0, RemotoV1.MaximoNoCatalogo + 1).Select(i => $"org-{i}").ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await ana.PutAsJsonAsync("/api/remoto/catalogo", Catalogo(Gerado.AddMinutes(2)) with { Donos = cheia })).StatusCode);
+        Assert.Equal(donos, (await LerAsync()).Donos);
+    }
+
     [Fact]
     public async Task O_fluxo_leva_id_parametros_e_agente_padrao_e_as_listas_de_agentes_membros_e_a_miniatura_voltam()
     {

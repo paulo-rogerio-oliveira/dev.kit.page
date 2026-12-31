@@ -28,6 +28,11 @@ public static class Composicao
         servicos.Configure<OpcoesDoBanco>(configuracao.GetSection(OpcoesDoBanco.Secao));
         servicos.Configure<OpcoesDaSemente>(configuracao.GetSection(OpcoesDaSemente.Secao));
         servicos.Configure<OpcoesDeDemonstracao>(configuracao.GetSection(OpcoesDeDemonstracao.Secao));
+        // Os leads (assinaturas-e-leads, item 5): o registro abre o próprio escopo a cada etapa, e por isso é único.
+        servicos.Configure<OpcoesDeLeads>(configuracao.GetSection(OpcoesDeLeads.Secao));
+        servicos.AddSingleton<IRegistroDeLeads, RegistroDeLeads>();
+        servicos.AddScoped<ILeads, Leads>();
+        servicos.AddScoped<IExpurgoDeLeads, ExpurgoDeLeads>();
         // A US #425: a conta do dev, o e-mail, a licença assinada e o gateway de pagamento.
         servicos.Configure<OpcoesDaConta>(configuracao.GetSection(OpcoesDaConta.Secao));
         servicos.Configure<OpcoesDeEmail>(configuracao.GetSection(OpcoesDeEmail.Secao));
@@ -61,6 +66,7 @@ public static class Composicao
         servicos.AddScoped<IUsuarios, Usuarios>();
         servicos.AddScoped<IGestaoDeUsuarios, GestaoDeUsuarios>();
         servicos.AddScoped<IPlanos, Planos>();
+        servicos.AddScoped<IVendaNoSite, VendaNoSite>();
         servicos.AddMemoryCache();
         // O HttpClient tipado das releases, com nome fixo: o teste troca o handler do GitHub por este nome.
         // Sem redirecionamento automático: o download segue o 302 do GitHub à mão, SEM o Authorization (o
@@ -81,9 +87,12 @@ public static class Composicao
         servicos.AddScoped<ICatalogoDaEmpresa, CatalogoDaEmpresa>();
         servicos.AddScoped<IConhecimentoDaEmpresa, ConhecimentoDaEmpresa>();
         servicos.AddScoped<IContextoDaEmpresa, ContextoDaEmpresa>();
+        servicos.AddScoped<ICiDosRepositorios, CiDosRepositorios>();
         // Os relatos dos usuários do dev.kit (US #602).
         servicos.Configure<OpcoesDosRelatos>(configuracao.GetSection(OpcoesDosRelatos.Secao));
         servicos.AddScoped<IRelatos, Relatos>();
+        // A documentação por tópico (new-direction, item 6): a cópia embutida, lida uma vez e só leitura.
+        servicos.AddSingleton<IDocumentacao>(_ => new DocumentacaoEmbutida());
         // O design compartilhado (US #669): as imagens no Blob Storage em produção, numa pasta fora dela.
         servicos.Configure<OpcoesDoDesign>(configuracao.GetSection(OpcoesDoDesign.Secao));
         servicos.TryAddSingleton<IArmazemDeImagens>(sp =>
@@ -95,6 +104,9 @@ public static class Composicao
         servicos.AddScoped<IProjetosDaEmpresa, ProjetosDaEmpresa>();
         servicos.AddScoped<IConsultaDeProjetos, ConsultaDeProjetos>();
         servicos.AddScoped<IProjetosCompartilhados, ProjetosCompartilhados>();
+        // O projeto em outra máquina e os produtos do usuário (new-sync, item 8).
+        servicos.AddScoped<IEstadoDosProjetos, EstadoDosProjetos>();
+        servicos.AddScoped<IProdutosDosUsuarios, ProdutosDosUsuarios>();
         // Os artefatos do projeto (controle-v4, item 2): sem a seção Artefatos, o armazém e a conexão do Blob são os do design.
         servicos.AddOptions<OpcoesDosArtefatos>().Bind(configuracao.GetSection(OpcoesDosArtefatos.Secao))
             .PostConfigure<IOptions<OpcoesDoDesign>>((opcoes, design) =>
@@ -155,13 +167,26 @@ public static class Composicao
         // A provisão no Azure: a API grava o pedido (IProvisao) e o worker o executa (IMotorDeProvisao), na mesma base.
         servicos.Configure<OpcoesDaProvisao>(configuracao.GetSection(OpcoesDaProvisao.Secao));
         servicos.AddScoped<IProvisao, Provisao>();
+        servicos.AddScoped<IFilasDoPro, FilasDoPro>();
         servicos.AddScoped<IMotorDeProvisao, MotorDeProvisao>();
         servicos.AddScoped<IContas, Contas>();
+        servicos.AddScoped<IDownloadsDoTeste, DownloadsDoTeste>();
         servicos.AddScoped<IGestaoDaEmpresa, GestaoDaEmpresa>();
         servicos.AddScoped<ILicencas, Licencas>();
         // A licença por usuário na gestão do admin (US #687): o que a renovação acima respeita.
         servicos.AddScoped<ILicencasDosUsuarios, LicencasDosUsuarios>();
         servicos.AddScoped<IPagamentos, Pagamentos>();
+        // A assinatura (assinaturas-e-leads, item 3): cancelar, renovar pelo Pix e a rotina dos avisos.
+        servicos.Configure<OpcoesDaRenovacao>(configuracao.GetSection(OpcoesDaRenovacao.Secao));
+        servicos.AddScoped<IAssinaturas, Assinaturas>();
+        // O gateway Asaas (pagamento-asaas): o HttpClient tipado com nome fixo (o teste troca o handler por este nome), sem
+        // redirecionamento (o access_token não segue para outro host) e sem os loggers do HttpClient (a URL da busca de
+        // cliente leva o CPF/CNPJ e o e-mail). A chave e o token do webhook são segredos (docs/pagamentos-asaas.md).
+        servicos.Configure<OpcoesDoAsaas>(configuracao.GetSection(OpcoesDoAsaas.Secao));
+        servicos.AddHttpClient<IGatewayAsaas, ClienteDoAsaas>(ClienteDoAsaas.NomeDoCliente, ClienteDoAsaas.Configurar)
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        servicos.AddScoped<IGestaoDoGateway, GestaoDoAsaas>();
         // Os catálogos nomeados (US #461): a gestão usa a MESMA instância da publicação (o manifesto da última release
         // decide a situação dos itens), e o armazém dos zips é o banco por ora.
         servicos.AddScoped<IArmazemDePacotes, ArmazemDePacotesNoBanco>();
@@ -174,6 +199,10 @@ public static class Composicao
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         // O teste troca o envio por um falso que guarda as mensagens (o TryAdd deixa o dele valer).
         servicos.TryAddSingleton<IEnvioDeEmail, EnvioDeEmail>();
+        servicos.AddScoped<IEnviosDeEmail, EnviosDeEmail>();
+        servicos.AddScoped<IExpurgoDeEmails, ExpurgoDeEmails>();
+        // O modo demonstração (projeto previa-completa, item 1): desligado, nada muda.
+        servicos.AdicionarModoDeDemonstracao(configuracao);
         servicos.AddScoped<InicializadorDaBase>();
         servicos.AddSingleton<EsquemaDoBanco>();
         return servicos;
@@ -186,7 +215,8 @@ public static class Composicao
 /// </summary>
 public sealed class InicializadorDaBase(
     DevKitPageDb db, IPasswordHasher<Usuario> hasher, IOptions<OpcoesDaSemente> semente, TimeProvider relogio,
-    ILogger<InicializadorDaBase> log, EsquemaDoBanco esquema, IOptions<OpcoesDoBanco> banco)
+    ILogger<InicializadorDaBase> log, EsquemaDoBanco esquema, IOptions<OpcoesDoBanco> banco,
+    IOptions<OpcoesDoModoDeDemonstracao> demonstracao, IServiceProvider servicos)
 {
     public async Task InicializarAsync(CancellationToken ct = default)
     {
@@ -206,6 +236,9 @@ public sealed class InicializadorDaBase(
             await esquema.VerificarAsync(db, log, ct);
         }
 
+        // No modo demonstração, a semente versionada ANTES do admin do Seed: o admin dela já é o primeiro usuário.
+        if (demonstracao.Value.Ativo)
+            await servicos.GetRequiredService<SementeDeDemonstracao>().SemearAsync(ct);
         await SemearAdminAsync(ct);
         await SemearCatalogoBasicoAsync(ct);
     }

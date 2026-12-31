@@ -43,6 +43,23 @@ export interface PrecoDoPlano {
   alteradoPor?: string | null;
 }
 
+/** (bugs-v9, item 3) Um plano ou uma forma na Venda no site do admin (GET /api/planos/venda). */
+export interface ItemDaVenda<T extends string = string> {
+  id: T;
+  /** A escolha do admin: à venda (o padrão) ou fora da venda. */
+  ligado: boolean;
+  /** A configuração deixa vender: os planos sempre; a forma, quando está em Pagamentos:Asaas:Formas. */
+  permitido: boolean;
+  alteradoEm: string | null;
+  alteradoPor: string | null;
+}
+
+/** (bugs-v9, item 3) A Venda no site: os planos e as formas da compra nova, na ordem da tela. */
+export interface VendaDoSite {
+  planos: ItemDaVenda<PlanoDoUsuario>[];
+  formas: ItemDaVenda<FormaDeCompra>[];
+}
+
 /** (projeto sync) Um usuário na aba Planos do admin (GET /api/planos). */
 export interface UsuarioDoPlano {
   id: number;
@@ -56,6 +73,26 @@ export interface UsuarioDoPlano {
   /** A última troca; nula em quem nunca trocou (o Básico do cadastro ou da migração). */
   alteradoEm: string | null;
   alteradoPor: string | null;
+  /** O fim do período pago; nulo (ou ausente) sem compra ou com a compra de antes de ele ser gravado. */
+  pagoAte?: string | null;
+  /** O fim do Pro comprado; nulo (ou ausente) no Pro dado pelo admin, que não vence, e em quem não comprou o Pro. */
+  proPagoAte?: string | null;
+}
+
+/** Uma conta da semente de demonstração (PreviaV1, projeto previa-completa): a senha é fixa e documentada, não é segredo. */
+export interface ContaDeDemonstracao {
+  login: string;
+  senha: string;
+  perfil: string;
+  papel: Papel;
+  rotaInicial: string;
+  descricao: string;
+}
+
+/** O estado da prévia (GET /api/previa): com o modo demonstração da API, as contas que o login oferece. */
+export interface Previa {
+  demonstracao: boolean;
+  contas: ContaDeDemonstracao[];
 }
 
 export interface MaquinaResumo {
@@ -158,8 +195,8 @@ export interface VersaoDoDevKit {
   tamanhoBytes: number;
   sha256: string | null;
   /**
-   * A rota da API que entrega o zip DESTA versão — anônima desde a US #425, com limite por IP. A landing aponta para
-   * o alias permanente `/api/versoes/ultima/download` (US #467), que segue a última versão.
+   * A rota da API que entrega o zip DESTA versão — com login desde o new-direction (item 8; a US #425 a tinha deixado
+   * anônima) e limite por IP. A landing baixa, com o token da sessão, o alias permanente `/api/versoes/ultima/download`.
    */
   urlDownload: string;
   loginObrigatorio: boolean;
@@ -395,6 +432,14 @@ export interface Pagina<T> {
 }
 
 /** O pedido de demonstração do formulário da landing (POST público). */
+/** (assinaturas-e-leads) De onde veio a visita: a campanha e o site de referência. Vazio é a visita direta. */
+export interface OrigemDaVisita {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  site?: string;
+}
+
 export interface PedidoDeDemonstracao {
   nome: string;
   email: string;
@@ -417,6 +462,8 @@ export interface DemonstracaoResumo {
   mensagem: string;
   recebidoEm: string;
   consentimentoEm: string;
+  /** O lead da mesma pessoa (assinaturas-e-leads, item 8); nulo sem lead, ausente numa API anterior. */
+  leadId?: number | null;
 }
 
 /** Os estados de um grupo de exceção (US #381); "Regrediu" só o servidor põe. */
@@ -653,6 +700,14 @@ export interface Conta {
   plano?: PlanoDoUsuario;
   /** (projeto sync) O que o plano libera; o admin tem todos. */
   recursos?: RecursoDoPlano[] | null;
+  /** (assinaturas-e-leads) O fim de tudo o que foi pago, sem a tolerância do atraso; nulo sem compra. */
+  pagoAte?: string | null;
+  /** O fim do Pro comprado; nulo no Pro dado pelo admin e no Básico. */
+  proPagoAte?: string | null;
+  /** A assinatura do próprio usuário; nula em quem não tem uma. */
+  assinatura?: AssinaturaDaConta | null;
+  /** O fim do teste grátis, também depois de ele passar; nulo fora da conta de teste. */
+  testeAte?: string | null;
 }
 
 /** A empresa vista pelo gestor (GET /api/empresa). */
@@ -728,9 +783,307 @@ export interface Mensagem {
 
 /** Para onde o checkout leva o comprador. */
 export interface CheckoutCriado {
+  /** O simulado (/compra-concluida?simulado=1...) ou, no Asaas, a fatura hospedada (invoiceUrl): o cartão e o recurso das outras formas. */
   url: string;
   /** Sem gateway configurado: o checkout simulado, que vai direto à compra concluída. */
   simulado: boolean;
+  plano?: PlanoDoUsuario | null;
+  periodicidade?: PeriodicidadeDoPlano | null;
+  valor?: number | null;
+  /** (pagamento-asaas) O código da compra, para acompanhar em GET /api/pagamentos/compras/{codigo}; ausente no simulado. */
+  compra?: string | null;
+  forma?: FormaDePagamento | null;
+  /** Na forma Pix: o QR e o copia-e-cola; nulo quando o Asaas não os devolveu (vale a `url`). */
+  pix?: PixDaCompra | null;
+  /** Na forma boleto: a linha digitável, o PDF e o vencimento. */
+  boleto?: BoletoDaCompra | null;
+}
+
+// ----- pagamento-asaas: o checkout com Pix, boleto e cartão e o admin Pagamentos (contrato em docs/pagamentos-asaas.md) -----
+
+/** As formas de pagamento (FormasDePagamentoV1). O boleto não é mais vendido: fica para as compras antigas na lista do admin. */
+export type FormaDePagamento = 'pix' | 'boleto' | 'cartao';
+
+/** A situação da compra, atualizada pelo webhook do Asaas (SituacoesDaCompraV1). */
+export type SituacaoDaCompra = 'pendente' | 'paga' | 'vencida' | 'estornada' | 'cancelada';
+
+/** Os dados de cobrança que o checkout do Asaas exige (o documento e a forma) ou aceita (o telefone). */
+export interface DadosDeCobranca {
+  /** O CPF ou o CNPJ, com ou sem pontuação. */
+  documento?: string;
+  /** O celular com DDD (10 ou 11 dígitos): opcional no Pix; obrigatório no cartão com o Asaas (bugs-v9). */
+  telefone?: string;
+  forma?: FormaDePagamento;
+  /** (bugs-v9) O CEP do endereço de cobrança, só no cartão: o Asaas Checkout recusa o cliente sem ele. */
+  cep?: string;
+  /** (bugs-v9) O número do endereço de cobrança, com o CEP (o `numeroDoEndereco` do CheckoutV1; nunca o do cartão). */
+  numeroDoEndereco?: string;
+}
+
+/** O Pix da compra: o QR Code (PNG em base64), o copia-e-cola e a expiração. */
+export interface PixDaCompra {
+  qrCodeBase64: string;
+  copiaECola: string;
+  expiraEm: string | null;
+}
+
+/** O boleto da compra: a linha digitável, o PDF (bankSlipUrl) e o vencimento (yyyy-MM-dd). */
+export interface BoletoDaCompra {
+  linhaDigitavel: string;
+  url: string | null;
+  vencimento: string | null;
+}
+
+/** GET /api/pagamentos/configuracao (anônima): o que a página /comprar mostra. */
+export interface ConfiguracaoDoCheckout {
+  simulado: boolean;
+  formas: FormaDePagamento[];
+  exigeDocumento: boolean;
+}
+
+/** GET /api/pagamentos/compras/{codigo} (anônima pelo código): a situação para a tela acompanhar — sem e-mail, nome ou documento. */
+export interface Compra {
+  codigo: string;
+  situacao: SituacaoDaCompra;
+  forma: FormaDePagamento;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  criadaEm: string;
+  pagaEm: string | null;
+  vencimento: string | null;
+  urlDaFatura: string | null;
+  pixCopiaECola: string | null;
+  boleto: BoletoDaCompra | null;
+  /** (assinaturas-e-leads) Só na paga: o fim (yyyy-MM-dd) do período que esta compra pagou; nulo se ela não ativou o plano. */
+  acessoAte?: string | null;
+  /** Só na paga. `sem-ativacao`: o suporte trata. Nula na paga antes de o campo existir. */
+  ativacao?: 'ativada' | 'sem-ativacao' | null;
+  /** Só na paga: o último e-mail do resultado; nulo quando a API não tem o registro dele. */
+  email?: 'enviado' | 'tentando' | 'falhou' | null;
+}
+
+/** As formas que o site vende. */
+export type FormaDeCompra = Exclude<FormaDePagamento, 'boleto'>;
+
+/**
+ * POST /api/pagamentos/renovacao/abrir (anônima pelo link do e-mail): a renovação pelo Pix, sem nome, e-mail nem documento. As
+ * datas são yyyy-MM-dd; na `paga` só vêm o plano, o valor e o acesso.
+ */
+export interface RenovacaoDoPlano {
+  situacao: 'aberta' | 'paga';
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  acessoAte: string;
+  novoAcessoAte?: string | null;
+  compra?: string | null;
+  vencimento?: string | null;
+  /** O `qrCodeBase64` vem vazio quando o Asaas não devolveu a imagem agora: o copia e cola ainda paga. */
+  pix?: PixDaCompra | null;
+}
+
+/** A situação da assinatura (SituacoesDaAssinaturaV1). A `ativa` inclui os dias de tolerância depois do vencimento. */
+export type SituacaoDaAssinatura = 'ativa' | 'vencida' | 'cancelada';
+
+/** A situação da troca da forma de pagamento (SituacoesDaTrocaV1). Na `aberta`, a forma antiga continua valendo. */
+export type SituacaoDaTroca = 'aberta' | 'concluida' | 'desistida' | 'expirada' | 'recusada' | 'substituida' | 'falhou';
+
+/** GET /api/conta/assinatura/troca e o campo `troca` da assinatura. Os dias são yyyy-MM-dd. */
+export interface TrocaDaForma {
+  situacao: SituacaoDaTroca;
+  de: FormaDeCompra;
+  para: FormaDeCompra;
+  valor: number;
+  iniciadaEm: string;
+  primeiraCobranca?: string | null;
+  /** A página do Asaas em que o cartão é digitado; nula depois de ele ser informado e enquanto a página é refeita. */
+  url?: string | null;
+  expiraEm?: string | null;
+  encerradaEm?: string | null;
+}
+
+/** O campo `assinatura` de GET /api/conta e a resposta das rotas de /api/conta/assinatura. Os dias são yyyy-MM-dd. */
+export interface AssinaturaDaConta {
+  situacao: SituacaoDaAssinatura;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  /** O valor contratado, em reais. */
+  valor: number;
+  forma: FormaDeCompra;
+  /** O fim do período pago, sem a tolerância do atraso. */
+  acessoAte: string | null;
+  /** Nula na cancelada e na vencida. */
+  proximaCobranca: string | null;
+  finalDoCartao?: string | null;
+  canceladaEm?: string | null;
+  /** O último e-mail de renovação do Pix neste período; nulo antes do primeiro. */
+  cobrancaEnviadaEm?: string | null;
+  /** O dia do próximo e-mail de renovação do Pix. */
+  proximoAvisoEm?: string | null;
+  bandeiraDoCartao?: string | null;
+  /** A troca em andamento; nula quando não há. */
+  troca?: TrocaDaForma | null;
+  /** A fatura da renovação que não passou no cartão; nula com o pagamento em dia. */
+  urlDaFatura?: string | null;
+}
+
+/** POST /api/versoes/link/abrir: o link de download que ainda vale. */
+export interface LinkDeDownload {
+  valeAte: string;
+  downloadsRestantes: number;
+}
+
+/** POST /api/versoes/link: o pedido do link pela conta logada. `enviado` falso: o e-mail não saiu, e a mensagem diz o que acontece agora. */
+export interface EnvioDoLink {
+  mensagem: string;
+  enviado: boolean;
+}
+
+/** GET /api/admin/pagamentos: o ambiente do gateway — NUNCA a chave nem o token, só se estão configurados. */
+export interface AmbienteDoGateway {
+  gateway: string;
+  modo: 'simulado' | 'sandbox' | 'producao';
+  baseUrl: string;
+  chaveConfigurada: boolean;
+  webhookConfigurado: boolean;
+  formas: FormaDePagamento[];
+  diasDeVencimento: number;
+  rotaDoWebhook: string;
+}
+
+/** Uma chave Pix da conta Asaas (situacao: ACTIVE, AWAITING_ACTIVATION...). */
+export interface ChavePix {
+  id: string;
+  chave: string;
+  tipo: string;
+  situacao: string;
+  criadaEm: string | null;
+}
+
+/** Uma compra na lista do admin (as últimas 100, da mais nova). */
+export interface CompraDoAdmin {
+  codigo: string;
+  email: string;
+  nome: string;
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  forma: FormaDePagamento;
+  situacao: SituacaoDaCompra;
+  cobranca: string;
+  criadaEm: string;
+  pagaEm: string | null;
+  /** O que o pagamento fez na conta: nulo na não paga e na paga antes da versão que grava isto; ausente numa API anterior. */
+  ativacao?: 'ativada' | 'sem-ativacao' | null;
+}
+
+/** GET /api/admin/pagamentos/assinaturas: a em atraso ou cancelada. A `ativa` desta lista já venceu e está na tolerância. */
+export interface AssinaturaDoAdmin {
+  usuarioId: number;
+  email: string;
+  nome: string;
+  situacao: 'ativa' | 'vencida' | 'cancelada';
+  plano: PlanoDoUsuario;
+  periodicidade: PeriodicidadeDoPlano;
+  valor: number;
+  forma: FormaDePagamento | null;
+  acessoAte: string | null;
+  canceladaEm: string | null;
+  canceladaPor: string | null;
+}
+
+/** GET /api/planos/sem-periodo: quem pagou antes de o fim do período ser gravado; a validade espera a decisão do admin. */
+export interface CompradorSemPeriodo {
+  usuario: UsuarioDoPlano;
+  /** As compras pagas, da mais nova; vazia quando o pagamento não veio pelo Asaas. */
+  compras: CompraDoAdmin[];
+  /** Até quando iria o período somado dessas compras. */
+  periodoEstimadoAte: string | null;
+}
+
+// ----- assinaturas-e-leads, item 8: os leads e o envio de e-mail, só do admin -----
+
+export type EtapaDoLead =
+  | 'pediu-demonstracao' | 'pediu-teste' | 'email-falhou' | 'email-enviado' | 'abriu-link' | 'baixou' | 'entrou'
+  | 'iniciou-compra' | 'comprou' | 'cancelou';
+
+/** A situação do contato, que só o admin muda. */
+export type SituacaoDoLead = 'novo' | 'em-contato' | 'ganho' | 'perdido';
+
+/** Um lead na lista (GET /api/admin/leads): `etapa` é a mais avançada, que aconteceu em `etapaEm`. */
+export interface LeadResumo {
+  id: number;
+  nome: string;
+  email: string;
+  empresa: string | null;
+  etapa: EtapaDoLead;
+  etapaTitulo: string;
+  etapaEm: string;
+  /** O utm_source, o site que trouxe a visita ou `direto`; nula quando não foi registrada. */
+  origem: string | null;
+  campanha: string | null;
+  situacao: SituacaoDoLead;
+  primeiroContatoEm: string;
+}
+
+/** O lead inteiro (GET /api/admin/leads/{id}); a etapa que não aconteceu vem com a data nula. */
+export interface Lead extends LeadResumo {
+  midia: string | null;
+  site: string | null;
+  anotacao: string;
+  etapas: { etapa: EtapaDoLead; titulo: string; em: string | null }[];
+  aceites: { tipo: 'teste' | 'demonstracao'; cobre: string; em: string }[];
+  autorizaMarketing: boolean;
+  ultimaAtividadeEm: string;
+}
+
+/** Quantos leads chegaram a cada etapa e as origens que existem no recorte (GET /api/admin/leads/totais). */
+export interface TotaisDosLeads {
+  total: number;
+  etapas: { etapa: EtapaDoLead; titulo: string; total: number }[];
+  origens: string[];
+}
+
+/** Os filtros dos leads: vazio não filtra; o período é em dias UTC (yyyy-MM-dd). */
+export interface FiltroDeLeads {
+  etapa: EtapaDoLead | '';
+  situacao: SituacaoDoLead | '';
+  origem: string;
+  de: string;
+  ate: string;
+}
+
+export type SituacaoDoEnvio = 'pendente' | 'enviado' | 'falhou';
+
+/** Um envio de e-mail registrado: o corpo e o link não são guardados. */
+export interface EnvioDeEmail {
+  id: number;
+  para: string;
+  tipo: string;
+  situacao: SituacaoDoEnvio;
+  tentativas: number;
+  erro: string | null;
+  criadoEm: string;
+  ultimaTentativaEm: string | null;
+  /** Quando a API tenta de novo sozinha; nula quando não tenta mais. */
+  proximaTentativaEm: string | null;
+  enviadoEm: string | null;
+}
+
+/** GET /api/admin/email: o que está configurado (NUNCA os valores), o último teste, as falhas e os envios. */
+export interface EstadoDoEmail {
+  configuracao: { pronta: boolean; servidor: boolean; credenciais: boolean; remetente: boolean; site: boolean; faltas: string[] };
+  ultimoTeste: EnvioDeEmail | null;
+  falhasSemNovaTentativa: number;
+  envios: Pagina<EnvioDeEmail>;
+}
+
+/** A simulação do pagamento no sandbox: o efeito na conta chega pelo webhook, como num pagamento real. */
+export interface SimulacaoDePagamento {
+  compra: string;
+  cobranca: string;
+  situacaoNoGateway: string;
 }
 
 // ----- US #461: os catálogos nomeados, editados e publicados pelo site -----
@@ -802,6 +1155,8 @@ export interface ItemEditavel {
    * global, nulo/ausente na skill sem a marcação, nos outros tipos e na API anterior.
    */
   repositoriosDoPacote?: string[] | null;
+  /** (new-direction · item 9) O produto da Rule (a regra de produto); vazio/ausente na Rule comum, nos outros tipos e na API anterior. */
+  produto?: string | null;
 }
 
 // ----- US #687: a edição de artefato do catálogo -----

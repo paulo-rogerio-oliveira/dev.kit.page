@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api/cliente';
-import type { LoginResponse, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, RecursoDoPlano } from './api/tipos';
+import type { Conta, LoginResponse, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano } from './api/tipos';
 // O ciclo com navegacao.ts é só de funções chamadas depois do carregamento (nenhuma no topo do módulo).
 import { papelDaNavegacao } from './navegacao';
 
@@ -26,6 +26,14 @@ export function ehAdminDaSessao(sessao: LoginResponse): boolean {
 /** O plano da sessão; sem o campo (sessão anterior aos planos), o Básico. */
 export function planoDaSessao(sessao: LoginResponse): PlanoDoUsuario {
   return sessao.plano === 'pro' ? 'pro' : 'basico';
+}
+
+/** A sessão com o plano e os recursos que a API diz agora; a mesma, quando nada mudou ou a API é anterior aos planos. */
+export function sessaoComPlano(sessao: LoginResponse, conta: Pick<Conta, 'plano' | 'recursos'>): LoginResponse {
+  if (!conta.plano) return sessao;
+  const recursos = conta.recursos ?? undefined;
+  if (sessao.plano === conta.plano && (!recursos || JSON.stringify(sessao.recursos ?? null) === JSON.stringify(recursos))) return sessao;
+  return { ...sessao, plano: conta.plano, ...(recursos ? { recursos } : {}) };
 }
 
 /** Se a sessão abre o recurso: o admin sempre; os outros pelos recursos do login (ou, sem eles, pelo plano). */
@@ -75,3 +83,33 @@ export function usePrecosDosPlanos(token?: string): PrecoDoPlano[] | null {
   }, [token]);
   return precos;
 }
+
+/** (bugs-v9, item 3) Os preços e os planos à venda no site, lidos juntos de /api/planos/precos. */
+export interface OfertaDosPlanos {
+  /** `null` enquanto carrega; `[]` quando a API não respondeu. */
+  precos: PrecoDoPlano[] | null;
+  /** Os planos que a landing e o /comprar mostram: todos enquanto carrega ou sem resposta — a API recusa o desligado na compra. */
+  aVenda: readonly PlanoDoUsuario[];
+}
+
+const TODOS_OS_PLANOS: readonly PlanoDoUsuario[] = ['basico', 'pro'];
+
+/** (bugs-v9, item 3) A oferta pública: a landing e o /comprar mostram só os planos que o admin deixou à venda. */
+export function useOfertaDosPlanos(): OfertaDosPlanos {
+  const [oferta, setOferta] = useState<OfertaDosPlanos>({ precos: null, aVenda: TODOS_OS_PLANOS });
+  useEffect(() => {
+    const controlador = new AbortController();
+    api.ofertaDosPlanos(controlador.signal)
+      .then((lida) => { if (!controlador.signal.aborted) setOferta(lida); })
+      .catch(() => { if (!controlador.signal.aborted) setOferta({ precos: [], aVenda: TODOS_OS_PLANOS }); });
+    return () => controlador.abort();
+  }, []);
+  return oferta;
+}
+
+/**
+ * O Pro comprado antes de o fim do período ser gravado (assinaturas-e-leads, item 8): vale até o admin confirmar o Pro ou mudar o
+ * plano. O autor `pagamento` é o da compra; depois da decisão, o autor é o admin.
+ */
+export const proEsperaDecisao = (u: UsuarioDoPlano) =>
+  u.papel !== 'admin' && u.plano === 'pro' && !u.proPagoAte && (u.alteradoPor === null || u.alteradoPor === 'pagamento');

@@ -11,14 +11,14 @@ const gruposDoMenu = () => menuPrincipal().getAllByRole('group').map(g => g.getA
 describe('Navegação por perfil', () => {
   it.each([
     [tokenValido(), 'Admin', ['gestao', 'trabalho', 'conta'], 'Administração',
-      ['Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Relatos', 'Remote control', 'Projetos', 'Design', 'Catálogo', 'Minha conta'],
+      ['Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos', 'Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação', 'Minha conta'],
       ['Uso', 'Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Board']],
     [tokenDoGestor(), 'Gestor', ['gestao', 'trabalho', 'conta'], 'Empresa',
-      ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos', 'Remote control', 'Catálogo', 'Minha conta'],
-      ['Uso', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Board']],
+      ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos', 'Remote control', 'Catálogo', 'Documentação', 'Minha conta'],
+      ['Uso', 'Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Board']],
     [tokenDoDev(), 'Usuário', ['trabalho', 'conta'], null,
-      ['Remote control', 'Projetos', 'Design', 'Minha conta'],
-      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Empresas', 'Usuários', 'Planos', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
+      ['Remote control', 'Projetos', 'Produtos', 'Design', 'Documentação', 'Minha conta'],
+      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
         'Catálogo', 'Repositórios e convenções', 'Board']],
   ] as const)('mostra o perfil %#, os grupos na ordem do perfil e só os destinos permitidos', (sessao, perfil, ordem, gestao, presentes, ausentes) => {
     renderizar('/conta', sessao);
@@ -143,7 +143,7 @@ describe('Plano no topo e no menu (projeto sync)', () => {
   });
   it('no Básico, Projetos, Design e Remote control ficam no menu marcados PRO; no Pro, sem a marca', () => {
     const { unmount } = renderizar('/conta', tokenDoDevBasico());
-    for (const nome of ['Remote control', 'Projetos', 'Design']) {
+    for (const nome of ['Remote control', 'Projetos', 'Produtos', 'Design']) {
       const link = menuPrincipal().getByRole('link', { name: `${nome} (plano Pro)` });
       expect(within(link).getByText('PRO')).toBeInTheDocument();
     }

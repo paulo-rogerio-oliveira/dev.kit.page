@@ -94,7 +94,7 @@ public sealed class RotasDoAdminApiTests : IDisposable
             Assert.False(r.Anonima || r.Politicas.Count == 0, $"{r.Chave} sem a política da automação."));
 
         // O teste enxerga as rotas que importam (se o prefixo mudar, ele não passa vazio).
-        foreach (var esperada in new[] { "GET /api/planos", "PUT /api/usuarios/{id:int}/plano", "PUT /api/planos/precos", "GET /api/empresas",
+        foreach (var esperada in new[] { "GET /api/planos", "PUT /api/usuarios/{id:int}/plano", "PUT /api/planos/precos", "GET /api/planos/venda", "PUT /api/planos/venda", "GET /api/empresas",
                      "GET /api/usuarios", "GET /api/catalogo/base/releases", "GET /api/dashboard/demonstracoes", "PUT /api/dashboard/erros/{id:long}/estado",
                      "GET /api/admin/empresas/{empresa:int}/contexto", "PUT /api/usuarios/{id:int}/recursos/{recurso}" })
             Assert.Contains(esperada, doAdmin.Select(r => r.Chave));
@@ -113,7 +113,8 @@ public sealed class RotasDoAdminApiTests : IDisposable
         Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/remoto", StringComparison.Ordinal) && r.Padrao != "/api/remoto/heartbeat"),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoControleRemoto), (r.Chave, Recurso(r))));
         Assert.Equal(PlanosV1.RecursoControleRemoto, Recurso(rotas.Single(r => r.Chave == "POST /api/auth/cliente-da-maquina")));
-        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/projetos", StringComparison.Ordinal)),
+        Assert.Contains(rotas, r => r.Padrao.StartsWith("/api/produtos", StringComparison.Ordinal));
+        Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/projetos", StringComparison.Ordinal) || r.Padrao.StartsWith("/api/produtos", StringComparison.Ordinal)),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoProjetos), (r.Chave, Recurso(r))));
         Assert.All(rotas.Where(r => r.Padrao.StartsWith("/api/design", StringComparison.Ordinal)),
             r => Assert.Equal((r.Chave, PlanosV1.RecursoDesign), (r.Chave, Recurso(r))));
@@ -121,6 +122,10 @@ public sealed class RotasDoAdminApiTests : IDisposable
         var daMatriz = rotas.Where(r => r.Padrao.StartsWith("/api/matrix", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(daMatriz);
         Assert.All(daMatriz, r => Assert.Null(Recurso(r)));
+        // (funcionamento-workflow, item 3) O CI dos repositórios também é aberto, como o catálogo de repositórios.
+        var doCi = rotas.Where(r => r.Padrao.StartsWith("/api/repositorios/ci", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(3, doCi.Length);
+        Assert.All(doCi, r => Assert.Equal((r.Chave, null, false), (r.Chave, Recurso(r), r.Anonima)));
     }
 
     [Fact]

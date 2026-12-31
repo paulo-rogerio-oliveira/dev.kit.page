@@ -3,7 +3,7 @@
 .mx { --dz-layer:#a3460b; --dz-layer-tinta:#fdf0e5; --dz-layer-borda:#f0b58c; --dz-layer-ponto:#e06d1f;
   --dz-avaliacao:#0b6b5e; --dz-avaliacao-tinta:#e6f5f2; --dz-avaliacao-borda:#8fcfc3; --dz-avaliacao-ponto:#14a08a;
   --dz-evidencia:#3d4756; --dz-evidencia-tinta:#f1f3f6; --dz-evidencia-borda:#d2d7de; --dz-evidencia-ponto:#6c7584;
-  --dz-impacto:#6b4fd0; --dz-impacto-texto:#5a3db8; --dz-impacto-borda:#cbbff2; --dz-selecao:#2f6fd6; --dz-linha:#e3e7ec; }
+  --dz-impacto:#6b4fd0; --dz-impacto-texto:#5a3db8; --dz-impacto-borda:#cbbff2; --dz-selecao:#2f6fd6; --dz-linha:#e3e7ec; --dz-ligacao:#1f2937; }
 
 /* Barra: as visões, o resumo, os modos, a paleta e o salvar numa linha, como na proposta. */
 .mx-desenho-barra { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:10px 0 12px; }
@@ -57,6 +57,36 @@
 .mx .mx-porta-avaliacao { bottom:-8px; border-color:var(--dz-avaliacao-ponto); }
 .mx .mx-porta.mx-alvo { width:20px; height:20px; margin-left:-10px; box-shadow:0 0 0 5px rgb(47 111 214 / .18); }
 .mx .mx-porta-layer.mx-alvo { top:-11px; background:var(--dz-layer-tinta); } .mx .mx-porta-avaliacao.mx-alvo { bottom:-11px; background:var(--dz-avaliacao-tinta); }
+/* A porta de impacto (proposta matriz-desenho v3): o círculo escuro no meio da lateral direita; dela sai a seta até o outro cartão. */
+.mx .mx-porta-impacto { left:auto; right:-10px; top:50%; width:18px; height:18px; margin:-9px 0 0; border-color:var(--dz-ligacao); cursor:crosshair; touch-action:none; }
+.mx .mx-porta-impacto:disabled { border-color:#b8c0cb; cursor:default; }
+.mx .mx-porta-impacto:not(:disabled):hover { box-shadow:0 0 0 4px rgb(31 41 55 / .12); }
+.mx .mx-porta-impacto.mx-ligando { background:var(--dz-ligacao); box-shadow:0 0 0 5px rgb(31 41 55 / .14); }
+.mx-cartao.mx-alvo-da-ligacao { border:3px solid var(--dz-ligacao); box-shadow:0 0 0 6px rgb(31 41 55 / .14); margin:-2px 0 0 -2px; }
+
+/* O vínculo em curso: a seta tracejada escura com a ponta grande e a pílula "impacta" escura, como na proposta. */
+.mx-desenho-setas path.mx-ligacao { stroke:var(--dz-ligacao); stroke-width:2.4; stroke-dasharray:7 6; }
+.mx-desenho-setas marker.mx-ponta-ligacao path { fill:var(--dz-ligacao); }
+.mx-seta-rotulo.mx-ligacao-rotulo { z-index:4; padding:0 11px; border-color:var(--dz-ligacao); border-radius:12px; background:var(--dz-ligacao); color:#fff; font-size:12px; line-height:22px; }
+/* A confirmação Ligar ao lado do alvo, fora da escala do zoom. */
+.mx-ligar { position:absolute; z-index:6; box-sizing:border-box; padding:16px 16px 14px; border:1px solid var(--borda); border-radius:10px; background:#fff;
+  box-shadow:0 12px 32px rgb(16 24 40 / .18); color:var(--mx-ink); font-size:13px; cursor:default; }
+.mx-ligar h4 { margin:0 0 8px!important; font-size:14px!important; }
+/* Como na proposta: a frase em cinza, com os nomes dos dois impactos em negrito escuro. */
+.mx .mx-ligar p { margin:0 0 12px!important; color:var(--mx-muted); line-height:1.45; }
+.mx-ligar p strong { font-weight:650; color:var(--mx-ink); }
+.mx .mx-ligar input { width:100%; box-sizing:border-box; background:#fff; font-size:12.5px; }
+/* Cancelar e Ligar juntos à direita (a base da Matrix empurra o primário com margin-left:auto). */
+.mx .mx-ligar .mx-actions { justify-content:flex-end; gap:8px; margin:12px 0 0; }
+.mx .mx-ligar .mx-actions .mx-primary { margin-left:0; }
+.mx .mx-ligar .mx-actions button { min-height:34px; padding:6px 14px; }
+.mx .mx-ligar .mx-actions button:not(.mx-primary) { background:#fff; }
+
+/* Navegação: o fundo é arrastável (mão); durante o arraste e a ligação o texto não é selecionado. */
+.mx-desenho-palco { cursor:grab; }
+.mx-desenho-palco .mx-cartao { cursor:default; } .mx-desenho-palco .mx-cartao.mx-movel { cursor:grab; } .mx-desenho-palco .mx-cartao.mx-movel:active { cursor:grabbing; }
+.mx-desenho-area.mx-navegando, .mx-desenho-area.mx-navegando .mx-desenho-palco { cursor:grabbing; user-select:none; }
+.mx-desenho-area.mx-ligando-impacto, .mx-desenho-area.mx-ligando-impacto .mx-desenho-palco { cursor:crosshair; user-select:none; }
 
 /* Os chips: layer laranja, avaliação ciano, evidência cinza, "sem decisão" tracejado e o impacto em violeta. */
 .mx .mx-chip { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-height:0; border:1px solid; border-radius:11px; padding:1px 8px; font-size:11px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -76,7 +106,11 @@
 .mx-chip-estado > i { background:currentColor; }
 
 /* Zoom, Ajustar e Organizar à esquerda; a legenda no centro — sobre o quadro, sem rolar com ele. */
-.mx-desenho-rodape { position:absolute; left:14px; right:14px; bottom:14px; z-index:3; display:flex; align-items:center; gap:12px; pointer-events:none; }
+/* Sem largura para os dois numa linha (a paleta aberta), a legenda sobe e os controles com a dica ficam embaixo, sempre visíveis. */
+.mx-desenho-rodape { position:absolute; left:14px; right:14px; bottom:14px; z-index:3; display:flex; flex-wrap:wrap-reverse; align-items:center; gap:8px 12px; pointer-events:none; }
+.mx-desenho-zoom-divisa { flex:none; width:1px; height:18px; margin:0 4px; background:var(--borda); }
+.mx-desenho-dica { display:inline-flex; align-items:center; gap:6px; padding:0 6px 0 2px; color:var(--mx-muted); font-size:12px; white-space:nowrap; }
+.mx-desenho-dica > i { font-style:normal; color:var(--dz-layer-ponto); }
 .mx-com-paleta .mx-desenho-rodape { right:276px; }
 .mx-desenho-zoom,.mx-desenho-legenda { pointer-events:auto; display:inline-flex; align-items:center; border:1px solid var(--borda); border-radius:8px; background:#fff; box-shadow:0 1px 2px rgb(16 24 40 / .05); }
 .mx-desenho-zoom { gap:2px; padding:3px 6px; }

@@ -2,9 +2,20 @@ import { act, render, renderHook, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { api, ErroDaApi } from '../api/cliente';
 import type { Projeto, ResumoDoProjeto, PedidoDoPacote, OrigensDoPacote } from '../api/projetos';
+import { useState, type ComponentProps } from 'react';
 import { PacoteDoBoard } from './PacoteDoBoard';
 import { useCriacaoRemota, type CriacaoDoBoard } from './CriacaoRemota';
 import type { ConversaDaMaquina } from './useConversaRemota';
+
+/**
+ * (repo-e-matriz · item 9) Quem abre o painel é o "Ver pacote do projeto" do menu ··· do card (CardDoProjetoNoBoard, coberto no
+ * Board.test): aqui o botão do invólucro faz esse papel, e o painel aberto traz o próprio Recolher pacote.
+ */
+function PacoteAbrivel(props: Omit<ComponentProps<typeof PacoteDoBoard>, 'aberto' | 'recolher'>) {
+  const [aberto, setAberto] = useState(false);
+  return <>{!aberto && <button onClick={() => setAberto(true)}>Ver pacote do projeto</button>}
+    <PacoteDoBoard {...props} aberto={aberto} recolher={() => setAberto(false)} /></>;
+}
 
 vi.mock('../sessao', () => ({ useSessao: () => ({ sessao: { token: 'token-demo' } }) }));
 const projeto: Projeto = { id: 1, slug: 'demo', nome: 'Demo', nivel: 'usuario', time: '', repositorios: ['repo'], branch: 'feature/demo',
@@ -19,7 +30,7 @@ function montar(p = projeto) {
   const gerar = vi.fn().mockResolvedValue(true);
   const conferir = vi.fn().mockResolvedValue('conferencia-atual');
   const criacao = { gerarArtefato: gerar, conferirPacote: conferir, desabilitado: false, motivo: '', falha: '', origensDoPacote: [], pedidosDoPacote: [] } as unknown as CriacaoDoBoard;
-  const tela = render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  const tela = render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} criacao={criacao} agora={Date.now()} />);
   return { ...tela, resumos, detalhe, links, pedido, gerar, conferir, criacao };
 }
@@ -102,7 +113,7 @@ it('o Board não escolhe a skill do pacote: sem seletor nem gravação, com o ca
 it('a escolha antiga do projeto é mostrada como legado, sem ação de gravar no site', async () => {
   const tela = montar({ ...projeto, skillDoPacote: 'pacote-demo' }); tela.unmount();
   const salvar = vi.spyOn(api, 'editarSkillDoPacote');
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} agora={Date.now()} criacao={tela.criacao} skillNoRetrato="pacote-demo"
     previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'pacote-demo', tipo: 'skill', origem: 'legado' }, motivo: 'skill pacote-demo (legado): comando direto', aplicavel: true, formato: 'pacote' }]} />);
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
@@ -114,7 +125,7 @@ it('a escolha antiga do projeto é mostrada como legado, sem ação de gravar no
 
 it('o retrato leva o escopo do legado: válida onde o filtro aceita, mesmo com a específica valendo ali', async () => {
   const tela = montar({ ...projeto, skillDoPacote: 'pacote-demo' }); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} agora={Date.now()} criacao={tela.criacao} skillNoRetrato="pacote-demo"
     previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'empacotar-repo', tipo: 'skill', origem: 'especifica' },
       motivo: 'skill empacotar-repo (específica): comando direto', aplicavel: true, formato: 'pacote', legadoAceito: true }]} />);
@@ -180,7 +191,7 @@ it('reabrir após refresh descobre pedidos do desktop sem IDs na conversa e cons
 
 it('usa previsão nome/tipo projetada pelo host, inclusive para leitor', async () => {
   const tela = montar({ ...projeto, papel: 'leitor' }); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} agora={Date.now()} criacao={{ gerarArtefato: tela.gerar, conferirPacote: tela.conferir, desabilitado: false, motivo: '',
       origensDoPacote: [], pedidosDoPacote: [] } as unknown as CriacaoDoBoard}
     previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'pacote-demo', tipo: 'skill' }, motivo: 'Comando direto', aplicavel: true, formato: 'pacote' }]} />);
@@ -194,7 +205,7 @@ it('usa previsão nome/tipo projetada pelo host, inclusive para leitor', async (
 it.each(['leitor', 'editor'] as const)('previsão de %s compara a URL da API com o nome sanitizado do retrato sem pedir conferência', async papel => {
   const tela = montar({ ...projeto, papel, repositorios: ['https://github.com/acme/app', 'https://github.com/acme/web.git/'] });
   tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/web', 'github.com/acme/app']}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/web', 'github.com/acme/app']}
     estados={[]} capacidade={papel === 'editor'} desabilitado={false} agora={Date.now()} criacao={tela.criacao}
     previsaoRemota={[{ repositorio: 'github.com/acme/app', produtor: { nome: '', tipo: 'principal' }, motivo: 'Motivo do host', aplicavel: true, formato: 'pacote' },
       { repositorio: 'github.com/acme/web', produtor: { nome: '', tipo: 'previa' }, motivo: 'Front do host', aplicavel: true, formato: 'preview' }]} />);
@@ -211,7 +222,7 @@ it.each(['leitor', 'editor'] as const)('previsão de %s compara a URL da API com
 it.each(['git@github.com:acme/app.git', 'ssh://git@github.com/acme/app.git', 'HTTPS://GitHub.com/acme/App.git/'])
 ('leitor reconhece a identidade sanitizada da origem %s', async url => {
   const tela = montar({ ...projeto, papel: 'leitor', repositorios: [url] }); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/app']} estados={[]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['github.com/acme/app']} estados={[]}
     capacidade={false} desabilitado={false} agora={Date.now()} criacao={tela.criacao}
     previsaoRemota={[{ repositorio: 'github.com/acme/app', produtor: { nome: '', tipo: 'principal' }, motivo: 'Motivo do host', aplicavel: true, formato: 'pacote' }]} />);
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
@@ -227,7 +238,7 @@ it.each([
   { repo: 'github.com/acme/app', branch: 'feature/demo', skill: '', configuracao: 'Release' as const },
 ])('normalização não aceita outra origem, branch, skill ou configuração: %j', async retrato => {
   const tela = montar({ ...projeto, papel: 'leitor', repositorios: ['https://github.com/acme/app'] }); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch={retrato.branch} skillNoRetrato={retrato.skill} configuracaoNoRetrato={retrato.configuracao} repositorios={[retrato.repo]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch={retrato.branch} skillNoRetrato={retrato.skill} configuracaoNoRetrato={retrato.configuracao} repositorios={[retrato.repo]}
     estados={[]} capacidade={false} desabilitado={false} agora={Date.now()} criacao={tela.criacao}
     previsaoRemota={[{ repositorio: retrato.repo, produtor: { nome: '', tipo: 'principal' }, motivo: 'PREVISAO_DIVERGENTE', aplicavel: true, formato: 'pacote' }]} />);
   await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
@@ -239,7 +250,7 @@ it.each([
 
 it('editor usa a previsão atual do retrato, com a skill e a origem de cada repositório, sem conferir de novo', async () => {
   const tela = montar(); tela.unmount();
-  render(<PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  render(<PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} agora={Date.now()} criacao={{ gerarArtefato: tela.gerar, conferirPacote: tela.conferir, desabilitado: false, motivo: '',
       origensDoPacote: [], pedidosDoPacote: [] } as unknown as CriacaoDoBoard}
     skillNoRetrato="" previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'empacotar-repo', tipo: 'skill', origem: 'especifica' },
@@ -259,7 +270,7 @@ it('retrato desatualizado pede a conferência e ignora respostas antigas, tardia
   const origem = (comandoId: string, motivo: string): OrigensDoPacote => ({ tipo: 'origens-artefato', projeto: 'demo', comandoId,
     resultados: [{ repositorio: 'repo', formato: 'pacote', aplicavel: true, produtor: motivo, motivo }] });
   let respostas = [origem('antiga', 'Produtor antigo')];
-  const painel = () => <PacoteDoBoard nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
+  const painel = () => <PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']} estados={[]}
     capacidade desabilitado={false} agora={Date.now()} skillNoRetrato="pacote-demo"
     previsaoRemota={[{ repositorio: 'repo', produtor: { nome: 'pacote-demo', tipo: 'skill' }, motivo: 'Previsão original', aplicavel: true, formato: 'pacote' }]}
     criacao={{ ...tela.criacao, origensDoPacote: respostas }} />;

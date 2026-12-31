@@ -6,20 +6,11 @@ import {
   montarPlano, montarSkill, PLANO_VAZIO, SKILL_VAZIA, textoDoFluxo, trechosDaResolucao, validarPlano, validarSkill,
   type CamposDaSkill, type CamposDoPlano, type SkillDePacoteDoCatalogo,
 } from './conteudo';
+import { CamposDaRule, Marcacao } from './CamposDaRule';
 import { NOME_DO_TIPO } from './tipos';
 
 /** O título do editor de um item novo (o gênero muda com o tipo). */
 const NOVO: Record<TipoDeItem, string> = { skill: 'Nova skill', plan: 'Nova Rule', fluxo: 'Novo fluxo' };
-
-/** Uma marcação (checkbox) do formulário, com o texto do que ela muda no dev.kit. */
-function Marcacao({ rotulo, valor, aoMudar }: { rotulo: string; valor: boolean; aoMudar: (valor: boolean) => void }) {
-  return (
-    <label className="marcacao">
-      <input type="checkbox" checked={valor} onChange={(e) => aoMudar(e.target.checked)} />
-      {rotulo}
-    </label>
-  );
-}
 
 /**
  * O painel USO PELO DEV.KIT da proposta (skill-editor-board v9, em paridade com o editor do desktop): as marcações que mudam o
@@ -240,23 +231,7 @@ export function EditorDeItem({ token, slug, tipo, item, aoSalvar, aoCancelar, tr
                   <input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="vazia: derivada da chave" maxLength={50} />
                 </label>
               </div>
-              <label>
-                Descrição
-                <input value={plano.description} onChange={(e) => setPlano({ ...plano, description: e.target.value })} maxLength={500} />
-              </label>
-              <label>
-                Conteúdo
-                <textarea className="fonte-mono" rows={14} value={plano.content} onChange={(e) => setPlano({ ...plano, content: e.target.value })} />
-              </label>
-              <label>
-                Repositório (vazio: todos)
-                <input value={plano.repository} onChange={(e) => setPlano({ ...plano, repository: e.target.value })} maxLength={200} />
-              </label>
-              <div className="marcacoes">
-                <Marcacao rotulo="Só com work item" valor={plano.onlyWithWorkItem} aoMudar={(v) => setPlano({ ...plano, onlyWithWorkItem: v })} />
-                <Marcacao rotulo="Obrigatório" valor={plano.isRequired} aoMudar={(v) => setPlano({ ...plano, isRequired: v })} />
-                <Marcacao rotulo="Instrução do agente (abre o prompt)" valor={plano.isAgentInstruction} aoMudar={(v) => setPlano({ ...plano, isAgentInstruction: v })} />
-              </div>
+              <CamposDaRule plano={plano} aoMudar={setPlano} />
               <details className="json-montado">
                 <summary>Ver o JSON que vai para o dev.kit</summary>
                 <pre className="trace" aria-label="JSON da Rule">{montarPlano(plano)}</pre>

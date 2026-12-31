@@ -218,6 +218,18 @@ describe('Dashboard', () => {
     });
   });
 
+  it('o pedido de demonstração leva ao lead da pessoa; sem o lead, continua na lista sem o link (assinaturas-e-leads, item 8)', async () => {
+    servidor.use(http.get(`${API}/api/dashboard/demonstracoes`, () => HttpResponse.json({
+      itens: [{ ...demonstracao, leadId: 1 }, { ...demonstracao, id: 8, nome: 'Rui Sem Lead', leadId: null }], total: 2, numeroDaPagina: 1, tamanho: 10,
+    })));
+    renderizar('/dashboard', tokenValido());
+    const secao = await screen.findByRole('region', { name: 'Pedidos de demonstração' });
+    expect(await within(secao).findByText('Rui Sem Lead')).toBeInTheDocument();
+    expect(within(secao).queryByRole('link', { name: 'Ver o lead de Rui Sem Lead' })).not.toBeInTheDocument();
+    await userEvent.click(within(secao).getByRole('link', { name: 'Ver o lead de Ana Souza' }));
+    expect(await within(await screen.findByRole('complementary', { name: 'Detalhe do lead' })).findByRole('heading', { name: 'Ana Souza' })).toBeInTheDocument();
+  });
+
   it('lista os pedidos de demonstração e exclui com confirmação', async () => {
     let itens = [demonstracao];
     const excluidos: string[] = [];

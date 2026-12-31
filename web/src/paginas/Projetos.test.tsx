@@ -47,6 +47,50 @@ const projeto: Projeto = {
   ],
 };
 
+describe('CI dos repositórios na página do projeto (funcionamento-workflow, item 7)', () => {
+  const abrir = async (extra: Partial<Projeto>) => {
+    servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([{ ...projeto, ...extra }])));
+    renderizar('/projetos?projeto=7&nivel=usuario', tokenDoDev());
+    await screen.findByRole('heading', { name: 'Resumo disponível' });
+  };
+  const repositorios = ['https://github.com/acme/portal', 'git@github.com:Acme/API.git', 'https://github.com/acme/docs', 'https://github.com/acme/novo'];
+  const ciDosRepositorios: Projeto['ciDosRepositorios'] = [
+    { repositorio: 'github.com/acme/portal', origem: 'automatico', workflows: ['Testes do portal', 'Build'], lidaEm: '2026-12-25T19:40:00Z',
+      mudancas: [{ tipo: 'renomeado', workflow: 'Testes do portal', anterior: 'Testes' }] },
+    { repositorio: 'github.com/acme/api', origem: 'arquivo', workflows: ['ci-completo'], regressaoCompleta: 'regressao', lidaEm: '2026-12-24T12:05:00Z' },
+    { repositorio: 'github.com/acme/docs', origem: 'sem-ci', workflows: [], lidaEm: '2026-12-25T19:40:00Z' },
+  ];
+
+  it.each(['dono', 'editor', 'leitor'] as const)('%s vê o CI, a hora da leitura e o que mudou, sem nenhuma ação', async papel => {
+    await abrir({ repositorios, ciDosRepositorios, papel });
+    const cartao = screen.getByRole('region', { name: 'CI dos repositórios' });
+    expect(cartao).toHaveTextContent(/O que o dev\.kit cobra ao encerrar, lido do GitHub em 25\/12.* às \d\d:40\./);
+    const [portal, api, docs, novo] = within(cartao).getAllByRole('listitem');
+    expect(portal).toHaveTextContent(/^portalTestes do portal, BuildTestes virou Testes do portal em 25\/12.*; a suíte inteira também roda na máquina\.Automático$/);
+    // O repositório por ssh casa com a chave da API; lido em outra hora, diz a dele.
+    expect(api).toHaveTextContent(/^APIci-completo · job regressaoLido em 24\/12.* às \d\d:05\.Arquivo do repositório$/);
+    expect(docs).toHaveTextContent(/^docsSem CIA suíte roda na máquina de quem encerra\.Automático$/);
+    // Sem leitura nunca aparece como sem CI.
+    expect(novo).toHaveTextContent(/^novoAinda sem leituraO dev\.kit ainda não leu o CI deste repositório\./);
+    expect(novo).not.toHaveTextContent('Sem CI');
+    for (const papelDaAcao of ['button', 'link', 'textbox', 'combobox', 'checkbox'] as const)
+      expect(within(cartao).queryByRole(papelDaAcao)).not.toBeInTheDocument();
+  });
+
+  it('nenhum repositório lido: o cartão diz que falta a leitura, e não que falta CI', async () => {
+    await abrir({ ciDosRepositorios: [{ repositorio: 'github.com/acme/portal', origem: 'sem-leitura' }] });
+    const cartao = screen.getByRole('region', { name: 'CI dos repositórios' });
+    expect(cartao).toHaveTextContent('Nenhum repositório foi lido ainda.');
+    expect(cartao).toHaveTextContent('Ainda sem leitura');
+    expect(cartao).not.toHaveTextContent('Sem CI');
+  });
+
+  it.each([['a API anterior, sem o campo', undefined], ['nulo', null], ['vazio', []]])('%s: a página fica como antes, sem o cartão', async (_, cis) => {
+    await abrir({ ciDosRepositorios: cis });
+    expect(screen.queryByText('CI dos repositórios')).not.toBeInTheDocument();
+  });
+});
+
 describe('Projetos sincronizados', () => {
   it('foco acompanha abertura e troca de projeto sem interferir em filtros ou abas', async () => {
     servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, { ...projeto, id: 8, slug: 'outro', nome: 'Outro' }])));
@@ -56,7 +100,7 @@ describe('Projetos sincronizados', () => {
     await userEvent.keyboard('{Enter}');
     const detalhe = within(screen.getByRole('article', { name: 'Detalhe do projeto' }));
     await waitFor(() => expect(detalhe.getByRole('heading', { name: 'Portal' })).toHaveFocus());
-    await userEvent.click(screen.getByRole('button', { name: /Outro/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Outro/ }));
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'Detalhe do projeto' })).getByRole('heading', { name: 'Outro' })).toHaveFocus());
     const aba = screen.getByRole('button', { name: 'Propostas visuais' });
     await userEvent.click(aba);
@@ -92,8 +136,13 @@ describe('Projetos sincronizados', () => {
     renderizar('/projetos?slug=portal&visao=ondas', tokenDoDev());
     const detalhe = within(await screen.findByRole('article', { name: 'Detalhe do projeto' }));
     expect(detalhe.getByText('Integrado')).toBeInTheDocument();
-    expect(detalhe.getByText('Depende de: 1')).toBeInTheDocument();
     expect(detalhe.queryByRole('button', { name: 'Editar item 1' })).not.toBeInTheDocument();
+    // (repo-e-matriz · item 9) O leitor abre o card só para leitura: a dependência e o detalhamento ficam no modal.
+    await userEvent.click(detalhe.getByRole('button', { name: '2 · Cliente' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 2' }));
+    expect(modal.getByText('Depende de', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    expect(modal.queryByRole('button', { name: 'Salvar item' })).not.toBeInTheDocument();
+    await userEvent.click(modal.getByRole('button', { name: 'Fechar' }));
     await userEvent.click(screen.getByRole('button', { name: /^Plano$/ }));
     const acesso = within(await screen.findByRole('region', { name: 'Acesso' }));
     expect(await acesso.findByText(/Seu papel:/)).toHaveTextContent('Leitor');
@@ -102,7 +151,7 @@ describe('Projetos sincronizados', () => {
     expect(await screen.findByText('repo-fixado/plano/v6')).toBeInTheDocument();
     expect(screen.getByText(`SHA-256: ${referencia.hash}`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Ondas$/ }));
-    expect(await screen.findByText('Depende de: 1')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '2 · Cliente' })).toBeInTheDocument();
     expect(envios).toBe(0);
   });
 
@@ -138,14 +187,20 @@ describe('Projetos sincronizados', () => {
     servidor.use(http.get(`${API}/api/projetos`, () => HttpResponse.json([projeto, { ...projeto, id: 8, nome: 'Outro' }])));
     renderizar('/projetos?nivel=usuario&situacao=aprovado', tokenDoDev());
     const detalhe = await screen.findByRole('article', { name: 'Detalhe do projeto' });
-    expect(screen.getByText('feature/dev/projeto-portal')).toBeInTheDocument();
+    // (repo-e-matriz · item 9) O branch do projeto saiu de baixo do título e fica no cartão Repositórios e execução do Plano.
+    expect(within(detalhe).getByText('feature/dev/projeto-portal')).toBeInTheDocument();
+    expect(document.querySelector('.cabecalho-da-pagina .subtitulo')).toBeNull();
     expect(within(detalhe).getByText('Onda 2 de 2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ondas' }));
-    expect(within(detalhe).getByText('feature/dev/projeto-portal-item-2')).toBeInTheDocument();
     expect(within(detalhe).getByText('Integrado')).toBeInTheDocument();
-    expect(within(detalhe).getByText('Depende de: 1')).toBeInTheDocument();
+    // O branch e a dependência do item moram no modal que o card abre.
+    await userEvent.click(within(detalhe).getByRole('button', { name: '2 · Cliente' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Item 2' }));
+    expect(modal.getByText('Sessão e execução', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Branch: feature/dev/projeto-portal-item-2.');
+    expect(modal.getByText('Depende de', { selector: 'dt' }).nextElementSibling).toHaveTextContent('1');
+    await userEvent.click(modal.getByRole('button', { name: 'Fechar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Plano' }));
-    await userEvent.click(screen.getByRole('button', { name: /Outro/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Outro/ }));
     expect(await within(await screen.findByRole('article', { name: 'Detalhe do projeto' })).findByRole('heading', { name: 'Outro' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nível de compartilhamento')).toHaveValue('usuario');
     expect(screen.getByLabelText('Situação do projeto')).toHaveValue('aprovado');
@@ -156,7 +211,7 @@ describe('Projetos sincronizados', () => {
     renderizar('/projetos?slug=outro', tokenDoDev());
     const detalhe = await screen.findByRole('article', { name: 'Detalhe do projeto' });
     expect(within(detalhe).getByRole('heading', { name: 'Outro' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Outro/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Outro/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('o slug que o site ainda não tem cai no primeiro projeto com o aviso de sincronizar', async () => {

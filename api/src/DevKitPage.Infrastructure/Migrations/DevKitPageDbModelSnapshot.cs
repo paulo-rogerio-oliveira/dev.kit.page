@@ -34,6 +34,178 @@ namespace DevKitPage.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.RegistroDeEmail", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Destinatario").IsRequired().HasMaxLength(254).HasColumnType("TEXT");
+                    b.Property<DateTime?>("EnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ProximaTentativaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Reserva").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<int>("Tentativas").HasColumnType("INTEGER");
+                    b.Property<string>("Tipo").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("UltimaTentativaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("UltimoErro").IsRequired().HasMaxLength(300).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("CriadoEmUtc");
+                    b.HasIndex("ProximaTentativaEmUtc");
+                    b.HasIndex("UsuarioId", "Tipo");
+                    b.ToTable("EnviosDeEmail", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.Assinatura", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("AtualizadaEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("CanceladaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("CanceladaPor").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("ClienteExterno").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("CriadaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("MotivoDoCancelamento").IsRequired().HasMaxLength(500).HasColumnType("TEXT");
+                    b.Property<string>("Periodicidade").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("PeriodoAteUtc").HasColumnType("TEXT");
+                    b.Property<string>("Plano").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.Property<decimal>("Valor").HasPrecision(12, 2).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("UsuarioId").IsUnique();
+                    b.HasIndex("Situacao", "PeriodoAteUtc");
+                    b.ToTable("Assinaturas", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.FormaDaAssinatura", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime?>("AjustePedidoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("AssinaturaExterna").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<string>("BandeiraDoCartao").IsRequired().ValueGeneratedOnAdd().HasMaxLength(20).HasColumnType("TEXT").HasDefaultValue("");
+                    b.Property<string>("Compra").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("ErroDaRemocao").IsRequired().ValueGeneratedOnAdd().HasMaxLength(300).HasColumnType("TEXT").HasDefaultValue("");
+                    b.Property<DateTime?>("FimEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("FinalDoCartao").IsRequired().HasMaxLength(4).HasColumnType("TEXT");
+                    b.Property<string>("Forma").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime>("InicioEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("RemocaoPedidaEmUtc").HasColumnType("TEXT");
+                    b.Property<int>("TentativasDeRemocao").ValueGeneratedOnAdd().HasColumnType("INTEGER").HasDefaultValue(0);
+                    b.HasKey("Id");
+                    b.HasIndex("AssinaturaExterna");
+                    b.HasIndex("AssinaturaId").IsUnique().HasFilter("[FimEmUtc] IS NULL");
+                    b.ToTable("FormasDaAssinatura", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.TrocaDeForma", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<string>("BandeiraDoCartao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("CartaoInformadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Compra").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<long>("DaFormaId").HasColumnType("INTEGER");
+                    b.Property<string>("De").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<DateTime?>("EncerradaEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("FinalDoCartao").IsRequired().HasMaxLength(4).HasColumnType("TEXT");
+                    b.Property<DateTime>("IniciadaEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Para").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<long?>("ParaFormaId").HasColumnType("INTEGER");
+                    b.Property<string>("PedidaPor").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("PeriodoAteUtc").HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("AssinaturaId").IsUnique().HasFilter("[EncerradaEmUtc] IS NULL");
+                    b.ToTable("TrocasDeForma", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.AvisoDaAssinatura", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("PeriodoAteUtc").HasColumnType("TEXT");
+                    b.Property<string>("Tipo").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("AssinaturaId", "PeriodoAteUtc", "Tipo").IsUnique();
+                    b.ToTable("AvisosDaAssinatura", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LinkDeRenovacao", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<long>("AssinaturaId").HasColumnType("INTEGER");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("PeriodoAteUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("RevogadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("TokenHash").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("AssinaturaId");
+                    b.HasIndex("TokenHash").IsUnique();
+                    b.ToTable("LinksDeRenovacao", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LinkDeDownload", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime?>("AbertoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("BaixadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<int>("Downloads").HasColumnType("INTEGER");
+                    b.Property<DateTime?>("EnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("ExpiraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("SubstituidoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("TokenHash").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("TokenHash").IsUnique();
+                    b.HasIndex("UsuarioId");
+                    b.ToTable("LinksDeDownload", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.Lead", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<string>("Email").IsRequired().HasMaxLength(254).HasColumnType("TEXT");
+                    b.Property<string>("Nome").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Empresa").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Origem").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Midia").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Campanha").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Site").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<string>("Situacao").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<string>("Anotacao").IsRequired().HasMaxLength(2000).HasColumnType("TEXT");
+                    b.Property<DateTime?>("AbriuLinkEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("AceiteDaDemonstracaoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("AceiteDoTesteEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("BaixouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("CancelouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("ComprouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EmailEnviadoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EmailFalhouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("EntrouEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("IniciouCompraEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("PediuDemonstracaoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("PediuTesteEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("PrimeiroContatoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("UltimaAtividadeEmUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("Email").IsUnique();
+                    b.HasIndex("PrimeiroContatoEmUtc");
+                    b.HasIndex("UltimaAtividadeEmUtc");
+                    b.ToTable("Leads", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LeadExcluido", b =>
+                {
+                    b.Property<string>("EmailHash").HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<DateTime>("ExcluidoEmUtc").HasColumnType("TEXT");
+                    b.HasKey("EmailHash");
+                    b.ToTable("LeadsExcluidos", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.RevisaoMatrixNoBanco", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
@@ -259,6 +431,63 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("Catalogos", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.CiDoRepositorio", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AjustadoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ajuste")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("AjusteAutorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AjusteVersao")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EmpresaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Espaco")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Leitura")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LeituraAutorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LeituraRecebidaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LidaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AjusteAutorId");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("LeituraAutorId");
+
+                    b.HasIndex("Espaco", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("CiDosRepositorios", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ComandoRemoto", b =>
                 {
                     b.Property<long>("Id")
@@ -339,6 +568,154 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.HasIndex("UsuarioId", "MaquinaId", "CriadoEmUtc");
 
                     b.ToTable("ComandosRemotos", (string)null);
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.CompraDePagamento", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AssinaturaExterna")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("AssinaturaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CheckoutExterno")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Recorrente")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("RemocaoPedidaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RenovaDeUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("TrocaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Ativacao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AtualizadaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClienteExterno")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CobrancaExterna")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CriadaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Documento")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Forma")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Gateway")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LinhaDigitavel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PagaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Periodicidade")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PixCopiaECola")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plano")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Situacao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Telefone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UrlDaFatura")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UrlDoBoleto")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("Vencimento")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssinaturaExterna");
+
+                    b.HasIndex("AssinaturaId");
+
+                    b.HasIndex("CobrancaExterna");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.HasIndex("TrocaId");
+
+                    b.ToTable("ComprasDePagamento", (string)null);
                 });
 
             modelBuilder.Entity("DevKitPage.Core.ConvencaoDaEmpresa", b =>
@@ -897,6 +1274,41 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("HistoricosDeLicenca", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.ItemDaVenda", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AlteradoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlteradoPor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Ligado")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Tipo", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("VendaNoSite", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ItemDeCatalogo", b =>
                 {
                     b.Property<long>("Id")
@@ -1049,7 +1461,7 @@ namespace DevKitPage.Infrastructure.Migrations
 
                     b.Property<string>("Descricao")
                         .IsRequired()
-                        .HasMaxLength(2000)
+                        .HasMaxLength(20000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Fluxo")
@@ -2260,6 +2672,9 @@ namespace DevKitPage.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PagoAteUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Papel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -2276,6 +2691,15 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.Property<string>("PlanoAlteradoPor")
                         .IsRequired()
                         .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ProPagoAteUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("RenovacaoEncerrada")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("SenhaDefinidaEmUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SenhaHash")
@@ -2546,6 +2970,30 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.Navigation("Maquina");
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.CiDoRepositorio", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "AjusteAutor")
+                        .WithMany()
+                        .HasForeignKey("AjusteAutorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DevKitPage.Core.Empresa", "Empresa")
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("DevKitPage.Core.Usuario", "LeituraAutor")
+                        .WithMany()
+                        .HasForeignKey("LeituraAutorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AjusteAutor");
+
+                    b.Navigation("Empresa");
+
+                    b.Navigation("LeituraAutor");
+                });
+
             modelBuilder.Entity("DevKitPage.Core.ComandoRemoto", b =>
                 {
                     b.HasOne("DevKitPage.Core.Usuario", null)
@@ -2705,6 +3153,61 @@ namespace DevKitPage.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Maquina");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.RegistroDeEmail", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.Assinatura", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario").WithMany().HasForeignKey("UsuarioId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.FormaDaAssinatura", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Assinatura", "Assinatura").WithMany("Formas").HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+
+                    b.Navigation("Assinatura");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.TrocaDeForma", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Assinatura", "Assinatura").WithMany().HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+
+                    b.Navigation("Assinatura");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.AvisoDaAssinatura", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Assinatura", null).WithMany().HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LinkDeRenovacao", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Assinatura", "Assinatura").WithMany().HasForeignKey("AssinaturaId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+
+                    b.Navigation("Assinatura");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.LinkDeDownload", b =>
+                {
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("DevKitPage.Core.LinkDeSenha", b =>
@@ -3141,6 +3644,78 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.HasOne("DevKitPage.Core.ProjetoCompartilhado", "Projeto").WithMany()
                         .HasForeignKey("ProjetoId").OnDelete(DeleteBehavior.Cascade).IsRequired();
                     b.Navigation("Projeto");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.EstadoDoProjeto", b =>
+                {
+                    b.Property<long>("ProjetoId").HasColumnType("INTEGER");
+                    b.Property<DateTime>("AtualizadoEmUtc").HasColumnType("TEXT");
+                    b.Property<int>("AtualizadoPorId").HasColumnType("INTEGER");
+                    b.Property<string>("Documento").IsRequired().HasColumnType("TEXT");
+                    b.Property<int>("Versao").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("ProjetoId");
+                    b.ToTable("EstadosDosProjetos");
+                    b.HasOne("DevKitPage.Core.ProjetoCompartilhado", "Projeto").WithOne()
+                        .HasForeignKey("DevKitPage.Core.EstadoDoProjeto", "ProjetoId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Projeto");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.ExecucaoDoProjeto", b =>
+                {
+                    b.Property<long>("ProjetoId").HasColumnType("INTEGER");
+                    b.Property<string>("Apelido").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<DateTime>("DesdeEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("MaquinaId").IsRequired().HasMaxLength(64).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.Property<int>("Versao").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("ProjetoId");
+                    b.ToTable("ExecucoesDosProjetos");
+                    b.HasOne("DevKitPage.Core.ProjetoCompartilhado", "Projeto").WithOne()
+                        .HasForeignKey("DevKitPage.Core.ExecucaoDoProjeto", "ProjetoId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Projeto");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.ProdutoDoUsuario", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("AlteradoEmUtc").HasColumnType("TEXT");
+                    b.Property<DateTime>("CriadoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Descricao").IsRequired().HasMaxLength(500).HasColumnType("TEXT");
+                    b.Property<DateTime?>("ExcluidoEmUtc").HasColumnType("TEXT");
+                    b.Property<string>("Nome").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<string>("NomeNormalizado").IsRequired().HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<int>("UsuarioId").HasColumnType("INTEGER");
+                    b.Property<int>("Versao").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("UsuarioId", "NomeNormalizado").IsUnique().HasFilter("[ExcluidoEmUtc] IS NULL");
+                    b.ToTable("ProdutosDosUsuarios");
+                    b.HasOne("DevKitPage.Core.Usuario", "Usuario").WithMany()
+                        .HasForeignKey("UsuarioId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("DevKitPage.Core.RuleDoProduto", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<DateTime>("AlteradaEmUtc").HasColumnType("TEXT");
+                    b.Property<bool>("Ativa").HasColumnType("INTEGER");
+                    b.Property<string>("Chave").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
+                    b.Property<string>("Conteudo").IsRequired().HasColumnType("TEXT");
+                    b.Property<string>("Descricao").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
+                    b.Property<DateTime?>("ExcluidaEmUtc").HasColumnType("TEXT");
+                    b.Property<bool>("InstrucaoDoAgente").HasColumnType("INTEGER");
+                    b.Property<bool>("Obrigatoria").HasColumnType("INTEGER");
+                    b.Property<long>("ProdutoId").HasColumnType("INTEGER");
+                    b.Property<string>("Repositorio").IsRequired().HasMaxLength(300).HasColumnType("TEXT");
+                    b.Property<bool>("SomenteComWorkItem").HasColumnType("INTEGER");
+                    b.Property<string>("Stack").IsRequired().HasMaxLength(200).HasColumnType("TEXT");
+                    b.Property<int>("Versao").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("Id");
+                    b.HasIndex("ProdutoId", "Chave").IsUnique().HasFilter("[ExcluidaEmUtc] IS NULL");
+                    b.ToTable("RulesDosProdutos");
+                    b.HasOne("DevKitPage.Core.ProdutoDoUsuario", "Produto").WithMany("Rules")
+                        .HasForeignKey("ProdutoId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Produto");
                 });
 #pragma warning restore 612, 618
         }

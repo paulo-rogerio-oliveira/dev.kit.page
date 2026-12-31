@@ -17,12 +17,32 @@ namespace DevKitPage.Contracts.V1;
 /// (campo novo) Os membros do time do board, pelo nome de exibição — o seletor do parâmetro de usuário do fluxo. Até
 /// <see cref="RemotoV1.MaximoNoCatalogo"/>.
 /// </param>
+/// <param name="Produtos">
+/// (campo novo, new-direction item 10) Os PRODUTOS das Rules da máquina, com quantas Rules cada um tem: o seletor de produtos do
+/// Novo projeto do Board. Até <see cref="RemotoV1.MaximoNoCatalogo"/>. O dev.kit antigo não o manda.
+/// </param>
+/// <param name="Recursos">
+/// (campo novo, funcionamento-workflow item 7) O que o dev.kit DESTA máquina sabe executar nos pedidos do site, pelos mesmos nomes
+/// das capacidades da API: <see cref="CriacaoRemotaV1.RecursoModelo"/> diz que ele aplica o modelo do Novo projeto. O dev.kit
+/// antigo não o manda, e o site não lhe pede o que ele ignoraria. Nome que a API não conhece é aceito.
+/// <see cref="CriacaoRemotaV1.RecursoRepositorioNovo"/> (repo-e-matriz, item 3) diz que ele cria no GitHub os repositórios novos
+/// do Novo projeto.
+/// </param>
+/// <param name="Donos">
+/// (campo novo, repo-e-matriz item 3) Os DONOS do GitHub em que a conta do gh da máquina pode criar o repositório novo — a conta
+/// primeiro, depois as organizações: o seletor Dono do "Criar repositório" do Board. Ausente ou vazio, o dono é digitado. Cada um
+/// nas regras do GitHub (letras, dígitos e hífen, até 39); até <see cref="RemotoV1.MaximoNoCatalogo"/>.
+/// </param>
 public sealed record CatalogoRemotoV1(
     int Contrato, string MaquinaId, DateTimeOffset GeradoEm, string? ComandoId,
     IReadOnlyList<WorkItemNoCatalogoV1>? WorkItems, IReadOnlyList<RepositorioNoCatalogoV1>? Repositorios,
     IReadOnlyList<FluxoNoCatalogoV1>? Fluxos, IReadOnlyList<ProjetoNoCatalogoV1>? Projetos, IReadOnlyList<DesignNoCatalogoV1>? Designs,
     IReadOnlyList<string>? Agentes = null, IReadOnlyList<string>? Membros = null,
-    IReadOnlyList<ModeloNoCatalogoV1>? Modelos = null);
+    IReadOnlyList<ModeloNoCatalogoV1>? Modelos = null, IReadOnlyList<ProdutoNoCatalogoV1>? Produtos = null,
+    IReadOnlyList<string>? Recursos = null, IReadOnlyList<string>? Donos = null);
+
+/// <summary>Um produto das Rules da máquina (new-direction, item 10): o nome (o Produto da Rule) e quantas Rules dele a máquina tem.</summary>
+public sealed record ProdutoNoCatalogoV1(string Nome, int Rules = 0);
 
 /// <summary>Um work item em andamento do dev: o número que o atalho <c>#</c> leva, o título, o tipo e o estado.</summary>
 public sealed record WorkItemNoCatalogoV1(int Id, string Titulo, string? Tipo = null, string? Estado = null);

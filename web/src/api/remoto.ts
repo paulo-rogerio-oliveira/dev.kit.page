@@ -117,7 +117,27 @@ export interface ComandoRemoto {
 /** (remote-control-v3, item 4) Os comandos de criação pelo site: o formulário vai em JSON no texto. */
 export type TipoDeCriacao = 'projeto' | 'design';
 /** O formulário do Novo projeto (Contracts/V1/CriacaoRemotaV1.cs): os repositórios pelo nome do catálogo da máquina. */
-export interface NovoProjetoRemoto { nome: string; repositorios: string[]; definicao?: string; nivel?: 'usuario' | 'time' | 'empresa' }
+export interface NovoProjetoRemoto {
+  nome: string; repositorios: string[]; definicao?: string; nivel?: 'usuario' | 'time' | 'empresa';
+  /** (new-direction, item 10) Os produtos marcados, pelo nome do catálogo: as Rules deles entram na execução dos itens. */
+  produtos?: string[];
+  /** (funcionamento-workflow) O `cli:modelo` do projeto inteiro; só vai à API que anuncia {@link recursoDoModelo}. */
+  modelo?: string;
+  /**
+   * (repo-e-matriz, item 3) Os repositórios que a máquina cria no GitHub ao confirmar o projeto; só vai à API e à máquina que
+   * anunciam {@link recursoDoRepositorioNovo}.
+   */
+  repositoriosNovos?: RepositorioNovoRemoto[];
+}
+/** (repo-e-matriz, item 3) Um repositório novo do Novo projeto (Contracts/V1/CriacaoRemotaV1.cs, RepositorioNovoRemotoV1). */
+export interface RepositorioNovoRemoto { dono: string; nome: string; publico: boolean }
+/** O sinal de `GET /api/projetos/recursos` (CriacaoRemotaV1.RecursoModelo): a API aceita o modelo no Novo projeto. */
+export const recursoDoModelo = 'modelo-no-novo-projeto-v1';
+/**
+ * (repo-e-matriz, item 3) CriacaoRemotaV1.RecursoRepositorioNovo: em `GET /api/projetos/recursos`, a API aceita os
+ * `repositoriosNovos`; nos `recursos` do catálogo, o dev.kit da máquina os cria.
+ */
+export const recursoDoRepositorioNovo = 'repositorio-novo-no-projeto-v1';
 /** O formulário do Novo design: o repositório pelo nome do catálogo. */
 export interface NovoDesignRemoto { repositorio: string }
 
@@ -168,6 +188,12 @@ export interface CatalogoRemoto {
   agentes?: string[] | null;
   membros?: string[] | null;
   modelos?: Array<{ valor: string; rotulo: string }> | null;
+  /** (new-direction, item 10, campo novo) Os produtos das Rules da máquina e quantas Rules cada um tem. */
+  produtos?: Array<{ nome: string; rules?: number }> | null;
+  /** (funcionamento-workflow, item 7) O que o dev.kit desta máquina sabe executar, como `recursoDoModelo`; o antigo não o manda. */
+  recursos?: string[] | null;
+  /** (repo-e-matriz, item 3, campo novo) Os donos do gh da máquina (a conta, depois as organizações): o seletor Dono do Criar repositório. */
+  donos?: string[] | null;
 }
 export interface FluxoDoCatalogo {
   nome: string; descricao?: string | null; id?: number | null; parametros?: ParametroDoFluxo[] | null; agentePadrao?: string | null; agente?: string | null;

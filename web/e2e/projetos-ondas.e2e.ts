@@ -70,31 +70,22 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await page.reload();
     await expect(page.getByRole('heading', { name: `4 · Edição persistida ${width}` })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    // (boards-estados, item 5) A linha das dependências e do work item é o summary do card: abre e fecha os detalhes (fluxo,
-    // modelo e repositórios) pelo clique e pelo teclado — Tab a partir do Editar, Enter e Espaço — sem tirar o foco dela.
+    // (repo-e-matriz · item 9, proposta projeto-ondas v4) O card é enxuto: sem <details>, sem a linha das dependências. O clique
+    // no card e o Enter e o Espaço no título abrem o MESMO modal do Editar, com o detalhamento; o Esc devolve o foco ao título.
     const cartao = page.locator('.projeto-item', { has: page.getByRole('heading', { name: `4 · Edição persistida ${width}` }) });
-    const detalhes = cartao.locator('details');
-    const linha = detalhes.locator('summary');
-    const modelo = detalhes.getByText('codex · gpt-6.1-sol', { exact: true });
-    await expect(detalhes).not.toHaveAttribute('open');
-    await expect(modelo).toBeHidden();
-    const fechado = (await cartao.boundingBox())!.height;
-    await linha.click();
-    await expect(detalhes).toHaveAttribute('open', '');
-    await expect(modelo).toBeVisible();
-    expect((await cartao.boundingBox())!.height).toBeGreaterThan(fechado);
-    await linha.click();
-    await expect(modelo).toBeHidden();
-    await cartao.getByRole('button', { name: 'Editar item 4', exact: true }).focus();
-    await page.keyboard.press('Tab');
-    await expect(linha).toBeFocused();
+    await expect(cartao.locator('details')).toHaveCount(0);
+    await cartao.locator('.projeto-item-topo').click({ position: { x: 4, y: 4 } });
+    await expect(page.getByRole('dialog', { name: 'Editar item 4' }).getByRole('region', { name: 'Detalhe do item 4' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const titulo = cartao.getByRole('button', { name: `4 · Edição persistida ${width}`, exact: true });
     for (const tecla of ['Enter', 'Space']) {
+      await titulo.focus();
       await page.keyboard.press(tecla);
-      await expect(modelo).toBeVisible();
-      await page.keyboard.press(tecla);
-      await expect(modelo).toBeHidden();
+      await expect(page.getByRole('dialog', { name: 'Editar item 4' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(titulo).toBeFocused();
     }
-    await expect(linha).toBeFocused();
     await page.getByRole('button', { name: 'Editar item 4', exact: true }).click();
     modal = page.getByRole('dialog');
     await modal.getByLabel('Título', { exact: true }).fill(`Rascunho conservado ${width}`);
@@ -128,7 +119,9 @@ test('Ondas: navegação, foco, edição persistida e conflito real em 1440 e 39
     await page.goto('/__demo?estado=disparado');
     const atual = page.getByRole('region', { name: 'Onda 1', exact: true });
     await expect(atual).toHaveAttribute('aria-current', 'step');
-    await expect(page.getByText('Em execução', { exact: true })).toBeVisible();
+    // (repo-e-matriz · item 9) Sem a etiqueta da situação embaixo do título: em execução, não há Disparar nem o aviso do aprovado.
+    await expect(page.getByRole('button', { name: 'Disparar projeto', exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Plano aprovado/)).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Onda 2', exact: true })).not.toHaveAttribute('aria-current');
     expect(await atual.evaluate(e => getComputedStyle(e).borderColor))
       .not.toBe(await page.getByRole('region', { name: 'Onda 2', exact: true }).evaluate(e => getComputedStyle(e).borderColor));
@@ -142,9 +135,8 @@ test('Ondas: vazios, troca de detalhe em espera, erro e recuperação conservam 
     await page.goto('/__demo?estado=sem-itens');
     await expect(page.getByText('Ainda sem itens no plano.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ondas', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await page.goto('/__demo?estado=sem-resultados');
-    await expect(page.getByText('Nenhum item corresponde aos filtros.', { exact: true })).toBeVisible();
-    await expect(page.getByLabel('Buscar item')).toHaveValue('Busca sem correspondência');
+    // (repo-e-matriz · item 9) A aba Ondas não tem mais busca nem filtros: o estado sem resultados deixou de existir.
+    await expect(page.getByLabel('Buscar item')).toHaveCount(0);
     await page.goto('/__demo?estado=detalhe-carregando');
     await expect(page.getByLabel('Projeto ativo').locator('option:checked')).toHaveText('runners');
     await expect(page.getByText('Carregando detalhe do projeto…', { exact: true })).toBeVisible();
@@ -180,7 +172,9 @@ test('Entrada móvel abre um ou vários projetos sem id e inclui item com títul
     await expect(page.getByRole('heading', { name: 'Definição do projeto' })).toBeVisible();
   }
   await page.goto('/__demo?estado=ondas');
-  await page.getByRole('button', { name: '+ Item', exact: true }).click();
+  // (repo-e-matriz · item 9) O + Novo item mora no menu ··· das ações do projeto.
+  await page.getByRole('button', { name: /^Mais ações do projeto / }).click();
+  await page.getByRole('menuitem', { name: '+ Novo item', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Novo item' });
   await modal.getByLabel('Título', { exact: true }).fill('Desktop: Ondas e modal');
   await modal.getByLabel('Descrição', { exact: true }).fill('Novo trabalho, título repetido');

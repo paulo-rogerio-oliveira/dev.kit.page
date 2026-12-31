@@ -226,6 +226,105 @@ export function ajustar(posicoes: Record<string, Posicao>, alturas: Record<strin
   return { zoom, x: Math.max(0, (x0 - MARGEM_DO_DESENHO) * zoom), y: Math.max(0, (y0 - MARGEM_DO_DESENHO) * zoom) };
 }
 
+// ---------- Navegação com o mouse (repo-e-matriz · item 5, as contas do desktop: RolagemDoDesenho) ----------
+
+/** O passo do zoom: o mesmo dos botões, da roda e do desktop. */
+export const PASSO_DO_ZOOM = 0.1;
+/** A dica ao lado dos controles do desenho, como na proposta matriz-desenho v3 (DesenhoDaMatrixViewModel.DicaDeNavegacao). */
+export const DICA_DE_NAVEGACAO = 'Arraste o fundo para mover · roda: zoom no ponteiro';
+/**
+ * O zoom ancorado: o ponto do desenho sob o ponteiro (na parte visível da área) fica sob ele depois do zoom.
+ * Devolve o zoom novo (entre 50% e 150%) e a rolagem que o mantém; no limite, o zoom não muda e a rolagem também não.
+ */
+export function zoomNoPonteiro(zoom: number, novo: number, ponteiro: Posicao, rolagem: Posicao): { zoom: number; rolagem: Posicao } {
+  const z = limitarZoom(novo);
+  if (z === zoom) return { zoom, rolagem };
+  const noDesenho = { x: (rolagem.x + ponteiro.x) / zoom, y: (rolagem.y + ponteiro.y) / zoom };
+  const n = (v: number) => Math.max(0, Math.round(v));
+  return { zoom: z, rolagem: { x: n(noDesenho.x * z - ponteiro.x), y: n(noDesenho.y * z - ponteiro.y) } };
+}
+/** Quanto da roda (em pixels) faz um passo do zoom: um "clique" do mouse (100 px) é um passo; o trackpad, com eventos pequenos, acumula. */
+export const LIMIAR_DA_RODA = 50;
+/**
+ * A roda acumulada: soma o movimento vertical (linhas e páginas convertidas em pixels) até o limiar e então dá um passo — para cima
+ * amplia (+1), para baixo reduz (−1) —, zerando a soma; trocar de sentido recomeça a soma. Sem movimento vertical, nada.
+ */
+export function acumularRoda(acumulado: number, deltaY: number, modo = 0): { passo: number; acumulado: number } {
+  const px = deltaY * (modo === 1 ? 40 : modo === 2 ? 800 : 1);
+  const total = acumulado && Math.sign(px) !== Math.sign(acumulado) ? px : acumulado + px;
+  if (Math.abs(total) < LIMIAR_DA_RODA) return { passo: 0, acumulado: total };
+  return { passo: total < 0 ? 1 : -1, acumulado: 0 };
+}
+/** O zoom seguinte na grade de 10% (o − e o + e a roda): de 103% (depois do Ajustar), + vai a 110% e − a 100%; sempre entre 50% e 150%. */
+export function proximoZoom(zoom: number, direcao: number): number {
+  const grade = direcao > 0 ? Math.floor(zoom * 10 + 1e-6) / 10 + PASSO_DO_ZOOM : Math.ceil(zoom * 10 - 1e-6) / 10 - PASSO_DO_ZOOM;
+  return limitarZoom(grade);
+}
+/** Arrastar o fundo: a área acompanha o ponteiro (a rolagem anda ao contrário dele), nunca negativa. */
+export function rolagemDoArraste(rolagemNoInicio: Posicao, ponteiroNoInicio: Posicao, ponteiro: Posicao): Posicao {
+  return { x: Math.max(0, rolagemNoInicio.x - (ponteiro.x - ponteiroNoInicio.x)), y: Math.max(0, rolagemNoInicio.y - (ponteiro.y - ponteiroNoInicio.y)) };
+}
+
+// ---------- O vínculo visual: a porta de impacto (repo-e-matriz · item 5, a regra do desktop: GestosDoDesenhoMatrix.TracarSeta) ----------
+
+/** O desenho já tem a seta de um impacto ao outro (a relação do mapa fixado pela matriz). */
+export const jaImpacta = (desenho: Pick<DesenhoLido, 'setas'>, origem: string, destino: string) => desenho.setas.some(s => s.origem === origem && s.destino === destino);
+/**
+ * A relação que o gesto grava pelo mesmo criarRelacao do diálogo, com os mesmos padrões do desktop (TracarSeta): as layers ligadas da
+ * origem que o mapa tem, o gatilho pelo rótulo da origem, a orientação pelo rótulo do destino e a verificação "Conferir destino quando
+ * origem muda."; sem motivo, o motivo é a própria frase da seta ("Origem impacta Destino."). Recusa o mesmo cartão e a origem sem layer.
+ */
+export function relacaoDoGesto(desenho: Pick<DesenhoLido, 'cartoes'>, mapa: MapaMatrix, origem: string, destino: string, motivo: string): Omit<RelacaoMatrix, 'id'> {
+  const o = desenho.cartoes.find(c => c.componente === origem), d = desenho.cartoes.find(c => c.componente === destino);
+  if (!o || !d) throw new Error('Ligue dois impactos do desenho.');
+  if (origem === destino) throw new Error('A relação liga dois componentes diferentes.');
+  const layers = layersLigadas(o).map(l => l.layer).filter(l => mapa.layers.some(x => x.id === l));
+  if (!layers.length) throw new Error(`Ligue uma layer em ${o.nome} antes de relacioná-lo: a relação vale nas layers ligadas da origem.`);
+  const porque = motivo.trim() || `${o.nome} impacta ${d.nome}.`;
+  return { origem, destino, layers, gatilho: o.rotulo.trim() || `alteração em ${o.nome}`, motivo: porque,
+    propagacao: d.rotulo.trim() || porque, verificacao: `Conferir ${d.nome} quando ${o.nome} muda.` };
+}
+/**
+ * A seta TRACEJADA do vínculo em curso: sai da porta de impacto (o meio da lateral direita da origem) e acompanha o ponteiro; sobre um
+ * cartão, chega no meio da lateral esquerda dele, como as setas do desenho, com o rótulo "impacta" no meio da curva.
+ */
+export function caminhoDaLigacao(origem: Posicao & { altura: number }, ponteiro: Posicao, alvo?: Posicao & { altura: number }): CaminhoDaSeta {
+  const inicio = { x: origem.x + LARGURA_DO_CARTAO, y: origem.y + origem.altura / 2 };
+  const fim = alvo ? { x: alvo.x, y: alvo.y + alvo.altura / 2 } : ponteiro;
+  const dx = Math.max(60, Math.abs(fim.x - inicio.x) / 2);
+  const c1 = { x: inicio.x + dx, y: inicio.y }, c2 = { x: fim.x - dx, y: fim.y };
+  const rotulo = { x: (inicio.x + 3 * c1.x + 3 * c2.x + fim.x) / 8, y: (inicio.y + 3 * c1.y + 3 * c2.y + fim.y) / 8 };
+  const n = (v: number) => Math.round(v * 10) / 10;
+  return { d: `M ${n(inicio.x)} ${n(inicio.y)} C ${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(fim.x)} ${n(fim.y)}`, rotulo, inicio, fim };
+}
+/** O tamanho da confirmação Ligar (a altura é a de uma linha de motivo), para abri-la ao lado do alvo sem sair da área. */
+export const LARGURA_DA_CONFIRMACAO = 300;
+export const ALTURA_DA_CONFIRMACAO = 200;
+type CaixaDoCartao = Posicao & { altura: number };
+/**
+ * Onde a confirmação Ligar abre, em pixels da área (já com o zoom): à direita do alvo, como na proposta; sem lugar ali, à esquerda,
+ * acima ou abaixo dele — a primeira que cabe na parte visível sem cobrir o alvo nem a origem (e com eles a seta tracejada). Sem
+ * nenhuma livre, a primeira que não cobre o alvo, trazida à parte visível. Sem a medida da área (antes do layout), à direita.
+ */
+export function posicaoDaConfirmacao(alvo: CaixaDoCartao, origem: CaixaDoCartao | null, zoom: number,
+  visivel: { x: number; y: number; largura: number; altura: number }): Posicao {
+  const folga = 18, w = LARGURA_DA_CONFIRMACAO, h = ALTURA_DA_CONFIRMACAO;
+  const caixa = (c: CaixaDoCartao) => ({ x0: c.x * zoom, y0: c.y * zoom, x1: (c.x + LARGURA_DO_CARTAO) * zoom, y1: (c.y + c.altura) * zoom });
+  const a = caixa(alvo), o = origem ? caixa(origem) : null;
+  const direita = { x: a.x1 + folga, y: a.y0 };
+  if (visivel.largura <= 0 || visivel.altura <= 0) return direita;
+  const dentro = (v: number, inicio: number, tamanho: number, fim: number) => Math.min(Math.max(v, inicio), Math.max(inicio, fim - tamanho));
+  const naLargura = (x: number) => dentro(x, visivel.x, w, visivel.x + visivel.largura);
+  const naAltura = (y: number) => dentro(y, visivel.y, h, visivel.y + visivel.altura);
+  const candidatos: Posicao[] = [{ x: direita.x, y: naAltura(a.y0) }, { x: a.x0 - folga - w, y: naAltura(a.y0) },
+    { x: naLargura(a.x0), y: a.y0 - folga - h }, { x: naLargura(a.x0), y: a.y1 + folga }];
+  const cabe = (p: Posicao) => p.x >= visivel.x && p.x + w <= visivel.x + visivel.largura && p.y >= visivel.y && p.y + h <= visivel.y + visivel.altura;
+  const cobre = (p: Posicao, c: ReturnType<typeof caixa> | null) => !!c && p.x < c.x1 && p.x + w > c.x0 && p.y < c.y1 && p.y + h > c.y0;
+  return candidatos.find(p => cabe(p) && !cobre(p, a) && !cobre(p, o))
+    ?? candidatos.map(p => ({ x: naLargura(p.x), y: naAltura(p.y) })).find(p => !cobre(p, a))
+    ?? direita;
+}
+
 export interface CaminhoDaSeta { d: string; rotulo: Posicao; inicio: Posicao; fim: Posicao }
 /**
  * A seta de um impacto a outro: sai da borda direita da origem e chega à esquerda do destino, em curva. Com várias setas no mesmo

@@ -13,16 +13,23 @@ import { DefinirSenha } from './paginas/DefinirSenha';
 import { Conta } from './paginas/Conta';
 import { Comprar } from './paginas/Comprar';
 import { CompraConcluida } from './paginas/CompraConcluida';
+import { Baixar } from './paginas/Baixar';
+import { Renovar } from './paginas/Renovar';
 import { EmpresaUsuarios } from './paginas/EmpresaUsuarios';
 import { EmpresaCatalogo } from './paginas/EmpresaCatalogo';
 import { EmpresaConhecimento } from './paginas/EmpresaConhecimento';
 import { Relatos } from './paginas/Relatos';
 import { Design, VersaoDoDesign } from './paginas/Design';
 import { Projetos } from './paginas/Projetos';
+import { Produtos } from './paginas/Produtos';
 import { Board } from './paginas/Board';
 import { Planos } from './paginas/Planos';
-import { RecursoDoPro } from './componentes/Plano';
-import { inicioDaSessao, podeAbrir, ROTA_DO_REMOTE_CONTROL } from './navegacao';
+import { PagamentosAdmin } from './paginas/PagamentosAdmin';
+import { Leads } from './paginas/Leads';
+import { Email } from './paginas/Email';
+import { PRODUTOS_NO_PRO, RecursoDoPro } from './componentes/Plano';
+import { Documentacao } from './paginas/Documentacao';
+import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
@@ -116,6 +123,9 @@ export function App() {
       <Route path="/definir-senha" element={<DefinirSenha />} />
       <Route path="/comprar" element={<Comprar />} />
       <Route path="/compra-concluida" element={<CompraConcluida />} />
+      {/* (assinaturas-e-leads, item 6) As páginas dos links dos e-mails: o download do teste e a renovação pelo Pix. */}
+      <Route path="/baixar" element={<Baixar />} />
+      <Route path="/renovar" element={<Renovar />} />
       <Route path="/trocar-senha" element={<RotaProtegida permiteTrocaPendente><TrocarSenha /></RotaProtegida>} />
       <Route path="/conta" element={<RotaProtegida><Conta /></RotaProtegida>} />
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />
@@ -123,6 +133,11 @@ export function App() {
       <Route path="/usuarios" element={<RotaProtegida soAdmin><Usuarios /></RotaProtegida>} />
       {/* (projeto sync) A aba Planos: os planos dos usuários e os preços — só do admin. */}
       <Route path="/planos" element={<RotaProtegida soAdmin><Planos /></RotaProtegida>} />
+      {/* (pagamento-asaas) A aba Pagamentos: o ambiente do Asaas (sem a chave), as chaves Pix e a simulação no sandbox — só do admin. */}
+      <Route path="/pagamentos" element={<RotaProtegida soAdmin><PagamentosAdmin /></RotaProtegida>} />
+      {/* (assinaturas-e-leads, item 8) Os leads e a situação do envio de e-mail — só do admin. */}
+      <Route path="/leads" element={<RotaProtegida soAdmin><Leads /></RotaProtegida>} />
+      <Route path="/email" element={<RotaProtegida soAdmin><Email /></RotaProtegida>} />
       {/* A página das releases do básico (US #425) virou a aba Releases do /catalogo (US #461): o link antigo leva para lá. */}
       <Route path="/catalogo-base" element={<RotaProtegida soAdmin><Navigate to="/catalogo?aba=releases" replace /></RotaProtegida>} />
       <Route path="/empresa/usuarios" element={<RotaProtegida soGestor><EmpresaUsuarios /></RotaProtegida>} />
@@ -134,8 +149,12 @@ export function App() {
           (projeto sync) Os três são do plano Pro: no Básico, o cartão do recurso Pro, sem chamar a API do recurso. */}
       <Route path="/design" element={<RotaProtegida><RecursoDoPro recurso="design"><Design /></RecursoDoPro></RotaProtegida>} />
       <Route path="/projetos" element={<RotaProtegida><RecursoDoPro recurso="projetos"><Projetos /></RecursoDoPro></RotaProtegida>} />
+      {/* (new-sync, item 11) Os produtos do usuário vão com os Projetos no plano. */}
+      <Route path="/produtos" element={<RotaProtegida><RecursoDoPro recurso="projetos" pagina={PRODUTOS_NO_PRO}><Produtos /></RecursoDoPro></RotaProtegida>} />
       <Route path={ROTA_DO_REMOTE_CONTROL} element={<RotaProtegida><RecursoDoPro recurso="controle-remoto"><Board /></RecursoDoPro></RotaProtegida>} />
       <Route path="/board" element={<BoardAntigo />} />
+      {/* (new-direction, item 6) A documentação por tópico: todo perfil e plano, só com login (GET /api/docs também exige). */}
+      <Route path={ROTA_DA_DOCUMENTACAO} element={<RotaProtegida><Documentacao /></RotaProtegida>} />
       <Route path="/design/:projeto/:tela/:versao" element={<RotaProtegida><RecursoDoPro recurso="design"><VersaoDoDesign /></RecursoDoPro></RotaProtegida>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></>

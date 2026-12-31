@@ -30,8 +30,9 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
     public async Task<ProjetoV1?> ObterAsync(EscopoDoDesign escopo, long id, CancellationToken ct)
         => await Visiveis(escopo, null).FirstOrDefaultAsync(p => p.Id == id, ct) is { } achado ? await LeituraEfetivaAsync(escopo, achado, ct) : null;
 
-    public async Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct)
-        => await GravarInternoAsync(escopo, envio, false, ct);
+    public async Task<ResultadoDaGestao<ProjetoGravado>> GravarAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio, CancellationToken ct,
+        long? idDoProjeto = null)
+        => await GravarInternoAsync(escopo, envio, false, ct, idDoProjeto: idDoProjeto);
 
     private async Task<ResultadoDaGestao<ProjetoGravado>> GravarInternoAsync(EscopoDoDesign escopo, EnvioDeProjetoV1 envio,
         bool decisaoHumana, CancellationToken ct, string? hashDaImportacao = null, long? idDoProjeto = null)
@@ -48,7 +49,7 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         var dono = nivel == NiveisDeConvencao.Usuario ? escopo.UsuarioId : 0;
         var agora = relogio.GetUtcNow().UtcDateTime;
         var consulta = db.ProjetosCompartilhados.Include(p => p.Itens).Include(p => p.Acessos);
-        // A operação humana já escolheu um projeto por id. Um editor não é o dono do projeto pessoal compartilhado.
+        // Quem leu o projeto o indica por id. Um editor não é o dono do projeto pessoal compartilhado.
         var projeto = idDoProjeto is { } id
             ? await consulta.Visiveis(escopo).FirstOrDefaultAsync(p => p.Espaco == espaco && p.Id == id, ct)
             : await consulta.FirstOrDefaultAsync(p => p.Espaco == espaco && p.Nivel == nivel && p.Time == time
@@ -58,7 +59,16 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         if (idDoProjeto is not null && projeto is not null
             && (projeto.Slug != envio.Slug || projeto.Nivel != nivel || projeto.Time != time))
             return ResultadoDaGestao<ProjetoGravado>.Falhou(FalhaNaGestao.Recusada,
-                "A identidade do projeto não pode mudar durante a decisão humana.");
+                "A identidade do projeto não pode mudar durante a gravação.");
+
+        // (new-sync, item 12) O dev.kit que ainda grava sem o id: com a versão lida, o envio altera o projeto pessoal que outra pessoa
+        // compartilhou, e não cria uma cópia. Dois com a mesma identidade não se escolhem aqui.
+        if (projeto is null && idDoProjeto is null && envio.Versao > 0 && nivel == NiveisDeConvencao.Usuario)
+        {
+            var compartilhados = await consulta.Visiveis(escopo).Where(p => p.Espaco == espaco && p.Nivel == nivel && p.Slug == envio.Slug)
+                .Take(2).ToListAsync(ct);
+            projeto = compartilhados.Count == 1 ? compartilhados[0] : null;
+        }
 
         var novo = projeto is null;
         if (projeto is null)
@@ -130,6 +140,10 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
             NivelNoBoard = envio.NivelNoBoard is { } nivelNoBoard ? nivelNoBoard.Trim().ToLowerInvariant() : anteriorProjeto?.NivelNoBoard,
             EstadosNoBoard = envio.EstadosNoBoard ?? anteriorProjeto?.EstadosNoBoard,
             DisparadoEm = envio.DisparadoEm ?? anteriorProjeto?.DisparadoEm,
+            // (new-direction, item 10) Os produtos: nulo é o cliente antigo (fica o gravado); a lista vazia remove.
+            Produtos = envio.Produtos ?? anteriorProjeto?.Produtos,
+            // (funcionamento-workflow, item 3) O CI usado no projeto, com a mesma regra.
+            CiDosRepositorios = RegrasDoCi.Preservar(envio, anteriorProjeto),
         };
         // O número muda no replanejamento. A proposta acompanha a identidade do item,
         // como no desktop/CLI; o número fica como reserva para renomeações de clientes antigos.
@@ -232,6 +246,12 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException ex) when (ErrosDoBanco.TextoNaoCabe(ex))
+        {
+            db.ChangeTracker.Clear();
+            return ResultadoDaGestao<ProjetoGravado>.Falhou(FalhaNaGestao.Recusada, "O banco desta API ainda não guarda descrição de item com mais de "
+                + $"{ProjetosV1.TamanhoMaximoDoTexto} caracteres: peça ao administrador para aplicar o ProjetoEmOutraMaquina.sql e envie de novo.");
+        }
         catch (DbUpdateException)
         {
             // Dois envios do mesmo slug ao mesmo tempo: o índice único decide, e o perdedor relê.
@@ -297,7 +317,7 @@ public sealed partial class ProjetosDaEmpresa(DevKitPageDb db, TimeProvider relo
         documento?.BaseDoBranch ?? "", documento?.FluxoPadrao, documento?.Agente, documento?.Modelo, documento?.Modelos,
         documento?.PoliticaDeFinalizacao, documento?.SkillDoPacote, documento?.SkillsDoPacote,
         documento?.ConfiguracaoDoPacote ?? "Debug", documento?.NivelNoBoard, documento?.EstadosNoBoard,
-        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null) with
+        p.DisparadoEmUtc is { } disparado ? DevKitPageDb.Utc(disparado) : null, documento?.Produtos, documento?.CiDosRepositorios) with
         {
             Itens = documento?.Itens ?? p.Itens.OrderBy(i => i.Numero).Select(i => new ItemDoProjetoV1(
                 i.Numero, i.Titulo, i.Descricao, i.Fluxo, RegrasDosProjetos.Lista(i.Repositorios),

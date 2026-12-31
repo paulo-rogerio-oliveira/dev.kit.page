@@ -7,8 +7,8 @@ import { Topo } from '../componentes/Topo';
 import { AcessoAoProjeto } from '../componentes/AcessoAoProjeto';
 import { OndasDoProjeto } from '../componentes/OndasDoProjeto';
 import { AcoesDoProjeto } from '../componentes/AcoesDoProjeto';
-import { disparadoNoDetalhe, espelhoNoResumo, estadosDoConjunto, situacaoDoDetalhe, situacaoDoResumo, workItemsCriados,
-  type ConjuntoDoEspelho, type SituacaoExibida } from '../componentes/projetos/situacaoDoProjeto';
+import { CiDoProjeto } from '../componentes/projetos/CiDoProjeto';
+import { disparadoNoDetalhe, espelhoNoResumo, estadosDoConjunto, situacaoDoResumo, workItemsCriados } from '../componentes/projetos/situacaoDoProjeto';
 import { useSessao } from '../sessao';
 import { formatar } from '../formatar';
 import './Projetos.css';
@@ -24,17 +24,6 @@ const estados: Record<string, string> = {
 const curto = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/');
 /** A visão da aba Impactos: o desenho por padrão; `vista=grade` (ou mapa, historico) abre direto na outra. */
 const vistaDeImpactos = (vista: string | null) => vista === 'grade' ? 'matriz' : vista === 'mapa' || vista === 'historico' ? vista : 'desenho';
-
-/** (boards-estados, item 5) A situação do projeto como etiqueta: o aprovado separa o aguardando disparo do em execução. */
-const Situacao = ({ situacao }: { situacao: SituacaoExibida }) => <span className={`projeto-chip ${situacao.chave}`}>{situacao.rotulo}</span>;
-
-/** Um conjunto de estados do espelho, só leitura: o configurado em destaque; tudo no padrão, indicado como tal. */
-function EstadosDoConjunto({ conjunto, projeto }: { conjunto: ConjuntoDoEspelho; projeto: Projeto }) {
-  const doConjunto = estadosDoConjunto(conjunto, projeto.estadosNoBoard);
-  return <span className="projeto-estados-conjunto"><strong>{conjunto === 'pai' ? 'Pai' : 'Itens'}</strong>{' '}
-    {doConjunto.map((e, i) => <span key={i}>{i > 0 && ' → '}{e.configurado ? <><strong>{e.nome}</strong><span className="somente-leitor"> (configurado)</span></> : e.nome}</span>)}
-    {doConjunto.every(e => !e.configurado) && <small> (padrão)</small>}</span>;
-}
 
 export function Projetos() {
   const { sessao, sair } = useSessao();
@@ -107,10 +96,9 @@ export function Projetos() {
   })}</aside>;
   return <div className={`pagina projetos-pagina${consulta.has('projeto') || slug ? ' com-projeto-aberto' : ''}`}>
     <Topo secao="projetos" />
-    <Pagina rotulo="Orquestrador › Projetos" titulo={escolhido?.nome ?? 'Projetos'} subtitulo={escolhido
-      ? <span className="projeto-subtitulo"><Situacao situacao={p ? situacaoDoDetalhe(p) : situacaoDoResumo(escolhido)} />
-        <span className="projeto-subtitulo-branch">{p?.branch ?? 'Projetos sincronizados do dev.kit'}</span></span>
-      : 'Projetos sincronizados do dev.kit'}>
+    {/* (repo-e-matriz · item 9, pedido do dev de 27/12 19:20) Com o projeto escolhido, só o título: a linha da situação, do
+        branch e dos repositórios saiu de baixo dele em todas as abas (o branch e os repositórios seguem na aba Plano). */}
+    <Pagina rotulo="Orquestrador › Projetos" titulo={escolhido?.nome ?? 'Projetos'} subtitulo={escolhido ? undefined : 'Projetos sincronizados do dev.kit'}>
       <div ref={setTopoDasAcoes} className="projeto-topo-das-acoes" />
       <div className="projetos-filtros">
         <select aria-label="Projeto ativo" value={escolhido?.id ?? ''} onChange={e => filtrar('projeto', e.target.value)}>
@@ -140,7 +128,7 @@ export function Projetos() {
       {!carregando && !erro && !escolhido && <p>Nenhum projeto sincronizado com esses filtros.</p>}
       {escolhido && erroDoDetalhe && <div role="alert" className="erro">{erroDoDetalhe} <button onClick={atualizar}>Reler projeto</button></div>}
       {escolhido && !p && !erroDoDetalhe && <p role="status">Carregando detalhe do projeto…</p>}
-      {p && escolhido && <Detalhe key={`${token}/${p.id}`} projeto={p} resumo={escolhido} lista={lista} salvo={salvo} tratar={tratar} topoDasAcoes={topoDasAcoes} />}
+      {p && escolhido && <Detalhe key={`${token}/${p.id}`} projeto={p} lista={lista} salvo={salvo} tratar={tratar} topoDasAcoes={topoDasAcoes} />}
     </Pagina>
   </div>;
 }
@@ -160,16 +148,8 @@ function AvisoDoAprovado({ projeto: p, itens }: { projeto: Projeto; itens: ItemD
   </div>;
 }
 
-/** (boards-estados, item 5) O espelho no resumo do projeto, só leitura: o pai (tipo e id) e a escolha do projeto. */
-function EspelhoDoResumo({ projeto: p }: { projeto: Projeto }) {
-  const espelho = espelhoNoResumo(p);
-  if (!espelho) return <div><strong>{p.board === 'nao' ? 'Sem Azure Boards' : 'Azure Boards não configurado'}</strong><small>escolha do projeto</small></div>;
-  return <div><strong>{espelho.tipoDoPai}{espelho.id > 0 && ` #${espelho.id}`}<span className="projeto-largo"> · Azure Boards</span></strong>
-    <small><span className="projeto-largo">escolha do projeto · {espelho.detalhe}</span><span className="projeto-estreito">Azure Boards</span></small></div>;
-}
-
-function Detalhe({ projeto: p, resumo, lista, salvo, tratar, topoDasAcoes }: {
-  projeto: Projeto; resumo: ResumoDoProjeto; lista: ReactNode; salvo: (p: Projeto) => void; tratar: (e: unknown) => string;
+function Detalhe({ projeto: p, lista, salvo, tratar, topoDasAcoes }: {
+  projeto: Projeto; lista: ReactNode; salvo: (p: Projeto) => void; tratar: (e: unknown) => string;
   topoDasAcoes: HTMLElement | null;
 }) {
   const { sessao } = useSessao();
@@ -182,24 +162,14 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar, topoDasAcoes }: {
   const atual = Math.min(...itens.filter(i => !i.decisaoHumana && !['integrado', 'concluido-manual', 'cancelado'].includes(i.situacao)).map(i => i.onda));
   const semTrabalhoRestante = itens.every(i => i.situacao === 'integrado') ? 'Todas as ondas integradas' : 'Sem trabalho restante nas ondas';
   const emAndamento = p.situacao === 'pausado' || (p.situacao === 'aprovado' && disparadoNoDetalhe(p));
-  const comEspelho = !!espelhoNoResumo(p);
   return <article className="projeto-detalhe" aria-label="Detalhe do projeto">
     <h2 className="somente-leitor" tabIndex={-1} data-foco-navegacao={consulta.has('projeto') || consulta.has('slug') ? 'projeto' : undefined}>{p.nome}</h2>
     <AcoesDoProjeto projeto={p} itens={itens} tratar={tratar} destino={topoDasAcoes} />
     <nav className="projeto-abas" aria-label="Visões do projeto">{(['plano', 'ondas', 'impactos', 'propostas', 'entregas', 'historico'] as const).map(v => <button key={v} aria-pressed={(emRevisao ? 'historico' : visao) === v}
       onClick={() => { const q = new URLSearchParams(consulta); q.set('visao', v); setConsulta(q); }}>{({ plano: 'Plano', ondas: 'Ondas', impactos: 'Impactos', propostas: 'Propostas visuais', entregas: 'Entregas', historico: 'Histórico' })[v]}</button>)}</nav>
+    {/* (repo-e-matriz · item 9, pedido do dev de 27/12 19:20) A linha de resumo do projeto (itens encerrados, ondas, modelo,
+        board e estados) saiu de TODAS as abas, inclusive Impactos: ficam só os avisos, que somem quando não há o que avisar. */}
     {p.situacao === 'aprovado' && !disparadoNoDetalhe(p) && <AvisoDoAprovado projeto={p} itens={itens} />}
-    <div className="projeto-metricas cartao">
-      <div className="projeto-metricas-numeros">
-        <div><strong>{resumo.itensConcluidos} de {resumo.totalDeItens}</strong><small>itens integrados</small></div>
-        <div><strong>{ondas.length} ondas</strong><small>até {p.paralelismo} <span className="projeto-largo">itens </span>em paralelo</small></div>
-        <div><strong>{p.agente && p.modelo ? `${p.agente} · ${p.modelo}` : 'Sem modelo selecionado'}</strong><small>{p.agente && p.modelo ? <>modelos<span className="projeto-largo"> do projeto</span></> : 'escolha pendente'}</small></div>
-        <EspelhoDoResumo projeto={p} />
-      </div>
-      {comEspelho && <p className="projeto-estados-no-board" title="Configurados no dev.kit e no devcli. Vazio é o padrão pela categoria do tipo: o inicial do tipo, o primeiro em andamento e, na finalização, Completed nos itens e Resolved no pai.">
-        <span className="projeto-estados-rotulo">Estados no board (<span className="projeto-largo">configurados no dev.kit, </span>só leitura)<span className="projeto-largo">:</span></span>
-        <EstadosDoConjunto conjunto="itens" projeto={p} /><EstadosDoConjunto conjunto="pai" projeto={p} /></p>}
-    </div>
     {p.pendenciaDoGrafo && <p role="alert" className="erro">{p.pendenciaDoGrafo}</p>}
     <Suspense fallback={<p role="status">Carregando aba…</p>}>
       {visao === 'ondas' ? <OndasDoProjeto key={p.id} projeto={p} itens={itens} ondaAtual={emAndamento && Number.isFinite(atual) ? atual : null} salvo={salvo} tratar={tratar} />
@@ -208,9 +178,12 @@ function Detalhe({ projeto: p, resumo, lista, salvo, tratar, topoDasAcoes }: {
             : <div className="projetos-board">{lista}<div className="projeto-plano">
               <section className="cartao"><h3>Definição do projeto</h3><p className="projeto-definicao">{p.definicao || 'Ainda sem definição'}</p></section>
               <section className="cartao"><h3>Repositórios e execução</h3><p>{p.repositorios.map(curto).join(' · ')}</p>
+                {/* (repo-e-matriz · item 9) O branch do projeto saiu de baixo do título e fica aqui, com a base e o destino. */}
+                <p>Branch: <code>{p.branch || 'Não informado'}</code></p>
                 <p>Base: <code>{p.baseDoBranch || 'Não informada'}</code> · Destino da PR: <code>{p.destinoDaPr || 'Não informado'}</code></p>
                 <p>{Number.isFinite(atual) ? `Onda ${atual} de ${ondas.length}` : itens.length ? semTrabalhoRestante : 'Ainda sem plano'}</p>
                 <p className="projetos-nota">Abra Ondas para consultar ou editar os itens deste projeto.</p></section>
+              <CiDoProjeto projeto={p} />
               <section className="cartao"><h3>Resumo disponível</h3><p>Os painéis de Ondas, Impactos e Entregas são montados ao abrir cada aba.</p></section>
             </div></div>}
     </Suspense>

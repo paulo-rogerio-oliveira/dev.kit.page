@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
-import type { PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano } from '../api/tipos';
+import type { FormaDeCompra, PeriodicidadeDoPlano, PlanoDoUsuario, PrecoDoPlano, UsuarioDoPlano, VendaDoSite } from '../api/tipos';
 import { Avatar } from '../componentes/Avatar';
 import { Pagina } from '../componentes/Pagina';
 import { SeloPlano } from '../componentes/Plano';
 import { Selo } from '../componentes/Selo';
 import { Topo } from '../componentes/Topo';
 import { formatar } from '../formatar';
-import { NOME_DO_PLANO, precoCompleto, precoDe } from '../planos';
+import { NOME_DO_PLANO, precoCompleto, precoDe, proEsperaDecisao } from '../planos';
 import { useSessao } from '../sessao';
 import { NOME_DO_PAPEL } from './Usuarios';
 import './Planos.css';
@@ -54,10 +54,121 @@ function alterado(u: UsuarioDoPlano) {
   return `${formatar.dataHora(u.alteradoEm)}${u.alteradoPor ? ` · ${u.alteradoPor}` : ''}`;
 }
 
+const NOME_DA_FORMA_A_VENDA: Record<FormaDeCompra, string> = { pix: 'Pix', cartao: 'Cartão de crédito' };
+
+/** "Básico, Pix e Cartão de crédito": a lista com o "e" no fim. */
+function emLista(nomes: string[]) {
+  return nomes.length <= 1 ? nomes.join('') : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+/** Uma chave da Venda no site: o nome, e embaixo "fora da venda" (desligada) ou "fora da configuração" (fora do teto). */
+function ChaveDaVenda({ chave, nome, ligada, permitida, desabilitada, alternar }: {
+  chave: string; nome: string; ligada: boolean; permitida: boolean; desabilitada: boolean; alternar: () => void;
+}) {
+  const nota = !permitida ? 'fora da configuração' : !ligada ? 'fora da venda' : null;
+  return (
+    <span className="venda-chave">
+      <button type="button" role="switch" className="interruptor" aria-checked={ligada && permitida} aria-label={nome}
+        aria-describedby={nota ? `nota-venda-${chave}` : undefined} disabled={desabilitada || !permitida} onClick={alternar}>
+        <span className="interruptor-botao" aria-hidden="true" />
+      </button>
+      <span className="venda-chave-nome">
+        <strong>{nome}</strong>
+        {nota && <small id={`nota-venda-${chave}`}>{nota}</small>}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * (bugs-v9, item 3; proposta admin-planos v005) O cartão Venda no site: as chaves Básico e Pro (os planos) e Pix e Cartão de
+ * crédito (o pagamento), com o Gravar. A chave desligada mostra "fora da venda"; a forma fora de Pagamentos:Asaas:Formas fica
+ * desligada e travada ("fora da configuração"). Ao menos um plano e uma forma ficam à venda — a API confere de novo.
+ */
+function VendaNoSite({ token, tratar, avisar, setErro }: {
+  token: string; tratar: (falha: unknown) => void; avisar: (texto: string) => void; setErro: (texto: string) => void;
+}) {
+  const [venda, setVenda] = useState<VendaDoSite | null>(null);
+  const [planos, setPlanos] = useState<PlanoDoUsuario[]>([]);
+  const [formas, setFormas] = useState<FormaDeCompra[]>([]);
+  const [gravando, setGravando] = useState(false);
+
+  const aplicar = useCallback((lida: VendaDoSite) => {
+    setVenda(lida);
+    setPlanos(lida.planos.filter((p) => p.ligado).map((p) => p.id));
+    setFormas(lida.formas.filter((f) => f.ligado && f.permitido).map((f) => f.id));
+  }, []);
+
+  useEffect(() => { api.vendaDoSite(token).then(aplicar).catch(tratar); }, [token, aplicar, tratar]);
+
+  const alternar = <T extends string>(lista: T[], item: T) => (lista.includes(item) ? lista.filter((i) => i !== item) : [...lista, item]);
+  const salvosPlanos = venda?.planos.filter((p) => p.ligado).map((p) => p.id) ?? [];
+  const salvasFormas = venda?.formas.filter((f) => f.ligado && f.permitido).map((f) => f.id) ?? [];
+  const igual = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const mudou = venda !== null && (!igual(planos, salvosPlanos) || !igual(formas, salvasFormas));
+
+  async function gravar() {
+    setErro('');
+    if (planos.length === 0) { setErro('Deixe ao menos um plano à venda: sem nenhum, o site não teria o que vender.'); return; }
+    if (formas.length === 0) { setErro('Deixe ao menos uma forma de pagamento à venda: sem nenhuma, ninguém conseguiria pagar.'); return; }
+    setGravando(true);
+    try {
+      const lida = await api.gravarVendaDoSite(token, {
+        planos: venda!.planos.map((p) => p.id).filter((p) => planos.includes(p)),
+        formas: venda!.formas.map((f) => f.id).filter((f) => formas.includes(f)),
+      });
+      aplicar(lida);
+      const ligados = [...lida.planos.filter((p) => p.ligado).map((p) => NOME_DO_PLANO[p.id]),
+        ...lida.formas.filter((f) => f.ligado && f.permitido).map((f) => NOME_DA_FORMA_A_VENDA[f.id])];
+      const fora = [...lida.planos.filter((p) => !p.ligado).map((p) => NOME_DO_PLANO[p.id]),
+        ...lida.formas.filter((f) => f.permitido && !f.ligado).map((f) => NOME_DA_FORMA_A_VENDA[f.id])];
+      avisar(`Venda no site gravada: ${emLista(ligados)} à venda${fora.length ? `; ${emLista(fora)} fora da venda` : ''}.`);
+    } catch (falha) {
+      tratar(falha);
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  return (
+    <section className="cartao venda-no-site" aria-labelledby="titulo-venda">
+      <header className="venda-no-site-topo">
+        <div>
+          <h2 id="titulo-venda">Venda no site</h2>
+          <p className="venda-no-site-nota">Desligado some da landing e do /comprar, e a compra nova é recusada; quem já assina continua renovando.</p>
+        </div>
+        <button type="button" className={`botao ${mudou ? 'botao-primario' : 'botao-escuro'}`} disabled={!venda || gravando}
+          aria-label="Gravar a venda no site" onClick={() => void gravar()}>Gravar</button>
+      </header>
+      {venda ? (
+        <div className="venda-no-site-chaves">
+          <div className="venda-grupo" role="group" aria-labelledby="grupo-venda-planos">
+            <span id="grupo-venda-planos" className="venda-grupo-rotulo">Planos</span>
+            {venda.planos.map((p) => (
+              <ChaveDaVenda key={p.id} chave={p.id} nome={NOME_DO_PLANO[p.id]} ligada={planos.includes(p.id)} permitida={p.permitido} desabilitada={gravando}
+                alternar={() => setPlanos((atual) => alternar(atual, p.id))} />
+            ))}
+          </div>
+          <div className="venda-grupo" role="group" aria-labelledby="grupo-venda-formas">
+            <span id="grupo-venda-formas" className="venda-grupo-rotulo">Pagamento</span>
+            {venda.formas.map((f) => (
+              <ChaveDaVenda key={f.id} chave={f.id} nome={NOME_DA_FORMA_A_VENDA[f.id]} ligada={formas.includes(f.id)} permitida={f.permitido} desabilitada={gravando}
+                alternar={() => setFormas((atual) => alternar(atual, f.id))} />
+            ))}
+          </div>
+        </div>
+      ) : <p className="carregando">Carregando…</p>}
+    </section>
+  );
+}
+
 /**
  * (projeto sync, item 2) A aba Planos do admin (/planos, proposta admin-planos v003): os cartões Básico, Pro e Admin com a
  * contagem e os preços mensal e anual editáveis (Gravar por plano, valor positivo), a tabela dos usuários com o seletor
  * Básico | Pro e quem alterou e quando, e o aviso depois de gravar. A linha do admin fica fixa: o admin acessa tudo.
+ * (assinaturas-e-leads, item 12) Clicar no Pro de quem o comprou pede confirmação e o deixa sem prazo. O mesmo clique confirma o Pro
+ * comprado antes de o fim do período ser gravado, que espera a decisão do admin em Pagamentos (item 8).
+ * (bugs-v9, item 3; proposta admin-planos v005) Entre os cartões e o aviso, o cartão Venda no site (<VendaNoSite>).
  */
 export function Planos() {
   const { sessao, sair } = useSessao();
@@ -114,13 +225,23 @@ export function Planos() {
   }
 
   async function trocarPlano(usuario: UsuarioDoPlano, plano: PlanoDoUsuario) {
-    if (usuario.plano === plano) return;
+    // O Pro que vale agora e foi comprado tem prazo: clicar nele o torna o Pro do admin, que não vence. Nos outros, nada a trocar.
+    const proComprado = usuario.plano === 'pro' && plano === 'pro' && Boolean(usuario.proPagoAte);
+    const proAConfirmar = plano === 'pro' && proEsperaDecisao(usuario);
+    if (usuario.plano === plano && !proComprado && !proAConfirmar) return;
+    if (proComprado && !window.confirm(`Dar o Pro sem prazo a ${usuario.login}? O Pro pago vale até ${formatar.data(usuario.proPagoAte)} e passa a não vencer. `
+      + 'Voltar ao período pago não é automático. Se houver assinatura, ela continua, e a cobrança também.')) return;
+    if (proAConfirmar && !window.confirm(`Manter o Pro de ${usuario.login} sem prazo? O fim do período pago não foi gravado, e o Pro só termina quando você mudar o plano.`)) return;
     setErro('');
     setGravando(`usuario-${usuario.id}`);
     try {
       const novo = await api.alterarPlano(token, usuario.id, plano);
       setUsuarios((atuais) => atuais?.map((u) => (u.id === novo.id ? novo : u)) ?? null);
-      avisar(`Plano de ${usuario.login} alterado para ${NOME_DO_PLANO[plano]}.`);
+      avisar(proComprado
+        ? `O Pro de ${usuario.login} ficou sem prazo. A assinatura, se houver, continua sendo cobrada.`
+        : proAConfirmar
+          ? `O Pro de ${usuario.login} foi mantido, sem prazo.`
+          : `Plano de ${usuario.login} alterado para ${NOME_DO_PLANO[plano]}.`);
     } catch (falha) {
       tratar(falha);
     } finally {
@@ -167,6 +288,8 @@ export function Planos() {
             <p className="plano-descricao">Acessa todas as rotas; o plano não se aplica. Os preços valem na landing, na compra e na próxima renovação.</p>
           </section>
         </div>
+
+        <VendaNoSite token={token} tratar={tratar} avisar={avisar} setErro={setErro} />
 
         {avisos.length > 0 && <p className="aviso sucesso planos-aviso" role="status">{avisos.join(' ')}</p>}
 

@@ -86,27 +86,40 @@ const OUTROS_DO_PRO: Record<RecursoDoPlano, string> = {
   design: 'Os Projetos e o Remote control no site também são do Pro. O que já foi enviado fica guardado e volta a abrir no Pro.',
 };
 
+/** Uma página que vai com um recurso do Pro sem ser a dele: o nome e os textos dela no cartão. */
+export interface PaginaDoPro { nome: string; titulo: string; outros: string; item: string }
+
+/** (new-sync, item 11) Os Produtos vão com o recurso Projetos. */
+export const PRODUTOS_NO_PRO: PaginaDoPro = {
+  nome: 'Produtos',
+  titulo: 'Os Produtos são do plano Pro',
+  outros: 'Os Projetos, o Design e o Remote control no site também são do Pro. O que já foi enviado fica guardado e volta a abrir no Pro.',
+  item: 'Produtos sincronizados: as Rules de cada produto aqui e em outra máquina',
+};
+
 /**
  * (projeto sync, item 2) O cartão do recurso Pro (proposta board-usuario v004): a página que o Básico vê no lugar do
  * Remote control, dos Projetos e do Design — o que fica indisponível, o preço, Ver meu plano e Baixar o dev.kit. Não chama
  * a API do recurso: só os preços públicos.
  */
-export function CartaoDoRecursoPro({ recurso }: { recurso: RecursoDoPlano }) {
+export function CartaoDoRecursoPro({ recurso, pagina }: { recurso: RecursoDoPlano; pagina?: PaginaDoPro }) {
   const precos = usePrecosDosPlanos();
-  const nome = NOME_DO_RECURSO[recurso];
+  const nome = pagina?.nome ?? NOME_DO_RECURSO[recurso];
   const itens = [...ITENS_DO_PRO].sort((a, b) => Number(b.recurso === recurso) - Number(a.recurso === recurso));
   return (
     <div className="pagina">
       <Topo secao={nome.toLowerCase()} />
       <Pagina rotulo="Trabalho" titulo={nome}>
         <section className="cartao recurso-pro" aria-labelledby="titulo-recurso-pro">
-          <h2 id="titulo-recurso-pro" className="recurso-pro-titulo"><SeloPlano plano="pro" /> {TITULO_DO_RECURSO[recurso]}</h2>
+          <h2 id="titulo-recurso-pro" className="recurso-pro-titulo"><SeloPlano plano="pro" /> {pagina?.titulo ?? TITULO_DO_RECURSO[recurso]}</h2>
           <p className="recurso-pro-texto">
             No plano Básico, o dev.kit trabalha só na sua máquina: nada dela sobe para esta conta, e nenhum comando sai daqui para o
-            dev.kit. {OUTROS_DO_PRO[recurso]}
+            dev.kit. {pagina?.outros ?? OUTROS_DO_PRO[recurso]}
           </p>
           <ul className="recurso-pro-lista" aria-label="Indisponível no plano Básico">
-            {itens.map((item) => <li key={item.recurso}><span className="plano-marca" aria-hidden="true">—</span>{item.curto}</li>)}
+            {[...(pagina ? [pagina.item] : []), ...itens.map((item) => item.curto)].map((texto) => (
+              <li key={texto}><span className="plano-marca" aria-hidden="true">—</span>{texto}</li>
+            ))}
           </ul>
           <ChamadaDoPro precos={precos} />
           <div className="recurso-pro-acoes">
@@ -123,8 +136,8 @@ export function CartaoDoRecursoPro({ recurso }: { recurso: RecursoDoPlano }) {
  * A rota de um recurso do Pro: no Pro (e para o admin) a página de sempre; no Básico, o cartão do recurso Pro — a página do
  * recurso nem monta, então nenhuma chamada a /api/remoto, /api/projetos ou /api/design sai do navegador.
  */
-export function RecursoDoPro({ recurso, children }: { recurso: RecursoDoPlano; children: ReactNode }) {
+export function RecursoDoPro({ recurso, pagina, children }: { recurso: RecursoDoPlano; pagina?: PaginaDoPro; children: ReactNode }) {
   const { sessao } = useSessao();
   if (sessao && liberaRecurso(sessao, recurso)) return <>{children}</>;
-  return <CartaoDoRecursoPro recurso={recurso} />;
+  return <CartaoDoRecursoPro recurso={recurso} pagina={pagina} />;
 }

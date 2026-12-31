@@ -178,8 +178,11 @@ export const servidor = createServer(async (req, res) => {
     if (!extname(arquivo) || !(await stat(arquivo).catch(() => null))?.isFile()) arquivo = resolve(raiz, 'index.html');
     let bytes = await readFile(arquivo);
     if (arquivo.endsWith('index.html')) bytes = Buffer.from(bytes.toString().replace('</body>', `<script>
-      const abrirPacote=new MutationObserver(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Ver pacote do projeto');
-      if(b){abrirPacote.disconnect();b.click();}});abrirPacote.observe(document.body,{childList:true,subtree:true});
+      // (repo-e-matriz · item 9) O Ver pacote do projeto mora no menu ··· do card do projeto.
+      const abrirPacote=new MutationObserver(async()=>{const mais=document.querySelector('.br-proj-card [aria-label^="Mais ações de "]');
+      if(!mais)return;abrirPacote.disconnect();mais.click();await new Promise(r=>setTimeout(r,50));
+      [...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='Ver pacote do projeto')?.click();});
+      abrirPacote.observe(document.body,{childList:true,subtree:true});
     </script></body>`));
     res.writeHead(200, { 'Content-Type': tipos[extname(arquivo)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(bytes);
   } catch (e) { if (!res.headersSent) res.writeHead(500); res.end(String(e)); }

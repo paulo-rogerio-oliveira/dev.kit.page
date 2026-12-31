@@ -45,18 +45,27 @@ public static class RegrasDaCriacaoRemota
         if (Invalido(projeto.Nome))
             return $"Informe o nome do projeto (até {RemotoV1.TamanhoMaximoDoNome} caracteres).";
         var repositorios = projeto.Repositorios ?? [];
-        if (repositorios.Count == 0)
+        // (repo-e-matriz, item 3) O repositório novo conta como um do projeto: só ele basta, e o teto vale para a soma.
+        var novos = projeto.RepositoriosNovos ?? [];
+        if (repositorios.Count + novos.Count == 0)
             return "Escolha ao menos um repositório do catálogo da máquina.";
-        if (repositorios.Count > CriacaoRemotaV1.MaximoDeRepositorios)
+        if (repositorios.Count + novos.Count > CriacaoRemotaV1.MaximoDeRepositorios)
             return $"O projeto leva até {CriacaoRemotaV1.MaximoDeRepositorios} repositórios.";
         if (repositorios.Any(Invalido))
             return $"Cada repositório é um nome do catálogo (até {RemotoV1.TamanhoMaximoDoNome} caracteres).";
+        if (RegrasDoRepositorioNovo.Validar(novos) is { Length: > 0 } novo)
+            return novo;
         if ((projeto.Definicao?.Length ?? 0) > CriacaoRemotaV1.TamanhoMaximoDaDefinicao)
             return $"A definição tem até {CriacaoRemotaV1.TamanhoMaximoDaDefinicao} caracteres.";
         var nivel = RegrasDoRemoto.Normalizar(projeto.Nivel);
         if (nivel.Length > 0 && !CriacaoRemotaV1.Niveis.Contains(nivel))
             return $"O nível é um de: {string.Join(", ", CriacaoRemotaV1.Niveis)}.";
-        return string.Empty;
+        // (funcionamento-workflow, item 3) A mesma forma dos agentes do catálogo da máquina, de onde o site tira a escolha; o "$"
+        // daquela regra aceita uma quebra de linha no fim, que aqui não passa.
+        if (projeto.Modelo is { } modelo && (!RegrasDoCatalogo.AgenteValido(modelo) || modelo.EndsWith('\n')))
+            return $"O modelo do projeto é cli ou cli:modelo (ex.: claude:opus), até {RemotoV1.TamanhoMaximoDoNome} caracteres.";
+        // (new-direction, item 10) Os produtos passam pela lista branca do Produto da Rule (Rule 27).
+        return EscolhasDosProjetos.ValidarProdutos(projeto.Produtos, CriacaoRemotaV1.MaximoDeProdutos);
     }
 
     /// <summary>O problema do novo projeto de design, ou vazio quando ele vale.</summary>
@@ -78,4 +87,44 @@ public static class RegrasDaCriacaoRemota
     }
 
     private static bool Invalido(string? texto) => string.IsNullOrWhiteSpace(texto) || texto.Length > RemotoV1.TamanhoMaximoDoNome;
+}
+
+/// <summary>
+/// (repo-e-matriz, item 3) As regras do GitHub para o repositório NOVO do Novo projeto pelo site — as mesmas do dev.kit
+/// (<c>PedidoDeRepositorioNovo.Erro</c>), conferidas aqui ANTES da fila para o formulário fora da regra voltar ao diálogo com o
+/// motivo, sem ir à máquina. O dev.kit confere de novo (e o gh, o nome que já existe e a permissão no dono). Sem banco.
+/// </summary>
+public static class RegrasDoRepositorioNovo
+{
+    private static readonly System.Text.RegularExpressions.Regex Dono =
+        new(@"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex Nome =
+        new(@"^[A-Za-z0-9._-]{1,100}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>O usuário ou a organização do GitHub: letras, dígitos e hífen, até 39, sem começar por hífen.</summary>
+    public static bool DonoValido(string? dono) => dono is not null && Dono.IsMatch(dono);
+
+    /// <summary>O nome do repositório: letras, dígitos, ponto, hífen e sublinhado, até 100, sem <c>.</c>, <c>..</c> nem <c>.git</c> no fim.</summary>
+    public static bool NomeValido(string? nome)
+        => nome is not null && Nome.IsMatch(nome) && nome is not "." and not ".." && !nome.EndsWith(".git", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>O problema da lista de repositórios novos, ou vazio quando ela vale (a lista vazia vale).</summary>
+    public static string Validar(IReadOnlyList<RepositorioNovoRemotoV1?> novos)
+    {
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (novo, i) in novos.Select((n, i) => (n, i)))
+        {
+            if (novo is null)
+                return $"repositoriosNovos[{i}]: informe o dono e o nome.";
+            if (!DonoValido(novo.Dono))
+                return $"repositoriosNovos[{i}]: o dono é um usuário ou organização do GitHub (letras, números e hífen, até 39).";
+            if (!NomeValido(novo.Nome))
+                return $"repositoriosNovos[{i}]: o nome do repositório usa letras, números, ponto, hífen e sublinhado (até 100, sem .git).";
+            if ((novo.Descricao?.Trim().Length ?? 0) > CriacaoRemotaV1.TamanhoMaximoDaDescricaoDoRepositorio)
+                return $"repositoriosNovos[{i}]: a descrição tem até {CriacaoRemotaV1.TamanhoMaximoDaDescricaoDoRepositorio} caracteres.";
+            if (!vistos.Add($"{novo.Dono}/{novo.Nome}"))
+                return $"repositoriosNovos[{i}]: {novo.Dono}/{novo.Nome} está repetido.";
+        }
+        return string.Empty;
+    }
 }

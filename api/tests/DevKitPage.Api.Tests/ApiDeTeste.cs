@@ -52,6 +52,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     private readonly int _falasPorMinuto;
     private readonly Action<IServiceCollection>? _configurarServicos;
     private readonly string _planoDosUsuarios;
+    private readonly IReadOnlyDictionary<string, string?>? _configuracao;
+
+    /// <summary>A base SQLite desta API (temporária, apagada no fim).</summary>
+    public string ArquivoDoBanco => _arquivo;
 
     /// <summary>A pasta das imagens do design (US #669) desta API: temporária, apagada no fim.</summary>
     public string PastaDoDesign { get; } = Path.Combine(Path.GetTempPath(), $"devkitpage-design-{Guid.NewGuid():N}");
@@ -75,12 +79,15 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     /// usuário criado, ANTES do login: o Pro nas suítes do controle remoto, dos Projetos e do Design (que testam o recurso, e não o
     /// plano); os testes do plano pedem o Básico — o padrão real do cadastro, que a API aplica sem este ajuste.
     /// </param>
+    /// <param name="configuracao">(pagamento-asaas) Settings a mais, aplicados por último (o <c>Pagamentos:Asaas</c> dos testes do gateway).</param>
     public ApiDeTeste(
         string ambiente = "Testing", bool comSegredo = true, string? ipDaConexao = null, string? redeConfiavel = null,
         string? repoKey = TokenDoGitHub, bool loginObrigatorio = false, bool comLicenca = true, int downloadsPorHora = 100,
         int relatosPorHora = 100, int? tetoDoDesign = null, int comandosPorHora = 100, int duracaoDoSse = 300,
-        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro)
+        int falasPorMinuto = 1000, Action<IServiceCollection>? configurarServicos = null, string planoDosUsuarios = PlanosV1.Pro,
+        IReadOnlyDictionary<string, string?>? configuracao = null)
     {
+        _configuracao = configuracao;
         _planoDosUsuarios = planoDosUsuarios;
         _configurarServicos = configurarServicos;
         _falasPorMinuto = falasPorMinuto;
@@ -156,6 +163,13 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         builder.UseSetting("Telemetria:MaxEventosPorLote", "50");
         builder.UseSetting("Jwt:Segredo", _comSegredo ? Segredo : string.Empty);
         builder.UseSetting("Demonstracoes:LimitePorMinuto", LimitePorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // (pagamento-asaas) Os segredos do Asaas vazios por padrão, como a REPO_KEY: a chave do sandbox na máquina de quem roda
+        // o teste (Pagamentos__Asaas__ApiKey/TokenDoWebhook) não liga o gateway; os testes do gateway os passam em _configuracao.
+        builder.UseSetting("Pagamentos:Asaas:ApiKey", string.Empty);
+        builder.UseSetting("Pagamentos:Asaas:TokenDoWebhook", string.Empty);
+        // A configuração extra do teste (o modo demonstração, o provider do banco, o gateway), por cima da padrão acima.
+        foreach (var (chave, valor) in _configuracao ?? new Dictionary<string, string?>())
+            builder.UseSetting(chave, valor);
     }
 
     public async Task<LoginResponse> LoginAsync(HttpClient cliente, string senha = SenhaInicial)
@@ -267,6 +281,24 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
         return (cliente, resposta);
     }
 
+    /// <summary>A conta de TESTE (assinaturas-e-leads, item 4): o cadastro avulso, a senha pelo link do e-mail e o login, no plano do cadastro.</summary>
+    public async Task<HttpClient> ContaDeTesteAsync(string email)
+    {
+        (await CreateClient().PostAsJsonAsync("/api/conta/cadastro", new CadastroV1("Teste", email, true))).EnsureSuccessStatusCode();
+        return await EntrarAsync(email, Emails.TokenPara(email));
+    }
+
+    /// <summary>Define a senha com o token do e-mail e entra.</summary>
+    public async Task<HttpClient> EntrarAsync(string email, string tokenDaSenha)
+    {
+        var cliente = CreateClient();
+        (await cliente.PostAsJsonAsync("/api/conta/definir-senha", new DefinirSenhaV1(tokenDaSenha, NovaSenha))).EnsureSuccessStatusCode();
+        var login = await cliente.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, NovaSenha));
+        login.EnsureSuccessStatusCode();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<LoginResponse>())!.Token);
+        return cliente;
+    }
+
     /// <summary>
     /// Deixa o usuário (pelo login) no plano pedido direto no banco — a preparação das suítes que testam o recurso do Pro; a troca
     /// pelo admin, com a auditoria, é testada pela rota <c>PUT /api/usuarios/{id}/plano</c>.
@@ -283,7 +315,10 @@ public sealed class ApiDeTeste : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        SqliteConnection.ClearAllPools();
+        // Só o pool DESTA base: o ClearAllPools vale para o processo inteiro e derrubava a conexão em uso de um teste em paralelo
+        // (ObjectDisposedException em SQLitePCL.sqlite3, um 500 intermitente).
+        using (var conexao = new SqliteConnection($"Data Source={_arquivo}"))
+            SqliteConnection.ClearPool(conexao);
         try { File.Delete(_arquivo); } catch (IOException) { }
         try { if (Directory.Exists(PastaDoDesign)) Directory.Delete(PastaDoDesign, recursive: true); } catch (IOException) { }
         try { if (Directory.Exists(PastaDosArtefatos)) Directory.Delete(PastaDosArtefatos, recursive: true); } catch (IOException) { }

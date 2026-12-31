@@ -413,7 +413,8 @@ public sealed partial class GestaoDeCatalogos(DevKitPageDb db, PublicacaoDeCatal
             i.Id, i.Tipo, i.Nome, i.Descricao, RegrasDosCatalogos.Tecnologia(i.Tipo, i.Nome, i.Categoria), i.Hash, versao, situacao,
             DevKitPageDb.Utc(i.AlteradoEmUtc), i.AlteradoPor, i.Dependencias.Split('\n', StringSplitOptions.RemoveEmptyEntries), comConteudo ? i.Conteudo : null,
             catalogo.Slug, RegrasDosCatalogos.Escopo(catalogo.Basico, i.Tipo, i.Conteudo), RegrasDosCatalogos.Stack(i.Tipo, i.Conteudo),
-            RegrasDosCatalogos.RuleDeImpacto(i.Tipo, i.Conteudo), RegrasDosCatalogos.RepositoriosDoPacote(i.Tipo, i.Conteudo));
+            RegrasDosCatalogos.RuleDeImpacto(i.Tipo, i.Conteudo), RegrasDosCatalogos.RepositoriosDoPacote(i.Tipo, i.Conteudo),
+            RegrasDosCatalogos.Produto(i.Tipo, i.Conteudo));
     }
 
     private static ResultadoDaGestao<T> NaoEncontrado<T>() where T : class
