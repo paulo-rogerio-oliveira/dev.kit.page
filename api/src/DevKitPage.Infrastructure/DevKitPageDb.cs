@@ -1,3 +1,4 @@
+using DevKitPage.Contracts.V1;
 using DevKitPage.Core;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,6 +42,7 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
     public DbSet<LeadExcluido> LeadsExcluidos => Set<LeadExcluido>();
     public DbSet<PrecoDePlano> PrecosDosPlanos => Set<PrecoDePlano>();
     public DbSet<ItemDaVenda> ItensDaVenda => Set<ItemDaVenda>();
+    public DbSet<Novidade> Novidades => Set<Novidade>();
     public DbSet<Catalogo> Catalogos => Set<Catalogo>();
     public DbSet<VinculoDeCatalogo> VinculosDeCatalogo => Set<VinculoDeCatalogo>();
     public DbSet<ItemDoCatalogoEditavel> ItensEditaveis => Set<ItemDoCatalogoEditavel>();
@@ -681,6 +683,18 @@ public sealed class DevKitPageDb(DbContextOptions<DevKitPageDb> options) : DbCon
             e.Property(i => i.Chave).HasMaxLength(20);
             e.Property(i => i.AlteradoPor).HasMaxLength(100);
             e.HasIndex(i => new { i.Tipo, i.Chave }).IsUnique();
+        });
+
+        // As Novidades por versão (termos, item 4). No Azure SQL vem de api/scripts/sqlserver/Novidades.sql.
+        modelBuilder.Entity<Novidade>(e =>
+        {
+            e.ToTable("Novidades");
+            e.Property(n => n.Versao).HasMaxLength(NovidadesV1.TamanhoMaximoDaVersao);
+            e.Property(n => n.Titulo).HasMaxLength(NovidadesV1.TamanhoMaximoDoTitulo);
+            e.Property(n => n.Previsao).HasMaxLength(NovidadesV1.TamanhoMaximoDaPrevisao);
+            e.Property(n => n.AlteradaPor).HasMaxLength(100);
+            e.Property(n => n.Revisao).IsConcurrencyToken();
+            e.HasIndex(n => n.Versao).IsUnique();
         });
 
         modelBuilder.Entity<AcessoAosDados>(e =>

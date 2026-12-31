@@ -1,0 +1,53 @@
+/* (termos, item 4) As novidades por versão do admin: proposta admin-novidades v001 (1440 px). */
+.acoes-das-novidades { display: flex; flex-wrap: wrap; gap: 4.5px; }
+.aviso.sucesso.aviso-das-novidades { margin: 0; }
+.aviso-das-novidades:focus { outline: none; }
+
+.com-lateral.novidades-com-editor { gap: 20px; }
+@media (min-width: 1000px) { .com-lateral.novidades-com-editor { grid-template-columns: minmax(0, 1fr) minmax(360px, 460px); } }
+
+.com-lateral .tabela.tabela-das-novidades th, .com-lateral .tabela.tabela-das-novidades td { padding-left: 22px; padding-right: 22px; }
+.tabela-das-novidades tbody tr { cursor: pointer; }
+.tabela-das-novidades .nome-e-login { gap: 0; }
+.tabela-das-novidades .nome-e-login small { font-size: 0.76rem; }
+.tabela-do-cartao.tabela-das-novidades tr.linha-selecionada td { background: var(--marca-tinta); }
+.tabela-do-cartao.tabela-das-novidades tr.linha-selecionada td:first-child { box-shadow: none; }
+.novidade-numero { font-weight: 700; }
+.novidade-titulo {
+  padding: 0; border: 0; background: transparent; color: var(--texto); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+  overflow-wrap: break-word;
+}
+.novidade-titulo:hover { color: var(--primaria); }
+.novidade-titulo:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; border-radius: 4px; }
+.novidade-alterada, .tabela-das-novidades .insignia { white-space: nowrap; }
+
+.painel-lateral h2:focus { outline: none; }
+.novidades-com-editor .painel-lateral h2 { font-size: 1.15rem; }
+.novidade-versao-e-titulo { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.formulario-da-novidade input[readonly] { background: var(--superficie-2); color: var(--texto-2); }
+.novidade-itens { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.novidade-itens legend { margin-bottom: 8px; padding: 0; color: var(--texto); font-size: 0.875rem; font-weight: 600; }
+.novidade-item { display: grid; grid-template-columns: 128px minmax(0, 1fr) 36px; align-items: center; gap: 8px; width: 100%; }
+.novidade-tirar-item { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--info); cursor: pointer; }
+.novidade-tirar-item:hover { background: var(--superficie-2); }
+.novidade-tirar-item:focus-visible { outline: 2px solid var(--primaria); outline-offset: 1px; }
+.formulario-da-novidade.formulario-lateral label { gap: 6px; }
+.formulario-da-novidade.formulario-lateral label.novidade-no-site { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 13px; padding: 2px 0 3px 4px; }
+.formulario-da-novidade.formulario-lateral .novidade-no-site input { flex: none; width: 13px; min-height: 0; height: 13px; margin: 0; }
+.novidade-acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.dialogo-baixar-acoes.acoes-da-exclusao { margin-top: 20px; }
+
+/* No celular a linha vira duas: o número e o título, e embaixo os dois selos. O item do que muda também: o tipo em cima do texto. */
+@media (max-width: 700px) {
+  .tabela-das-novidades thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabela-das-novidades, .tabela-das-novidades tbody { display: block; }
+  .tabela-das-novidades tbody tr { display: grid; grid-template-columns: 44px auto minmax(0, 1fr); gap: 10px 8px; padding: 16px 18px; border-bottom: 1px solid var(--grade); }
+  .tabela-das-novidades tbody tr:last-child { border-bottom: 0; }
+  .tabela-das-novidades tbody tr.linha-selecionada { background: var(--marca-tinta); }
+  .com-lateral .tabela.tabela-das-novidades td { padding: 0; border: 0; background: transparent; }
+  .tabela-das-novidades td:nth-child(2) { grid-column: 2 / -1; }
+  .tabela-das-novidades td:nth-child(3) { grid-column: 2; }
+  .tabela-das-novidades td:last-child { display: none; }
+  .novidade-item { grid-template-columns: minmax(0, 1fr) 36px; padding-bottom: 8px; }
+  .novidade-item input { grid-row: 2; grid-column: 1 / -1; }
+}

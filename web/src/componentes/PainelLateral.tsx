@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 export function PainelLateral({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
   return (
     <aside className="cartao painel-lateral" aria-labelledby={id}>
-      <h2 id={id}>{titulo}</h2>
+      <h2 id={id} tabIndex={-1}>{titulo}</h2>
       {children}
     </aside>
   );

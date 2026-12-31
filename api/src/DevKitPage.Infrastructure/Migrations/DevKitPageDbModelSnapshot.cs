@@ -1768,6 +1768,60 @@ namespace DevKitPage.Infrastructure.Migrations
                     b.ToTable("MaquinasRemotas", (string)null);
                 });
 
+            modelBuilder.Entity("DevKitPage.Core.Novidade", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AlteradaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlteradaPor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Itens")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("NoSite")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Previsao")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revisao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("SaiuEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Superada")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Versao")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Versao")
+                        .IsUnique();
+
+                    b.ToTable("Novidades", (string)null);
+                });
+
             modelBuilder.Entity("DevKitPage.Core.OcorrenciaDeErro", b =>
                 {
                     b.Property<long>("Id")
