@@ -68,6 +68,8 @@ public sealed class NovidadesDaReleaseTests
             + "+ Sem título, com <b>HTML</b> e ![imagem](a.png) no meio\r\n"
             + "- [x] **Caixa marcada**: vale também\r\n"
             + "- **Só o título**\r\n"
+            + "- **Colado**:sem espaço depois dos dois-pontos\r\n"
+            + "- **Hífen**-palavra fica no texto\r\n"
             + "- ![só imagem](b.png)\r\n"
             + "-sem espaço não é item";
 
@@ -81,6 +83,8 @@ public sealed class NovidadesDaReleaseTests
                 new NovidadeV1(string.Empty, "Sem título, com HTML e no meio"),
                 new NovidadeV1("Caixa marcada", "vale também"),
                 new NovidadeV1("Só o título", string.Empty),
+                new NovidadeV1("Colado", "sem espaço depois dos dois-pontos"),
+                new NovidadeV1("Hífen", "-palavra fica no texto"),
             },
             novidades);
         Assert.All(novidades, n =>

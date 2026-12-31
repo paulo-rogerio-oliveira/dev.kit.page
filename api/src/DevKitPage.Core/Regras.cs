@@ -462,8 +462,11 @@ public static partial class RegrasDeVersao
     [GeneratedRegex(@"^\[[ xX]\]\s*")]
     private static partial Regex Caixa();
 
-    /// <summary>O negrito do começo do item e o resto, sem o separador (<c>:</c>, <c>—</c>, <c>–</c>, <c>-</c>) que vem depois.</summary>
-    [GeneratedRegex(@"^(?<marca>\*\*|__)(?<titulo>.+?)\k<marca>\s*(?:[:—–-](?=\s|$)\s*)?(?<texto>.*)$")]
+    /// <summary>
+    /// O negrito do começo do item e o resto, sem o separador que vem depois: os dois-pontos mesmo colados ao texto
+    /// (<c>**T**:x</c>); o travessão e o hífen só seguidos de espaço, para não comer o começo de uma palavra.
+    /// </summary>
+    [GeneratedRegex(@"^(?<marca>\*\*|__)(?<titulo>.+?)\k<marca>\s*(?::\s*|[—–-](?=\s|$)\s*)?(?<texto>.*)$")]
     private static partial Regex TituloEmNegrito();
 
     [GeneratedRegex(@"!\[[^\]]*\]\([^)]*\)")]
