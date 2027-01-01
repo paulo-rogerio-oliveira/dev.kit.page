@@ -113,8 +113,11 @@ export const servidor = createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/remoto/maquinas') return json(res, [maquina]);
+      // (artefato-test, item 2) Como o host publica (AndamentoDoArtefato): o podeGerarArtefato é falso com um pedido em curso, e o
+      // site confia nele, sem decidir pelo estado.
+      const emCurso = dados.pedidos.some(p => p.resultados.some(r => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(r.estado)));
       if (url.pathname.endsWith('/retrato')) return json(res, { maquina, recebidoEm: agora(), retrato: { contrato: 1, maquinaId: 'demo', geradoEm: agora(), pendencias: [], fluxos: [],
-        projetos: [{ ...dados.projeto, repositorios: dados.projeto.repositorios.map(nomeNoRetrato), ondaAtual: 3, itens: [], podeGerarArtefato: estado !== 'leitor',
+        projetos: [{ ...dados.projeto, repositorios: dados.projeto.repositorios.map(nomeNoRetrato), ondaAtual: 3, itens: [], podeGerarArtefato: estado !== 'leitor' && !emCurso,
           previsaoDoPacote: dados.projeto.repositorios.map((repo, i) => ({ repositorio: nomeNoRetrato(repo), ...previsaoDe(estado, i), aplicavel: true })),
           artefatos: dados.pedidos.flatMap(p => p.resultados).map(r => ({ id: r.id, tipo: r.tipo,
           repositorio: nomeNoRetrato(r.repositorio), sha: r.sha, estado: r.estado, etapa: r.ciclo.etapa, detalhe: r.detalhe, idRemoto: r.idRemoto, criadoEm: r.criadoEm,
