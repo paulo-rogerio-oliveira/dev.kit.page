@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ArtefatosDoCard, tamanhoDoArtefato, useArtefatosDoBoard, type PropsDoPacote } from './ArtefatosDoProjeto';
+import { aguardandoORetrato, ArtefatosDoCard, pedidoEmCursoNoRetrato, tamanhoDoArtefato, useArtefatosDoBoard, type PropsDoPacote } from './ArtefatosDoProjeto';
 import { origensDoPacote } from './CriacaoRemota';
 import { api, ErroDaApi } from '../api/cliente';
 import type { Artefato, PedidoDoPacote } from '../api/projetos';
@@ -36,9 +36,11 @@ describe('pacote do projeto sem confirmação', () => {
     expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
   });
 
-  it.each(['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'])('desabilita durante %s, inclusive enquanto o agente resolve parâmetros', async estado => {
+  // (artefato-test, item 2) Quem diz que há pedido em curso é o host, pelo podeGerarArtefato falso do retrato (a capacidade): o
+  // estado publicado só explica o botão desligado.
+  it.each(['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'])('desabilita durante %s com o podeGerarArtefato falso, inclusive enquanto o agente resolve parâmetros', async estado => {
     const gerar = vi.fn();
-    render(<ArtefatosDoCard {...base} gerar={gerar} estados={[{ ...resultado, estado, etapa: 'fila' }]} />);
+    render(<ArtefatosDoCard {...base} gerar={gerar} capacidade={false} estados={[{ ...resultado, estado, etapa: 'fila' }]} />);
     expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
     expect(screen.getByText(/Um pedido deste projeto está em andamento/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Gerar pacote' }));
@@ -269,5 +271,108 @@ describe('pacote do projeto sem confirmação', () => {
       await waitFor(() => expect(hook.result.current.erro).toBe(''));
       hook.unmount();
     } finally { consulta.mockRestore(); }
+  });
+});
+
+// (artefato-test, item 2) O pedido do projeto: "Depois que eu gero um artefato não consigo gerar mais. A ideia era exibir só o último
+// mas poderia gerar mais de um." O painel confia no podeGerarArtefato do retrato (a regra única do host, AndamentoDoArtefato) e não
+// decide "em curso" pelo estado — nem o do retrato, nem o da lista de pedidos da API, que guarda o pedido parado como gerando.
+describe('(artefato-test, item 2) o painel confia no podeGerarArtefato do retrato', () => {
+  const motivoDoParado = 'Sem execução ativa: o comando do executor não está na fila. Pacote na fila do executor.';
+  const naFila = { ...resultado, estado: 'gerando', situacao: 'gerando', link: '', validoAte: null, idRemoto: 0,
+    detalhe: 'Pacote na fila do executor.', ciclo: { ...resultado.ciclo, estado: 'gerando', etapa: 'fila' } };
+  // A lista da API com o pedido que o host deixou parado: ele não grava a projeção, e a API segue com "gerando".
+  const paradoNaApi: PedidoDoPacote = { ...pedido, estado: 'em-andamento', resultados: [naFila] };
+  const paradoNoRetrato = (pedidoId: string) => ({ ...naFila, estado: 'falhou', etapa: 'fila', detalhe: motivoDoParado, pedidoId });
+  const publicadoNoRetrato = (id: number, pedidoId: string) => ({ ...resultado, id, estado: 'publicado', etapa: 'concluido', pedidoId });
+  const botao = () => screen.getByRole('button', { name: 'Gerar pacote' });
+
+  it.each(['publicado', 'local-pronto', 'falhou', 'nao-aplicavel'])('com o podeGerarArtefato verdadeiro e o último artefato %s, o Gerar pacote pede o pedido novo, um por vez, e gera mais de um', async estado => {
+    const gerar = vi.fn().mockResolvedValue(true);
+    const terminado = [{ ...resultado, estado, etapa: 'concluido', pedidoId: 'pedido-a' }];
+    const tela = render(<ArtefatosDoCard {...base} gerar={gerar} estados={terminado} pedidos={[{ ...pedido, resultados: [{ ...resultado, estado }] }]} />);
+    expect(botao()).toBeEnabled();
+    expect(screen.queryByText(/está em andamento/)).not.toBeInTheDocument();
+    await userEvent.click(botao());
+    expect(gerar).toHaveBeenCalledExactlyOnceWith('projeto', {});
+    expect(screen.getByRole('status')).toHaveTextContent('Pedido aceito na fila.');
+    // Um por vez: aceito, o segundo clique não sai até o retrato descrever o pedido; em curso, o host publica podeGerarArtefato falso.
+    await userEvent.click(botao());
+    expect(gerar).toHaveBeenCalledTimes(1);
+    tela.rerender(<ArtefatosDoCard {...base} gerar={gerar} capacidade={false}
+      estados={[...terminado, { ...publicadoNoRetrato(9, 'pedido-b'), estado: 'enfileirado', etapa: 'fila' }]} />);
+    expect(botao()).toBeDisabled();
+    expect(screen.getByText('Um pedido deste projeto está em andamento. Aguarde o resultado.')).toBeInTheDocument();
+    // Terminado o segundo, o host libera de novo: o terceiro pedido entra.
+    tela.rerender(<ArtefatosDoCard {...base} gerar={gerar} estados={[publicadoNoRetrato(9, 'pedido-b'), ...terminado]} />);
+    expect(botao()).toBeEnabled();
+    await userEvent.click(botao());
+    expect(gerar).toHaveBeenCalledTimes(2);
+  });
+
+  it('o pedido que a lista da API guarda como gerando não segura o Gerar pacote com o podeGerarArtefato verdadeiro', async () => {
+    const gerar = vi.fn().mockResolvedValue(true);
+    // O pedido parado antigo, que o retrato já não publica (ele leva os cinco últimos): pela regra própria por estado, o botão
+    // ficava desligado para sempre.
+    render(<ArtefatosDoCard {...base} gerar={gerar} pedidos={[paradoNaApi]} />);
+    expect(botao()).toBeEnabled();
+    expect(screen.queryByText(/está em andamento/)).not.toBeInTheDocument();
+    await userEvent.click(botao());
+    expect(gerar).toHaveBeenCalledExactlyOnceWith('projeto', {});
+  });
+
+  it('o pedido parado: a API guarda gerando, o retrato publica falhou com o motivo, e o painel mostra Falhou, o motivo e o Gerar pacote livre', async () => {
+    const gerar = vi.fn().mockResolvedValue(true);
+    render(<ArtefatosDoCard {...base} gerar={gerar} pedidos={[paradoNaApi]} estados={[paradoNoRetrato('pedido-a')]} />);
+    const ultimo = within(screen.getByText('Último pacote').parentElement!);
+    const linha = ultimo.getByText(motivoDoParado).closest('.pacote-resultado') as HTMLElement;
+    expect(within(linha).getByText('Falhou')).toHaveClass('pacote-selo-erro');
+    expect(ultimo.getByText(motivoDoParado)).toHaveClass('pacote-motivo-erro');
+    expect(within(linha).getByText('Corrija o motivo informado no host e use Gerar pacote para tentar novamente.')).toBeInTheDocument();
+    expect(ultimo.getByText(/· Falhou$/)).toBeInTheDocument();
+    expect(ultimo.queryByText('Gerando')).not.toBeInTheDocument();
+    expect(botao()).toBeEnabled();
+    await userEvent.click(botao());
+    expect(gerar).toHaveBeenCalledExactlyOnceWith('projeto', {});
+  });
+
+  it('com um resultado parado e outro publicado no mesmo pedido, o pedido aparece como Parcial', () => {
+    render(<ArtefatosDoCard {...base} artefatos={[pacote]} estados={[paradoNoRetrato('pedido-a')]}
+      pedidos={[{ ...paradoNaApi, resultados: [naFila, { ...resultado, id: 4, repositorio: web }] }]} />);
+    const ultimo = within(screen.getByText('Último pacote').parentElement!);
+    expect(ultimo.getByText(/· Parcial$/)).toBeInTheDocument();
+    expect(ultimo.getByText(motivoDoParado)).toBeInTheDocument();
+  });
+
+  it('o falhou que o retrato publica de outro pedido, com o mesmo id, não muda o resultado da API', () => {
+    render(<ArtefatosDoCard {...base} pedidos={[paradoNaApi]} estados={[paradoNoRetrato('outro-pedido')]} />);
+    const ultimo = within(screen.getByText('Último pacote').parentElement!);
+    expect(ultimo.getByText('Gerando')).toBeInTheDocument();
+    expect(screen.queryByText(motivoDoParado)).not.toBeInTheDocument();
+  });
+
+  it('o pedido que o host aceitou e o retrato ainda não descreve segura o Gerar pacote com o motivo do andamento', async () => {
+    const gerar = vi.fn();
+    const tela = render(<ArtefatosDoCard {...base} gerar={gerar} esperandoRetrato />);
+    expect(botao()).toBeDisabled();
+    expect(screen.getByText('Um pedido deste projeto está em andamento. Aguarde o resultado.')).toBeInTheDocument();
+    await userEvent.click(botao());
+    expect(gerar).not.toHaveBeenCalled();
+    tela.rerender(<ArtefatosDoCard {...base} gerar={gerar} esperandoRetrato={false} />);
+    expect(botao()).toBeEnabled();
+  });
+
+  it('a espera pelo retrato é pela identidade do pedido aceito e tem prazo; o em curso só explica com o podeGerarArtefato não verdadeiro', () => {
+    const agora = Date.now();
+    const aceito = { id: 'c'.repeat(32), projeto: 'projeto', em: new Date(agora - 5_000).toISOString() };
+    const gerando = { ...resultado, estado: 'gerando', etapa: 'fila', pedidoId: aceito.id };
+    expect(aguardandoORetrato('projeto', [aceito], [], agora)).toBe(true);
+    expect(aguardandoORetrato('projeto', [aceito], [gerando], agora)).toBe(false);
+    expect(aguardandoORetrato('projeto', [{ ...aceito, em: new Date(agora - 181_000).toISOString() }], [], agora)).toBe(false);
+    expect(aguardandoORetrato('outro', [aceito], [], agora)).toBe(false);
+    expect(pedidoEmCursoNoRetrato(false, [gerando])).toBe(true);
+    expect(pedidoEmCursoNoRetrato(undefined, [gerando])).toBe(true);
+    expect(pedidoEmCursoNoRetrato(true, [gerando])).toBe(false);
+    expect(pedidoEmCursoNoRetrato(false, [{ ...gerando, estado: 'falhou' }])).toBe(false);
   });
 });

@@ -160,11 +160,15 @@ export function useCriacaoRemota({ maquina, conversa, agora }: { maquina: Maquin
       const origem = origensDoPacote(r.texto);
       return origem && r.comandoId ? [{ ...origem, comandoId: r.comandoId }] : [];
     }),
+    /**
+     * Os pedidos de pacote que o host aceitou ("Pedido <id>: …"). (artefato-test, item 2) `em` é quando a API recebeu a resposta:
+     * o Gerar pacote espera o retrato descrever o pedido por um prazo contado dali (aguardandoORetrato).
+     */
     pedidosDoPacote: conversa.conversa.respostas.flatMap(r => {
       const comando = conversa.conversa.comandos.find(c => c.id === r.comandoId && ehGerarArtefato(c));
       const id = /^Pedido ([a-f0-9]{32}):/i.exec(r.texto)?.[1];
       if (!comando || !id) return [];
-      try { return [{ id, projeto: (JSON.parse(comando.texto) as AcaoNoProjetoRemoto).projeto }]; } catch { return []; }
+      try { return [{ id, projeto: (JSON.parse(comando.texto) as AcaoNoProjetoRemoto).projeto, em: r.recebidaEm }]; } catch { return []; }
     }),
     operarPreview: (pedido: OperacaoDoPreviewRemoto) => {
       const chave = JSON.stringify(pedido);

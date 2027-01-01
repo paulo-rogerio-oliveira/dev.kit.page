@@ -3,17 +3,15 @@ import { api, ErroDaApi, mensagemDaFalha } from '../api/cliente';
 import type { PedidoDoPacote, Projeto, Artefato, PrevisaoRemotaDoPacote, ProdutorDoPacote } from '../api/projetos';
 import type { EstadoDoArtefato } from '../api/remoto';
 import { useSessao } from '../sessao';
-import { ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDoProjeto';
+import { aguardandoORetrato, ArtefatosDoCard, normalizarRepo, rotuloDoProdutor } from './ArtefatosDoProjeto';
 import type { CriacaoDoBoard } from './CriacaoRemota';
 import type { ArtefatosLocais } from '../api/artefatosLocais';
-
-/** Um pedido de pacote deste projeto ainda em curso no host: o Gerar pacote espera ele terminar. */
-export const pacoteEmCurso = (estados: EstadoDoArtefato[]) => estados.some(e => ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'].includes(e.estado));
 
 /**
  * Só o painel aberto lê o detalhe, os pedidos e seus links. Chat e Board continuam montados. (repo-e-matriz · item 9, proposta
  * nd-board-com-dados v16) Quem abre é o menu ··· do card do projeto (Ver pacote do projeto, ou Gerar pacote, que abre e pede);
- * aberto, o painel traz o Recolher pacote e o Gerar pacote com a conferência completa do acesso.
+ * aberto, o painel traz o Recolher pacote e o Gerar pacote com a conferência completa do acesso. (artefato-test, item 2) O Gerar
+ * pacote vale pela `capacidade` — o podeGerarArtefato do retrato, a regra única do host —, e não pelo estado publicado.
  */
 export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previsaoRemota, skillNoRetrato, configuracaoNoRetrato, capacidade, desabilitado, criacao, agora,
   locais, aberto, recolher }: {
@@ -116,12 +114,14 @@ export function PacoteDoBoard({ nome, slug, branch, repositorios, estados, previ
     }
   }
   async function gerar(projeto: string, opcoes = {}) { return criacao.gerarArtefato(projeto, opcoes); }
+  // (artefato-test, item 2) O pedido que o host aceitou espera o retrato descrevê-lo: a lista da API chega antes dele.
+  const esperandoRetrato = aguardandoORetrato(slug, criacao.pedidosDoPacote, estados, agora);
   if (!aberto) return null;
   return <div className="pacote-do-board">
     <button className="br-ver" aria-expanded onClick={recolher}>Recolher pacote</button>
     <ArtefatosDoCard nome={nome} slug={slug} branch={branch} repositorios={repositorios} estados={estados}
       artefatos={artefatos} pedidos={pedidos} produtores={produtores} gerar={gerar} desabilitado={bloqueado}
-      capacidade={capacidade} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
+      capacidade={capacidade} esperandoRetrato={esperandoRetrato} motivo={motivo} agora={agora} erro={erro} erroDoPedido={criacao.falha}
       atualizar={() => setRevisao(r => r + 1)} atualizando={atualizando} linksAutorizados={!semAcesso}
       skillDoPacote={projeto?.skillDoPacote ?? skillNoRetrato ?? ''}
       locais={locais} mostrarLocais={false}

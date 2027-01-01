@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { RetratoDaMaquina } from '../../api/remoto';
 import { comRetorno } from '../../navegacao';
+import { aguardandoORetrato, pedidoEmCursoNoRetrato } from '../ArtefatosDoProjeto';
 import { ArtefatosLocaisDoCard } from '../ArtefatosLocaisDoCard';
 import type { CriacaoDoBoard } from '../CriacaoRemota';
 import { MenuDeAcoes } from '../MenuDeAcoes';
-import { PacoteDoBoard, pacoteEmCurso } from '../PacoteDoBoard';
+import { PacoteDoBoard } from '../PacoteDoBoard';
 
 export type ProjetoDoRetrato = NonNullable<RetratoDaMaquina['retrato']['projetos']>[number];
 
@@ -26,7 +27,10 @@ export function CardDoProjetoNoBoard({ projeto: p, situacao, origem, foto, agora
   const estados = p.artefatos ?? [];
   const capacidade = p.podeGerarArtefato === true;
   const semPacote = criacao.desabilitado || desabilitado || p.podeGerarArtefato === false;
-  const emCurso = pacoteEmCurso(estados);
+  // (artefato-test, item 2) O Gerar pacote vale pelo podeGerarArtefato do retrato — a regra única do host —, e não pelo estado
+  // publicado: o estado só explica o desligado. O pedido que o host acabou de aceitar espera o retrato descrevê-lo.
+  const aguardando = aguardandoORetrato(p.slug, criacao.pedidosDoPacote, estados, agora);
+  const emCurso = aguardando || pedidoEmCursoNoRetrato(p.podeGerarArtefato, estados);
   const motivoDoGerar = emCurso ? 'Um pedido de pacote deste projeto está em andamento.'
     : criacao.desabilitado && criacao.motivo ? criacao.motivo
       : !capacidade ? 'Esta máquina não anunciou a geração de pacote para este projeto.'
@@ -45,7 +49,7 @@ export function CardDoProjetoNoBoard({ projeto: p, situacao, origem, foto, agora
           motivo: 'Abre o projeto na aba Ondas, para consultar e editar os itens.' },
         { rotulo: pacote ? 'Recolher pacote' : 'Ver pacote do projeto', aoEscolher: () => setPacote(a => !a),
           motivo: 'O pacote do projeto, os links gerados e o preview local da máquina.' },
-        { rotulo: 'Gerar pacote', desabilitada: semPacote || !capacidade || emCurso, motivo: motivoDoGerar,
+        { rotulo: 'Gerar pacote', desabilitada: semPacote || !capacidade || aguardando, motivo: motivoDoGerar,
           aoEscolher: () => { setPacote(true); void criacao.gerarArtefato(p.slug); } },
       ]} />
     </div>
