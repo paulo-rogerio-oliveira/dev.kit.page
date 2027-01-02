@@ -11,7 +11,7 @@ import { renderizar } from '../testes/renderizar';
 import { API, downloads, escritas, precosDosPlanos, servidor, tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenValido } from '../testes/servidor';
 
 /** As rotas públicas a que a landing leva, e as que pedem login (o rótulo do link diz isso). As duas listas são do App. */
-const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar', '/termos', '/sobre'];
+const ROTAS_PUBLICAS = ['/', '/login', '/catalogo', '/comprar', '/novidades', '/termos', '/sobre'];
 const ROTAS_COM_LOGIN = ['/remote-control'];
 /** O teste grátis é um BOTÃO desde o new-direction (item 8): o zip exige o login, e um link direto não levaria o token. */
 const dialogo = () => screen.getByRole('dialog', { name: 'Baixar o dev.kit' });
@@ -34,9 +34,11 @@ describe('Landing (landing-2, item 1)', () => {
   it('o cabeçalho: Por que o dev.kit, Modos de uso, Recursos e Planos, com Entrar e Testar grátis — sem Pedir demonstração', async () => {
     renderizar('/');
 
-    expect(within(cabecalho()).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Por que o dev.kit', 'Modos de uso', 'Recursos', 'Planos']);
+    expect(within(cabecalho()).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Por que o dev.kit', 'Modos de uso', 'Recursos', 'Planos', 'Novidades']);
     for (const [nome, href] of [['Por que o dev.kit', '#beneficios'], ['Modos de uso', '#modos'], ['Recursos', '#recursos'], ['Planos', '#planos']])
       expect(within(cabecalho()).getByRole('link', { name: nome })).toHaveAttribute('href', href);
+    // (termos, item 5) As Novidades são uma página, e não uma seção da landing.
+    expect(within(cabecalho()).getByRole('link', { name: 'Novidades' })).toHaveAttribute('href', '/novidades');
     expect(within(cabecalho()).getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/login');
     const testar = await within(cabecalho()).findByRole('button', { name: 'Testar grátis' });
     await waitFor(() => expect(testar).toBeEnabled());
@@ -248,7 +250,7 @@ describe('Landing (landing-2, item 1)', () => {
     expect(within(rodape).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Por que uma fábrica', 'O que você recebe', 'Como ajuda', 'Plataforma', 'Remote control', 'Como funciona', 'Conceitos', 'Fábrica agêntica', 'Catálogo',
       'Comparativo', 'Integrações', 'Segurança', 'Empresas', 'Fale com a gente', 'Perguntas', 'Entrar',
-      'Início', 'Sobre nós', 'Termos de uso',
+      'Início', 'Novidades', 'Sobre nós', 'Termos de uso',
     ]);
     expect(container.querySelector('footer')).toHaveTextContent('desenvolvido por Paulo Rogério');
     expect(container).not.toHaveTextContent(/dashboard/i);

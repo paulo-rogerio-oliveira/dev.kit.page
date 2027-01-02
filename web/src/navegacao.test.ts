@@ -1,3 +1,4 @@
+import type { LoginResponse } from './api/tipos';
 import { comRetorno, destinoDoCaminho, destinoSeguro, exigePro, inicioDaSessao, listaDeProjetos, menuDaSessao, nomeDoDestino, perfilDaSessao, podeAbrir, recursoDoCaminho, retornoSeguro } from './navegacao';
 import { destinoDa } from './sessao';
 import { tokenDoDev, tokenDoDevBasico, tokenDoGestor, tokenDoGestorBasico, tokenValido } from './testes/servidor';
@@ -54,9 +55,9 @@ describe('Destinos e retorno seguro', () => {
     expect(recursoDoCaminho('/board')).toBe('controle-remoto');
   });
   it.each([
-    [tokenDoDev(), [['Trabalho', ['Projetos', 'Produtos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]]],
+    [tokenDoDev(), [['Trabalho', ['Projetos', 'Produtos', 'Design', 'Remote control', 'Documentação', 'Novidades']], ['Conta', ['Minha conta']]]],
     [tokenDoGestor(), [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
-      ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
+      ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação', 'Novidades']], ['Conta', ['Minha conta']]]],
     [tokenValido(), [['Administração', ['Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos']],
       ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]]],
   ] as const)('agrupa o menu na ordem do perfil (%#), só com o que podeAbrir autoriza', (sessao, esperado) => {
@@ -95,11 +96,15 @@ describe('Destinos e retorno seguro', () => {
       expect(podeAbrir(tokenDoDevBasico(), caminho)).toBe(false);
     }
     for (const caminho of ['/empresas', '/usuarios', '/planos']) expect(podeAbrir(tokenDoGestor(), caminho)).toBe(false);
-    // (termos, item 4) O cadastro das novidades é só do admin.
+    // (termos, itens 4 e 5) O cadastro das novidades é só do admin; as Novidades dos outros perfis são a página do site.
+    const novidadesDoMenu = (sessao: LoginResponse) => menuDaSessao(sessao).flatMap(g => g.destinos).filter(d => d.nome === 'Novidades').map(d => d.caminho);
     for (const sessao of [tokenDoDev(), tokenDoDevBasico(), tokenDoGestor()]) {
       expect(podeAbrir(sessao, '/novidades/gerenciar')).toBe(false);
-      expect(menuDaSessao(sessao).flatMap(g => g.destinos.map(d => d.nome))).not.toContain('Novidades');
+      expect(podeAbrir(sessao, '/novidades')).toBe(true);
+      expect(novidadesDoMenu(sessao)).toEqual(['/novidades']);
     }
+    expect(podeAbrir(tokenValido(), '/novidades')).toBe(true);
+    expect(novidadesDoMenu(tokenValido())).toEqual(['/novidades/gerenciar']);
     expect(podeAbrir(tokenValido(), '/novidades/gerenciar')).toBe(true);
     for (const caminho of ['/empresa/conhecimento', '/empresa/usuarios', '/empresa/catalogo']) expect(podeAbrir(tokenValido(), caminho)).toBe(false);
     expect(podeAbrir(tokenValido(), '/planos')).toBe(true);

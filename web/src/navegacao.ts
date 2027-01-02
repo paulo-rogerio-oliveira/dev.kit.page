@@ -10,11 +10,14 @@ export const ROTA_DA_DOCUMENTACAO = '/documentacao';
 /** (termos, item 3) As páginas institucionais, públicas: abrem com e sem login. */
 export const ROTA_DOS_TERMOS = '/termos';
 export const ROTA_DO_SOBRE = '/sobre';
+/** (termos, item 5) O que cada versão traz: pública, com e sem login. */
+export const ROTA_DAS_NOVIDADES = '/novidades';
 
 /**
  * Destinos e acesso compartilhados pelo menu, pelas rotas e pelo retorno do login. `grupo` é a seção do menu:
  * `gestao` vira Administração para o admin e Empresa para o gestor; `nomes` troca o rótulo por papel; `recurso` é o
  * recurso do plano Pro (projeto sync): no Básico o destino continua no menu, marcado PRO, e abre o cartão do recurso Pro.
+ * `foraDoMenu` tira o destino do menu do papel, que continua podendo abri-lo.
  * O Catálogo e Repositórios e convenções não são do usuário (projeto sync): ficam para o gestor e o admin.
  */
 export const destinos = [
@@ -26,6 +29,8 @@ export const destinos = [
   { caminho: '/catalogo', nome: 'Catálogo', papeis: ['admin', 'gestor'], grupo: 'trabalho' },
   // (new-direction, item 6) A documentação do produto por tópico: todo perfil e plano logado, nunca anônima (GET /api/docs).
   { caminho: ROTA_DA_DOCUMENTACAO, nome: 'Documentação', grupo: 'trabalho' },
+  // (termos, item 5) A página pública das novidades. As Novidades do menu do admin são o cadastro, que leva a ela pelo Ver no site.
+  { caminho: ROTA_DAS_NOVIDADES, nome: 'Novidades', grupo: 'trabalho', foraDoMenu: ['admin'] },
   { caminho: '/dashboard', nome: 'Uso', nomes: { admin: 'Uso do dev.kit', gestor: 'Uso da empresa' }, papeis: ['admin', 'gestor'], grupo: 'gestao' },
   // (assinaturas-e-leads, item 8) Os leads e a situação do e-mail: só do admin.
   { caminho: '/leads', nome: 'Leads', papeis: ['admin'], grupo: 'gestao' },
@@ -87,16 +92,18 @@ export function tituloDoGrupo(sessao: LoginResponse, grupo: GrupoDoMenu): string
   if (grupo === 'conta') return 'Conta';
   return papelDaNavegacao(sessao) === 'admin' ? 'Administração' : 'Empresa';
 }
-/** O menu agrupado na ordem do perfil, só com os destinos que a sessão pode abrir (podeAbrir). */
+/** Se o destino entra no menu do papel (foraDoMenu). */
+const noMenu = (destino: (typeof destinos)[number], papel: Papel) => !('foraDoMenu' in destino) || !(destino.foraDoMenu as readonly Papel[]).includes(papel);
+/** O menu agrupado na ordem do perfil, só com os destinos que a sessão pode abrir (podeAbrir) e que são do menu dela. */
 export function menuDaSessao(sessao: LoginResponse) {
-  const { grupos, ordem = [] } = perfilDaSessao(sessao);
+  const { papel, grupos, ordem = [] } = perfilDaSessao(sessao);
   // A ordem própria do perfil vem primeiro; os demais destinos seguem a ordem da lista.
   const posicao = (caminho: string) => (ordem.includes(caminho) ? ordem.indexOf(caminho) : ordem.length);
   const ordenados = [...destinos].sort((a, b) => posicao(a.caminho) - posicao(b.caminho));
   return grupos.map(grupo => ({
     grupo,
     titulo: tituloDoGrupo(sessao, grupo),
-    destinos: ordenados.filter(d => d.grupo === grupo && podeAbrir(sessao, d.caminho))
+    destinos: ordenados.filter(d => d.grupo === grupo && noMenu(d, papel) && podeAbrir(sessao, d.caminho))
       .map(d => ({ caminho: d.caminho, nome: nomeDoDestino(sessao, d.caminho)!, pro: exigePro(sessao, d.caminho) })),
   })).filter(g => g.destinos.length > 0);
 }

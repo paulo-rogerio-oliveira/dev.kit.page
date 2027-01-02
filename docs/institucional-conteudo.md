@@ -6,7 +6,7 @@ Projeto *termos*, item 3; propostas **termos-de-uso v001** e **sobre-nos v005**.
 
 - `/termos` e `/sobre` são públicas: abrem com e sem sessão (`podeAbrir`, em `web/src/navegacao.ts`).
 - A política de privacidade é a seção 6 dos termos, com o link próprio `/termos#privacidade`.
-- O rodapé é um só (`RodapePublico`): Início, Sobre nós e Termos de uso, os mesmos na landing, depois das seções dela.
+- O rodapé é um só (`RodapePublico`): Início, Novidades, Sobre nós e Termos de uso, os mesmos na landing, depois das seções dela.
 - O cadastro do teste e a compra só citam os termos, e o que vai à API não mudou. **O aceite dos termos não é gravado**: do
   cadastro continua só a data do consentimento de antes, o de receber o link e os avisos do teste
   (`Lead.AceiteDoTesteEmUtc`), sem dizer que versão dos termos a pessoa leu.

@@ -2,7 +2,7 @@
 // público, separado da apresentação: mudar um texto é mexer aqui. Cada afirmação dos termos foi conferida com o código da API
 // (a tabela está em docs/institucional-conteudo.md); mudou o que o site guarda ou o prazo, mude o texto e a data da versão.
 
-import { ROTA_DO_SOBRE, ROTA_DOS_TERMOS } from '../navegacao';
+import { ROTA_DAS_NOVIDADES, ROTA_DO_SOBRE, ROTA_DOS_TERMOS } from '../navegacao';
 import { HERO } from './landing';
 
 /** A seção Privacidade tem link próprio: é a política de privacidade que o cadastro do teste cita. */
@@ -17,9 +17,13 @@ export interface LinkDoSite {
   destino: string;
 }
 
+/** As novidades por versão (termos, item 5), no rodapé e no menu da landing. */
+export const LINK_DAS_NOVIDADES: LinkDoSite = { rotulo: 'Novidades', destino: ROTA_DAS_NOVIDADES };
+
 /** Os links do rodapé público, os mesmos na landing e nas páginas institucionais. */
 export const LINKS_DO_RODAPE: LinkDoSite[] = [
   { rotulo: 'Início', destino: '/' },
+  LINK_DAS_NOVIDADES,
   { rotulo: 'Sobre nós', destino: ROTA_DO_SOBRE },
   { rotulo: 'Termos de uso', destino: ROTA_DOS_TERMOS },
 ];

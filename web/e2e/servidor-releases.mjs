@@ -1,10 +1,12 @@
 // Somente teste local (termos, item 4): a lista de releases do GitHub, FALSA e em memória, para a API de verdade ler pela
-// Atualizacao__UrlDaApi. O roteiro publica uma versão em POST /__publicar?tag=v9 e tira o GitHub do ar em POST /__fora-do-ar.
+// Atualizacao__UrlDaApi. DEVKIT_E2E_RELEASES troca a lista inicial (v8=2026-12-15T18:00:00Z,v7=…).
+// O roteiro publica uma versão em POST /__publicar?tag=v9 e tira o GitHub do ar em POST /__fora-do-ar.
 import { createServer } from 'node:http';
 
 const porta = Number(process.env.DEVKIT_E2E_RELEASES_PORT ?? 4198);
 let foraDoAr = false;
-let releases = [['v8', '2026-12-15T18:00:00Z'], ['v7', '2026-12-01T18:00:00Z']].map(([tag, em], i) => release(tag, em, i));
+const iniciais = process.env.DEVKIT_E2E_RELEASES ?? 'v8=2026-12-15T18:00:00Z,v7=2026-12-01T18:00:00Z';
+let releases = iniciais.split(',').map((r) => r.split('=')).map(([tag, em], i) => release(tag, em, i));
 
 function release(tag, em, id) {
   return { tag_name: tag, name: `dev.kit ${tag}`, draft: false, prerelease: false, published_at: em, body: 'Demonstração',

@@ -29,10 +29,11 @@ import { Planos } from './paginas/Planos';
 import { PagamentosAdmin } from './paginas/PagamentosAdmin';
 import { Leads } from './paginas/Leads';
 import { Email } from './paginas/Email';
+import { Novidades } from './paginas/Novidades';
 import { NovidadesAdmin } from './paginas/NovidadesAdmin';
 import { PRODUTOS_NO_PRO, RecursoDoPro } from './componentes/Plano';
 import { Documentacao } from './paginas/Documentacao';
-import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DO_REMOTE_CONTROL, ROTA_DO_SOBRE, ROTA_DOS_TERMOS } from './navegacao';
+import { inicioDaSessao, podeAbrir, ROTA_DA_DOCUMENTACAO, ROTA_DAS_NOVIDADES, ROTA_DO_REMOTE_CONTROL, ROTA_DO_SOBRE, ROTA_DOS_TERMOS } from './navegacao';
 
 /**
  * A rota protegida: sem sessão (ou com ela vencida) volta ao login; com a troca de senha
@@ -132,6 +133,8 @@ export function App() {
       {/* (termos, item 3) As páginas institucionais: abrem com e sem login. */}
       <Route path={ROTA_DOS_TERMOS} element={<Termos />} />
       <Route path={ROTA_DO_SOBRE} element={<Sobre />} />
+      {/* (termos, item 5) As novidades por versão, também públicas. */}
+      <Route path={ROTA_DAS_NOVIDADES} element={<Novidades />} />
       <Route path="/trocar-senha" element={<RotaProtegida permiteTrocaPendente><TrocarSenha /></RotaProtegida>} />
       <Route path="/conta" element={<RotaProtegida><Conta /></RotaProtegida>} />
       <Route path="/dashboard" element={<RotaProtegida doPainel><Dashboard /></RotaProtegida>} />

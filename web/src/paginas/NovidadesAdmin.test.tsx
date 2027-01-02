@@ -169,13 +169,13 @@ describe('Admin > Novidades (termos, item 4)', { timeout: 30_000 }, () => {
     expect(screen.getByRole('form', { name: 'Nova versão' })).toBeInTheDocument();
   });
 
-  it.each([['usuário', tokenDoDev()], ['gestor', tokenDoGestor()]])('NEGATIVO: o %s não abre a rota nem vê o item no menu', async (_, sessao) => {
+  it.each([['usuário', tokenDoDev()], ['gestor', tokenDoGestor()]])('NEGATIVO: o %s não abre a rota, e as Novidades do menu dele são a página do site', async (_, sessao) => {
     let pedidas = 0;
     servidor.use(http.get(`${API}/api/admin/novidades`, () => { pedidas += 1; return HttpResponse.json([]); }));
     renderizar(ROTA, sessao);
     await screen.findByRole('navigation', { name: 'Navegação principal' });
     expect(screen.queryByRole('heading', { name: 'Novidades' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Novidades' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Novidades' })).toHaveAttribute('href', '/novidades');
     expect(pedidas).toBe(0);
   });
 

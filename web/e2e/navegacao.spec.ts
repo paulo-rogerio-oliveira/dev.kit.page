@@ -192,14 +192,14 @@ async function entrar(page: Page, login: string) {
 // a aba Planos é só do admin. Fora do início, o usuário vai a Projetos (o cartão do Pro, no Básico); os outros, à Minha conta.
 const PERFIS = [
   { chave: 'usuario', papel: 'Usuário', inicio: '/conta', nomeDoInicio: 'Minha conta', marca: 'início do usuário',
-    grupos: [['Trabalho', ['Projetos', 'Produtos', 'Design', 'Remote control', 'Documentação']], ['Conta', ['Minha conta']]],
-    negados: ['Uso da empresa', 'Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
+    grupos: [['Trabalho', ['Projetos', 'Produtos', 'Design', 'Remote control', 'Documentação', 'Novidades']], ['Conta', ['Minha conta']]],
+    negados: ['Uso da empresa', 'Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
       'Catálogo', 'Repositórios e convenções', 'Board'],
     proibidas: ['/usuarios', '/leads', '/planos', '/pagamentos', '/email', '/catalogo', '/empresa/conhecimento'], fora: { link: /^Projetos/, caminho: '/projetos', titulo: 'Projetos' } },
   { chave: 'gestor', papel: 'Gestor', inicio: '/dashboard', nomeDoInicio: 'Uso da empresa', marca: 'início do gestor',
     grupos: [['Empresa', ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos']],
-      ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]],
-    negados: ['Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Board'], proibidas: ['/empresas', '/leads', '/planos', '/email'],
+      ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação', 'Novidades']], ['Conta', ['Minha conta']]],
+    negados: ['Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Board'], proibidas: ['/empresas', '/leads', '/planos', '/email'],
     fora: { link: 'Minha conta', caminho: '/conta', titulo: 'Sua conta' } },
   { chave: 'admin', papel: 'Admin', inicio: '/dashboard', nomeDoInicio: 'Uso do dev.kit', marca: 'início do admin',
     grupos: [['Administração', ['Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos']], ['Trabalho', ['Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação']], ['Conta', ['Minha conta']]],
