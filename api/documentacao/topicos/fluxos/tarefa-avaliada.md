@@ -14,6 +14,8 @@ O fluxo se chamava **tarefa avulsa**. Só o nome mostrado mudou: a identidade co
 - Trabalho sem board ou sem planejamento prévio: a orientação da execução é a tarefa.
 - É também o fluxo padrão do `#dkfluxo` no comentário do work item quando `fluxo=` não é informado.
 
+Sem nota nem fechamento, use a [Tarefa simples](fluxo-simples.md). Para conduzir a task comando a comando, sem avaliador, use a [Tarefa conduzida](dev.md). Para uma tela, use a [Tela com aprovação](design.md) ou a [Tela avaliada](tela.md).
+
 ## Quem controla
 
 O agente, com autonomia. A task recebe *autonomia na implementação*, *autonomia na execução* e *layout e envio da tarefa avulsa*; esta última mantém o título por ser Rule do catálogo, com chave própria. Quem decide se o trabalho está pronto é o avaliador, pela nota.
@@ -36,7 +38,7 @@ O **fechamento**, ao cumprir o objetivo: segue a Rule *fechamento da entrega* (r
 
 ## Como iniciar
 
-- No chat: menu `/` → **Tarefa avaliada** ("implementa, avalia a entrega e fecha").
+- No chat do [Orquestrador](../recursos/orquestrador.md): menu `/` → **Tarefa avaliada** ("implementa, avalia a entrega e fecha").
 - No devcli: `devcli processo-iniciar --fluxo "Tarefa avaliada" --plano "<orientação>"`. `--fluxo "tarefa avulsa"` ainda resolve.
 
 ## Limites

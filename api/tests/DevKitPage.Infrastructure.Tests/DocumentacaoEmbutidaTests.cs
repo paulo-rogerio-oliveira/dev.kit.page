@@ -60,6 +60,98 @@ public sealed class DocumentacaoEmbutidaTests
         Assert.DoesNotContain("ou ausente **impede**", fechamento, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// (ajuste-fluxos, item 3) A lista de id, caminho, categoria e identidade de ANTES da troca de nome (o índice do develop f195e1d):
+    /// o devcli docs, o índice local do dev.kit e a skill documentacao procuram o tópico pelo id, e a troca de título não a muda.
+    /// </summary>
+    private static readonly (string Id, string Caminho, string Categoria, string? Identidade)[] TopicosDeAntes =
+    [
+        ("projetos-e-ondas", "recursos/projetos-e-ondas.md", "recurso", null),
+        ("matriz-de-impacto", "recursos/matriz-de-impacto.md", "recurso", null),
+        ("design-e-propostas", "recursos/design-e-propostas.md", "recurso", null),
+        ("com-voce", "recursos/com-voce.md", "recurso", null),
+        ("cherry-pick", "recursos/cherry-pick.md", "recurso", null),
+        ("automacao", "recursos/automacao.md", "recurso", null),
+        ("horas", "recursos/horas.md", "recurso", null),
+        ("rules", "recursos/rules.md", "recurso", null),
+        ("artefatos-e-previa", "recursos/artefatos-e-previa.md", "recurso", null),
+        ("devcli", "recursos/devcli.md", "recurso", null),
+        ("orquestrador", "recursos/orquestrador.md", "recurso", null),
+        ("fluxo-simples", "fluxos/fluxo-simples.md", "fluxo", "basico:fluxo-simples"),
+        ("fluxo-dev", "fluxos/dev.md", "fluxo", "basico:dev"),
+        ("fluxo-tarefa-avaliada", "fluxos/tarefa-avaliada.md", "fluxo", "basico:tarefa-avulsa"),
+        ("fluxo-design", "fluxos/design.md", "fluxo", "basico:design"),
+        ("fluxo-tela", "fluxos/tela.md", "fluxo", "basico:tela"),
+        ("fluxo-implementar-item-de-projeto", "fluxos/implementar-item-de-projeto.md", "fluxo", "basico:implementar-item-de-projeto"),
+        ("fluxo-implementar-tela-de-projeto", "fluxos/implementar-tela-de-projeto.md", "fluxo", "basico:implementar-tela-de-projeto"),
+        ("fluxo-fechamento-do-projeto", "fluxos/fechamento-do-projeto.md", "fluxo", "basico:fechamento-do-projeto"),
+    ];
+
+    /// <summary>Os quatro fluxos renomeados no catálogo: id, título de hoje e o nome de antes, citado uma vez na nota "(antes ...)".</summary>
+    private static readonly (string Id, string Titulo, string Antes)[] Renomeados =
+    [
+        ("fluxo-simples", "Tarefa simples", "Fluxo simples"),
+        ("fluxo-dev", "Tarefa conduzida", "Dev"),
+        ("fluxo-design", "Tela com aprovação", "design"),
+        ("fluxo-tela", "Tela avaliada", "Tela"),
+    ];
+
+    /// <summary>O índice embutido como o dev.kit.docs o escreve, com o caminho de cada tópico (que a API não devolve).</summary>
+    private static IndiceDoDevKitDocs IndiceEmbutido()
+    {
+        var assembly = typeof(DocumentacaoEmbutida).Assembly;
+        var nome = assembly.GetManifestResourceNames().Single(n => n.Replace('\\', '/') == DocumentacaoEmbutida.Prefixo + "topicos/indice.json");
+        using var leitor = new StreamReader(assembly.GetManifestResourceStream(nome)!, System.Text.Encoding.UTF8);
+        return RegrasDaDocumentacao.LerIndice(leitor.ReadToEnd());
+    }
+
+    [Fact]
+    public void Os_fluxos_renomeados_tem_o_titulo_de_hoje_com_o_mesmo_id_caminho_categoria_e_identidade()
+    {
+        var indice = IndiceEmbutido();
+
+        Assert.Equal(TopicosDeAntes, indice.Topicos.Select(t => (t.Id, t.Caminho, t.Categoria, t.Identidade)).ToArray());
+        var documentacao = new DocumentacaoEmbutida();
+        foreach (var (id, titulo, antes) in Renomeados)
+        {
+            var topico = documentacao.Topico(id)!;
+            Assert.Equal(titulo, topico.Topico.Titulo);
+            Assert.StartsWith($"# {titulo}\n", topico.Markdown, StringComparison.Ordinal);
+            // O nome antigo fica uma vez, na nota, para quem procura por ele.
+            Assert.Single(Regex.Matches(topico.Markdown, $@"\(antes \*\*{Regex.Escape(antes)}\*\*"));
+            Assert.EndsWith($"(antes {antes})", topico.Topico.Descricao, StringComparison.Ordinal);
+        }
+        Assert.Equal(DocumentacaoV1.GrupoFluxos, documentacao.Topico("fluxo-dev")!.Topico.Grupo);
+    }
+
+    /// <summary>A nota "(antes ...)" é o único lugar em que o nome antigo de um fluxo pode aparecer.</summary>
+    private static readonly Regex NotaDeAntes = new(@"\(antes [^)]*\)", RegexOptions.CultureInvariant);
+
+    /// <summary>Os nomes antigos dos fluxos do chat como nome de fluxo: no título, no link, no menu, em destaque e no --fluxo.</summary>
+    private static readonly Regex NomeAntigo = new(
+        @"(?i:fluxo simples)|--fluxo ""?(?:Dev|design|Tela)\b(?!""? ?(?:avaliada|com aprovação|conduzida))|\[(?:Dev|design|Tela)\]\(|\*\*(?:Dev|design|Tela)\*\*"
+        + @"|""(?:Dev|design|Tela)""|\bfluxo \[?(?:Dev|design|Tela)\b(?! (?:avaliada|com aprovação))",
+        RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Nenhum_topico_cita_os_fluxos_pelo_nome_antigo_fora_da_nota_antes()
+    {
+        // O padrão acusa os nomes antigos e deixa passar os de hoje e a nota.
+        foreach (var antigo in new[] { "o [Dev](dev.md)", "o fluxo [design](design.md)", "`--fluxo Tela`", "**Fluxo simples**", "menu `/` → **Dev**", "chamado \"Dev\"" })
+            Assert.Matches(NomeAntigo, antigo);
+        foreach (var atual in new[] { "a [Tarefa conduzida](dev.md)", "o fluxo [Tela com aprovação](design.md)", "`--fluxo \"Tela avaliada\"`", "o projeto de design", "`FlowExamples.Tela`" })
+            Assert.DoesNotMatch(NomeAntigo, atual);
+        Assert.DoesNotMatch(NomeAntigo, NotaDeAntes.Replace("(antes **Fluxo simples**; a identidade não mudou)", ""));
+
+        var documentacao = new DocumentacaoEmbutida();
+        foreach (var topico in documentacao.Indice().Topicos)
+        {
+            var texto = string.Join('\n', topico.Titulo, topico.Descricao, documentacao.Topico(topico.Id)!.Markdown);
+            var achado = NomeAntigo.Match(NotaDeAntes.Replace(texto, ""));
+            Assert.False(achado.Success, $"{topico.Id}: cita '{achado.Value}' pelo nome antigo.");
+        }
+    }
+
     /// <summary>A forma do link entre tópicos que o site abre: a mesma de destinoDoLink (web/src/paginas/Documentacao.tsx). Fora dela, vira texto.</summary>
     private static readonly Regex LinkQueOSiteAbre =
         new(@"^(?:\.\./)?(?:(recursos|fluxos)/)?([a-z0-9]+(?:-[a-z0-9]+)*)\.md(?:#[A-Za-z0-9_-]*)?$", RegexOptions.CultureInvariant);

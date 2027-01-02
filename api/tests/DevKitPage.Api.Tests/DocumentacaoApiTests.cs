@@ -88,6 +88,40 @@ public sealed class DocumentacaoApiTests : IDisposable
         Assert.DoesNotContain("\"caminho\"", json, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// (ajuste-fluxos, item 3) O GET do índice devolve os fluxos do chat com os nomes de hoje, e a lista de ids, categorias e
+    /// identidades é a de antes da troca (o índice do develop f195e1d): o devcli docs e o índice local do dev.kit acham pelo id.
+    /// </summary>
+    [Fact]
+    public async Task O_indice_devolve_os_titulos_de_hoje_com_os_mesmos_ids_e_identidades()
+    {
+        var dev = await DevAsync();
+
+        var indice = (await dev.GetFromJsonAsync<IndiceDaDocumentacaoV1>(DocumentacaoV1.RotaDoIndice))!;
+
+        (string, string, string?)[] antes =
+        [
+            ("projetos-e-ondas", "recurso", null), ("matriz-de-impacto", "recurso", null), ("design-e-propostas", "recurso", null),
+            ("com-voce", "recurso", null), ("cherry-pick", "recurso", null), ("automacao", "recurso", null), ("horas", "recurso", null),
+            ("rules", "recurso", null), ("artefatos-e-previa", "recurso", null), ("devcli", "recurso", null), ("orquestrador", "recurso", null),
+            ("fluxo-simples", "fluxo", "basico:fluxo-simples"), ("fluxo-dev", "fluxo", "basico:dev"),
+            ("fluxo-tarefa-avaliada", "fluxo", "basico:tarefa-avulsa"), ("fluxo-design", "fluxo", "basico:design"), ("fluxo-tela", "fluxo", "basico:tela"),
+            ("fluxo-implementar-item-de-projeto", "fluxo", "basico:implementar-item-de-projeto"),
+            ("fluxo-implementar-tela-de-projeto", "fluxo", "basico:implementar-tela-de-projeto"),
+            ("fluxo-fechamento-do-projeto", "fluxo", "basico:fechamento-do-projeto"),
+        ];
+        Assert.Equal(antes, indice.Topicos.Select(t => (t.Id, t.Categoria, t.Identidade)).ToArray());
+        Assert.Equal(
+            ["Tarefa simples", "Tarefa conduzida", "Tarefa avaliada", "Tela com aprovação", "Tela avaliada"],
+            indice.Topicos.Where(t => t.Grupo == DocumentacaoV1.GrupoFluxos).Select(t => t.Titulo));
+        // NEGATIVO: nenhum título do índice é um nome antigo de fluxo.
+        Assert.DoesNotContain(indice.Topicos, t => t.Titulo is "Fluxo simples" or "Dev" or "design" or "Tela");
+
+        var conduzida = (await dev.GetFromJsonAsync<ConteudoDaDocumentacaoV1>($"{DocumentacaoV1.RotaDoTopico}/fluxo-dev"))!;
+        Assert.Equal(("Tarefa conduzida", "basico:dev"), (conduzida.Topico.Titulo, conduzida.Topico.Identidade));
+        Assert.StartsWith("# Tarefa conduzida\n", conduzida.Markdown, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Usuario_logado_le_cada_topico_do_indice()
     {

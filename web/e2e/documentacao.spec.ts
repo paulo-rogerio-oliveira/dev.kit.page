@@ -63,6 +63,12 @@ test('o usuário logado abre a aba pelo menu, navega pelo índice e lê um fluxo
   const indice = page.getByRole('navigation', { name: 'Índice da documentação' });
   for (const grupo of ['Recursos do dev.kit', 'Fluxos', 'Fluxos de projeto']) await expect(indice.getByText(grupo, { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Projetos e ondas' })).toBeVisible();
+  // (ajuste-fluxos, item 3) O grupo Fluxos mostra os nomes de hoje, na ordem do índice; os ids das URLs não mudaram.
+  const fluxosDoChat = indice.locator('[aria-labelledby="documentacao-grupo-fluxos"]').getByRole('link');
+  await expect(fluxosDoChat).toHaveText(['Tarefa simples', 'Tarefa conduzida', 'Tarefa avaliada', 'Tela com aprovação', 'Tela avaliada']);
+  await indice.getByRole('link', { name: 'Tarefa conduzida' }).click();
+  await expect(page).toHaveURL(/\/documentacao\?topico=fluxo-dev$/);
+  await expect(page.getByRole('article').getByRole('heading', { level: 2, name: 'Tarefa conduzida' })).toBeVisible();
 
   await indice.getByRole('link', { name: 'Tarefa avaliada' }).click();
   await expect(page).toHaveURL(/\/documentacao\?topico=fluxo-tarefa-avaliada$/);
@@ -96,6 +102,10 @@ test('o usuário logado abre a aba pelo menu, navega pelo índice e lê um fluxo
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/documentacao?topico=fluxo-dev');
+  await expect(page.getByRole('article').getByRole('heading', { level: 3, name: 'Como funciona' })).toBeVisible();
+  // A página inteira: o grupo Fluxos completo (os cinco do chat) passa da dobra em 900.
+  await page.screenshot({ path: `${pasta}/documentacao-grupo-fluxos-1440-light.png`, fullPage: true });
   await page.goto('/documentacao');
   await indice.getByRole('searchbox', { name: 'Procurar na documentação' }).fill('fluxo');
   await page.screenshot({ path: `${pasta}/documentacao-busca-1440-light.png` });

@@ -1,17 +1,17 @@
-# Tela
+# Tela avaliada
 
 Tópico `fluxo-tela` · categoria fluxo · identidade `basico:tela` · tipo Entrega independente.
 
 ## Propósito
 
-Implementa uma tela: captura e propõe a tela, avalia a proposta e, com a nota mínima, abre a implementação, que é dona da recaptura e passa por avaliação de código e avaliação visual.
+Propõe a tela, avalia a proposta, implementa, avalia código e visual e abre a PR para a origem. Com a proposta na nota mínima, abre a implementação, que é dona da recaptura e passa por avaliação de código e avaliação visual. (antes **Tela**; só o nome mostrado mudou, e a identidade `basico:tela` continua a mesma)
 
 ## Quando usar
 
 - Uma tela avulsa (fora de projeto) em que a avaliação da proposta pelo avaliador basta para implementar.
 - Quando você quer a proposta e a implementação na mesma execução, sem parar para aprovar.
 
-Se você quer **aprovar** a proposta antes do código, use o fluxo [design](design.md). Em projeto, a proposta vem do planejamento: use [implementar tela de projeto](implementar-tela-de-projeto.md).
+Se você quer **aprovar** a proposta antes do código, use a [Tela com aprovação](design.md). Em projeto, a proposta vem do planejamento: use [implementar tela de projeto](implementar-tela-de-projeto.md).
 
 ## Quem controla
 
@@ -34,12 +34,14 @@ task (roteiro: capturar-telas → editar-tela)
 
 ## O que fecha sozinho
 
-Tudo, a partir da nota: a implementação abre no objetivo da proposta, e o fechamento (PR do branch e pipelines, como na Tarefa avaliada) dispara no objetivo da implementação. Não há portão humano no caminho.
+Tudo, a partir da nota: a implementação abre no objetivo da proposta, e o fechamento (PR do branch para a origem e pipelines, como na Tarefa avaliada) dispara no objetivo da implementação. Não há portão humano no caminho.
 
 ## Como iniciar
 
-- No chat: menu `/` → **Tela** ("implementa a proposta aprovada e recaptura").
-- No devcli: `devcli processo-iniciar --fluxo Tela --plano "<tela e mudanças>"`. Funciona com ou sem board.
+A execução abre pelo chat do Orquestrador ou pelo devcli; não existe mais a tela de iniciar ("Executar com o agente") nem a pré-execução da task.
+
+- No chat do [Orquestrador](../recursos/orquestrador.md): menu `/` → **Tela avaliada** ("propõe a tela, avalia a proposta, implementa, avalia código e visual e abre a PR para a origem").
+- No devcli: `devcli processo-iniciar --fluxo "Tela avaliada" --plano "<tela e mudanças>"`. Funciona com ou sem board: o work item é opcional.
 
 ## Fonte no código
 

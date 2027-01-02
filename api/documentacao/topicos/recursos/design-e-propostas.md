@@ -16,7 +16,7 @@ A pasta local funciona como cache do design do dev.kit.page. A versão gravada e
 ## Onde fica
 
 - No Board, o painel **Design**, acima do chat do Orquestrador, mostra os cards das telas, o "+" (projeto novo ou tela nova), o filtro e a seleção. "Anexar ao chat (N)" leva as telas selecionadas para a conversa.
-- No modal de versões, você vê uma versão, duas lado a lado ou sobrepostas. Ali também ficam "Usar vN no chat" e **Encaminhar para implementação**, que abre a task pelo fluxo [design](../fluxos/design.md) com a proposta e a base anexadas.
+- No modal de versões, você vê uma versão, duas lado a lado ou sobrepostas. Ali também ficam "Usar vN no chat" e **Encaminhar para implementação**, que abre a task pelo fluxo [Tela com aprovação](../fluxos/design.md) com a proposta e a base anexadas.
 - No projeto, a aba **Propostas visuais** e "Ver proposta fixada" no item.
 - A versão gravada de dentro de uma task aparece como miniatura no chat dela.
 
@@ -36,7 +36,7 @@ Para fixar uma proposta num item de projeto, use `devcli projeto --item N --desi
 
 ## Aprovação
 
-O `devcli design` **não aprova** proposta. A aprovação é o portão humano do fluxo [design](../fluxos/design.md) ("ao aprovar"). No fluxo [Tela](../fluxos/tela.md), quem abre a implementação é a nota mínima do avaliador. Em projeto, a proposta é aprovada no planejamento e fixada no item.
+O `devcli design` **não aprova** proposta. A aprovação é o portão humano do fluxo [Tela com aprovação](../fluxos/design.md) ("ao aprovar"). No fluxo [Tela avaliada](../fluxos/tela.md), quem abre a implementação é a nota mínima do avaliador. Em projeto, a proposta é aprovada no planejamento e fixada no item.
 
 ## Regras e limites
 

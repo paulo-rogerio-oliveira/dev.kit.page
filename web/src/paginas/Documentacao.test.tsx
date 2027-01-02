@@ -11,8 +11,12 @@ const REVISAO = '358a2ae4d7a8d9ba3616ad930b86e4f6c90508ed';
 const topicos: TopicoDaDocumentacao[] = [
   { id: 'projetos-e-ondas', titulo: 'Projetos e ondas', descricao: 'Como um pedido vira projeto.', categoria: 'recurso', grupo: 'recursos', identidade: null },
   { id: 'automacao', titulo: 'Automação', descricao: 'Gatilhos e agendamentos.', categoria: 'recurso', grupo: 'recursos', identidade: null },
-  { id: 'fluxo-simples', titulo: 'Fluxo simples', descricao: 'Executa com autonomia.', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:fluxo-simples' },
+  // (ajuste-fluxos, item 3) Os fluxos do chat com os nomes de hoje, na ordem do índice; os ids e as identidades não mudaram.
+  { id: 'fluxo-simples', titulo: 'Tarefa simples', descricao: 'Executa com autonomia. (antes Fluxo simples)', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:fluxo-simples' },
+  { id: 'fluxo-dev', titulo: 'Tarefa conduzida', descricao: 'Você conduz: cada comando passa por você. (antes Dev)', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:dev' },
   { id: 'fluxo-tarefa-avaliada', titulo: 'Tarefa avaliada', descricao: 'Implementa, avalia e fecha.', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:tarefa-avulsa' },
+  { id: 'fluxo-design', titulo: 'Tela com aprovação', descricao: 'Propõe a tela e espera a sua aprovação. (antes design)', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:design' },
+  { id: 'fluxo-tela', titulo: 'Tela avaliada', descricao: 'Propõe a tela e avalia a proposta. (antes Tela)', categoria: 'fluxo', grupo: 'fluxos', identidade: 'basico:tela' },
   { id: 'fluxo-implementar-item-de-projeto', titulo: 'implementar item de projeto', descricao: 'Só em projeto: implementa e integra.', categoria: 'fluxo', grupo: 'fluxos-de-projeto', identidade: 'basico:implementar-item-de-projeto' },
 ];
 const indice: IndiceDaDocumentacao = { versao: 1, revisao: REVISAO, atualizadoEm: '2026-12-21T15:49:40Z', topicos };
@@ -20,7 +24,7 @@ const indice: IndiceDaDocumentacao = { versao: 1, revisao: REVISAO, atualizadoEm
 const MARKDOWN_DA_AVALIADA = [
   '# Tarefa avaliada', '', 'Tópico `fluxo-tarefa-avaliada` · categoria fluxo.', '', '## Como funciona', '',
   '1. O agente **implementa** e envia.', '2. O avaliador dá a *nota*.', '', '## Quando usar', '',
-  '- Uma entrega completa. Veja [projetos](../recursos/projetos-e-ondas.md) e o [fluxo simples](fluxo-simples.md).',
+  '- Uma entrega completa. Veja [projetos](../recursos/projetos-e-ondas.md) e a [Tarefa simples](fluxo-simples.md).',
   '- Nada de <script>alert(1)</script> nem [link perigoso](javascript:alert(1)).',
   '', '```text', 'task ─entrega→ [logs]', '```',
 ].join('\n');
@@ -78,7 +82,7 @@ describe('Documentação (new-direction, item 6)', { timeout: 30_000 }, () => {
     const grupos = indiceNaTela().getAllByRole('group').map(g => [g.getAttribute('aria-labelledby'), within(g).getAllByRole('link').map(l => l.textContent)]);
     expect(grupos).toEqual([
       ['documentacao-grupo-recursos', ['Projetos e ondas', 'Automação']],
-      ['documentacao-grupo-fluxos', ['Fluxo simples', 'Tarefa avaliada']],
+      ['documentacao-grupo-fluxos', ['Tarefa simples', 'Tarefa conduzida', 'Tarefa avaliada', 'Tela com aprovação', 'Tela avaliada']],
       ['documentacao-grupo-fluxos-de-projeto', ['implementar item de projeto']],
     ]);
     expect(indiceNaTela().getByText('Recursos do dev.kit')).toBeInTheDocument();
@@ -111,7 +115,7 @@ describe('Documentação (new-direction, item 6)', { timeout: 30_000 }, () => {
     expect(topico.querySelector('pre code')?.textContent).toBe('task ─entrega→ [logs]');
     // Os links para outros tópicos ficam na aba; o javascript: e o <script> viram só texto.
     expect(within(topico).getByRole('link', { name: 'projetos' })).toHaveAttribute('href', '/documentacao?topico=projetos-e-ondas');
-    expect(within(topico).getByRole('link', { name: 'fluxo simples' })).toHaveAttribute('href', '/documentacao?topico=fluxo-simples');
+    expect(within(topico).getByRole('link', { name: 'Tarefa simples' })).toHaveAttribute('href', '/documentacao?topico=fluxo-simples');
     expect(within(topico).queryByRole('link', { name: 'link perigoso' })).not.toBeInTheDocument();
     expect(topico.querySelector('script')).toBeNull();
     expect(within(topico).getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
@@ -147,7 +151,7 @@ describe('Documentação (new-direction, item 6)', { timeout: 30_000 }, () => {
 
 describe('regras da aba Documentação', () => {
   it('resolve o link de tópico pelo índice e recusa o resto', () => {
-    const avaliada = topicos[3];
+    const avaliada = topicos.find(t => t.id === 'fluxo-tarefa-avaliada')!;
     expect(destinoDoLink('../recursos/projetos-e-ondas.md', avaliada, topicos)).toEqual({ interno: 'projetos-e-ondas' });
     expect(destinoDoLink('fluxo-simples.md', avaliada, topicos)).toEqual({ interno: 'fluxo-simples' });
     expect(destinoDoLink('implementar-item-de-projeto.md', avaliada, topicos)).toEqual({ interno: 'fluxo-implementar-item-de-projeto' });

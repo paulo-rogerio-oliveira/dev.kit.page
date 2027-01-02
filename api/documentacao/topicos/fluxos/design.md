@@ -1,10 +1,10 @@
-# design
+# Tela com aprovação
 
 Tópico `fluxo-design` · categoria fluxo · identidade `basico:design` · tipo Especializado (design).
 
 ## Propósito
 
-Define o design: captura as telas reais, propõe a mudança visual como versão nova do projeto de design e só implementa depois que **você aprova** a proposta.
+Propõe a tela, espera a sua aprovação, implementa, avalia e abre a PR para a origem. Captura as telas reais, propõe a mudança visual como versão nova do projeto de design e só implementa depois que **você aprova** a proposta. (antes **design**; só o nome mostrado mudou, e a identidade `basico:design` continua a mesma)
 
 ## Quando usar
 
@@ -12,7 +12,7 @@ Define o design: captura as telas reais, propõe a mudança visual como versão 
 - Para inventariar as telas de um repositório no projeto de design.
 - Para propor uma tela nova.
 
-Se a proposta não precisa da sua aprovação, e basta a nota do avaliador, use o fluxo [Tela](tela.md). Dentro de projeto, a proposta é fixada no planejamento, e o item usa [implementar tela de projeto](implementar-tela-de-projeto.md).
+Se a proposta não precisa da sua aprovação, e basta a nota do avaliador, use a [Tela avaliada](tela.md). Dentro de projeto, a proposta é fixada no planejamento, e o item usa [implementar tela de projeto](implementar-tela-de-projeto.md).
 
 ## Quem controla
 
@@ -36,12 +36,14 @@ task (roteiro: capturar-telas → editar-tela)
 
 ## O que fecha sozinho
 
-Depois da sua aprovação, a implementação, as avaliações e o fechamento seguem sozinhos. O fechamento reaproveita o da Tarefa avaliada: PR do branch e pipelines. Antes da aprovação, nada fecha.
+Depois da sua aprovação, a implementação, as avaliações e o fechamento seguem sozinhos. O fechamento reaproveita o da Tarefa avaliada: PR do branch para a origem e pipelines. Antes da aprovação, nada fecha.
 
 ## Como iniciar
 
-- No chat: menu `/` → **design** ("propõe a tela; implementa após aprovar").
-- No devcli: `devcli processo-iniciar --fluxo design --plano "<repositório e telas>"`. O work item é opcional.
+A execução abre pelo chat do Orquestrador ou pelo devcli; não existe mais a tela de iniciar ("Executar com o agente") nem a pré-execução da task.
+
+- No chat do [Orquestrador](../recursos/orquestrador.md): menu `/` → **Tela com aprovação** ("propõe a tela, espera a sua aprovação, implementa, avalia e abre a PR para a origem").
+- No devcli: `devcli processo-iniciar --fluxo "Tela com aprovação" --plano "<repositório e telas>"`. O work item é opcional.
 
 ## Fonte no código
 

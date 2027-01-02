@@ -1,10 +1,10 @@
-# Fluxo simples
+# Tarefa simples
 
 Tópico `fluxo-simples` · categoria fluxo · identidade `basico:fluxo-simples` · tipo Simples.
 
 ## Propósito
 
-Executa o pedido com autonomia, sem nota nem fechamento. Serve para tarefas autônomas rápidas: o agente faz o que foi pedido e entrega, sem etapa seguinte.
+Executa o pedido com autonomia, sem nota nem fechamento. Serve para tarefas autônomas rápidas: o agente faz o que foi pedido e entrega, sem etapa seguinte. (antes **Fluxo simples**; só o nome mostrado mudou, e a identidade `basico:fluxo-simples` continua a mesma)
 
 ## Quando usar
 
@@ -12,7 +12,7 @@ Executa o pedido com autonomia, sem nota nem fechamento. Serve para tarefas aut�
 - Pedido que não precisa de avaliação independente nem de PR aberta pelo dev.kit.
 - Quando você quer o resultado logo e vai conferir por conta própria.
 
-Para uma entrega que precisa de nota e de fechamento, use a [Tarefa avaliada](tarefa-avaliada.md). Para conduzir a task comando a comando, use o [Dev](dev.md).
+Para uma entrega que precisa de nota e de fechamento, use a [Tarefa avaliada](tarefa-avaliada.md). Para conduzir a task comando a comando, use a [Tarefa conduzida](dev.md).
 
 ## Quem controla
 
@@ -32,8 +32,10 @@ Nada além do envio do branch da task. O fluxo **não tem objetivo, avaliador, n
 
 ## Como iniciar
 
-- No chat: é o fluxo padrão. No menu `/` aparece primeiro, como "executa com autonomia".
-- No devcli: `devcli processo-iniciar --fluxo "Fluxo simples" --plano "<orientação>"`. O work item é opcional.
+A execução abre pelo chat do Orquestrador ou pelo devcli; não existe mais a tela de iniciar ("Executar com o agente") nem a pré-execução da task.
+
+- No chat do [Orquestrador](../recursos/orquestrador.md): é o fluxo padrão. No menu `/` aparece primeiro, como **Tarefa simples**.
+- No devcli: `devcli processo-iniciar --fluxo "Tarefa simples" --plano "<orientação>"`. O work item é opcional (`--workitem <id>`).
 
 ## Limites
 

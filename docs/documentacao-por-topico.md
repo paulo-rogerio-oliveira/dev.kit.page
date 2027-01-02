@@ -57,6 +57,22 @@ modelo único do projeto e o CI descoberto. O dev.kit.docs ainda não tem esses 
 commit acima. Leve-os para o dev.kit.docs **antes** de rodar o `atualizar-topicos.mjs`: ele regrava a pasta e os perderia. O teste
 `Os_topicos_do_projeto_explicam_a_configuracao_minima` (`DocumentacaoEmbutidaTests`) falha se isso acontecer.
 
+**Alterados só nesta cópia** (ajuste-fluxos, item 3): os nomes de hoje dos fluxos básicos (a troca de nome do catálogo 37;
+a identidade e o id do tópico não mudaram). Arquivos:
+
+- `topicos/indice.json`: título e descrição de `fluxo-simples` (Tarefa simples), `fluxo-dev` (Tarefa conduzida), `fluxo-design`
+  (Tela com aprovação) e `fluxo-tela` (Tela avaliada), com o nome antigo numa nota "(antes ...)";
+- `topicos/fluxos/fluxo-simples.md`, `topicos/fluxos/dev.md`, `topicos/fluxos/design.md` e `topicos/fluxos/tela.md`: o título, o
+  propósito, quem controla, o que fecha sozinho e como iniciar; a Tarefa conduzida não tem mais avaliador nem fechamento, e o
+  commit ou o push só acontecem quando o dev pede no chat da task;
+- `topicos/fluxos/tarefa-avaliada.md`, `topicos/recursos/orquestrador.md` e `topicos/recursos/design-e-propostas.md`: as
+  citações cruzadas, o menu `/` e o `devcli processo-iniciar --fluxo`.
+
+Como os de cima, leve-os para o dev.kit.docs **antes** de rodar o `atualizar-topicos.mjs`. Os testes
+`Os_fluxos_renomeados_tem_o_titulo_de_hoje_com_o_mesmo_id_caminho_categoria_e_identidade` e
+`Nenhum_topico_cita_os_fluxos_pelo_nome_antigo_fora_da_nota_antes` (`DocumentacaoEmbutidaTests`) falham se a cópia voltar aos
+nomes antigos.
+
 ## A aba Documentação (web)
 
 `/documentacao`, no grupo Trabalho do menu de todo perfil (o usuário a vê depois do Remote control), rota protegida

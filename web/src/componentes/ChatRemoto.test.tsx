@@ -393,6 +393,10 @@ it('com o dev.kit fechado carrega os atalhos do último catálogo, mostra a data
   expect(await screen.findByTitle(/dev.kit fechado: último catálogo recebido/)).toBeInTheDocument();
   expect(screen.getByText(/há 2 dias/)).toHaveAttribute('dateTime', doisDias);
 
+  // (ajuste-fluxos, item 3) Sem fluxo escolhido, o rótulo é o do fluxo padrão do chat pelo nome de hoje.
+  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent(/^\/ Tarefa simples · padrão ▾$/);
+  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).not.toHaveTextContent('Fluxo simples');
+
   // / : os fluxos, os projetos e os designs do catálogo; a escolha aplica e fecha.
   await userEvent.click(screen.getByRole('button', { name: 'Trocar fluxo' }));
   const barra = within(screen.getByRole('group', { name: 'Do catálogo do dev.kit: fluxo, projeto ou design' }));
@@ -401,6 +405,8 @@ it('com o dev.kit fechado carrega os atalhos do último catálogo, mostra a data
   expect(barra.getByRole('button', { name: /github.com\/empresa\/dev.kit.page · main 3 telas/ })).toBeInTheDocument();
   await userEvent.click(barra.getByRole('button', { name: /^remote-control-v3/ }));
   expect(screen.getByRole('button', { name: 'Trocar fluxo' })).toHaveTextContent('/ projeto remote-control-v3');
+  // Com a escolha, o rótulo é o dela, sem o padrão.
+  expect(screen.getByRole('button', { name: 'Trocar fluxo' })).not.toHaveTextContent('padrão');
 
   // # : o texto filtra os work items em andamento.
   await userEvent.click(screen.getByRole('button', { name: '# Work item' }));

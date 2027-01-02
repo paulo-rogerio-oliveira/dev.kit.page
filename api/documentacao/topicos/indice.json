@@ -81,16 +81,16 @@
     },
     {
       "id": "fluxo-simples",
-      "titulo": "Fluxo simples",
-      "descricao": "Executa o pedido com autonomia, sem nota nem fechamento: para tarefas autônomas rápidas. Envia só o branch da task.",
+      "titulo": "Tarefa simples",
+      "descricao": "Executa o pedido com autonomia, sem nota nem fechamento: para tarefas autônomas rápidas. Envia só o branch da task. (antes Fluxo simples)",
       "categoria": "fluxo",
       "caminho": "fluxos/fluxo-simples.md",
       "identidade": "basico:fluxo-simples"
     },
     {
       "id": "fluxo-dev",
-      "titulo": "Dev",
-      "descricao": "Você conduz a task: cada comando passa por você, o envio é avaliado e o fechamento espera a sua aprovação. O antigo Executar com o agente.",
+      "titulo": "Tarefa conduzida",
+      "descricao": "Você conduz a task: cada comando passa por você, e commit ou push só quando você pedir. Sem avaliador nem fechamento. (antes Dev)",
       "categoria": "fluxo",
       "caminho": "fluxos/dev.md",
       "identidade": "basico:dev"
@@ -105,16 +105,16 @@
     },
     {
       "id": "fluxo-design",
-      "titulo": "design",
-      "descricao": "Captura as telas e propõe o design; só implementa depois que você aprova a proposta.",
+      "titulo": "Tela com aprovação",
+      "descricao": "Propõe a tela, espera a sua aprovação, implementa, avalia e abre a PR para a origem. (antes design)",
       "categoria": "fluxo",
       "caminho": "fluxos/design.md",
       "identidade": "basico:design"
     },
     {
       "id": "fluxo-tela",
-      "titulo": "Tela",
-      "descricao": "Implementa uma tela: a proposta na nota mínima abre a implementação, com recaptura e avaliação de código e visual.",
+      "titulo": "Tela avaliada",
+      "descricao": "Propõe a tela, avalia a proposta, implementa, avalia código e visual e abre a PR para a origem, sem parar para a sua aprovação. (antes Tela)",
       "categoria": "fluxo",
       "caminho": "fluxos/tela.md",
       "identidade": "basico:tela"

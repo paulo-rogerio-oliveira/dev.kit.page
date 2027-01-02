@@ -13,7 +13,7 @@ public sealed class RegrasDaDocumentacaoTests
     public void Le_o_indice_valido_com_recurso_e_fluxo()
     {
         var indice = RegrasDaDocumentacao.LerIndice(Indice(Recurso + ","
-            + """{ "id": "fluxo-dev", "titulo": "Dev", "descricao": "Você conduz a task.", "categoria": "fluxo", "caminho": "fluxos/dev.md", "identidade": "basico:dev" }"""));
+            + """{ "id": "fluxo-dev", "titulo": "Tarefa conduzida", "descricao": "Você conduz a task.", "categoria": "fluxo", "caminho": "fluxos/dev.md", "identidade": "basico:dev" }"""));
 
         Assert.Equal(["horas", "fluxo-dev"], indice.Topicos.Select(t => t.Id));
         Assert.Equal("basico:dev", indice.Topicos[1].Identidade);
@@ -26,7 +26,7 @@ public sealed class RegrasDaDocumentacaoTests
     [InlineData("""{ "id": "horas", "titulo": "Horas", "descricao": "Lançamento.", "categoria": "recurso", "caminho": "../segredo.md" }""")]
     [InlineData("""{ "id": "horas", "titulo": "Horas", "descricao": "Lançamento.", "categoria": "recurso", "caminho": "fluxos/horas.md" }""")]
     [InlineData("""{ "id": "horas", "titulo": "Horas", "descricao": "Lançamento.", "categoria": "recurso", "caminho": "recursos/horas.md", "identidade": "basico:horas" }""")]
-    [InlineData("""{ "id": "fluxo-dev", "titulo": "Dev", "descricao": "Você conduz.", "categoria": "fluxo", "caminho": "fluxos/dev.md" }""")]
+    [InlineData("""{ "id": "fluxo-dev", "titulo": "Tarefa conduzida", "descricao": "Você conduz.", "categoria": "fluxo", "caminho": "fluxos/dev.md" }""")]
     public void Recusa_o_topico_fora_do_esquema(string topico)
         => Assert.Throws<InvalidDataException>(() => RegrasDaDocumentacao.LerIndice(Indice(topico)));
 

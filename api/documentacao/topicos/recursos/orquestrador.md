@@ -16,7 +16,7 @@ No Board, o chat **Orquestrador** ("vê todos os processos e agentes · fala com
 
 - Tudo o que você digita é um turno. Citar `@agente #N` repassa a mensagem à task.
 - Os agentes falam com você por `devcli mensagem --para dev`. As perguntas das tasks chegam no formato fixo, e o painel transforma as opções em botões.
-- Pelo menu `/` do chat você escolhe o fluxo: [Fluxo simples](../fluxos/fluxo-simples.md), [Dev](../fluxos/dev.md), [Tarefa avaliada](../fluxos/tarefa-avaliada.md), [design](../fluxos/design.md) e [Tela](../fluxos/tela.md). Os fluxos de projeto são escolhidos pelo plano do [projeto](projetos-e-ondas.md).
+- Pelo menu `/` do chat você escolhe o fluxo: [Tarefa simples](../fluxos/fluxo-simples.md) (o padrão), [Tarefa conduzida](../fluxos/dev.md), [Tarefa avaliada](../fluxos/tarefa-avaliada.md), [Tela com aprovação](../fluxos/design.md) e [Tela avaliada](../fluxos/tela.md). Os fluxos de projeto são escolhidos pelo plano do [projeto](projetos-e-ondas.md).
 - Pelo site, as mensagens chegam pela ponte, uma por vez. O que pede confirmação é **recusado**, e não perguntado.
 
 ## O que faz sozinho e o que pede você
@@ -37,7 +37,7 @@ No Board, o chat **Orquestrador** ("vê todos os processos e agentes · fala com
 
 ## Pelo devcli
 
-`devcli processo-iniciar` (apelidos `iniciar-processo` e `executar`) faz o mesmo que o antigo "Executar com agente" do Board: grava um agendamento de uma vez e simula sem `--aplicar`. As opções principais são `--workitem`, `--plano`, `--repo`, `--fluxo <id|nome>`, `--etapas`, `--agente cli[:modelo]` e `--best-of`. `--fluxo` exige `--workitem`, exceto nos fluxos de item opcional (Fluxo simples, Dev e Tarefa avaliada), que usam `--plano`.
+`devcli processo-iniciar` (apelidos `iniciar-processo` e `executar`) é, com o menu `/` do chat, o caminho para abrir uma execução: a antiga tela "Executar com agente" do Board e a pré-execução da task não existem mais. Ele grava um agendamento de uma vez e simula sem `--aplicar`. As opções principais são `--workitem`, `--plano`, `--repo`, `--fluxo <id|nome>`, `--etapas`, `--agente cli[:modelo]` e `--best-of`. `--fluxo` exige `--workitem`, exceto nos fluxos de item opcional (Tarefa simples, Tarefa conduzida, Tarefa avaliada, Tela com aprovação e Tela avaliada), que aceitam `--plano`; por exemplo, `devcli processo-iniciar --fluxo "Tarefa conduzida" --plano "<orientação>"`.
 
 ## Fonte no código
 

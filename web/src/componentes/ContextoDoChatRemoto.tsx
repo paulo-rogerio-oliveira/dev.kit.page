@@ -162,7 +162,7 @@ export function ContextoDoChatRemoto({ contexto, alterar, atalho, abrir, desabil
   return <>
     <span className="br-fluxo-modelo" role="group" aria-label="Fluxo e modelo">
       <button type="button" disabled={desabilitado} aria-label="Trocar fluxo" aria-expanded={atalho === '/'} onClick={() => abrir(atalho === '/' ? null : '/')}>
-        / {contexto.fluxo || 'Fluxo simples · padrão'} ▾
+        / {contexto.fluxo || 'Tarefa simples · padrão'} ▾
       </button>
       {fluxo && <button type="button" disabled={desabilitado} aria-label="Modelo do fluxo" aria-expanded={chip === 'modelo'} onClick={() => abrirChip('modelo')}>
         ⚙ {contexto.agente ? rotuloDoModelo(catalogo, contexto.agente) : 'modelo padrão'} ▾
