@@ -47,7 +47,7 @@ As páginas públicas `/termos` e `/sobre` (projeto *termos*, item 3) e o rodap�
 [institucional-conteudo.md](institucional-conteudo.md): o texto, o código que comprova cada afirmação e a origem dos números.
 
 A landing é a página de venda. **Desde o landing-2 (item 1)** ela abre pelo argumento *Autonomia de agente, controle de
-desenvolvedor.*: o menu Por que o dev.kit · Modos de uso · Recursos · Planos com Entrar e **Testar grátis** (o download),
+desenvolvedor.*: o menu Por que o dev.kit · Modos de uso · Recursos · Planos · Novidades (a página) com Entrar e **Testar grátis** (o download),
 o hero com o **vídeo de uso** no primeiro enquadramento (`VideoDoHero`: a moldura clara, a legenda e o Pausar abaixo
 dele, os capítulos em texto), as seções novas (por que uma fábrica, o que você recebe, os sete motivos, os modos de uso
 e como ajuda), as preservadas — com os recursos em cartões, sem mídia —, o **Fale com a gente, para empresas** (o mesmo
@@ -507,6 +507,9 @@ itens (`novo`, `melhoria` ou `correcao`), a previsão opcional e se aparece no s
   (`Seguranca.PoliticaAdmin`) lista todas, cria (`POST`), altera (`PUT /{id}`) e exclui (`DELETE /{id}?revisao=`). O texto com HTML é recusado.
   Sem a tabela, só estas rotas respondem 503 (`TabelasDoRecurso`).
 - **No site**, a página **Novidades** (`/novidades/gerenciar`, só do admin): a lista com a situação e, ao lado, o cadastro da versão.
+- **Para o visitante (item 5)**, a página pública `/novidades` (`Novidades.tsx`) mostra a rota pública como ela vem, na ordem e com a situação da API.
+  O filtro fica na URL (`?situacao=vai-sair` ou `ja-saiu`, que inclui a em produção). O link está no rodapé, no menu da landing e no menu do usuário
+  e do gestor; no do admin, Novidades é o cadastro (`foraDoMenu`, em `navegacao.ts`), que leva à página pelo Ver no site.
 
 Tabela nova: migration `Novidades` e `api/scripts/sqlserver/Novidades.sql`.
 

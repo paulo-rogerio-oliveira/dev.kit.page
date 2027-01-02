@@ -12,7 +12,7 @@ import type {
   PrecoDoPlano, RecursoDoPlano, UsuarioDoPlano, AssinaturaDaConta, TrocaDaForma, FormaDeCompra, PlanoDoUsuario, VendaDoSite,
   AmbienteDoGateway, ChavePix, CheckoutCriado, Compra, CompraDoAdmin, FormaDePagamento, SituacaoDaCompra,
   EnvioDeEmail, EstadoDoEmail, Lead, LeadResumo, TotaisDosLeads,
-  EnvioDaNovidade, Novidade,
+  EnvioDaNovidade, Novidade, NovidadePublica,
 } from '../api/tipos';
 
 /** A raiz da API nos testes (o VITE_API_URL do vite.config.ts). */
@@ -719,7 +719,11 @@ export const novidadesDoAdmin = (): Novidade[] => [
   },
 ];
 
+/** (termos, item 5) As novidades como a rota pública as devolve: sem os rascunhos, sem o id nem o autor. */
+export const novidadesDoSite = (): NovidadePublica[] => novidadesDoAdmin().map(({ versao, titulo, previsao, itens, situacao, saiuEm }) => ({ versao, titulo, previsao, itens, situacao, saiuEm }));
+
 export const handlersPadrao = [
+  http.get(`${API}/api/novidades`, () => HttpResponse.json(novidadesDoSite())),
   // (termos, item 4) As novidades por versão do admin.
   http.get(`${API}/api/admin/novidades`, () => HttpResponse.json(novidadesDoAdmin())),
   http.post(`${API}/api/admin/novidades`, async ({ request }) => {

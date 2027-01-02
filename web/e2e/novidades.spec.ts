@@ -1,10 +1,11 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { garantirSenhaDefinitiva } from './admin';
 import { API, NOVA_SENHA } from './ambiente';
 
 /**
  * (termos, item 4) O cadastro das novidades do começo ao fim, com a API de verdade: o admin escreve o rascunho, que não sai na rota
  * pública; mostra no site, e ela o devolve; exclui com confirmação, e ele some. O usuário e o gestor não gravam nem abrem a tela.
+ * (termos, item 5) O visitante acompanha na página /novidades, sem login; o usuário e o gestor chegam a ela pelo menu.
  */
 const VERSAO = '901.10';
 
@@ -14,7 +15,17 @@ async function publicas(request: APIRequestContext) {
   return (await resposta.json()) as { versao: string; titulo: string; situacao: string; itens: { tipo: string; texto: string }[] }[];
 }
 
-test('o admin cria o rascunho, mostra no site e a rota pública o devolve; excluir pede confirmação', async ({ page, request }) => {
+/** A página do site, relida, e o cartão da versão do cenário nela. */
+async function noSite(visitante: Page, consulta = '') {
+  const lida = visitante.waitForResponse((r) => r.url() === `${API}/api/novidades`);
+  await visitante.goto(`/novidades${consulta}`);
+  expect((await lida).ok()).toBeTruthy();
+  await expect(visitante.getByRole('heading', { level: 1, name: 'Novidades' })).toBeVisible();
+  await expect(visitante.getByText('Carregando as novidades…')).toHaveCount(0);
+  return visitante.getByRole('heading', { level: 2, name: `Versão ${VERSAO} Vai sair`, exact: true });
+}
+
+test('o admin cria o rascunho, mostra no site, e o visitante o vê na página; excluir pede confirmação', async ({ page, request, browser }) => {
   await garantirSenhaDefinitiva(request);
   await page.goto('/login');
   await page.getByLabel('Login', { exact: true }).fill('admin');
@@ -38,6 +49,8 @@ test('o admin cria o rascunho, mostra no site e a rota pública o devolve; exclu
   await expect(linha).toContainText('Rascunho');
   await expect(linha).toContainText('Vai sair');
   expect((await publicas(request)).map((n) => n.versao)).not.toContain(VERSAO);
+  const visitante = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await expect(await noSite(visitante)).toHaveCount(0);
 
   const aberta = page.getByRole('form', { name: `Versão ${VERSAO}` });
   await aberta.getByLabel('Mostrar no site').check();
@@ -48,6 +61,23 @@ test('o admin cria o rascunho, mostra no site e a rota pública o devolve; exclu
     itens: [{ tipo: 'novo', texto: 'O primeiro item da versão.' }, { tipo: 'correcao', texto: 'O segundo item da versão.' }],
   });
 
+  // O visitante, no celular: o cartão com a situação, a previsão e os itens, sem corte; o filtro da URL o esconde.
+  await expect(await noSite(visitante, '?situacao=vai-sair')).toBeVisible();
+  const cartao = visitante.getByRole('listitem').filter({ has: visitante.getByRole('heading', { name: 'Do rascunho ao site' }) });
+  await expect(cartao).toContainText('Previsão: em breve');
+  await expect(cartao.getByRole('listitem')).toHaveText(['Novo O primeiro item da versão.', 'Correção O segundo item da versão.']);
+  expect(await visitante.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await visitante.getByRole('button', { name: 'Já saiu' }).click();
+  await expect(visitante).toHaveURL(/\/novidades\?situacao=ja-saiu$/);
+  await expect(cartao).toHaveCount(0);
+  // O admin chega à mesma página pelo Ver no site.
+  await page.getByRole('link', { name: 'Ver no site' }).click();
+  await expect(page).toHaveURL(/\/novidades$/);
+  await expect(page.getByRole('heading', { level: 2, name: `Versão ${VERSAO} Vai sair`, exact: true })).toBeVisible();
+  await page.goBack();
+  // De volta ao cadastro, a lista abre na primeira versão: a mais nova, que é a do cenário.
+  await expect(aberta).toBeVisible();
+
   await aberta.getByRole('button', { name: 'Excluir versão' }).click();
   const confirmacao = page.getByRole('dialog', { name: `Excluir a versão ${VERSAO}?` });
   await confirmacao.getByRole('button', { name: 'Cancelar' }).click();
@@ -56,6 +86,7 @@ test('o admin cria o rascunho, mostra no site e a rota pública o devolve; exclu
   await confirmacao.getByRole('button', { name: 'Excluir versão' }).click();
   await expect(linha).toHaveCount(0);
   expect((await publicas(request)).map((n) => n.versao)).not.toContain(VERSAO);
+  await expect(await noSite(visitante)).toHaveCount(0);
 });
 
 for (const papel of ['dev', 'gestor'] as const) {
@@ -86,7 +117,9 @@ for (const papel of ['dev', 'gestor'] as const) {
     await page.getByLabel('Senha', { exact: true }).fill(NOVA_SENHA);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await expect(page).not.toHaveURL(/\/login/);
-    await expect(page.getByRole('link', { name: 'Novidades', exact: true })).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Novidades', exact: true }).click();
+    await expect(page).toHaveURL(/\/novidades$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Novidades' })).toBeFocused();
     await page.goto('/novidades/gerenciar');
     await expect(page).not.toHaveURL(/\/novidades/);
   });

@@ -1,0 +1,26 @@
+/* (termos, item 5) As novidades no site: propostas novidades v001 (1440 px) e novidades-mobile v001 (390 px). */
+.filtro-das-novidades { margin-bottom: 22px; }
+/* O segmentado corta o que passa da borda: o foco fica por dentro. */
+.filtro-das-novidades button:focus-visible { outline-offset: -3px; border-radius: 9px; }
+
+.versoes-do-site { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.cartao.versao-do-site { display: grid; grid-template-columns: 238px minmax(0, 1fr); padding: 26px 30px; }
+.versao-do-site.versao-vai-sair { border: 1px dashed var(--borda-controle); }
+.versao-do-site > div { min-width: 0; }
+.versao-do-site h2 { display: flex; flex-direction: column; align-items: flex-start; gap: 11px; margin: 0; padding-right: 20px; font-size: 1.5rem; font-weight: 900; letter-spacing: -0.02em; }
+.versao-do-site h2 .insignia { letter-spacing: normal; line-height: 1.35; }
+.versao-do-site .versao-data { margin-top: 10px; padding-right: 20px; font-size: 0.83rem; overflow-wrap: anywhere; }
+.cartao.versao-do-site h3 { margin: 2px 0 14px; color: var(--texto-2); font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }
+.versao-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.versao-itens li { display: grid; grid-template-columns: 104px minmax(0, 1fr); line-height: 1.5; overflow-wrap: anywhere; }
+.sem-novidades p + p { margin-top: 8px; }
+
+/* Com login, a página entra ao lado do menu, alinhada à trilha, e o rodapé atravessa as duas colunas. */
+.pagina:has(> .navegacao-lateral) > .pagina-institucional { margin-left: 0; }
+.pagina:has(> .navegacao-lateral) > .rodape { grid-column: 1 / -1; }
+
+@media (max-width: 700px) {
+  .cartao.versao-do-site { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+  .cartao.versao-do-site h3 { margin-top: 14px; }
+  .versao-itens li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

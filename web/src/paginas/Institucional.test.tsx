@@ -124,7 +124,7 @@ describe('Páginas institucionais (termos, item 3)', { timeout: 30_000 }, () => 
     await abrir('Sobre nós');
     expect(screen.getByRole('heading', { level: 1, name: 'Sobre nós' })).toHaveFocus();
     expect(rolarPara).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
-    expect(within(rodape()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Início', 'Sobre nós', 'Termos de uso']);
+    expect(within(rodape()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Início', 'Novidades', 'Sobre nós', 'Termos de uso']);
     expect(screen.getByRole('contentinfo')).toHaveTextContent('dev.kit · desenvolvido por Paulo Rogério');
     await abrir('Termos de uso');
     expect(screen.getByRole('heading', { level: 1, name: 'Termos de uso' })).toHaveFocus();

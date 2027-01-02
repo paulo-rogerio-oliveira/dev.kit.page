@@ -12,8 +12,8 @@ do desenvolvedor (16/12/2026): "Vamos remover os gifs e deixar um vídeo que dev
 fixadas no planejamento (design.revisao=2, projeto de design do dev.kit.page) são **home v010** (o topo com o vídeo),
 **home-motivos-e-modos v002** (a sequência), **home-mobile v008** (390 px) e **home-recursos v003** (Recursos sem mídia).
 
-- **Topo:** o menu Por que o dev.kit · Modos de uso · Recursos · Planos, com **Entrar** e **Testar grátis** (o download)
-  no lugar do Pedir demonstração. TODAS as outras seções estão no rodapé (o `landing.test.ts` confere: só o início e a
+- **Topo:** o menu Por que o dev.kit · Modos de uso · Recursos · Planos, e a página Novidades (projeto *termos*, item 5), com **Entrar** e
+  **Testar grátis** (o download) no lugar do Pedir demonstração. TODAS as outras seções estão no rodapé (o `landing.test.ts` confere: só o início e a
   chamada final ficam fora).
 - **Hero:** o rótulo *Fábrica de software agêntica · .NET e React/Angular*, o título com *controle de desenvolvedor.* em
   destaque, o subtítulo da definição, **Testar grátis por 14 dias →** (o mesmo download do `BaixarDevKit`) e **Por que o

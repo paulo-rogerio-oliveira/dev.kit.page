@@ -14,11 +14,11 @@ describe('Navegação por perfil', () => {
       ['Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Relatos', 'Remote control', 'Projetos', 'Produtos', 'Design', 'Catálogo', 'Documentação', 'Minha conta'],
       ['Uso', 'Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Board']],
     [tokenDoGestor(), 'Gestor', ['gestao', 'trabalho', 'conta'], 'Empresa',
-      ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos', 'Remote control', 'Catálogo', 'Documentação', 'Minha conta'],
-      ['Uso', 'Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Board']],
+      ['Uso da empresa', 'Usuários da empresa', 'Catálogo da empresa', 'Repositórios e convenções', 'Relatos', 'Remote control', 'Catálogo', 'Documentação', 'Novidades', 'Minha conta'],
+      ['Uso', 'Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Board']],
     [tokenDoDev(), 'Usuário', ['trabalho', 'conta'], null,
-      ['Remote control', 'Projetos', 'Produtos', 'Design', 'Documentação', 'Minha conta'],
-      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Leads', 'Novidades', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
+      ['Remote control', 'Projetos', 'Produtos', 'Design', 'Documentação', 'Novidades', 'Minha conta'],
+      ['Uso', 'Uso da empresa', 'Uso do dev.kit', 'Leads', 'Empresas', 'Usuários', 'Planos', 'Pagamentos', 'E-mail', 'Usuários da empresa', 'Catálogo da empresa', 'Relatos',
         'Catálogo', 'Repositórios e convenções', 'Board']],
   ] as const)('mostra o perfil %#, os grupos na ordem do perfil e só os destinos permitidos', (sessao, perfil, ordem, gestao, presentes, ausentes) => {
     renderizar('/conta', sessao);

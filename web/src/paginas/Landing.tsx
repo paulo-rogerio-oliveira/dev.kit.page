@@ -6,6 +6,7 @@ import { FormularioDeDemonstracao } from '../componentes/FormularioDeDemonstraca
 import { RodapePublico } from '../componentes/RodapePublico';
 import { Secao } from '../componentes/Secao';
 import { VideoDoHero } from '../componentes/VideoDoHero';
+import { LINK_DAS_NOVIDADES } from '../conteudo/institucional';
 import {
   BOARD_WEB, CABECALHOS, CATALOGO, CHAMADAS, COMO_AJUDA, COMPARATIVO, CONCEITOS, CONTEXTO, EMPRESAS, FABRICA, HERO, INTEGRACOES, MENU, MODOS, MOTIVOS,
   O_QUE_RECEBE, PASSOS, PERGUNTAS, PLANOS, PLANOS_DO_USUARIO, PLATAFORMA, POR_QUE_FABRICA, PRODUTOS_COMPARADOS, RECURSOS, RODAPE, ROTULO_DA_DISPONIBILIDADE, rotuloDaSecao,
@@ -68,7 +69,7 @@ const CLASSE_DA_DURACAO = { Curta: 'duracao-curta', Normal: 'duracao-normal', M�
 /**
  * A landing pública — a página de venda do dev.kit, com o argumento do landing-2 (item 1; propostas home v010,
  * home-motivos-e-modos v002, home-mobile v008 e home-recursos v003): cabeçalho (marca, o menu Por que o dev.kit · Modos
- * de uso · Recursos · Planos, Entrar e Testar grátis) → hero (o rótulo, "Autonomia de agente, controle de
+ * de uso · Recursos · Planos · Novidades, Entrar e Testar grátis) → hero (o rótulo, "Autonomia de agente, controle de
  * desenvolvedor." com o destaque, o subtítulo, o VÍDEO de uso com a legenda, o Pausar e os capítulos, os botões Testar
  * grátis por 14 dias e Por que o dev.kit e a nota) → por que uma fábrica → o que você recebe → por que o dev.kit (os
  * sete motivos) → os modos de uso → como ajuda → as seções preservadas (plataforma, Remote control, como funciona, recursos
@@ -97,6 +98,7 @@ export function Landing() {
         <nav aria-label="Seções" className="nav-landing">
           <ul id="menu-da-landing" className={menuAberto ? 'menu menu-aberto' : 'menu'}>
             {MENU.map((id) => <li key={id}><a href={`#${id}`} onClick={() => setMenuAberto(false)}>{rotuloDaSecao(id)}</a></li>)}
+            <li><Link to={LINK_DAS_NOVIDADES.destino}>{LINK_DAS_NOVIDADES.rotulo}</Link></li>
           </ul>
           <div className="nav-acoes">
             <Link className="link-entrar" to="/login">Entrar</Link>

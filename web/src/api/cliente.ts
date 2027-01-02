@@ -13,7 +13,7 @@ import type {
   AmbienteDoGateway, ChavePix, Compra, CompraDoAdmin, ConfiguracaoDoCheckout, DadosDeCobranca, SimulacaoDePagamento,
   AssinaturaDoAdmin, CompradorSemPeriodo, EnvioDeEmail, EstadoDoEmail, FiltroDeLeads, Lead, LeadResumo, SituacaoDoEnvio, SituacaoDoLead, TotaisDosLeads,
   AssinaturaDaConta, EnvioDoLink, FormaDeCompra, LinkDeDownload, RenovacaoDoPlano, TrocaDaForma,
-  EnvioDaNovidade, Novidade,
+  EnvioDaNovidade, Novidade, NovidadePublica,
 } from './tipos';
 import type { ArtefatosDoProjeto, Projeto, ReferenciaDeProposta } from './projetos';
 import { rotaDoTopico, type ConteudoDaDocumentacao, type IndiceDaDocumentacao } from './documentacao';
@@ -578,7 +578,8 @@ export const api = {
   testarEmail: (token: string, para?: string) => chamar<EnvioDeEmail>('/api/admin/email/teste', { metodo: 'POST', corpo: para ? { para } : {}, token }),
   reenviarEmail: (token: string, id: number) => chamar<EnvioDeEmail>(`/api/admin/email/envios/${id}/reenviar`, { metodo: 'POST', token }),
 
-  // (termos, item 4) As novidades por versão — só do admin; o site lê as visíveis em /api/novidades.
+  // (termos, itens 4 e 5) As novidades por versão: o site lê as visíveis, sem login; o cadastro é só do admin.
+  novidades: (signal?: AbortSignal) => chamar<NovidadePublica[]>('/api/novidades', { signal }),
   novidadesDoAdmin: (token: string, signal?: AbortSignal) => chamar<Novidade[]>('/api/admin/novidades', { token, signal }),
   criarNovidade: (token: string, envio: EnvioDaNovidade) => chamar<Novidade>('/api/admin/novidades', { metodo: 'POST', corpo: envio, token }),
   alterarNovidade: (token: string, id: number, envio: EnvioDaNovidade) =>

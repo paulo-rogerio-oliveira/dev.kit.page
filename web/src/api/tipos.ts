@@ -1550,5 +1550,8 @@ export interface Novidade {
   alteradaPor: string;
 }
 
+/** A novidade como o site a mostra (GET /api/novidades, sem login): só as visíveis, sem o id nem quem escreveu. */
+export type NovidadePublica = Pick<Novidade, 'versao' | 'titulo' | 'previsao' | 'itens' | 'situacao' | 'saiuEm'>;
+
 /** O cadastro inteiro: sem revisão ao criar, com a lida ao alterar. */
 export interface EnvioDaNovidade { versao: string; titulo: string; previsao: string; itens: ItemDaNovidade[]; noSite: boolean; revisao?: number }

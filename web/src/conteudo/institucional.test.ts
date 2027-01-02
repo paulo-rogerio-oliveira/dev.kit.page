@@ -50,9 +50,9 @@ describe('conteúdo institucional (termos, item 3)', () => {
     });
   });
 
-  it('o rodapé público leva ao Início, ao Sobre nós e aos Termos de uso', () => {
+  it('o rodapé público leva ao Início, às Novidades, ao Sobre nós e aos Termos de uso', () => {
     expect(LINKS_DO_RODAPE).toEqual([
-      { rotulo: 'Início', destino: '/' }, { rotulo: 'Sobre nós', destino: '/sobre' }, { rotulo: 'Termos de uso', destino: '/termos' },
+      { rotulo: 'Início', destino: '/' }, { rotulo: 'Novidades', destino: '/novidades' }, { rotulo: 'Sobre nós', destino: '/sobre' }, { rotulo: 'Termos de uso', destino: '/termos' },
     ]);
   });
 });

@@ -64,7 +64,14 @@ test('a landing do landing-2 em desktop e celular, com os links chegando ao dest
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
   const menu = page.getByRole('navigation', { name: 'Seções' });
-  await expect(menu.getByRole('listitem')).toHaveText(['Por que o dev.kit', 'Modos de uso', 'Recursos', 'Planos']);
+  await expect(menu.getByRole('listitem')).toHaveText(['Por que o dev.kit', 'Modos de uso', 'Recursos', 'Planos', 'Novidades']);
+  // (termos, item 5) Com as Novidades, o menu continua em uma linha, do menor desktop (1100 px) ao da proposta.
+  for (const width of [1100, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const linhas = await menu.locator('li > a, .nav-acoes').evaluateAll((es) => es.map((e) => { const r = e.getBoundingClientRect(); return { meio: Math.round(r.top + r.height / 2), altura: r.height }; }));
+    expect(Math.max(...linhas.map((l) => l.meio)) - Math.min(...linhas.map((l) => l.meio)), `${width}: ${JSON.stringify(linhas)}`).toBeLessThanOrEqual(2);
+    expect(new Set(linhas.slice(0, -1).map((l) => l.altura)).size, `${width}`).toBe(1);
+  }
   await expect(menu).not.toContainText('demonstração');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
   await expect(page.locator('#beneficios .motivos > li')).toHaveCount(7);
