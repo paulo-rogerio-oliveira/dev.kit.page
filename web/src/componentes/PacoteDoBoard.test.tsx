@@ -2,6 +2,7 @@ import { act, render, renderHook, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { api, ErroDaApi } from '../api/cliente';
 import type { Projeto, ResumoDoProjeto, PedidoDoPacote, OrigensDoPacote } from '../api/projetos';
+import type { EstadoDoArtefato } from '../api/remoto';
 import { useState, type ComponentProps } from 'react';
 import { PacoteDoBoard } from './PacoteDoBoard';
 import { useCriacaoRemota, type CriacaoDoBoard } from './CriacaoRemota';
@@ -289,4 +290,85 @@ it('retrato desatualizado pede a conferência e ignora respostas antigas, tardia
   respostas = [...respostas, origem('nova-2', 'Executável principal')]; vista.rerender(painel());
   expect(await screen.findByText(/Executável principal · Executável principal/)).toBeInTheDocument();
   expect(tela.gerar).not.toHaveBeenCalled();
+});
+
+/**
+ * (artefato-test, item 2) O painel do Board confia no podeGerarArtefato do retrato (a `capacidade`; o card passa `desabilitado` com
+ * ele falso): a regra de pedido em curso é a única do host (AndamentoDoArtefato), e a lista de pedidos da API, que guarda o pedido
+ * parado como gerando, não segura o Gerar pacote.
+ */
+describe('(artefato-test, item 2) o painel do Board confia no podeGerarArtefato do retrato', () => {
+  const sha = 'c'.repeat(40);
+  const anterior = 'a'.repeat(32), novo = 'b'.repeat(32);
+  const motivoDoParado = 'Sem execução ativa: o prazo para o executor assumir venceu (31/12 14:05). Pacote na fila do executor.';
+  const noRetrato = (id: number, estado: string, pedidoId = anterior, detalhe = ''): EstadoDoArtefato => ({ id, tipo: 'pacote',
+    repositorio: 'repo', sha, estado, etapa: 'fila', detalhe, idRemoto: 0, criadoEm: new Date().toISOString(), pedidoId });
+  const naApi = (id: number, estado: string): PedidoDoPacote => ({ id: anterior, projetoId: 1, criadoEm: new Date().toISOString(),
+    estado: estado === 'publicado' ? 'publicado' : 'em-andamento', resultados: [{ id, projetoId: 1, tipo: 'pacote', repositorio: 'repo', sha,
+      situacao: estado === 'publicado' ? 'pronto' : 'gerando', link: '', validoAte: null, hash: '', tamanho: 0, ambiente: '',
+      detalhe: 'Pacote na fila do executor.', criadoEm: new Date().toISOString(), idRemoto: 0, estado,
+      ciclo: { estado, etapa: 'fila', branch: 'feature/demo', pedidoId: anterior } }] });
+  function painel({ estados, capacidade, pedidos = [], aceitos = [] }: { estados: EstadoDoArtefato[]; capacidade: boolean;
+    pedidos?: PedidoDoPacote[]; aceitos?: CriacaoDoBoard['pedidosDoPacote'] }) {
+    const tela = montar(); tela.unmount();
+    tela.pedido.mockResolvedValue(pedidos);
+    const criacao = { ...tela.criacao, pedidosDoPacote: aceitos } as CriacaoDoBoard;
+    const vista = (e: EstadoDoArtefato[], c: boolean) => <PacoteAbrivel nome="Demo" slug="demo" branch="feature/demo" repositorios={['repo']}
+      estados={e} capacidade={c} desabilitado={!c} criacao={criacao} agora={Date.now()} />;
+    return { ...tela, ...render(vista(estados, capacidade)), vista };
+  }
+  const abrir = async (tela: ReturnType<typeof painel>) => {
+    await userEvent.click(screen.getByRole('button', { name: 'Ver pacote do projeto' }));
+    await waitFor(() => expect(tela.pedido).toHaveBeenCalledWith('token-demo', 1, expect.any(AbortSignal)));
+    return screen.getByRole('button', { name: 'Gerar pacote' });
+  };
+
+  it('com o podeGerarArtefato verdadeiro e o último artefato terminado, o Gerar pacote do painel pede o pedido novo', async () => {
+    const tela = painel({ estados: [noRetrato(2, 'publicado')], capacidade: true, pedidos: [naApi(2, 'publicado')] });
+    const gerar = await abrir(tela);
+    expect(gerar).toBeEnabled();
+    await userEvent.click(gerar);
+    expect(tela.gerar).toHaveBeenCalledExactlyOnceWith('demo', {});
+  });
+
+  it('com o podeGerarArtefato falso e o pedido em curso, o painel fica indisponível, com o motivo do andamento, e não pede', async () => {
+    const tela = painel({ estados: [noRetrato(2, 'gerando')], capacidade: false, pedidos: [naApi(2, 'gerando')] });
+    const gerar = await abrir(tela);
+    expect(gerar).toBeDisabled();
+    expect(screen.getByText('Um pedido deste projeto está em andamento. Aguarde o resultado.')).toBeInTheDocument();
+    await userEvent.click(gerar);
+    expect(tela.gerar).not.toHaveBeenCalled();
+  });
+
+  it('o pedido parado: a API guarda gerando e o retrato publica falhou — o painel mostra o motivo e pede de novo', async () => {
+    const tela = painel({ estados: [noRetrato(2, 'falhou', anterior, motivoDoParado)], capacidade: true, pedidos: [naApi(2, 'gerando')] });
+    const gerar = await abrir(tela);
+    const linha = (await screen.findByText(motivoDoParado)).closest('.pacote-resultado') as HTMLElement;
+    expect(within(linha).getByText('Falhou')).toHaveClass('pacote-selo-erro');
+    expect(screen.queryByText(/está em andamento/)).not.toBeInTheDocument();
+    expect(gerar).toBeEnabled();
+    await userEvent.click(gerar);
+    expect(tela.gerar).toHaveBeenCalledExactlyOnceWith('demo', {});
+  });
+
+  it('o pedido que o host acabou de aceitar espera o retrato descrevê-lo; descrito, vale o podeGerarArtefato', async () => {
+    const aceitos = [{ id: novo, projeto: 'demo', em: new Date().toISOString() }];
+    const tela = painel({ estados: [noRetrato(2, 'publicado')], capacidade: true, aceitos });
+    expect(await abrir(tela)).toBeDisabled();
+    expect(screen.getByText('Um pedido deste projeto está em andamento. Aguarde o resultado.')).toBeInTheDocument();
+    // O retrato descreve o pedido novo em curso: o host diz podeGerarArtefato falso.
+    tela.rerender(tela.vista([noRetrato(9, 'enfileirado', novo), noRetrato(2, 'publicado')], false));
+    expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeDisabled();
+    // Terminado, o host libera: o pedido seguinte entra.
+    tela.rerender(tela.vista([noRetrato(9, 'publicado', novo), noRetrato(2, 'publicado')], true));
+    expect(screen.getByRole('button', { name: 'Gerar pacote' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar pacote' }));
+    expect(tela.gerar).toHaveBeenCalledExactlyOnceWith('demo', {});
+  });
+
+  it('a espera pelo retrato tem prazo: o pedido aceito há mais de 3 minutos não segura o Gerar pacote', async () => {
+    const aceitos = [{ id: novo, projeto: 'demo', em: new Date(Date.now() - 181_000).toISOString() }];
+    const tela = painel({ estados: [noRetrato(2, 'publicado')], capacidade: true, aceitos });
+    expect(await abrir(tela)).toBeEnabled();
+  });
 });

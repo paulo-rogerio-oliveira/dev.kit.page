@@ -8,6 +8,53 @@ import './ArtefatosDoProjeto.css';
 
 const releituraMs = 15_000;
 const estadosAtivos = ['enfileirando', 'enfileirado', 'gerando', 'agente-pendente'];
+/**
+ * (artefato-test, item 2) Quanto o pedido aceito pelo host espera o retrato descrevê-lo: o host publica o retrato a cada heartbeat
+ * (60 s) e o Board o relê a cada 15 s. Passado o mesmo prazo com que o Board dá a máquina por desconectada (180 s), a espera acaba
+ * sozinha e vale só o podeGerarArtefato.
+ */
+const esperaPeloRetratoMs = 180_000;
+
+/**
+ * (artefato-test, item 2) O pedido em curso que o RETRATO descreve, só para explicar o Gerar pacote desligado. Quem decide é o
+ * podeGerarArtefato do host (a regra única AndamentoDoArtefato), e o site não tem regra própria por estado: com ele verdadeiro,
+ * nada está em curso, qualquer que seja o estado publicado. O pedido parado, sem execução ativa, o host publica como falhou.
+ */
+export function pedidoEmCursoNoRetrato(podeGerarArtefato: boolean | null | undefined, estados: EstadoDoArtefato[]) {
+  return podeGerarArtefato !== true && estados.some(e => estadosAtivos.includes(e.estado));
+}
+
+/**
+ * (artefato-test, item 2) O pedido que o host aceitou ("Pedido <id>: …" na conversa) e que o retrato ainda não descreve. A lista da
+ * API e a resposta chegam antes do retrato, e o Gerar pacote espera por ele pela IDENTIDADE do pedido (o pedidoId publicado), nunca
+ * pelo estado, por no máximo {@link esperaPeloRetratoMs}. Descrito o pedido, vale o podeGerarArtefato.
+ */
+export function aguardandoORetrato(slug: string, aceitos: ReadonlyArray<{ id: string; projeto: string; em: string }>,
+  estados: EstadoDoArtefato[], agora: number) {
+  return aceitos.some(p => p.projeto === slug && agora - Date.parse(p.em) < esperaPeloRetratoMs
+    && !estados.some(e => e.pedidoId === p.id));
+}
+
+/**
+ * (artefato-test, item 2) O pedido da API com o que o RETRATO descreve do mesmo artefato (o id e o pedido): o resultado que a API
+ * ainda guarda na fila ou gerando e que o host publica como falhou — o pedido parado, sem execução ativa — aparece como falhou,
+ * com o motivo do host. O host não grava essa projeção (a retomada segue valendo), e a API não a recebe: o estado do pedido segue a
+ * consolidação dela (PedidoDeArtefatosV1.Estado) — com um falhou, falhou se todos falharam, senão parcial. Só para exibir.
+ */
+function comOParadoDoRetrato(pedido: PedidoDoPacote, estados: EstadoDoArtefato[], agora: number): PedidoDoPacote {
+  let parados = 0;
+  const resultados = pedido.resultados.map(r => {
+    const publicado = estadosAtivos.includes(r.estado)
+      ? estados.find(e => e.id === r.id && e.estado === 'falhou' && (!e.pedidoId || e.pedidoId === pedido.id)) : undefined;
+    if (!publicado) return r;
+    parados++;
+    return { ...r, estado: 'falhou', situacao: 'falhou', detalhe: publicado.detalhe, ciclo: r.ciclo && { ...r.ciclo, estado: 'falhou' } };
+  });
+  if (!parados) return pedido;
+  const consolidados = resultados.filter(r => r.estado !== 'nao-aplicavel')
+    .map(r => r.validoAte && Date.parse(r.validoAte) <= agora ? 'expirado' : r.estado);
+  return { ...pedido, resultados, estado: consolidados.every(e => e === 'falhou') ? 'falhou' : 'parcial' };
+}
 
 /** A consulta fica suspensa sem token (painel fechado). Falhas preservam os metadados anteriores. */
 export function useArtefatosDoBoard(token: string | undefined, versao: string) {
@@ -113,24 +160,32 @@ export interface PropsDoPacote extends AcoesDePreviewNoCard {
   skillDoPacote?: string;
   configuracaoDoPacote?: 'Debug' | 'Release'; salvarConfiguracao?: (valor: 'Debug' | 'Release') => Promise<void>;
   locais?: ArtefatosLocais | null; previewDesabilitado?: boolean; mostrarLocais?: boolean;
+  /** (artefato-test, item 2) O host aceitou um pedido deste projeto que o retrato ainda não descreve ({@link aguardandoORetrato}). */
+  esperandoRetrato?: boolean;
 }
 
 /** Painel do projeto inteiro. As ações individuais existentes se limitam a retomar a etapa do mesmo resultado. */
 export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, motivo, agora, repositorios = [], branch = '',
   estados = [], capacidade = false, erro = '', erroDoPedido = '', atualizar, atualizando = false, linksAutorizados = true,
   pedidos = [], produtores = [], skillDoPacote = '', configuracaoDoPacote = 'Debug', salvarConfiguracao,
-  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado, mostrarLocais = true }: PropsDoPacote) {
+  locais, maquina, atualizado, operarPreview, consultar, previewDesabilitado = desabilitado, mostrarLocais = true,
+  esperandoRetrato = false }: PropsDoPacote) {
   const [enviando, setEnviando] = useState(false);
   const [destinosAbertos, setDestinosAbertos] = useState<number[]>([]);
   const [aguardando, setAguardando] = useState(false);
   const [mensagem, setMensagem] = useState('');
   const trava = useRef(false);
-  const resultados = pedidos.flatMap(p => p.resultados);
-  const emAndamento = [...estados, ...resultados].some(e => estadosAtivos.includes(e.estado));
+  // (artefato-test, item 2) Os pedidos da API com o que o retrato descreve: o parado aparece como falhou, com o motivo.
+  const vistos = pedidos.map(p => comOParadoDoRetrato(p, estados, agora));
+  const resultados = vistos.flatMap(p => p.resultados);
+  // (artefato-test, item 2) O Gerar pacote vale pela capacidade — o podeGerarArtefato do host, a regra única —, e não pelo estado
+  // dos pedidos: a lista da API guarda o pedido parado como gerando e o seguraria para sempre. O estado do retrato só explica.
+  const emAndamento = pedidoEmCursoNoRetrato(capacidade, estados);
   const revisao = [...estados, ...resultados].map(e => `${e.id}/${e.estado}`).join('|') + artefatos.map(a => `${a.id}/${a.expiraEm}`).join('|');
   useEffect(() => { setAguardando(false); }, [revisao, erroDoPedido]);
-  const bloqueado = desabilitado || enviando || aguardando || emAndamento || !capacidade;
-  const razao = emAndamento || aguardando ? 'Um pedido deste projeto está em andamento. Aguarde o resultado.'
+  const esperando = aguardando || esperandoRetrato;
+  const bloqueado = desabilitado || enviando || esperando || !capacidade;
+  const razao = emAndamento || esperando ? 'Um pedido deste projeto está em andamento. Aguarde o resultado.'
     : desabilitado && motivo ? motivo : !capacidade ? 'Atualize o host para gerar o pacote do projeto.' : motivo;
   async function pedir(opcoes: Opcoes = {}) {
     if (bloqueado || trava.current) return;
@@ -151,7 +206,7 @@ export function ArtefatosDoCard({ nome, slug, artefatos, gerar, desabilitado, mo
     catch (falha) { setMensagem(mensagemDaFalha(falha)); }
     finally { trava.current = false; setEnviando(false); }
   }
-  const ordenados = [...pedidos].sort((a, b) => Date.parse(b.criadoEm) - Date.parse(a.criadoEm));
+  const ordenados = [...vistos].sort((a, b) => Date.parse(b.criadoEm) - Date.parse(a.criadoEm));
   const ultimo = ordenados[0];
   function linha(r: ResultadoDoPacote | EstadoDoArtefato, link?: Artefato) {
     const completo = 'link' in r ? r : undefined;
