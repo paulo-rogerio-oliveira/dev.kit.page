@@ -42,12 +42,18 @@ test('recaptura das novidades no site (termos, item 5)', async ({ browser, reque
   await desktop.goto('/novidades');
   await expect(desktop.getByText(/^Nenhuma novidade publicada ainda\./)).toBeVisible();
   await capturar(desktop, '05-sem-novidade-1440');
+  await celular.goto('/novidades');
+  await expect(celular.getByText(/^Nenhuma novidade publicada ainda\./)).toBeVisible();
+  await capturar(celular, '11-sem-novidade-390', true);
 
   for (const data of NOVIDADES) expect((await request.post(`${API}/api/admin/novidades`, { headers, data })).status()).toBe(201);
   // A 9 ainda é um rascunho: não aparece, e o Vai sair fica sem resultado.
   await desktop.goto('/novidades?situacao=vai-sair');
   await expect(desktop.getByText('Nenhuma versão anunciada para sair no momento.')).toBeVisible();
   await capturar(desktop, '04-filtro-sem-resultado-1440');
+  await celular.goto('/novidades?situacao=vai-sair');
+  await expect(celular.getByText('Nenhuma versão anunciada para sair no momento.')).toBeVisible();
+  await capturar(celular, '12-filtro-sem-resultado-390', true);
 
   const nove = ((await (await request.get(`${API}/api/admin/novidades`, { headers })).json()) as { id: number; versao: string; revisao: number }[]).find((n) => n.versao === '9')!;
   expect((await request.put(`${API}/api/admin/novidades/${nove.id}`, { headers, data: { ...NOVIDADES[2], noSite: true, revisao: nove.revisao } })).ok()).toBeTruthy();
@@ -61,15 +67,21 @@ test('recaptura das novidades no site (termos, item 5)', async ({ browser, reque
   await celular.goto('/novidades');
   await expect(titulos(celular)).toHaveCount(3);
   await capturar(celular, '02-todas-390', true);
+  // Do último cartão ao rodapé, os 54 px da proposta novidades-mobile v001.
+  const baseDoCartao = await celular.locator('.versao-do-site').last().evaluate((e) => e.getBoundingClientRect().bottom);
+  const topoDoRodape = await celular.getByRole('contentinfo').evaluate((e) => e.getBoundingClientRect().top);
+  expect(Math.round(topoDoRodape - baseDoCartao)).toBe(54);
 
   // O erro: só a resposta da API é trocada; o Tentar de novo busca a de verdade.
-  await desktop.route(`${API}/api/novidades`, (rota) => rota.fulfill({ status: 503, contentType: 'application/problem+json', headers: { 'Access-Control-Allow-Origin': '*' },
-    body: JSON.stringify({ detail: 'Este recurso ainda não está disponível. Tente mais tarde.' }) }), { times: 1 });
-  await desktop.goto('/novidades');
-  await expect(desktop.getByRole('alert')).toBeVisible();
-  await capturar(desktop, '06-erro-1440');
-  await desktop.getByRole('button', { name: 'Tentar de novo' }).click();
-  await expect(titulos(desktop)).toHaveCount(3);
+  for (const [pagina, nome] of [[desktop, '06-erro-1440'], [celular, '13-erro-390']] as const) {
+    await pagina.route(`${API}/api/novidades`, (rota) => rota.fulfill({ status: 503, contentType: 'application/problem+json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ detail: 'Este recurso ainda não está disponível. Tente mais tarde.' }) }), { times: 1 });
+    await pagina.goto('/novidades');
+    await expect(pagina.getByRole('alert')).toBeVisible();
+    await capturar(pagina, nome, pagina === celular);
+    await pagina.getByRole('button', { name: 'Tentar de novo' }).click();
+    await expect(titulos(pagina)).toHaveCount(3);
+  }
 
   // Com login: o gestor e o usuário, com as Novidades no menu.
   const empresa = await (await request.post(`${API}/api/empresas`, { headers, data: { nome: 'Empresa de demonstração', plano: 'Empresarial', assentos: 5 } })).json();

@@ -108,8 +108,13 @@ describe('Novidades no site (termos, item 5)', { timeout: 30_000 }, () => {
     renderizar('/novidades');
     expect(await screen.findByRole('alert')).toHaveTextContent('As novidades estão fora do ar.');
     expect(screen.getByRole('navigation', { name: 'Rodapé' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    screen.getByRole('button', { name: 'Tentar de novo' }).focus();
+    await userEvent.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { level: 2, name: /^Versão 9/ })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // O botão sumiu: o teclado continua do título, e o próximo Tab chega ao filtro.
+    expect(screen.getByRole('heading', { level: 1, name: 'Novidades' })).toHaveFocus();
+    await userEvent.tab();
+    expect(filtro('Todas')).toHaveFocus();
   });
 });

@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
+/** Põe o foco do teclado num título ou numa seção, que não são controles, sem rolar a página. */
+export function focar(alvo: HTMLElement) {
+  alvo.tabIndex = -1;
+  alvo.focus({ preventScroll: true });
+}
+
 /**
  * A posição da página pública depois de um link do site: o começo dela, ou a seção do #hash, com o foco no mesmo lugar. O React
  * Router não rola sozinho, e o link do rodapé abriria a página nova já no fim. No voltar e no avançar quem decide é o navegador;
@@ -24,7 +30,6 @@ export function useRolagemDaRota() {
     const foco = secao ?? document.querySelector<HTMLElement>('main h1');
     // Um diálogo que abriu junto com a página (o Baixar o dev.kit, pelo link do e-mail) já está com o foco.
     if (!foco || document.activeElement?.closest('[role="dialog"]')) return;
-    foco.tabIndex = -1;
-    foco.focus({ preventScroll: true });
+    focar(foco);
   }, [hash, key, search, tipo]);
 }

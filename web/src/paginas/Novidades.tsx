@@ -6,6 +6,7 @@ import { PaginaInstitucional } from '../componentes/PaginaInstitucional';
 import { Selo } from '../componentes/Selo';
 import { formatar } from '../formatar';
 import { FILTROS_DAS_NOVIDADES, filtrarNovidades, SITUACOES_DA_NOVIDADE, TIPOS_DO_ITEM } from '../novidades';
+import { focar } from '../rolagem';
 import './Novidades.css';
 
 /** O cartão de uma versão. O selo da situação fica no título: o leitor de tela lê "Versão 9 Vai sair". */
@@ -51,6 +52,13 @@ export function Novidades() {
     return () => c.abort();
   }, [ler]);
 
+  /** O botão some com o aviso: o foco do teclado vai para o título, logo antes da lista. */
+  function tentarDeNovo() {
+    const titulo = document.querySelector<HTMLElement>('main h1');
+    if (titulo) focar(titulo);
+    ler();
+  }
+
   // Um valor desconhecido na URL mostra todas.
   const filtro = FILTROS_DAS_NOVIDADES.find((f) => f.valor === consulta.get('situacao')) ?? FILTROS_DAS_NOVIDADES[0];
   const visiveis = filtrarNovidades(novidades ?? [], filtro.valor);
@@ -65,7 +73,7 @@ export function Novidades() {
       {falha ? (
         <section className="cartao vazio-com-acao">
           <p className="erro" role="alert">{falha}</p>
-          <button className="botao botao-fantasma botao-pequeno" type="button" onClick={() => ler()}>Tentar de novo</button>
+          <button className="botao botao-fantasma botao-pequeno" type="button" onClick={tentarDeNovo}>Tentar de novo</button>
         </section>
       ) : !novidades ? <section className="cartao"><p className="carregando" role="status">Carregando as novidades…</p></section>
         : novidades.length === 0 ? (

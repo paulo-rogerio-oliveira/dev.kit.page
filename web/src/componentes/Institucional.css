@@ -47,6 +47,10 @@
   color: var(--texto); font-size: 0.92rem; text-align: left;
 }
 
+/* Com login, a página entra ao lado do menu, alinhada à trilha, e o rodapé atravessa as duas colunas. */
+.pagina:has(> .navegacao-lateral) > .pagina-institucional { margin-left: 0; }
+.pagina:has(> .navegacao-lateral) > .rodape { grid-column: 1 / -1; }
+
 @media (max-width: 900px) {
   .termos-corpo, .sobre-corpo { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .termos-indice { position: static; }
