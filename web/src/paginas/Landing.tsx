@@ -159,13 +159,14 @@ export function Landing() {
 
         <Secao id="modos" rotulo={MODOS.rotulo} titulo={MODOS.titulo} subtitulo={MODOS.subtitulo}>
           <table className="tabela-dos-modos">
-            <caption className="visualmente-oculto">{MODOS.titulo}: a duração do trabalho, o modo e quando usar.</caption>
+            <caption className="visualmente-oculto">{MODOS.titulo}: a duração do trabalho, o modo, o tipo de fluxo e quando usar.</caption>
             <thead><tr>{MODOS.colunas.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
             <tbody>
               {MODOS.linhas.map((l) => (
                 <tr key={l.modo}>
                   <td><span className={`duracao ${CLASSE_DA_DURACAO[l.duracao]}`}>{l.duracao}</span></td>
                   <th scope="row">{l.modo}</th>
+                  <td className="tipo-do-fluxo">{l.tipo}</td>
                   <td>{l.quando}</td>
                 </tr>
               ))}
@@ -174,6 +175,10 @@ export function Landing() {
           <p className="regua-de-autonomia">
             <span>{MODOS.regua.de}</span><span className="regua" aria-hidden="true" /><span>{MODOS.regua.ate}</span>
           </p>
+          {/* A legenda dos cinco tipos (proposta home-motivos-e-modos v5): como o fluxo de cada tipo termina. */}
+          <ul className="tipos-de-fluxo" aria-label={MODOS.tipos.rotulo}>
+            {MODOS.tipos.itens.map((t) => <li key={t.nome}><b>{t.nome}:</b> {t.texto}</li>)}
+          </ul>
         </Secao>
 
         <Secao id="como-ajuda" rotulo={COMO_AJUDA.rotulo} titulo={COMO_AJUDA.titulo} subtitulo={COMO_AJUDA.texto} className="secao-tinta">

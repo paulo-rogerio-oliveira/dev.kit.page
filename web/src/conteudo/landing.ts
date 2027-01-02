@@ -112,11 +112,21 @@ export interface RecursoRemoto {
   rota: '/remote-control' | '/projetos' | '/design';
 }
 
-/** Uma linha de "Um modo para cada duração de trabalho": a duração (a cor da pílula), o modo e quando usar. */
+/**
+ * Uma linha de "Um modo para cada duração de trabalho": a duração (a cor da pílula), o modo (o nome do fluxo básico de
+ * hoje), o tipo do fluxo que ele abre (o rótulo de `devcli fluxos --tipos`) e quando usar.
+ */
 export interface ModoDeUso {
   duracao: 'Curta' | 'Normal' | 'Média' | 'Longa';
   modo: string;
+  tipo: string;
   quando: string;
+}
+
+/** Um tipo de fluxo da legenda abaixo da régua: o rótulo e como o fluxo desse tipo termina. */
+export interface TipoDeFluxo {
+  nome: string;
+  texto: string;
 }
 
 /**
@@ -272,20 +282,53 @@ export const MOTIVOS = {
   ] satisfies Beneficio[],
 };
 
-/** Um modo para cada duração de trabalho (proposta home-motivos-e-modos v002): a tabela da definição e a régua de autonomia. */
+/**
+ * Um modo para cada duração de trabalho (proposta home-motivos-e-modos v5, projeto ajuste-fluxos item 1): a tabela com o
+ * tipo de fluxo que cada modo abre — os nomes e os tipos dos fluxos básicos de hoje (`devcli fluxos --json` e
+ * `--tipos --json`, conferidos em 01/01/2027) —, a régua de autonomia e a legenda dos cinco tipos abaixo dela.
+ */
 export const MODOS = {
   rotulo: 'Modos de uso',
   titulo: 'Um modo para cada duração de trabalho',
-  subtitulo: 'O nível de autonomia depende de como a tarefa começa: de uma pergunta ao Orquestrador a um projeto inteiro.',
-  colunas: ['Duração', 'Modo', 'Quando usar'],
+  subtitulo:
+    'O nível de autonomia depende de como a tarefa começa: de uma pergunta ao Orquestrador a um projeto inteiro. Cada modo abre um fluxo do catálogo, e o tipo do fluxo diz como ele termina.',
+  colunas: ['Duração', 'Modo', 'Tipo de fluxo', 'Quando usar'],
   linhas: [
-    { duracao: 'Curta', modo: 'Orquestrador', quando: 'Tirar dúvidas, pesquisar e planejar pelo chat.' },
-    { duracao: 'Normal', modo: 'Fluxo simples com controle', quando: 'Você sabe o que precisa mudar e quer acompanhar cada ação do agente pela interface.' },
-    { duracao: 'Normal', modo: 'Fluxo simples com autonomia', quando: 'Você sabe o que precisa mudar e só quer o resultado.' },
-    { duracao: 'Média', modo: 'Fluxos', quando: 'Parte do problema é conhecida, e você quer controlar o processo com uma boa dose de autonomia.' },
-    { duracao: 'Longa', modo: 'Projetos', quando: 'Trabalho grande e ainda sem forma definida: estrutura e autonomia, com propostas e mais validação.' },
+    { duracao: 'Curta', modo: 'Orquestrador', tipo: 'Chat, sem fluxo', quando: 'Tirar dúvidas, pesquisar e planejar pelo chat.' },
+    {
+      duracao: 'Normal', modo: 'Tarefa conduzida', tipo: 'Entrega independente',
+      quando: 'Você sabe o que precisa mudar e quer conduzir: cada comando passa por você, e commit ou push só quando você pedir.',
+    },
+    {
+      duracao: 'Normal', modo: 'Tarefa simples', tipo: 'Simples',
+      quando: 'Você sabe o que precisa mudar e só quer o resultado: o agente executa com autonomia, sem nota nem fechamento.',
+    },
+    { duracao: 'Média', modo: 'Tela com aprovação', tipo: 'Especializado (design)', quando: 'É uma tela, e você quer aprovar a proposta visual antes do código.' },
+    {
+      duracao: 'Média', modo: 'Tarefa avaliada', tipo: 'Entrega independente',
+      quando: 'Uma implementação que precisa de nota: o avaliador confere a entrega, e a Pull Request abre no objetivo cumprido.',
+    },
+    {
+      duracao: 'Média', modo: 'Tela avaliada', tipo: 'Entrega independente',
+      quando: 'Uma tela do começo ao fim, sem parar: a proposta, o código e o visual passam por avaliadores.',
+    },
+    {
+      duracao: 'Longa', modo: 'Projetos', tipo: 'Item de projeto e Finalização de projeto',
+      quando: 'Trabalho grande e ainda sem forma definida: itens em ondas, cada um com o seu fluxo, e um fechamento único, com uma Pull Request por repositório.',
+    },
   ] satisfies ModoDeUso[],
   regua: { de: '0% de autonomia', ate: '100% de autonomia' },
+  /** A legenda abaixo da régua: os cinco tipos dos fluxos básicos, na lista com o rótulo acessível `rotulo`. */
+  tipos: {
+    rotulo: 'Os tipos de fluxo',
+    itens: [
+      { nome: 'Simples', texto: 'executa e termina, sem nota.' },
+      { nome: 'Entrega independente', texto: 'uma entrega fora de projeto, no branch da task.' },
+      { nome: 'Especializado', texto: 'tem um portão seu no caminho: a aprovação da proposta.' },
+      { nome: 'Item de projeto', texto: 'integra no branch do projeto.' },
+      { nome: 'Finalização de projeto', texto: 'fecha o projeto uma única vez.' },
+    ] satisfies TipoDeFluxo[],
+  },
 };
 
 /** Como ajuda (proposta home-motivos-e-modos v002): o texto e os cartões Harnesses suportados e dev.kit e backlog. */
@@ -311,12 +354,13 @@ export const COMO_AJUDA = {
 };
 
 /**
- * "Recursos do dev.kit.page" (proposta ajustes-2-landing v1): os três cartões com o link para o detalhe e, embaixo, as
+ * "Recursos do devkit.chat" (proposta ajustes-2-landing v1; o site se chama devkit.chat desde o ajuste-fluxos, e
+ * dev.kit.page é só o nome do repositório): os três cartões com o link para o detalhe e, embaixo, as
  * quatro peças do dev.kit — o app desktop, o serviço do Windows, o devcli e o Remote control. Cada promessa tem dono no
  * produto: as rotas e as permissões estão em docs/landing-conteudo.md ("Promessas e onde elas moram").
  */
 export const PLATAFORMA = {
-  rotulo: 'Recursos do dev.kit.page',
+  rotulo: 'Recursos do devkit.chat',
   titulo: 'O projeto continua com você, onde estiver.',
   cartoes: [
     {
@@ -361,7 +405,7 @@ export const PLATAFORMA = {
         id: 'board-web',
         nome: 'Remote control',
         onde: 'No navegador e no celular',
-        texto: 'O dev.kit.page com login: o que as suas máquinas publicam, as decisões com as evidências, os projetos, o Design e, com a fila liberada, a conversa remota.',
+        texto: 'O devkit.chat com login: o que as suas máquinas publicam, as decisões com as evidências, os projetos, o Design e, com a fila liberada, a conversa remota.',
       },
     ] satisfies PecaDoDevKit[],
   },
@@ -375,7 +419,7 @@ export const PLATAFORMA = {
 export const BOARD_WEB = {
   rotulo: 'Remote control',
   titulo: 'Projetos, decisões e conversa no navegador',
-  subtitulo: 'Com login, o dev.kit.page mostra o que as suas máquinas publicam e leva de volta só o que você decide.',
+  subtitulo: 'Com login, o devkit.chat mostra o que as suas máquinas publicam e leva de volta só o que você decide.',
   recursos: [
     {
       titulo: 'O retrato de cada máquina',
@@ -430,7 +474,7 @@ export const BOARD_WEB = {
     titulo: 'O que é preciso',
     itens: [
       'O plano Pro: o Remote control, os Projetos e o Design no site são do Pro; no Básico, o dev.kit trabalha só na sua máquina.',
-      'Entrar no dev.kit.page com a mesma conta do dev.kit, logado na máquina que você quer acompanhar.',
+      'Entrar no devkit.chat com a mesma conta do dev.kit, logado na máquina que você quer acompanhar.',
       'A conversa e os comandos remotos passam pela fila do controle remoto, criada quando o administrador do dev.kit libera a provisão para a sua conta.',
       'Os avisos dependem do navegador e do sistema (no iPhone, o site adicionado à Tela de Início); sem eles, o Remote control continua mostrando o estado atual.',
       'Aprovar o plano e disparar um projeto viram pedido à máquina, pela fila do controle remoto: o dev.kit repete os portões antes de executar.',
@@ -551,7 +595,7 @@ export const CONCEITOS = {
       { titulo: 'O pedido', texto: 'A tarefa chega com o planejamento técnico: exportar o ROI em CSV.' },
       { titulo: 'As rules', texto: 'Entram no primeiro turno: sem commit, encoding preservado, arquivos relatados.' },
       { titulo: 'As skills', texto: 'O agente implementa e roda compilar-projeto e testar-dotnet, do jeito do time.' },
-      { titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, o resumo vai para você aprovar.' },
+      { titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, a Pull Request abre para você revisar.' },
     ] satisfies Passo[],
   },
 };
@@ -567,7 +611,7 @@ export const FABRICA = {
   fabrica: {
     titulo: 'Fábrica agêntica',
     texto:
-      'Uma linha de produção de software em que cada estação é um agente com um papel, uma entrada e um critério de aceite. O trabalho passa de estação em estação por gatilhos, e só segue com a nota mínima. No dev.kit, a fábrica é um fluxo salvo: roda pelo Board, por agendamento ou por gatilho.',
+      'Uma linha de produção de software em que cada estação é um agente com um papel, uma entrada e um critério de aceite. O trabalho passa de estação em estação por gatilhos, e só segue com a nota mínima. No dev.kit, a fábrica é um fluxo salvo: roda pelo chat do Orquestrador, por agendamento ou por gatilho.',
     estacoes: [
       { titulo: 'Planejar', texto: 'Um agente lê o pedido e escreve o planejamento técnico.' },
       { titulo: 'Implementar', texto: 'Outro agente executa o plano com as rules e as skills do time.' },
@@ -633,7 +677,7 @@ export const RECURSOS: Recurso[] = [
     numero: '02',
     titulo: 'O agente sobre a sua task',
     texto:
-      'Escolha a US, o Bug ou uma tarefa avulsa, marque os repositórios e descreva o que precisa ser feito. O agente trabalha turno a turno até o commit, o push e a Pull Request.',
+      'Peça no chat do Orquestrador ou pelo devcli: com um work item (US ou Bug) ou só com o seu pedido, nos repositórios que você indicar. O agente trabalha turno a turno até o commit, o push e a Pull Request.',
     marcadores: [
       'Clona cada repositório lado a lado e cria o branch',
       'Grava as regras, as skills e o conhecimento comum na pasta da task',
@@ -647,7 +691,7 @@ export const RECURSOS: Recurso[] = [
     texto:
       'O dev.kit não prende o time a um modelo: escolha o harness e o modelo de cada papel — o agente que implementa, o avaliador que dá a nota e o Orquestrador.',
     marcadores: [
-      'Escolhido na pré-execução da task e em cada agente do fluxo',
+      'Escolhido no chat para a execução inteira, no projeto e em cada agente do fluxo',
       'O dev.kit monta as regras do ambiente de cada harness: shell, sandbox e skills',
     ],
   },
@@ -668,7 +712,7 @@ export const RECURSOS: Recurso[] = [
     numero: '05',
     titulo: 'Fluxos com avaliadores, gatilhos e objetivo',
     texto:
-      'Encadeie agentes num fluxo: um planeja, outro implementa e os avaliadores dão nota ao trabalho. Exporte e importe fluxos para levá-los a outro time.',
+      'Oito fluxos prontos em cinco tipos, da Tarefa simples ao Fechamento do projeto. Precisa de outro? Encadeie agentes num fluxo seu. Exporte e importe fluxos para levá-los a outro time.',
     marcadores: [
       'Gatilhos ligam as etapas',
       'O objetivo só é aceito com a nota mínima de cada avaliador',
@@ -696,7 +740,7 @@ export const INTEGRACOES: Integracao[] = [
   { nome: 'Azure DevOps', texto: 'Opcional: Boards (work items, sprints, lançamento de horas e o projeto espelhado), Repos e Pipelines.' },
   { nome: 'GitHub', texto: 'Clone, push e Pull Request pelo gh, e o GitHub Actions de cada commit.' },
   { nome: 'Harnesses', texto: 'Codex e Claude, com as regras do ambiente de cada um — e você, que também executa a tarefa.' },
-  { nome: 'Azure', texto: 'Fluxos prontos criam e publicam no App Service e no Static Web Apps, em teste; produção só com a sua aprovação.' },
+  { nome: 'Azure', texto: 'Skills prontas criam e publicam no App Service e no Static Web Apps, em teste; produção só com a sua aprovação.' },
   { nome: 'MCP', texto: 'O devcli como servidor MCP no Claude Code, no VS Code (Copilot) e no Cursor.' },
   { nome: 'TortoiseGit', texto: 'Diffs e o merge de conflitos arquivo por arquivo.' },
   { nome: 'Serviço do Windows', texto: 'O agendador que roda as tasks no horário e mantém a máquina ligada ao Remote control, também com o app fechado.' },
@@ -908,7 +952,7 @@ export const PERGUNTAS: PerguntaFrequente[] = [
   {
     pergunta: 'O agente faz commit e push sozinho?',
     resposta:
-      'Só quando a regra do fluxo permite e com o trabalho compilando e os testes passando. Pull Request e aprovação ficam com o desenvolvedor.',
+      'Só quando a regra do fluxo permite e com o trabalho compilando e os testes passando; na Tarefa conduzida, só quando você pede. Nos fluxos avaliados, a Pull Request abre no objetivo cumprido, e revisar e aprovar ficam com você.',
   },
   {
     pergunta: 'Onde o código roda?',

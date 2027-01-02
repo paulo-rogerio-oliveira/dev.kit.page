@@ -5,6 +5,56 @@ dev.kit faz, como ele trabalha, por que confiar nele e como vê-lo funcionando**
 [`web/src/conteudo/landing.ts`](../web/src/conteudo/landing.ts) (dados tipados, separados dos
 componentes) e as mídias em [`web/public/midia`](../web/public/midia).
 
+## Desde o ajuste-fluxos (item 1): os modos e os recursos com os fluxos e os tipos de hoje, e o site devkit.chat
+
+O pedido do projeto *ajuste_fluxos* — "ajustar a landing page para refletir os novos tipos de fluxos; procurar por outras
+discrepâncias" — trouxe as propostas **home-motivos-e-modos v5** e **home-recursos v5** (projeto de design do
+dev.kit.page, a página real com o conteúdo trocado). Os fluxos básicos foram renomeados sem trocar a identidade
+(`basico:<arquivo>`), ganharam um tipo, e a execução passou a ser aberta só pelo chat do Orquestrador (menu "/") ou pelo
+`devcli processo-iniciar`: a tela de iniciar ("Executar com o agente") e a pré-execução da task não existem mais.
+
+**Os fluxos básicos que a página cita** (conferidos em 01/01/2027 com `devcli fluxos --json` e `devcli fluxos --tipos --json`):
+
+| Fluxo (antes) | Identidade | Tipo | Como termina |
+|---|---|---|---|
+| Tarefa simples (Fluxo simples) | `basico:fluxo-simples` | Simples | executa o pedido com autonomia, sem nota nem fechamento |
+| Tarefa conduzida (Dev) | `basico:dev` | Entrega independente | você conduz: cada comando passa por você; commit ou push só quando você pede |
+| Tarefa avaliada (tarefa avulsa) | `basico:tarefa-avulsa` | Entrega independente | implementa, avalia o envio e, no objetivo cumprido, abre a PR para a origem |
+| Tela com aprovação (design) | `basico:design` | Especializado (design) | propõe a tela, espera a sua aprovação, implementa, avalia e abre a PR |
+| Tela avaliada (Tela) | `basico:tela` | Entrega independente | propõe, avalia a proposta, implementa, avalia código e visual e abre a PR |
+| implementar item de projeto | `basico:implementar-item-de-projeto` | Item de projeto | só em projeto: implementa, avalia e integra no branch do projeto |
+| implementar tela de projeto | `basico:implementar-tela-de-projeto` | Item de projeto | só em projeto: a proposta fixada no plano, com recaptura |
+| Fechamento do projeto | `basico:fechamento-do-projeto` | Finalização de projeto | só em projeto: a finalização única, com uma PR por repositório |
+
+- **Modos de uso** (`MODOS`): as colunas **Duração · Modo · Tipo de fluxo · Quando usar** e sete linhas — Orquestrador
+  (Chat, sem fluxo), Tarefa conduzida, Tarefa simples, Tela com aprovação, Tarefa avaliada, Tela avaliada e Projetos (Item
+  de projeto e Finalização de projeto) —, o subtítulo "Cada modo abre um fluxo do catálogo, e o tipo do fluxo diz como ele
+  termina." e, abaixo da régua, a **legenda dos cinco tipos** (a lista "Os tipos de fluxo"). No celular a linha continua
+  empilhada, com o tipo abaixo do modo.
+- **Recursos:** o 02 diz que o pedido é feito no chat do Orquestrador ou pelo devcli, com um work item ou só com o pedido
+  (saiu "Escolha a US, o Bug ou uma tarefa avulsa, marque os repositórios"); o 03 diz que o harness é "Escolhido no chat
+  para a execução inteira, no projeto e em cada agente do fluxo" (saiu a pré-execução); o 05 conta os **oito fluxos
+  prontos em cinco tipos**, e os três marcadores ficam.
+- **Outras discrepâncias corrigidas:** a fábrica agêntica roda "pelo chat do Orquestrador, por agendamento ou por gatilho"
+  (não mais "pelo Board"); no exemplo de ponta a ponta dos Conceitos, com a nota mínima "a Pull Request abre para você
+  revisar" (não mais "o resumo vai para você aprovar"); em Integrações, o Azure é publicado por **skills** prontas (o
+  catálogo não tem fluxo de deploy); no FAQ do commit e do push, a Tarefa conduzida só envia quando você pede, e nos
+  fluxos avaliados a PR abre no objetivo cumprido.
+- **O nome do site:** desde 01/01/2027 o site se chama **devkit.chat**; `dev.kit.page` é só o nome do repositório. O
+  rótulo "Recursos do devkit.chat", a peça Remote control ("O devkit.chat com login"), o subtítulo do Remote control e o
+  "O que é preciso" dizem o nome novo; o `landing.test.ts` recusa `dev.kit.page` em todo texto do conteúdo e nas meta tags.
+  Rotas, URLs, variáveis, pastas e comentários sobre o repositório não mudaram.
+
+### Promessas dos modos e dos recursos e onde elas moram (conferidas em 01/01/2027)
+
+| Promessa na landing | Onde mora no produto | Dono | Teste |
+|---|---|---|---|
+| Cada modo abre um fluxo do catálogo, com o tipo dele | O catálogo básico (`catalogo/base/fluxos` do dev.kit.catalogo) e o tipo declarado no fluxo (`devcli fluxos --tipos`) | catálogo básico (git.kit lê, não altera) | `landing.test.ts` (linhas e tipos), `Landing.test.tsx` (as quatro colunas e a legenda) |
+| O pedido pelo chat do Orquestrador ou pelo devcli, com ou sem work item | O menu "/" do chat (`ContextoDaMensagem`) e `devcli processo-iniciar --fluxo` (o work item é opcional na Tarefa simples, conduzida e avaliada) | git.kit | `landing.test.ts` (recurso 02 e o negativo da tarefa avulsa) |
+| O harness escolhido no chat, no projeto e em cada agente do fluxo | O chat do Orquestrador (o agente da execução), o agente do projeto e o de cada agente do fluxo | git.kit | `landing.test.ts` (recurso 03 e o negativo da pré-execução) |
+| Oito fluxos prontos em cinco tipos; fluxos próprios, exportar e importar | O catálogo básico e o editor de fluxos (exportar e importar) | catálogo básico e git.kit | `landing.test.ts` (recurso 05) |
+| Tarefa avaliada: a PR abre no objetivo cumprido; Projetos: um fechamento único, uma PR por repositório | Os fluxos `basico:tarefa-avulsa` e `basico:fechamento-do-projeto` | catálogo básico | `landing.test.ts` (o "quando usar" de cada modo) |
+
 ## Desde o landing-2 (item 1): o argumento novo, um vídeo no primeiro enquadramento e sem os GIFs
 
 O projeto *landing_2* trouxe o argumento de venda novo — **Autonomia de agente, controle de desenvolvedor.** — e o pedido

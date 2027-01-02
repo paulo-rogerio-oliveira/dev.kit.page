@@ -147,14 +147,32 @@ describe('Landing (landing-2, item 1)', () => {
     expect([...secao.querySelectorAll('.motivo-numero')].map((n) => n.textContent)).toEqual(['01', '02', '03', '04', '05', '06', '07']);
   });
 
-  it('os modos de uso: a tabela Duração, Modo e Quando usar e a régua de 0% a 100% de autonomia', () => {
+  it('os modos de uso (ajuste-fluxos, item 1): a tabela com as quatro colunas, o tipo de cada modo, a régua e a legenda dos cinco tipos', () => {
     renderizar('/');
 
     const secao = screen.getByRole('region', { name: 'Um modo para cada duração de trabalho' });
     const tabela = within(secao).getByRole('table');
-    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Duração', 'Modo', 'Quando usar']);
-    expect(within(tabela).getAllByRole('rowheader').map((c) => c.textContent)).toEqual(MODOS.linhas.map((l) => l.modo));
+    expect(within(tabela).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Duração', 'Modo', 'Tipo de fluxo', 'Quando usar']);
+    expect(within(tabela).getAllByRole('rowheader').map((c) => c.textContent)).toEqual([
+      'Orquestrador', 'Tarefa conduzida', 'Tarefa simples', 'Tela com aprovação', 'Tarefa avaliada', 'Tela avaliada', 'Projetos',
+    ]);
+    // Cada linha: a duração, o modo, o tipo (a 3ª coluna, na ordem do DOM — no celular ele fica abaixo do modo) e quando usar.
+    const linhas = within(tabela).getAllByRole('row').slice(1);
+    expect(linhas.map((l) => within(l).getAllByRole('cell').length)).toEqual(MODOS.linhas.map(() => 3));
+    expect(linhas.map((l) => [...l.children].map((c) => c.textContent))).toEqual(MODOS.linhas.map((m) => [m.duracao, m.modo, m.tipo, m.quando]));
+    expect([...tabela.querySelectorAll('td.tipo-do-fluxo')].map((c) => c.textContent)).toEqual(MODOS.linhas.map((l) => l.tipo));
+    expect(secao).toHaveTextContent('Cada modo abre um fluxo do catálogo, e o tipo do fluxo diz como ele termina.');
     expect(secao.querySelector('.regua-de-autonomia')).toHaveTextContent('0% de autonomia100% de autonomia');
+    // A legenda dos tipos vem logo abaixo da régua, numa lista com rótulo acessível.
+    const legenda = within(secao).getByRole('list', { name: 'Os tipos de fluxo' });
+    expect(secao.querySelector('.regua-de-autonomia')!.nextElementSibling).toBe(legenda);
+    expect(within(legenda).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      'Simples: executa e termina, sem nota.',
+      'Entrega independente: uma entrega fora de projeto, no branch da task.',
+      'Especializado: tem um portão seu no caminho: a aprovação da proposta.',
+      'Item de projeto: integra no branch do projeto.',
+      'Finalização de projeto: fecha o projeto uma única vez.',
+    ]);
   });
 
   it('como ajuda: o texto e os cartões Harnesses suportados (Codex, Claude e você) e dev.kit e backlog (Azure Boards opcional)', () => {
@@ -217,6 +235,15 @@ describe('Landing (landing-2, item 1)', () => {
       expect(container, antiga).not.toHaveTextContent(antiga);
   });
 
+  it('NEGATIVO (ajuste-fluxos): a página renderizada não diz dev.kit.page, os nomes antigos dos fluxos, a tarefa avulsa, a pré-execução nem o "roda pelo Board"', () => {
+    const { container } = renderizar('/');
+
+    for (const antiga of [/dev\.kit\.page/, /Fluxo simples/i, /tarefa avulsa/i, /pré-execução/i, /roda pelo Board/i, /Executar com (o )?agente/i])
+      expect(container, String(antiga)).not.toHaveTextContent(antiga);
+    expect(document.title).not.toContain('dev.kit.page');
+    expect(within(screen.getByRole('region', { name: BOARD_WEB.titulo })).getByText(BOARD_WEB.subtitulo)).toHaveTextContent('o devkit.chat mostra');
+  });
+
   it('todo link da landing leva a uma âncora que existe ou a uma rota do site; nenhum leva ao zip (que exige o login)', async () => {
     const { container } = renderizar('/');
     // O download só habilita depois da versão: esperando por ele, o teste confere a página já completa.
@@ -266,10 +293,11 @@ describe('Landing (landing-2, item 1)', () => {
     expect(screen.getByRole('button', { name: 'Abrir o menu' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('os recursos do dev.kit.page: os três cartões com o link da proposta e as quatro peças', () => {
+  it('os recursos do devkit.chat: os três cartões com o link da proposta e as quatro peças', () => {
     renderizar('/');
 
     const secao = screen.getByRole('region', { name: 'O projeto continua com você, onde estiver.' });
+    expect(secao.querySelector('.secao-rotulo')).toHaveTextContent('Recursos do devkit.chat');
     for (const cartao of PLATAFORMA.cartoes) {
       const item = within(secao).getByRole('heading', { level: 3, name: cartao.titulo }).closest('li')!;
       expect(within(item).getByRole('link', { name: cartao.link.rotulo })).toHaveAttribute('href', cartao.link.destino);

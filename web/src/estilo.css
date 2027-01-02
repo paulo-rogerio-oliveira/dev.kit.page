@@ -434,9 +434,14 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--sup
 .duracao-longa { background: var(--primaria-tinta); color: var(--marca-texto); }
 .regua-de-autonomia { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 18px 0 0; color: var(--texto-2); font-size: 0.95rem; }
 .regua { flex: 1 1 160px; max-width: 420px; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #d6dbe3, var(--primaria)); }
+/* O tipo de fluxo de cada modo (proposta home-motivos-e-modos v5): no celular fica abaixo do modo, na linha empilhada. */
+.tabela-dos-modos td.tipo-do-fluxo { color: var(--texto-2); font-size: 0.92rem; }
+/* A legenda dos cinco tipos, abaixo da régua. */
+.tipos-de-fluxo { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 22px 0 0; padding: 0; color: var(--texto-2); font-size: 0.9rem; line-height: 1.5; }
+.tipos-de-fluxo b { color: var(--texto); font-weight: 700; }
 @media (min-width: 760px) {
   .tabela-dos-modos td:first-child { width: 150px; }
-  .tabela-dos-modos tbody th { width: 300px; }
+  .tabela-dos-modos tbody th, .tabela-dos-modos td.tipo-do-fluxo { width: 230px; }
 }
 @media (max-width: 759px) {
   .tabela-dos-modos thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -105,13 +105,72 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
     ]);
   });
 
-  it('os modos de uso: a tabela Duração, Modo e Quando usar da definição e a régua de 0% a 100%', () => {
+  it('os modos de uso (ajuste-fluxos, item 1; home-motivos-e-modos v5): Duração, Modo, Tipo de fluxo e Quando usar, com os fluxos e os tipos de hoje', () => {
     expect(MODOS.titulo).toBe('Um modo para cada duração de trabalho');
-    expect(MODOS.colunas).toEqual(['Duração', 'Modo', 'Quando usar']);
-    expect(MODOS.linhas.map((l) => [l.duracao, l.modo])).toEqual([
-      ['Curta', 'Orquestrador'], ['Normal', 'Fluxo simples com controle'], ['Normal', 'Fluxo simples com autonomia'], ['Média', 'Fluxos'], ['Longa', 'Projetos'],
+    expect(MODOS.subtitulo).toBe(
+      'O nível de autonomia depende de como a tarefa começa: de uma pergunta ao Orquestrador a um projeto inteiro. Cada modo abre um fluxo do catálogo, e o tipo do fluxo diz como ele termina.',
+    );
+    expect(MODOS.colunas).toEqual(['Duração', 'Modo', 'Tipo de fluxo', 'Quando usar']);
+    // As sete linhas na ordem da proposta: o nome do fluxo básico de hoje e o rótulo do tipo (devcli fluxos --tipos).
+    expect(MODOS.linhas.map((l) => [l.duracao, l.modo, l.tipo])).toEqual([
+      ['Curta', 'Orquestrador', 'Chat, sem fluxo'],
+      ['Normal', 'Tarefa conduzida', 'Entrega independente'],
+      ['Normal', 'Tarefa simples', 'Simples'],
+      ['Média', 'Tela com aprovação', 'Especializado (design)'],
+      ['Média', 'Tarefa avaliada', 'Entrega independente'],
+      ['Média', 'Tela avaliada', 'Entrega independente'],
+      ['Longa', 'Projetos', 'Item de projeto e Finalização de projeto'],
     ]);
+    const quando = (modo: string) => MODOS.linhas.find((l) => l.modo === modo)!.quando;
+    expect(quando('Tarefa conduzida')).toContain('cada comando passa por você, e commit ou push só quando você pedir');
+    expect(quando('Tarefa simples')).toContain('sem nota nem fechamento');
+    expect(quando('Tarefa avaliada')).toContain('a Pull Request abre no objetivo cumprido');
+    expect(quando('Projetos')).toContain('um fechamento único, com uma Pull Request por repositório');
     expect(MODOS.regua).toEqual({ de: '0% de autonomia', ate: '100% de autonomia' });
+    // A legenda abaixo da régua: os cinco tipos dos fluxos básicos, e todo tipo da tabela (menos o chat) está nela.
+    expect(MODOS.tipos.rotulo).toBe('Os tipos de fluxo');
+    expect(MODOS.tipos.itens.map((t) => t.nome)).toEqual(['Simples', 'Entrega independente', 'Especializado', 'Item de projeto', 'Finalização de projeto']);
+    for (const t of MODOS.tipos.itens) expect(t.texto.endsWith('.'), t.nome).toBe(true);
+    const nomes = MODOS.tipos.itens.map((t) => t.nome);
+    for (const l of MODOS.linhas.filter((l) => l.modo !== 'Orquestrador'))
+      for (const tipo of l.tipo.replace(/ \(.*\)$/, '').split(' e ')) expect(nomes, `${l.modo} → ${tipo}`).toContain(tipo);
+  });
+
+  it('os recursos 02, 03 e 05 (home-recursos v5): o pedido pelo chat ou pelo devcli, o harness no chat e os oito fluxos em cinco tipos', () => {
+    const recurso = (id: string) => RECURSOS.find((r) => r.id === id)!;
+    expect(recurso('agente').texto).toBe(
+      'Peça no chat do Orquestrador ou pelo devcli: com um work item (US ou Bug) ou só com o seu pedido, nos repositórios que você indicar. O agente trabalha turno a turno até o commit, o push e a Pull Request.',
+    );
+    expect(recurso('harness').marcadores[0]).toBe('Escolhido no chat para a execução inteira, no projeto e em cada agente do fluxo');
+    expect(recurso('fluxos').texto).toBe(
+      'Oito fluxos prontos em cinco tipos, da Tarefa simples ao Fechamento do projeto. Precisa de outro? Encadeie agentes num fluxo seu. Exporte e importe fluxos para levá-los a outro time.',
+    );
+    // Os três marcadores do recurso Fluxos ficam.
+    expect(recurso('fluxos').marcadores).toEqual([
+      'Gatilhos ligam as etapas', 'O objetivo só é aceito com a nota mínima de cada avaliador', 'Um teto de rodadas para o fluxo em impasse e chama você',
+    ]);
+    // A fábrica roda pelo chat, e a entrega do exemplo abre a Pull Request com a nota mínima.
+    expect(FABRICA.fabrica.texto).toContain('roda pelo chat do Orquestrador, por agendamento ou por gatilho');
+    expect(CONCEITOS.exemplo.passos.at(-1)).toEqual({ titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, a Pull Request abre para você revisar.' });
+  });
+
+  it('NEGATIVO (ajuste-fluxos): o conteúdo não cita os nomes antigos dos fluxos, a tarefa avulsa, a pré-execução nem o "roda pelo Board"', () => {
+    const tudo = JSON.stringify(CONTEUDO);
+    for (const antiga of ['Fluxo simples', 'tarefa avulsa', 'pré-execução', 'roda pelo Board', 'Executar com o agente', 'Executar com agente', 'o resumo vai para você aprovar'])
+      expect(tudo.toLowerCase(), antiga).not.toContain(antiga.toLowerCase());
+    // Os nomes antigos dos fluxos renomeados também não voltam como modo (Dev, design, Tela).
+    for (const antigo of ['Dev', 'design', 'Tela', 'Fluxos']) expect(MODOS.linhas.map((l) => l.modo), antigo).not.toContain(antigo);
+  });
+
+  it('NEGATIVO (ajuste-fluxos): nenhum texto do conteúdo da landing nem das meta tags diz dev.kit.page — o site é devkit.chat', () => {
+    const frases = textos(CONTEUDO);
+    expect(frases.filter((t) => t.includes('dev.kit.page'))).toEqual([]);
+    expect(INDEX.replace(/<!--[\s\S]*?-->/g, '')).not.toContain('dev.kit.page');
+    // Os quatro lugares em que o visitante lia o nome do site dizem o nome novo.
+    expect(PLATAFORMA.rotulo).toBe('Recursos do devkit.chat');
+    expect(PLATAFORMA.pecas.itens.find((p) => p.id === 'board-web')!.texto).toMatch(/^O devkit\.chat com login:/);
+    expect(BOARD_WEB.subtitulo).toBe('Com login, o devkit.chat mostra o que as suas máquinas publicam e leva de volta só o que você decide.');
+    expect(BOARD_WEB.condicoes.itens).toContain('Entrar no devkit.chat com a mesma conta do dev.kit, logado na máquina que você quer acompanhar.');
   });
 
   it('a chamada final é a da definição, com o teste grátis e os planos', () => {
@@ -185,7 +244,7 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
     expect(RECURSOS.find((r) => r.id === 'horas')!.texto).toMatch(/^Com o Azure Boards/);
   });
 
-  it('os recursos do dev.kit.page: os três cartões com destinos que existem e as quatro peças', () => {
+  it('os recursos do devkit.chat: os três cartões com destinos que existem e as quatro peças', () => {
     expect(PLATAFORMA.cartoes.map((c) => [c.titulo, c.link.rotulo, c.link.destino])).toEqual([
       ['Projetos e Remote control', 'Conhecer os recursos', '#board-web'],
       ['Design e avaliação', 'Como funciona o Design', '#recurso-design'],

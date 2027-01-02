@@ -68,7 +68,12 @@ test('a landing do landing-2 em desktop e celular, com os links chegando ao dest
   await expect(menu).not.toContainText('demonstração');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(TITULO);
   await expect(page.locator('#beneficios .motivos > li')).toHaveCount(7);
-  await expect(page.locator('#modos table tbody tr')).toHaveCount(5);
+  // (ajuste-fluxos, item 1) Os modos com os fluxos de hoje: sete linhas, quatro colunas e a legenda dos cinco tipos.
+  await expect(page.locator('#modos table tbody tr')).toHaveCount(7);
+  await expect(page.locator('#modos table thead th')).toHaveText(['Duração', 'Modo', 'Tipo de fluxo', 'Quando usar']);
+  await expect(page.getByRole('list', { name: 'Os tipos de fluxo' }).getByRole('listitem')).toHaveCount(5);
+  await expect(page.locator('#plataforma .secao-rotulo')).toHaveText('Recursos do devkit.chat');
+  await expect(page.locator('main')).not.toContainText('dev.kit.page');
   await expect(page.locator('#recursos li[id^="recurso-"]')).toHaveCount(7);
   const plataforma = page.locator('#plataforma');
   await expect(plataforma.locator('h3')).toContainText(['Projetos e Remote control', 'Design e avaliação', 'Catálogo e contexto']);
@@ -97,6 +102,18 @@ test('a landing do landing-2 em desktop e celular, com os links chegando ao dest
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // (ajuste-fluxos, item 1) No celular cada modo é uma linha empilhada: o tipo abaixo do modo, e nada passa da largura.
+  const linhasDosModos = await page.locator('#modos table tbody tr').evaluateAll((linhas) => linhas.map((linha) => {
+    const caixaDe = (el: Element) => el.getBoundingClientRect();
+    const modo = caixaDe(linha.querySelector('th')!);
+    const tipo = caixaDe(linha.querySelector('td.tipo-do-fluxo')!);
+    return { modoFim: modo.bottom, tipoTopo: tipo.top, direita: Math.max(...[...linha.children].map((c) => caixaDe(c).right)) };
+  }));
+  expect(linhasDosModos).toHaveLength(7);
+  for (const l of linhasDosModos) {
+    expect(l.tipoTopo).toBeGreaterThanOrEqual(l.modoFim - 1);
+    expect(l.direita).toBeLessThanOrEqual(390);
+  }
   await page.getByRole('button', { name: 'Abrir o menu' }).click();
   await expect(menu.getByRole('link', { name: 'Planos' })).toBeVisible();
   await menu.getByRole('link', { name: 'Planos' }).click();
