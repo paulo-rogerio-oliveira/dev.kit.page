@@ -595,7 +595,7 @@ export const CONCEITOS = {
       { titulo: 'O pedido', texto: 'A tarefa chega com o planejamento técnico: exportar o ROI em CSV.' },
       { titulo: 'As rules', texto: 'Entram no primeiro turno: sem commit, encoding preservado, arquivos relatados.' },
       { titulo: 'As skills', texto: 'O agente implementa e roda compilar-projeto e testar-dotnet, do jeito do time.' },
-      { titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, a Pull Request abre para você revisar.' },
+      { titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, o resumo vai para você aprovar.' },
     ] satisfies Passo[],
   },
 };

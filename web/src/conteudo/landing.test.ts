@@ -149,14 +149,16 @@ describe('conteúdo da landing (landing-2, item 1)', () => {
     expect(recurso('fluxos').marcadores).toEqual([
       'Gatilhos ligam as etapas', 'O objetivo só é aceito com a nota mínima de cada avaliador', 'Um teto de rodadas para o fluxo em impasse e chama você',
     ]);
-    // A fábrica roda pelo chat, e a entrega do exemplo abre a Pull Request com a nota mínima.
+    // A fábrica roda pelo chat. O exemplo dos Conceitos é o da task comum, coerente de ponta a ponta com a Rule que ele
+    // mostra (sem commit até a aprovação do dev): a entrega vai para você aprovar (decisão do Orquestrador, 01/01/2027).
     expect(FABRICA.fabrica.texto).toContain('roda pelo chat do Orquestrador, por agendamento ou por gatilho');
-    expect(CONCEITOS.exemplo.passos.at(-1)).toEqual({ titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, a Pull Request abre para você revisar.' });
+    expect(CONCEITOS.exemplo.passos.at(-1)).toEqual({ titulo: 'A entrega', texto: 'O avaliador dá a nota; com a mínima, o resumo vai para você aprovar.' });
+    expect(CONCEITOS.itens.find((c) => c.id === 'rule')!.exemplo.codigo).toContain('NÃO faça commit nem push: o dev.kit cuida disso após a aprovação do desenvolvedor.');
   });
 
   it('NEGATIVO (ajuste-fluxos): o conteúdo não cita os nomes antigos dos fluxos, a tarefa avulsa, a pré-execução nem o "roda pelo Board"', () => {
     const tudo = JSON.stringify(CONTEUDO);
-    for (const antiga of ['Fluxo simples', 'tarefa avulsa', 'pré-execução', 'roda pelo Board', 'Executar com o agente', 'Executar com agente', 'o resumo vai para você aprovar'])
+    for (const antiga of ['Fluxo simples', 'tarefa avulsa', 'pré-execução', 'roda pelo Board', 'Executar com o agente', 'Executar com agente'])
       expect(tudo.toLowerCase(), antiga).not.toContain(antiga.toLowerCase());
     // Os nomes antigos dos fluxos renomeados também não voltam como modo (Dev, design, Tela).
     for (const antigo of ['Dev', 'design', 'Tela', 'Fluxos']) expect(MODOS.linhas.map((l) => l.modo), antigo).not.toContain(antigo);

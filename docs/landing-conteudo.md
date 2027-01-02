@@ -36,10 +36,14 @@ dev.kit.page, a página real com o conteúdo trocado). Os fluxos básicos foram 
   para a execução inteira, no projeto e em cada agente do fluxo" (saiu a pré-execução); o 05 conta os **oito fluxos
   prontos em cinco tipos**, e os três marcadores ficam.
 - **Outras discrepâncias corrigidas:** a fábrica agêntica roda "pelo chat do Orquestrador, por agendamento ou por gatilho"
-  (não mais "pelo Board"); no exemplo de ponta a ponta dos Conceitos, com a nota mínima "a Pull Request abre para você
-  revisar" (não mais "o resumo vai para você aprovar"); em Integrações, o Azure é publicado por **skills** prontas (o
-  catálogo não tem fluxo de deploy); no FAQ do commit e do push, a Tarefa conduzida só envia quando você pede, e nos
-  fluxos avaliados a PR abre no objetivo cumprido.
+  (não mais "pelo Board"); em Integrações, o Azure é publicado por **skills** prontas (o catálogo não tem fluxo de
+  deploy); no FAQ do commit e do push, a Tarefa conduzida só envia quando você pede, e nos fluxos avaliados a PR abre no
+  objetivo cumprido.
+- **Mantidos, por decisão (Orquestrador, 01/01/2027):** o exemplo de ponta a ponta dos Conceitos é o da task comum — a
+  Rule de exemplo ("NÃO faça commit nem push…", a regra fixa literal da task comum), o passo "As rules" ("sem commit") e
+  o passo "A entrega" ("com a mínima, o resumo vai para você aprovar") —, coerente de ponta a ponta; e "Cada entrega passa
+  por avaliadores com nota mínima" (Por que uma fábrica) e o motivo 02 são os textos da definição do landing-2: a tabela
+  dos Modos de uso é que diz quais modos têm nota.
 - **O nome do site:** desde 01/01/2027 o site se chama **devkit.chat**; `dev.kit.page` é só o nome do repositório. O
   rótulo "Recursos do devkit.chat", a peça Remote control ("O devkit.chat com login"), o subtítulo do Remote control e o
   "O que é preciso" dizem o nome novo; o `landing.test.ts` recusa `dev.kit.page` em todo texto do conteúdo e nas meta tags.
